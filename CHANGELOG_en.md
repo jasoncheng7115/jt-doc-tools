@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (985 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (986 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.57] - 2026-11-29
+
+### Fixed
+
+- Uploading a password-protected PDF to PDF Unlock no longer pops up the generic "This PDF is password protected" dialog first; the file goes straight to the tool, which unlocks it with its own password, file-name or THSR mode. Other tools still ask for the password as before.
 
 ## [1.17.56] - 2026-11-25
 

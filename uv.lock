@@ -645,7 +645,7 @@ wheels = [
 
 [[package]]
 name = "jt-doc-tools"
-version = "1.17.56"
+version = "1.17.57"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

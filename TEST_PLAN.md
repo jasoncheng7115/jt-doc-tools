@@ -6571,6 +6571,10 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.159 v1.17.57 — 「PDF 密碼解除」不跳通用的密碼視窗（**每次發版必過**）
+
+- [ ] 在「PDF 密碼解除」上傳（含從工作區載入）有開啟密碼的 PDF：不跳「這份 PDF 有密碼保護」視窗，上傳框裡還是加密的那份，交給工具自己的密碼 / 檔名 / 高鐵模式（`tests/test_pdf_unlock_e2e.py::test_decrypt_tool_does_not_ask_twice`，變異驗證過）。其他工具照舊先問密碼（同檔其他三支）。
+
 ### 6.158 v1.17.56 — AI 用印確認併進「用印申請」、MCP 設定教學、對齊與通知（**每次發版必過**）
 
 - [ ] 側欄只有「用印申請」一項，件數是待我審核＋待我用印＋AI 待確認；只開 AI 用印時連結到 `#ai`、說明改成「AI 送出的用印，看過再核准」；兩個都沒開不出現（`tests/test_ai_stamp_merged_ui.py`）。
@@ -6581,7 +6585,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 設定 → 用印申請：AI 那組對象有「AI 可以用的對象」標題；勾了「允許 AI 使用」但沒設對象時紅字提醒；標籤與「設定」按鈕同一列垂直置中（保管人、可申請對象、AI 對象、流程的申請對象）。
 - [ ] 設定 → MCP 的 Token 清單：「MCP」與「用印」兩個開關高度一致（兩欄頂端對齊、標籤固定行高）。
 - [ ] 聊天類通知（Telegram、LINE、Nextcloud、Slack、Teams、Zulip、Discord）內文第一行跟主旨相同時不重複；不同時照舊。
-- [ ] 客戶機不裝開發用的套件：`install.sh`、`setup-python.cmd`、`jtdt update`（更新與失敗還原）的 `uv sync` 都帶 `--no-dev`（`tests/test_install_no_dev_deps.py`，兩處變異驗證）；實機：上課機與 Windows 測試機跑 `uv sync --no-dev` 移除 pytest、bandit、pluggy、rich、stevedore，numpy 保留、服務正常。Mac 測試機待開機後跑一次全新安裝。
+- [ ] 客戶機不裝開發用的套件：`install.sh`、`setup-python.cmd`、`jtdt update`（更新與失敗還原）的 `uv sync` 都帶 `--no-dev`（`tests/test_install_no_dev_deps.py`，兩處變異驗證）；實機：上課機與 Windows 測試機跑 `uv sync --no-dev` 移除 pytest、bandit、pluggy、rich、stevedore，numpy 保留、服務正常。Mac 測試機全新安裝（CDN 一行安裝）驗過：沒有 pytest / bandit、54 支工具載入。
 - [ ] 手動：正式機上 AI 送一件需要確認的用印，Telegram 通知只出現一次主旨、連結打開「用印申請」的「AI 用印」分頁；卡片在桌面與手機寬度目視。
 
 ### 6.157 v1.17.54 — AI 用印（MCP）：依文字定位、頁碼範圍、透明度、預覽、常用組合、批次（**每次發版必過**）

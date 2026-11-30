@@ -95,7 +95,12 @@
     return null;
   }
 
+  // 這幾支工具本身就是處理有密碼的 PDF（「PDF 密碼解除」有自己的密碼模式、檔名模式、高鐵模式）：
+  // 不先跳通用的密碼視窗，檔案原封交給工具（使用者 2026-11-29）
+  const HANDLES_PASSWORDS = new Set(['pdf-decrypt']);
+
   async function unlockPdfFiles(files, toolId) {
+    if (HANDLES_PASSWORDS.has(toolId)) return Array.from(files || []);
     const out = [];
     for (const f of Array.from(files || [])) {
       if (!isPdf(f) || !(await hasEncryptMarker(f))) { out.push(f); continue; }

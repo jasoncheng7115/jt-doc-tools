@@ -210,3 +210,18 @@ def test_custom_upload_tool_also_asks(page):
     _answer(ev, PW)
     assert wait("sources.length === 1 && crops.length >= 1", 60), "解開之後沒有照常處理"
     os.remove(path)
+
+
+def test_decrypt_tool_does_not_ask_twice(page):
+    """「PDF 密碼解除」自己就有密碼模式：上傳有開啟密碼的 PDF 不跳通用的密碼視窗，檔案原封留在上傳框（使用者 2026-11-29）。"""
+    goto, ev, wait, set_file = page
+    path = os.path.join(_uploadable_dir(), "要解開的合約.pdf")
+    _write_pdf(path, user_pw=PW)
+    goto("/tools/pdf-decrypt/")
+    set_file("input[type=file]", path)
+    assert wait("(document.querySelector('.drop-zone-filename') || {}).textContent.indexOf('要解開的合約.pdf') >= 0", 20), \
+        ev("(document.querySelector('.drop-zone-filename') || {}).textContent")
+    time.sleep(1.5)
+    assert not ev(_PROMPT_OPEN), "PDF 密碼解除不可以再跳通用的密碼視窗"
+    assert wait(f"(async () => (await {_FILE_IS_LOCKED}) === true)()", 10), "檔案要原封交給工具（還是加密的那份）"
+    os.remove(path)
