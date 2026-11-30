@@ -153,10 +153,15 @@ def test_admin_can_read_someone_elses_case_and_it_is_audited(admin_session, fake
     alice = _user_client("odc_audited")
     _, cid, _ = _run(alice)
     assert admin.get(f"{BASE}/result/{cid}").status_code == 200
-    from app.core import audit_db
-    rows = audit_db.conn().execute(
-        "SELECT target FROM audit_events WHERE event_type='admin_file_override'").fetchall()
-    assert f"official-doc:{cid}" in [r[0] for r in rows]
+    # 稽核是背景執行緒寫的：等「這一件」的那一筆出現再判斷（CI 機器忙時一送出就讀，只讀到別件的，2026-11-30 紅過）
+    import time
+    want, end, targets = f"official-doc:{cid}", time.monotonic() + 10, []
+    while time.monotonic() < end:
+        targets = [r[0] for r in _audit_rows("admin_file_override")]
+        if want in targets:
+            break
+        time.sleep(0.05)
+    assert want in targets, targets[-5:]
 
 
 # ------------------------------------------------------------------ 改名、刪除
