@@ -214,3 +214,21 @@ def test_sign_case_is_refused_by_the_plan(client, auth_off, fake_llm):  # noqa: 
         pytest.skip("預設案件不是簽")
     r = client.post(f"{BASE}/exchange-plan", json={"case_id": cid, "text": res["draft"]["text"]})
     assert r.status_code == 400 and r.json()["detail"]["code"] == "sign"
+
+
+def test_invalid_package_log_has_no_injected_lines(client, auth_off, fake_llm, book, monkeypatch, caplog):  # noqa: F811
+    """DTD 沒過時記的錯誤可能帶草稿裡的字；換行要拿掉，不讓日誌多出假的一行（CodeQL #238）。"""
+    import logging
+    cid, text = _case(client)
+    real = di.build_exchange
+
+    def fake(*a, **kw):
+        res = real(*a, **kw)
+        return {**res, "valid": False, "errors": ["第一行\n2026-01-01 [INFO] 假的一行"]}
+
+    monkeypatch.setattr(di, "build_exchange", fake)
+    with caplog.at_level(logging.WARNING):
+        r = client.post(f"{BASE}/exchange-package", data={"case_id": cid, "text": text})
+    assert r.status_code == 200 and r.headers["x-jtdt-di-valid"] == "0"
+    msgs = [rec.getMessage() for rec in caplog.records if "交換包沒通過" in rec.getMessage()]
+    assert msgs and all("\n" not in m for m in msgs), msgs

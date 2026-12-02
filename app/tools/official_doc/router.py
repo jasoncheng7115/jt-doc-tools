@@ -2239,8 +2239,10 @@ async def exchange_package(request: Request, case_id: str = Form(""), text: str 
     except di.DiNotApplicable as e:
         raise HTTPException(400, str(e))
     if not res["valid"]:
-        logger.warning("official-doc：交換包沒通過 DTD 檢查（%s）：%s", case_id,
-                       "; ".join(res["errors"])[:300])
+        # 錯誤訊息可能帶著草稿裡的字 —— 去掉換行再記，日誌不會被插入假的一行（CodeQL #238）
+        detail = "; ".join(res["errors"])[:300].replace("\r", " ").replace("\n", " ")
+        logger.warning("official-doc：交換包沒通過 DTD 檢查（%s）：%s",
+                       case_id.replace("\r", "").replace("\n", ""), detail)
     included = sum(1 for r in res["recipients"] if r["included"])
     try:
         from ...core import audit_db, client_ip, sessions as _sess

@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (987 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (988 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.59] - 2026-12-02
+
+### Fixed
+
+- When an e-exchange package fails the format check, line breaks are removed from the details before they are written to the service log, so the log cannot be given fake entries.
 
 ## [1.17.58] - 2026-12-02
 
