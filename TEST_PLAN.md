@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **590 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **593 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1068,6 +1068,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_office_source_validation.py` | 辦公文件的**來源檔**壞掉時，要在送進 soffice 之前就擋下來 |
 | `test_office_timeout_kills_the_whole_tree.py` | soffice 逾時要殺掉**整棵行程樹**，不是只殺我們拿到的那個 PID |
 | `test_office_xml_namespaces.py` | 文件翻譯寫回檔案時，**命名空間的前綴與宣告要照原檔** |
+| `test_official_doc_address_book_status.py` | 地址簿的 STATUSCODE（v1.17.58）：F / D 的機關目前不能電子交換 |
 | `test_official_doc_case_doc_no.py` | 公文撰擬歷史案件的「文號」欄（使用者 2026-10-14：「加個 文號 欄位」，附歷史案件清單截圖） |
 | `test_official_doc_cases.py` | 公文撰擬的歷史案件管理（2026-10-08 使用者：「公文撰擬 請參考送件前檢核 加入歷史案件管理」） |
 | `test_official_doc_cases_table.py` | 歷史案件表格：主旨整句、舊案件補主旨（2026-10-10 使用者：「案件名稱如果字多 要截斷搭配... 移過去才顯示全文」） |
@@ -1081,6 +1082,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_official_doc_di_cases_browser.py` | 歷史案件的 DI 檔 —— 真的在瀏覽器裡跑一次（伺服器那一側在 `test_official_doc_di_cases.py`） |
 | `test_official_doc_e2e_kb.py` | 公文撰擬：知識庫、機關範本、機關名稱建議 —— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_endorse_format.py` | 簽辦意見的格式（2026-10-08 使用者看預覽圖問「這樣格式正確嗎」） |
+| `test_official_doc_exchange_package.py` | 公文撰擬 DI 第二期：電子交換包（DI＋交換表單 SW＋附件，v1.17.58） |
 | `test_official_doc_gov_refs.py` | 公文撰擬 × 知識庫的政府公開資料（v1.16.66） |
 | `test_official_doc_history_browser.py` | 公文撰擬「參考歷史案件」—— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_history_refs.py` | 公文撰擬「參考歷史案件」（2026-10-09 使用者：「加入一個勾選 歷史案件 這樣可以從之前的也做查詢或處理 |
@@ -1275,6 +1277,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_ui_locale.py` | 介面語言切換端點 `/ui-locale` 的安全性（開放重導） |
 | `test_update_backup.py` | 升級前的備份：**該留的要留、空間不夠要在停服務之前就擋下來** |
 | `test_update_check.py` | 定期檢查新版＋「有新版」提示（使用者 2026-11-17） |
+| `test_update_compacts_git_history.py` | 升級成功之後把 `.git` 收成只剩目前這一版（v1.17.58） |
 | `test_update_fetch_survives_moved_tags.py` | `jtdt update` 的 fetch 不可以被「移動過的標籤」擋死 |
 | `test_upgrade_notice_stays.py` | 改寫歷史之後的升級注意事項**要一直留著**（使用者 2026-09-13 指示） |
 | `test_upgrade_v1_14_6.py` | 升級到 v1.14.6：既有客戶的資料目錄要能無痛接上 |
@@ -3451,7 +3454,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **329 支**（工具首頁不列，§2 已逐支驗收）。
+共 **331 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3733,6 +3736,13 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /tools/official-doc/di-preview` —— DI 檔匯出預覽（v1.16.68）。
       驗：①回的 `xml` 跟 `/export` 的 `di` **一個位元組都不差** ②沒帶 `case_id`、別人的案件跟匯出一樣擋 ③簽辦意見、沒有主旨回 **400**
       ④`notes` 講得出沒對到代碼的機關、地址簿沒下載、還有幾個〔待補〕；本機關內部單位（「本局…」）不算沒對到
+- [ ] `POST /tools/official-doc/exchange-plan` —— 電子交換包產生之前列出受文機關（v1.17.58）。
+      驗：①正本、副本每一個機關都有 `included` 與原因（`no_code` / `not_exchangeable` / `internal` / `duplicate`）
+      ②地址簿標 F / D 的機關不放進交換表單 ③簽回 **400** ④沒帶 `case_id`、別人的案件跟匯出一樣擋
+- [ ] `POST /tools/official-doc/exchange-package` —— 電子交換包 zip（DI＋SW＋附件，v1.17.58）。
+      驗：①DI 與 SW 都**通過 104 版 DTD 檢查**、附件的 NDATA 實體對得上 zip 裡的檔名 ②合計超過 2 MB **400**（`too_big`）
+      ③附件格式白名單（exe / zip 不收）、空檔 **400** ④沒有可交換的機關 **400**（`no_recipient`）⑤寫稽核 `official_doc_exchange_package`
+      ⑥沒帶 `case_id`、別人的案件跟匯出一樣擋
 - [ ] `POST /tools/official-doc/extract-text` —— 從檔案帶入文字（PDF / Word / ODT / RTF / 純文字）。
       驗：①副檔名不在清單回 **400**、空檔 **400**、超過 20 MB **413** ②檔案不留在伺服器 ③PDF 文字對應表壞掉的照樣抽得出中文（走逐句翻譯同一支）
 - [ ] `GET /tools/official-doc/salutation` —— 函的稱謂與自稱預覽（v1.16.61）。
@@ -3740,6 +3750,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `GET /tools/official-doc/orgs` —— 機關名稱建議（v1.16.61）。
       驗：①沒下載地址簿回空清單 ②超過 50 字 **400**、空字串回空清單 ③地址簿壞掉也只是沒有建議（200，不是 500）
       ④`exact`（v1.16.68）：名稱完全相同而且只有一筆才回代碼（台臺不分），同名好幾個、名稱的一部分都是空的 ⑤`limit` 夾在 1 到 20
+      ⑥`exchangeable`（v1.17.58）：地址簿 STATUSCODE 為 F / D 的機關回 false（不從清單拿掉，畫面標「無法電子交換」）
 - [ ] `POST /tools/official-doc/rewrite` —— 逐段改寫（v1.16.61）。
       驗：①別人的案件 **403** ②段落與指示超過上限 **400**、不截斷 ③改寫後冒出依據裡沒有的數字 / 法規 → 回應的 `issues` 標出來
       ④結語不送給模型、原樣接回
@@ -6570,6 +6581,14 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.160 v1.17.58 — 電子交換包、地址簿狀態、升級時收 .git、JTLW 作業不見了、Mac 安裝等久一點（**每次發版必過**）
+
+- [ ] 公文撰擬（函）的「電子公文」多一顆「電子交換包」：對話框列出正本、副本每一個機關、代碼與會不會放進交換表單；沒有代碼、地址簿標 F / D 的寫「要改寄紙本」；附件可以加多個、顯示合計與 2 MB 上限；下載的 zip 有 `.di`、`.sw` 與附件，DI 與 SW 都通過 104 版 DTD（`tests/test_official_doc_exchange_package.py`，變異驗證：實體檢查、2 MB）。簽不出現這顆按鈕。
+- [ ] 地址簿的 STATUSCODE 存起來：查機關時 F / D 的機關標「無法電子交換」（工具頁與設定頁都是），不從清單拿掉；舊版存的兩欄 `orgs.json` 照常查得到、狀態當作不知道（`tests/test_official_doc_address_book_status.py`）。**重新下載一次地址簿**之後才有狀態。
+- [ ] `jtdt update` 健康檢查通過之後收 `.git`（只留目前這一版、刪本地標籤、清 reflog、`gc --prune=now`），失敗只印 note 不讓升級失敗；fetch 一律 `--no-tags`（`tests/test_update_compacts_git_history.py`、`tests/test_update_fetch_survives_moved_tags.py`）。上課機 `.git` 複本實測 214 MB → 49 MB。**改的是 cli.py，要第二次 `jtdt update` 才生效。**
+- [ ] 會議錄音轉逐字稿：輪詢或取結果時對方回 404 / `status: expired` → 作業失敗、訊息講「JTLW 找不到這件作業了……錄音還在這裡，請重新送一次」，不重試（`tests/test_meeting_transcribe_survives_outage.py`）。
+- [ ] macOS / Linux 一行安裝的健康檢查等到 120 秒，每 15 秒印一次還在等（`tests/test_install_sh_apple_silicon.py::test_the_health_check_waits_long_enough_for_a_slow_first_start`）。
 
 ### 6.159 v1.17.57 — 「PDF 密碼解除」不跳通用的密碼視窗（**每次發版必過**）
 

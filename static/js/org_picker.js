@@ -260,6 +260,15 @@
         cd.className = 'op-code';
         cd.textContent = r.id;
         opt.appendChild(nm);
+        if (r.exchangeable === false) {
+          // 地址簿標 F / D：機關還在（紙本照寄），只是目前不能電子交換
+          var nx = document.createElement('span');
+          nx.className = 'op-noex';
+          nx.dataset.i18n = '';
+          nx.textContent = tr('無法電子交換');
+          nx.title = tr('機關地址簿標示這個機關目前無法電子交換，請改寄紙本。');
+          opt.appendChild(nx);
+        }
         opt.appendChild(cd);
         opt.addEventListener('click', function () { pick(r); });
         panel.appendChild(opt);

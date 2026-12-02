@@ -795,6 +795,52 @@ def _backup_data_dir() -> None:
         shutil.rmtree(stale, ignore_errors=True)
 
 
+def _compact_git_history(root, git_exe, git_env) -> str:
+    """升級**成功之後**把 `.git` 收成只剩目前這一版（客戶的 `.git` 每次升級都變大）。
+
+    一行安裝是 `git clone --depth=1`，一開始很小；但每次 `jtdt update`
+    都會把中間每一版的 commit 拉進來，舊版還會 `fetch --tags` 把舊標籤的
+    整段歷史一起拉回來（上課機實測 219 MB，其中一包 92 MB 就是那一次）。
+    客戶用不到歷史 —— 回復只需要「升級前那一個 commit」，而那只在這次升級
+    還沒確定成功之前需要。
+
+    **只可以在健康檢查通過之後呼叫**：之前呼叫會把 `pre_sha` 清掉，
+    升級失敗時就回不去了。
+
+    做法：重新以深度 1 對齊 `origin` → 刪本地標籤（它們指著舊 commit，
+    會把整段歷史留住）→ 清 reflog → `gc --prune=now`。
+    任何一步失敗都只回報、不丟例外 —— 升級本身已經成功，這只是清理。
+    """
+    git_dir = Path(root) / ".git"
+    if not git_dir.is_dir():
+        return ""
+    before = _dir_size(git_dir, set())
+
+    def run(*args):
+        return subprocess.run([git_exe, "-C", str(root), *args], env=git_env,
+                              capture_output=True, text=True)
+
+    try:
+        r = run("fetch", "--depth=1", "--no-tags", "origin")
+        if r.returncode != 0:
+            return ("note: could not shorten the git history this time "
+                    f"(git fetch --depth=1 returned {r.returncode}); "
+                    "the upgrade itself is fine")
+        tags = [t for t in run("tag", "-l").stdout.split() if t]
+        if tags:
+            run("tag", "-d", *tags)
+        run("reflog", "expire", "--expire=now", "--all")
+        r = run("gc", "--prune=now", "--quiet")
+        if r.returncode != 0:
+            return ("note: git gc returned "
+                    f"{r.returncode}; the upgrade itself is fine")
+    except OSError as exc:
+        return f"note: could not compact the git history ({exc}); the upgrade itself is fine"
+    after = _dir_size(git_dir, set())
+    mb = lambda n: f"{n / 1048576:.0f} MB"
+    return f"Git history compacted: {mb(before)} -> {mb(after)}"
+
+
 def _rollback_code(root, git_exe, git_env, pre_sha: str,
                    uv: Optional[str] = None, uv_env: Optional[dict] = None) -> str:
     """升級中途失敗 → 把**程式碼**放回升級前那個 commit，並盡量把相依環境也帶回去。
@@ -1161,29 +1207,20 @@ def svc_update() -> int:
         _restore_ownership(root, owner)
         svc_start()
         return 1
-    # **標籤要用 `--force` 拉**。標籤是會動的：重新打過的 release、
-    # 或上游改寫過歷史（2026-09-13 為了移除一筆誤入版控的個人資料就做過一次）。
-    # 沒有 `--force` 時 git 會逐個回報 `would clobber existing tag` 並
-    # **以離開碼 1 結束** —— 而這裡一看到非零就中止升級，於是**每一台既有安裝
-    # 都再也更新不了**（實測：離開碼 1，訊息只說 fetch failed，沒有人看得出
-    # 原因是標籤）。
-    #
-    # 分成兩步：**分支是必要的、標籤是附加的**。分支拉不到才算失敗；
-    # 標籤拉不到只警告 —— 升級真正需要的只有 `origin/main`。
+    # **不拉標籤（`--no-tags`）**。原本另外 `fetch --tags --force`：標籤會動
+    # （重新打過的 release、2026-09-13 為了移除一筆誤入版控的個人資料改寫過
+    # 歷史），沒帶 `--force` 會 `would clobber existing tag` 以離開碼 1 擋掉
+    # 升級。但標籤指著舊 commit，拉一次就把那段歷史整包帶回來（上課機 `.git`
+    # 219 MB，其中 92 MB 是一次標籤 fetch）。升級只需要 `origin/main`，
+    # `--no-tags` 連自動跟隨的標籤也不拉 —— 移動過的標籤從此擋不到升級。
     rc = subprocess.call(
-        [git_exe, "-C", str(root), "fetch", "origin"], env=git_env)
+        [git_exe, "-C", str(root), "fetch", "--no-tags", "origin"], env=git_env)
     if rc != 0:
         print("git fetch failed, restoring: starting previous service", file=sys.stderr)
         _print_help_url()
         _restore_ownership(root, owner)
         svc_start()
         return rc
-    rc_tags = subprocess.call(
-        [git_exe, "-C", str(root), "fetch", "--tags", "--force", "origin"],
-        env=git_env)
-    if rc_tags != 0:
-        print("note: tags could not be fetched (harmless — the upgrade only "
-              "needs origin/main)", file=sys.stderr)
     # 用 fetch + reset --hard 而非 pull --ff-only：後者在 remote 被 force-push
     # (歷史重寫) 時會 abort「Not possible to fast-forward」。reset --hard 強制
     # 對齊 origin/main 是 fresh-checkout 的標準作法 — 我們不在 install 內做開發
@@ -1399,6 +1436,12 @@ def svc_update() -> int:
         new = _read_version()
         _sync_windows_display_version(new)
         print(f"Upgrade done: v{cur} -> v{new}")
+        # 升級確定成功了才清歷史 —— 之前清會把回復用的 pre_sha 一起清掉。
+        print("Compacting git history (keeping only this version) ...")
+        msg = _compact_git_history(root, git_exe, git_env)
+        if msg:
+            print(f"  {msg}")
+        _restore_ownership(root, owner)
         _print_system_deps_summary()
         return 0
     _report_health_failure(urls)

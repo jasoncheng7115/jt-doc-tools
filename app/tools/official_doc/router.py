@@ -39,7 +39,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from ...config import settings
@@ -1357,8 +1357,11 @@ async def orgs(q: str = "", limit: int = 10):
     page, exact = await asyncio.to_thread(_search_orgs_exact, q, limit)
     # `total`：符合的總筆數。清單只列前幾筆時畫面講出「12 / 165 筆」並給「全部顯示」——
     # 不講的話，排在後面的機關看起來像是地址簿裡沒有。
+    # `exchangeable`：地址簿標 F / D 的機關目前不能電子交換（紙本照寄），畫面標出來。
     return {"orgs": [{"name": r.get("orgName") or "", "id": r.get("orgId") or "",
-                      "marks": r.get("nameMarks") or []} for r in page["results"]],
+                      "marks": r.get("nameMarks") or [],
+                      "exchangeable": r.get("exchangeable", True) is not False}
+                     for r in page["results"]],
             "exact": exact, "total": page["total"], "max": ORG_SEARCH_MAX}
 
 
@@ -2147,6 +2150,113 @@ async def di_preview(request: Request):
     return {"filename": f"{title}-草稿.di", "mode": mode, "root": di.ROOTS.get(mode, ""),
             "dtd": di.DTD_FILES.get(mode, ""), "xml": data.decode("utf-8"),
             "notes": notes, "valid": ok, "errors": errors}
+
+
+# ------------------------------------------------------------------ 電子交換包（DI＋SW＋附件，第二期）
+#
+# 企業用 WebjAgent 發文時上傳的那一包：先 `/exchange-plan` 看哪些機關會放進交換表單（SW）、
+# 哪些要改寄紙本，再 `/exchange-package` 帶附件下載 zip。**不送交換中心** —— 上傳、簽章、發文
+# 照樣由使用者在 WebjAgent 做。跟 `/export` 一樣綁在案件上、驗歸屬。
+
+def _exchange_ctx(case_id: str) -> dict:
+    """機關代碼、地址簿、能不能交換的判斷 —— 跟 `_di_build` 同一套來源。阻塞呼叫。"""
+    out = _read_json(_result_path(case_id), "這份草稿")
+    codes = (out.get("inputs") or {}).get("org_codes") or {}
+    ctx = {"mode": str(out.get("mode") or ""), "org_codes": codes if isinstance(codes, dict) else {},
+           "lookup": None, "can_exchange": None, "book_available": False}
+    try:
+        from ...core import official_doc_sources as ods
+        ctx.update(book_available=ods.has_address_book(), lookup=ods.exact_org_code,
+                   can_exchange=ods.can_exchange)
+    except Exception as e:  # noqa: BLE001 — 地址簿讀不到就是沒有代碼
+        logger.warning("official-doc：讀地址簿失敗（%s）：%s", type(e).__name__, e)
+    return ctx
+
+
+def _exchange_error(e) -> HTTPException:
+    return HTTPException(400, {"code": e.code, "args": e.args_, "message": str(e)})
+
+
+@router.post("/exchange-plan")
+async def exchange_plan(request: Request):
+    """產生交換包之前：正本、副本每一個機關會不會放進交換表單、不會的原因。"""
+    from ...core import official_doc_di as di
+    body = await _json_body(request)
+    case_id = str(body.get("case_id") or "").strip()
+    await asyncio.to_thread(_require_case, case_id, request)
+    text = _edit_text(body)
+    if not text.strip():
+        raise HTTPException(400, "沒有可以匯出的內容。")
+
+    def _plan() -> list:
+        ctx = _exchange_ctx(case_id)
+        mode = ctx.pop("mode")
+        return di.plan_exchange(text, mode, **ctx)
+
+    try:
+        recipients = await asyncio.to_thread(_plan)
+    except di.ExchangeError as e:
+        raise _exchange_error(e)
+    return {"recipients": recipients, "reasons": dict(di.RECIPIENT_REASONS),
+            "messages": dict(di.EXCHANGE_MESSAGES),
+            "max_bytes": di.EXCHANGE_MAX_BYTES, "max_files": di.EXCHANGE_MAX_ATTACHMENTS,
+            "exts": list(di.EXCHANGE_ATTACH_EXTS)}
+
+
+@router.post("/exchange-package")
+async def exchange_package(request: Request, case_id: str = Form(""), text: str = Form(""),
+                           title: str = Form(""),
+                           attachments: list[UploadFile] = File(default=[])):
+    """DI＋SW＋附件打包成 zip（WebjAgent 上傳用）。合計超過 2 MB、沒有可交換的機關 → 400。"""
+    from ...core import official_doc_di as di
+    case_id = case_id.strip()
+    await asyncio.to_thread(_require_case, case_id, request)
+    text = _edit_text({"text": text})
+    if not text.strip():
+        raise HTTPException(400, "沒有可以匯出的內容。")
+    if len(attachments) > di.EXCHANGE_MAX_ATTACHMENTS:
+        raise _exchange_error(di.ExchangeError("too_many", str(di.EXCHANGE_MAX_ATTACHMENTS)))
+    files: list[tuple[str, bytes]] = []
+    budget = di.EXCHANGE_MAX_BYTES
+    for f in attachments:
+        # 讀到超過上限的那一個位元組就停 —— 不把大檔整個讀進記憶體
+        data = await f.read(budget + 1)
+        budget -= len(data)
+        if budget < 0:
+            raise _exchange_error(di.ExchangeError("too_big", "> 2 MB"))
+        files.append((f.filename or "", data))
+    title = _clean_title(title, 40) or "公文"
+
+    def _build() -> dict:
+        ctx = _exchange_ctx(case_id)
+        mode = ctx.pop("mode")
+        return di.build_exchange(text, mode, base=f"{title}-交換包", attachments=files, **ctx)
+
+    try:
+        res = await asyncio.to_thread(_build)
+    except di.ExchangeError as e:
+        raise _exchange_error(e)
+    except di.DiNotApplicable as e:
+        raise HTTPException(400, str(e))
+    if not res["valid"]:
+        logger.warning("official-doc：交換包沒通過 DTD 檢查（%s）：%s", case_id,
+                       "; ".join(res["errors"])[:300])
+    included = sum(1 for r in res["recipients"] if r["included"])
+    try:
+        from ...core import audit_db, client_ip, sessions as _sess
+        audit_db.log_event("official_doc_exchange_package",
+                           username=_sess.user_label(getattr(request.state, "user", None)) or "",
+                           ip=client_ip.real_client_ip(request),
+                           target=f"official-doc:{case_id}",
+                           details={"recipients": included, "attachments": len(res["files"]),
+                                    "bytes": res["size"]})
+    except Exception:  # noqa: BLE001 —— 稽核寫不進去不擋下載
+        logger.warning("official-doc：交換包的稽核寫不進去")
+    return Response(content=res["zip"], media_type="application/zip", headers={
+        "Content-Disposition": content_disposition(f"{title}-交換包.zip"),
+        "X-Jtdt-Exchange-Recipients": str(included),
+        "X-Jtdt-Exchange-Skipped": str(len(res["recipients"]) - included),
+        "X-Jtdt-Di-Valid": "1" if res["valid"] else "0"})
 
 
 def _write_atomic(path: Path, data: bytes) -> None:

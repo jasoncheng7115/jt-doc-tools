@@ -365,7 +365,8 @@ def test_address_book_json_search(clean, allow_fake, srv):
     assert names[:2] == ["嘉禾市政府", "嘉禾市政府秘書處"], names   # 全銜優先、短的在前
     assert "臺東縣嘉禾區公所" in names
     assert ods.search_orgs("嘉禾市政府")[0] == {"orgId": "Q1000000", "orgName": "嘉禾市政府",
-                                              "nameMarks": [[0, 5]], "idMarks": []}
+                                              "nameMarks": [[0, 5]], "idMarks": [],
+                                              "status": "T", "exchangeable": True}
     # 台 / 臺 通用；標亮的位置是**原文**那幾個字（「臺北示範」）
     hit = ods.search_orgs("台北示範")
     assert [o["orgName"] for o in hit] == ["臺北示範局"] and hit[0]["nameMarks"] == [[0, 4]]
@@ -608,7 +609,8 @@ def test_upload_goes_through_the_same_checks(clean, auth_off):
     r = c.post(f"{base}/{A}/upload", files={"file": ("ab.json", BOOK_JSON, "application/json")})
     assert r.status_code == 200 and r.json()["count"] == 4
     assert c.get("/admin/official-doc/search-orgs", params={"q": "嘉禾"}).json()["results"][0] \
-        == {"orgId": "Q1000000", "orgName": "嘉禾市政府", "nameMarks": [[0, 2]], "idMarks": []}
+        == {"orgId": "Q1000000", "orgName": "嘉禾市政府", "nameMarks": [[0, 2]], "idMarks": [],
+            "status": "T", "exchangeable": True}
 
     st = {s["id"]: s for s in c.get("/admin/official-doc/status").json()["sources"]}
     assert st[A]["last_ok"]["filename"] == "ab.json"

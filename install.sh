@@ -1215,16 +1215,22 @@ health_check() {
     # Always probe via 127.0.0.1 — even if BIND_HOST=0.0.0.0, localhost
     # still routes to the listener.
     local url="http://127.0.0.1:$BIND_PORT/healthz"
+    # 最多等 120 秒（跟 `jtdt update` 的 HEALTH_WAIT_S 一樣）：全新安裝第一次啟動要編譯全部套件，
+    # Mac 上還要經過 LaunchServices，30 秒常常不夠 —— 服務其實正常，卻印出「未通過健康檢查」嚇到人
+    # （Mac 測試機 2026-11-27 全新安裝實際遇到）。每 15 秒說一聲還在等。
     local i=0
-    while [ $i -lt 30 ]; do
+    while [ $i -lt 120 ]; do
         if curl -fsS "$url" >/dev/null 2>&1; then
             ok "服務已上線：http://${ADVERTISED_HOST}:$BIND_PORT/"
             return 0
         fi
         i=$((i+1))
+        if [ $((i % 15)) -eq 0 ]; then
+            log "服務還在啟動中（已等 ${i} 秒；第一次啟動要準備套件，會比較久）..."
+        fi
         sleep 1
     done
-    warn "30 秒內未通過健康檢查，請執行：jtdt logs"
+    warn "120 秒內未通過健康檢查，請執行：jtdt logs"
     return 1
 }
 

@@ -200,9 +200,26 @@ def test_a_real_error_still_fails_at_once(harness):
     """反向對照：對方說「找不到這件作業」不是暫時的，重問幾次都一樣 —— 要立刻失敗。"""
     _, run_failing = harness
     fake = _Flaky(["run", "404", "run", "done"])
-    _, _, exc = run_failing(fake, C.JtlwError)
-    assert exc.status == 404, f"真正的原因被蓋掉了：{exc!r}"
+    _, _, exc = run_failing(fake, RuntimeError)
+    # 作業不見了（`job.expired` / 對方被重設）要講成使用者做得了下一步的話，原因留在 __cause__
+    assert str(exc) == C.MESSAGES["job_gone"], f"真正的原因被蓋掉了：{exc!r}"
+    assert getattr(exc.__cause__, "status", None) == 404
     assert fake.job_calls == 2, "不是暫時性的錯誤卻重試了"
+
+
+def test_an_expired_job_becomes_a_visible_failure(harness):
+    """對方回 status=expired（沒 ACK 超過保留時間）→ 看得到的失敗，不是一直輪詢。"""
+    _, run_failing = harness
+
+    class _Expired(_Flaky):
+        def job(self, remote_id):
+            self.job_calls += 1
+            return {"status": "expired", "progress": {}}
+
+    fake = _Expired([])
+    _, _, exc = run_failing(fake, RuntimeError)
+    assert str(exc) == C.MESSAGES["job_gone"]
+    assert fake.job_calls == 1
 
 
 def test_cancelling_during_an_outage_stops_the_job(harness, monkeypatch):

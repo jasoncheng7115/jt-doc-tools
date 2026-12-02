@@ -296,7 +296,7 @@ def test_several_receivers_leave_the_code_empty(book):
 
 def test_orgs_endpoint_reports_the_exact_match(client, auth_off, book):
     d = client.get(f"{BASE}/orgs", params={"q": "嘉禾"}).json()
-    assert {"name": "嘉禾市政府", "id": "Q1000000", "marks": [[0, 2]]} in d["orgs"] and d["exact"] == ""
+    assert {"name": "嘉禾市政府", "id": "Q1000000", "marks": [[0, 2]], "exchangeable": True} in d["orgs"] and d["exact"] == ""
     assert client.get(f"{BASE}/orgs", params={"q": "嘉禾市政府"}).json()["exact"] == "Q1000000"
     assert client.get(f"{BASE}/orgs", params={"q": "示範同名處"}).json()["exact"] == ""
     assert len(client.get(f"{BASE}/orgs", params={"q": "示範", "limit": 1}).json()["orgs"]) == 1

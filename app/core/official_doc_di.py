@@ -163,7 +163,8 @@ def _contact_lines(blocks: list[dict]) -> set[int]:
     return _contact_zone(blocks)
 
 
-def _ordered_letter(blocks: list[dict], codes: _Codes, notes: list) -> ET.Element:
+def _ordered_letter(blocks: list[dict], codes: _Codes, notes: list,
+                    attachments: Optional[list[str]] = None) -> ET.Element:
     root = ET.Element("函")
     contact = _contact_lines(blocks)
     meta = {b["key"]: str(b.get("value") or "").strip() for b in blocks if b.get("kind") == "meta"}
@@ -217,9 +218,13 @@ def _ordered_letter(blocks: list[dict], codes: _Codes, notes: list) -> ET.Elemen
         else:
             _sub(sec, "密等")
             _sub(sec, "解密條件或保密期限", v)
-    if "附件" in meta:
+    if "附件" in meta or attachments:
         att = _sub(root, "附件")
-        _sub(att, "文字", meta["附件"])
+        _sub(att, "文字", meta.get("附件") or "如附件")
+        if attachments:
+            # 交換包：附件檔以內部子集宣告的 NDATA 實體參照（ATTCH1、ATTCH2…）
+            _sub(att, "附件檔名", None,
+                 **{"附件名": " ".join(f"ATTCH{i}" for i in range(1, len(attachments) + 1))})
     return root
 
 
@@ -246,9 +251,10 @@ def _fill_body(root: ET.Element, blocks: list[dict], *, mode: str, start: int) -
     return body.unplaced
 
 
-def _letter(text: str, codes: _Codes, notes: list) -> ET.Element:
+def _letter(text: str, codes: _Codes, notes: list,
+            attachments: Optional[list[str]] = None) -> ET.Element:
     blocks = _blocks(text)
-    root = _ordered_letter(blocks, codes, notes)
+    root = _ordered_letter(blocks, codes, notes, attachments)
     unplaced = _fill_body(root, blocks, mode="letter", start=0)
     meta = {b["key"]: str(b.get("value") or "").strip() for b in blocks if b.get("kind") == "meta"}
     copies = _sub(root, "正本")
@@ -312,7 +318,8 @@ def _sign(text: str, notes: list) -> ET.Element:
 
 def build(text: str, mode: str, *, org_codes: Optional[dict] = None,
           lookup: Optional[Callable[[str], str]] = None,
-          book_available: bool = True) -> tuple[bytes, list[dict]]:
+          book_available: bool = True,
+          attachments: Optional[list[str]] = None) -> tuple[bytes, list[dict]]:
     """草稿文字 → (DI 檔的位元組, 注意事項 `[{code, args}]`)。
 
     `org_codes`：案件存著的「名稱 → 代碼」；`lookup(name) -> code`：照名稱查地址簿（名稱完全相同
@@ -322,7 +329,8 @@ def build(text: str, mode: str, *, org_codes: Optional[dict] = None,
                               "請用「複製純文字」貼進公文系統。")
     notes: list[dict] = []
     codes = _Codes(org_codes, lookup if book_available else None)
-    root = _letter(text, codes, notes) if mode == "letter" else _sign(text, notes)
+    root = (_letter(text, codes, notes, attachments) if mode == "letter"
+            else _sign(text, notes))
     if mode == "letter":
         if not book_available:
             notes.insert(0, {"code": "book_missing", "args": []})
@@ -333,8 +341,13 @@ def build(text: str, mode: str, *, org_codes: Optional[dict] = None,
         notes.append({"code": "placeholders", "args": [str(n)]})
     ET.indent(root, space="  ")
     body = ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    subset = ""
+    if attachments and mode == "letter":
+        decl = "".join(f'<!ENTITY ATTCH{i} SYSTEM "{n}" NDATA _X>\n'
+                       for i, n in enumerate(attachments, 1))
+        subset = " [\n" + decl + '<!NOTATION _X SYSTEM "">\n]'
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-           f'<!DOCTYPE {ROOTS[mode]} SYSTEM "{DTD_FILES[mode]}">\n' + body + "\n")
+           f'<!DOCTYPE {ROOTS[mode]} SYSTEM "{DTD_FILES[mode]}"{subset}>\n' + body + "\n")
     return xml.encode("utf-8"), notes
 
 
@@ -345,6 +358,8 @@ def validate(data: bytes, mode: str) -> tuple[bool, list[str]]:
     所在的位置解析；用檔案物件載入的話標籤集一個都讀不到，全部報「沒有宣告」。
     解析我們自己的 XML 時也不載外部實體、不連網路。"""
     from lxml import etree
+    if b"<!ENTITY" in data[:4096]:
+        return _validate_with_subset(data, mode)
     dtd = etree.DTD(str(DTD_DIR / DTD_FILES[mode]))
     parser = etree.XMLParser(load_dtd=False, no_network=True, resolve_entities=False)
     try:
@@ -353,6 +368,234 @@ def validate(data: bytes, mode: str) -> tuple[bool, list[str]]:
         return False, [str(e)[:200]]
     ok = dtd.validate(doc)
     return bool(ok), [str(e)[:200] for e in dtd.error_log.filter_from_errors()[:5]]
+
+
+def _validate_with_subset(data: bytes, mode: str) -> tuple[bool, list[str]]:
+    """有內部子集（交換包的附件實體）時：外部 DTD 物件看不到文件自己宣告的實體，
+    `附件名` 的 ENTITIES 會被當成沒宣告 —— 改成解析時一起驗，DTD 從 `di_dtd/` 讀。
+
+    **只拿來驗我們自己產生的檔**；不展開實體、不連網路（附件的 NDATA 實體本來就不會被讀）。"""
+    from lxml import etree
+    parser = etree.XMLParser(load_dtd=True, dtd_validation=True, no_network=True,
+                             resolve_entities=False)
+    base = (DTD_DIR / f"check.{mode}.di").as_uri()
+    try:
+        etree.fromstring(data, parser, base_url=base)
+    except etree.XMLSyntaxError as e:
+        # 錯誤訊息開頭帶著 DTD 在伺服器上的路徑 —— 拿掉，不外露
+        errs = ([str(x).replace(base, "")[:200] for x in parser.error_log.filter_from_errors()[:5]]
+                or [str(e).replace(base, "")[:200]])
+        return False, errs
+    return True, []
+
+
+# ------------------------------------------------------------------ 電子交換包（DI＋SW＋附件）
+#
+# 第二期（v1.17.58，2026-12-02 使用者：「做」）：企業用 WebjAgent（檔案管理局的網頁版收發模組，
+# 要工商憑證）發文時，上傳「DI 檔＋交換表單 SW 檔＋附件」或一個裝著它們的 zip。這裡產生那個 zip；
+# **不送交換中心、不接 WebjAgent** —— 上傳與簽章照樣由使用者在 WebjAgent 做。
+#
+# 規則（WebjAgent 使用注意事項、操作手冊；104 版 DTD）：
+# * DI、SW 一律 UTF-8（Big5 會出「0201-發文執行時發生錯誤」）。
+# * DI＋SW＋附件合計不可超過 2 MB，zip 也不可超過 2 MB。
+# * 附件在 DI 的內部子集宣告成 NDATA 實體（ATTCH1、ATTCH2…），`<附件檔名 附件名="ATTCH1 …"/>` 參照。
+# * SW 照 `104_roster_utf8.dtd`：每一位受文機關「全銜、機關代碼、（含附件）、本別」。
+#   官方實作範例的 SW 在全銜＋機關代碼後面多放了單位代碼，自己驗不過 DTD —— 這裡照 DTD 不照範例。
+# * **沒有機關代碼、或地址簿標 F / D（目前無法電子交換）的機關不放進 SW**，講出來要改寄紙本。
+#   代碼填錯會交換到別的機關，所以跟 DI 一樣不猜（名稱完全相同而且只有一筆才填）。
+
+SW_DTD = "104_roster_utf8.dtd"
+#: WebjAgent：DI＋SW＋附件合計、或 zip 本身，都不可超過 2 MB
+EXCHANGE_MAX_BYTES = 2 * 1024 * 1024
+EXCHANGE_MAX_ATTACHMENTS = 20
+#: 公文附件常見的格式；壓縮檔、執行檔不收（收文端多半擋，也避免夾帶）
+EXCHANGE_ATTACH_EXTS = (".pdf", ".odt", ".ods", ".odp", ".doc", ".docx", ".xls", ".xlsx",
+                        ".ppt", ".pptx", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".tif", ".tiff")
+_BAD_NAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\'<>&%\\/:*?|]')
+
+EXCHANGE_MESSAGES = {
+    "sign": "簽是機關內部的文件，不對外交換；電子交換包只做函。",
+    "no_recipient": "正本、副本裡沒有任何一個機關可以電子交換（都沒有機關代碼，或地址簿標示目前無法電子交換）。",
+    "too_big": "DI、交換表單與附件合計 {0}，超過 WebjAgent 的 2 MB 上限；請縮小附件，或在說明裡改附下載位址。",
+    "too_many": "附件最多 {0} 個。",
+    "bad_ext": "「{0}」不是公文附件常用的格式（收 PDF、ODF、Office、純文字、圖片）。",
+    "empty_file": "「{0}」是空的檔案。",
+}
+
+#: 每一位受文機關沒放進 SW 的原因（前端 `tr()` 用）
+RECIPIENT_REASONS = {
+    "no_code": "沒有對到機關代碼，請改寄紙本，或從地址簿挑選機關後再產生一次。",
+    "not_exchangeable": "機關地址簿標示目前無法電子交換，請改寄紙本。",
+    "internal": "本機關內部單位，不經電子交換。",
+    "duplicate": "跟前面的機關代碼相同，只放一次。",
+}
+
+
+class ExchangeError(ValueError):
+    """交換包做不出來（呼叫端回 400）。`code` 對 `EXCHANGE_MESSAGES`，`args` 是樣板參數。"""
+
+    def __init__(self, code: str, *args: str):
+        self.code, self.args_ = code, [str(a) for a in args]
+        super().__init__(EXCHANGE_MESSAGES[code].format(*self.args_))
+
+
+def _size_text(n: int) -> str:
+    return f"{n / 1048576:.2f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
+
+
+def attachment_name(name: str, used: set) -> str:
+    """附件檔名 → 放進 zip 與 DI 實體宣告的名稱：去掉路徑與 XML / 檔案系統不收的字元，
+    限長、不重複（不分大小寫）。副檔名不在 `EXCHANGE_ATTACH_EXTS` 的呼叫端先擋掉。"""
+    base = re.split(r"[\\/]", str(name or ""))[-1]
+    base = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub("", base)).strip()
+    stem, dot, ext = base.rpartition(".")
+    if not dot:
+        stem, ext = base, ""
+    ext = ("." + ext.lower()) if ext.strip() else ""
+    stem = stem[:60].strip(" .") or "附件"
+    cand, n = f"{stem}{ext}", 2
+    while cand.lower() in used:
+        cand = f"{stem}-{n}{ext}"
+        n += 1
+    used.add(cand.lower())
+    return cand
+
+
+def _recipients(text: str, codes: _Codes,
+                can_exchange: Callable[[str], bool]) -> list[dict]:
+    """草稿的正本、副本 → `[{name, kind, code, attached, included, reason}]`（照原文順序）。
+
+    正本空著時用受文者（只寫一個機關的話）。"""
+    blocks = _blocks(text)
+    meta = {b["key"]: str(b.get("value") or "").strip() for b in blocks if b.get("kind") == "meta"}
+    entries: list[tuple[str, str]] = [(n, "正本") for n in _names(meta.get("正本", ""))]
+    if not entries:
+        recv = _names(meta.get("受文者", ""))
+        if len(recv) == 1:
+            entries = [(recv[0], "正本")]
+    entries += [(n, "副本") for n in _names(meta.get("副本", ""))]
+    out: list[dict] = []
+    seen: set[str] = set()
+    for raw, kind in entries:
+        attached = bool(_ATTACHED_RE.search(raw))
+        name = _ATTACHED_RE.sub("", raw).strip()
+        if not name or od.PLACEHOLDER_RE.search(name):
+            continue
+        row = {"name": name, "kind": kind, "code": "", "attached": attached,
+               "included": False, "reason": ""}
+        if name.startswith("本"):
+            row["reason"] = "internal"
+        else:
+            row["code"] = codes(name)
+            if not row["code"]:
+                row["reason"] = "no_code"
+            elif not can_exchange(row["code"]):
+                row["reason"] = "not_exchangeable"
+            elif row["code"].lower() in seen:
+                row["reason"] = "duplicate"
+            else:
+                seen.add(row["code"].lower())
+                row["included"] = True
+        out.append(row)
+    return out
+
+
+def build_sw(recipients: list[dict], *, has_attachments: bool) -> bytes:
+    """交換表單（SW）。正本有附件時一律標含附件；副本只有原文寫了（含附件）的才標。"""
+    root = ET.Element("交換表單")
+    for r in recipients:
+        if not r.get("included"):
+            continue
+        _sub(root, "全銜", r["name"])
+        _sub(root, "機關代碼", r["code"])
+        if has_attachments and (r["kind"] == "正本" or r.get("attached")):
+            _sub(root, "含附件", "含附件")
+        kind = _sub(root, "本別")
+        _sub(kind, "收發處理本別", None, **{"代碼": r["kind"]})
+    ET.indent(root, space="  ")
+    body = ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<!DOCTYPE 交換表單 SYSTEM "{SW_DTD}">\n' + body + "\n").encode("utf-8")
+
+
+def validate_sw(data: bytes) -> tuple[bool, list[str]]:
+    from lxml import etree
+    dtd = etree.DTD(str(DTD_DIR / SW_DTD))
+    parser = etree.XMLParser(load_dtd=False, no_network=True, resolve_entities=False)
+    try:
+        doc = etree.fromstring(data, parser)
+    except etree.XMLSyntaxError as e:
+        return False, [str(e)[:200]]
+    ok = dtd.validate(doc)
+    return bool(ok), [str(e)[:200] for e in dtd.error_log.filter_from_errors()[:5]]
+
+
+def plan_exchange(text: str, mode: str, *, org_codes: Optional[dict] = None,
+                  lookup: Optional[Callable[[str], str]] = None,
+                  can_exchange: Optional[Callable[[str], bool]] = None,
+                  book_available: bool = True) -> list[dict]:
+    """產生之前先看：哪些機關會放進交換表單、哪些不會（與原因）。簽 → `ExchangeError("sign")`。"""
+    if mode != "letter":
+        raise ExchangeError("sign")
+    codes = _Codes(org_codes, lookup if book_available else None)
+    return _recipients(text, codes, can_exchange or (lambda _c: True))
+
+
+def build_exchange(text: str, mode: str, *, base: str,
+                   attachments: Optional[list[tuple[str, bytes]]] = None,
+                   org_codes: Optional[dict] = None,
+                   lookup: Optional[Callable[[str], str]] = None,
+                   can_exchange: Optional[Callable[[str], bool]] = None,
+                   book_available: bool = True) -> dict:
+    """草稿＋附件 → 交換包。回 `{zip, di_name, sw_name, files, recipients, notes, valid, errors, size}`。
+
+    檢查不過（簽、沒有可交換的機關、超過 2 MB、附件格式）→ `ExchangeError`。"""
+    import io
+    import zipfile
+
+    attachments = list(attachments or [])
+    if mode != "letter":
+        raise ExchangeError("sign")
+    if len(attachments) > EXCHANGE_MAX_ATTACHMENTS:
+        raise ExchangeError("too_many", str(EXCHANGE_MAX_ATTACHMENTS))
+    base = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub("", base or "")).strip(" .")[:60] or "公文"
+    di_name, sw_name = f"{base}.di", f"{base}.sw"
+    used = {di_name.lower(), sw_name.lower()}
+    files: list[tuple[str, bytes]] = []
+    for name, data in attachments:
+        shown = re.split(r"[\\/]", str(name or ""))[-1][:80]
+        if not str(name or "").lower().endswith(EXCHANGE_ATTACH_EXTS):
+            raise ExchangeError("bad_ext", shown)
+        if not data:
+            raise ExchangeError("empty_file", shown)
+        files.append((attachment_name(name, used), data))
+
+    recipients = plan_exchange(text, mode, org_codes=org_codes, lookup=lookup,
+                               can_exchange=can_exchange, book_available=book_available)
+    if not any(r["included"] for r in recipients):
+        raise ExchangeError("no_recipient")
+    di_data, notes = build(text, mode, org_codes=org_codes, lookup=lookup,
+                           book_available=book_available,
+                           attachments=[n for n, _d in files])
+    sw_data = build_sw(recipients, has_attachments=bool(files))
+    total = len(di_data) + len(sw_data) + sum(len(d) for _n, d in files)
+    if total > EXCHANGE_MAX_BYTES:
+        raise ExchangeError("too_big", _size_text(total))
+    ok_di, err_di = validate(di_data, mode)
+    ok_sw, err_sw = validate_sw(sw_data)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(di_name, di_data)
+        z.writestr(sw_name, sw_data)
+        for n, d in files:
+            z.writestr(n, d)
+    blob = buf.getvalue()
+    if len(blob) > EXCHANGE_MAX_BYTES:
+        raise ExchangeError("too_big", _size_text(len(blob)))
+    return {"zip": blob, "di_name": di_name, "sw_name": sw_name,
+            "files": [n for n, _d in files], "recipients": recipients, "notes": notes,
+            "valid": ok_di and ok_sw, "errors": err_di + err_sw, "size": total}
 
 
 # ------------------------------------------------------------------ 讀回 DI 檔（歷史案件的「上傳 DI 檔」）

@@ -5,11 +5,25 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (986 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (987 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.58] - 2026-12-02
+
+### Added (Official document drafting: e-exchange package)
+
+- Letters get an "E-exchange package" button under Electronic document: it packs the DI file, the exchange form (SW) and attachments into a zip for businesses that send documents with WebjAgent. It first lists every original and copy recipient with its agency code and whether it goes into the exchange form; recipients without a matched code, or marked in the agency address book as unable to exchange, are shown as needing a paper copy. You can add several attachments (PDF, ODF, Office, plain text, images); the total of DI, exchange form and attachments must stay within WebjAgent's 2 MB limit. The DI and SW files are generated and checked against the 104 DTD. It only creates the files and does not send anything.
+- API: `POST /tools/official-doc/exchange-plan`, `POST /tools/official-doc/exchange-package`.
+
+### Improved
+
+- The agency address book keeps each agency's status (STATUSCODE): agencies marked F or D are labelled "No e-exchange" in the picker instead of being dropped. Download the address book again to get the status.
+- After the new version has started successfully, `jtdt update` trims the install's git history to the current version only, so it no longer grows with every upgrade, and it no longer fetches tags. This takes effect from the next upgrade.
+- The one-line installer for macOS and Linux now waits up to 120 seconds for the health check and reports every 15 seconds, so slow first starts are no longer reported as failures.
+- Meeting transcription: when the speech service no longer has the job (for example after its retention period), the job fails with a message that the recording is still here and should be submitted again, instead of an error code.
 
 ## [1.17.57] - 2026-11-29
 

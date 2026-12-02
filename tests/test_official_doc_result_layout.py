@@ -213,7 +213,8 @@ _MEASURE = r"""(function(){
   // 格式那一行在寬的時候是 `display:contents`（沒有自己的方框）—— 用「不在藏起來的那一列裡」判斷
   out.kinds = Array.from(document.querySelectorAll('#odExportSec .od-xp-kind')).filter(function(k){
     return !k.closest('[hidden]'); }).map(function(k){
-    return Array.from(k.querySelectorAll('.btn')).map(R); });
+    // 藏起來的按鈕（例如簽沒有「電子交換包」）不算
+    return Array.from(k.querySelectorAll('.btn')).filter(function(b){ return !b.hidden; }).map(R); });
   // 每一列的標題與它右邊的第一個東西（控制項或格式名稱）
   out.pairs = Array.from(document.querySelectorAll('#odExportSec .od-xp-row')).filter(function(r){
     return !r.hidden; }).map(function(row){

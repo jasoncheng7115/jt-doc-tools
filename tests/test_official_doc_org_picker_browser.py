@@ -159,3 +159,49 @@ def test_the_di_preview_shows_three_views_and_downloads_the_same_file(live):  # 
     assert _js(send, "document.querySelector('[data-od-dl=\"di\"]').disabled && "
                      "document.getElementById('odDiPreview').disabled"), "沒有主旨卻還能匯出 DI"
     assert not errs, errs
+
+
+def test_the_exchange_package_dialog_lists_recipients_and_downloads_a_zip(live):  # noqa: F811
+    """電子交換包（v1.17.58）：接著上一條（同一頁、同一份函）。對話框列出受文機關與代碼，
+    加一個附件後下載，回來的是 zip、DI 通過檢查。"""
+    port, send, errs = live
+    # 上一條把「主旨：」拿掉了 —— 補回來
+    _js(send, """(function () { var d = document.getElementById('odDraft');
+        d.value = /^說明：/m.test(d.value) ? d.value.replace(/^說明：/m, '主旨：請回復資訊設備盤點結果。\\n說明：')
+                                         : '主旨：請回復資訊設備盤點結果。\\n' + d.value;
+        d.dispatchEvent(new Event('input')); return true; })()""")
+    assert _wait(send, "!document.getElementById('odXchg').hidden && "
+                       "!document.getElementById('odXchg').disabled", 10), "函要有「電子交換包」"
+    _js(send, "document.getElementById('odXchg').click(), true")
+    assert _wait(send, "!document.getElementById('odX').hidden", 30), "交換包對話框沒有打開"
+    rows = _js(send, "document.getElementById('odXRcpt').textContent")
+    assert "Q20000000B" in rows and "放進交換表單" in rows, rows
+    assert not _js(send, "document.getElementById('odXDownload').disabled")
+
+    # 加一個附件（DataTransfer 塞進檔案欄位，跟使用者選檔一樣觸發 change）
+    _js(send, """(function () { var dt = new DataTransfer();
+        dt.items.add(new File(['%PDF-1.4 demo'], '盤點清單.pdf', {type: 'application/pdf'}));
+        var inp = document.getElementById('odXFiles'); inp.files = dt.files;
+        inp.dispatchEvent(new Event('change')); return true; })()""")
+    assert _js(send, "document.querySelectorAll('#odXList li').length") == 1
+    assert "2.00 MB" in _js(send, "document.getElementById('odXSize').textContent")
+
+    got = _js(send, """(async function () {
+        var orig = window.fetch, got = null;
+        window.fetch = async function (u, o) {
+            var r = await orig(u, o);
+            if (String(u).indexOf('/exchange-package') >= 0) {
+                var b = new Uint8Array(await r.clone().arrayBuffer());
+                got = {status: r.status, pk: b[0] === 0x50 && b[1] === 0x4b,
+                       valid: r.headers.get('X-Jtdt-Di-Valid'), n: (o.body.getAll('attachments') || []).length};
+            }
+            return r; };
+        document.getElementById('odXDownload').click();
+        for (var i = 0; i < 150 && got === null; i++) await new Promise(function (r) { setTimeout(r, 100); });
+        window.fetch = orig;
+        return got; })()""")
+    assert got and got["status"] == 200 and got["pk"] and got["valid"] == "1" and got["n"] == 1, got
+
+    _js(send, "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})), true")
+    assert _js(send, "document.getElementById('odX').hidden")
+    assert not errs, errs

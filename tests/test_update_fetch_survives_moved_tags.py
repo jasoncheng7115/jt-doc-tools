@@ -13,12 +13,12 @@
 也就是**每一台用 git 安裝的機器都再也更新不了**，而且看不出原因是標籤。
 （實測：不帶 `--tags` 的 fetch 回 0，帶 `--force` 的也回 0。）
 
-## 判準
+## 判準（v1.17.58 起）
 
-* 拉標籤時**一定要帶 `--force`** —— 標籤本來就會動（重新打過的 release、
-  上游改寫歷史）。
-* **分支是必要的、標籤是附加的**：分支拉不到才算失敗；標籤拉不到只警告。
-  升級真正需要的只有 `origin/main`。
+* 升級**不拉標籤**：每個 fetch 都帶 `--no-tags`（連自動跟隨的也不拉），
+  移動過的標籤從此擋不到升級。標籤指著舊 commit，拉一次就把整段歷史帶回來，
+  客戶的 `.git` 因此越來越大（上課機 219 MB）。
+* 萬一哪天又要拉標籤：**一定要帶 `--force`**，而且要跟分支分開拉、失敗只警告。
 """
 from __future__ import annotations
 
@@ -46,30 +46,18 @@ def _fetch_calls() -> list[list[str]]:
     return out
 
 
-def test_tags_are_fetched_with_force():
+def test_no_fetch_pulls_tags_without_force():
     calls = _fetch_calls()
     assert calls, "找不到任何 git fetch 呼叫 —— 這條檢查的判準失效了"
-    tagged = [c for c in calls if "--tags" in c]
-    assert tagged, "沒有任何一個 fetch 帶 --tags"
-    for c in tagged:
-        assert "--force" in c, (
-            "拉標籤沒帶 --force —— 上游改寫過歷史時 git 會回 "
-            "`would clobber existing tag` 並以離開碼 1 結束，"
-            "於是每一台既有安裝都更新不了")
+    for c in calls:
+        if "--tags" in c:
+            assert "--force" in c, (
+                "拉標籤沒帶 --force —— 上游改寫過歷史時 git 會回 "
+                "`would clobber existing tag` 並以離開碼 1 結束，"
+                "於是每一台既有安裝都更新不了")
 
 
-def test_a_failed_tag_fetch_does_not_abort_the_upgrade():
-    """標籤拉不到只能警告。判準：**分支與標籤要分成兩次 fetch**。
-
-    合在一起的話，標籤的失敗就等於整個 fetch 的失敗 —— 無法只警告。
-    """
-    calls = _fetch_calls()
-    plain = [c for c in calls if "--tags" not in c]
-    assert plain, (
-        "只有一個帶 --tags 的 fetch —— 分支與標籤要分開拉，"
-        "否則標籤出問題時會把升級一起擋掉")
-    src = CLI.read_text(encoding="utf-8")
-    i = src.index('"--tags", "--force"')
-    after = src[i:i + 500]
-    assert "svc_start()" not in after.split("return")[0], (
-        "標籤 fetch 失敗之後看起來仍然走了還原流程 —— 它應該只印警告")
+def test_every_fetch_skips_tags():
+    """標籤會把舊歷史拉回來，也會被移動過的標籤擋住 —— 升級只要 origin/main。"""
+    for c in _fetch_calls():
+        assert "--no-tags" in c, f"這個 fetch 沒帶 --no-tags：{c}"

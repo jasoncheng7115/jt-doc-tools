@@ -104,6 +104,10 @@ MESSAGES: dict[str, str] = {
     # 對方要的是 `zh-Hant`，回 400 `invalid_request`、欄位 `language`）。
     # 原本畫面上印的是 `jtlw 回報：invalid_request（欄位 language）` —— 使用者看不懂，
     # 也不知道改選「自動判斷」就能送出去。
+    # `job.expired`（INTERFACE-SETTLED 第二節第 2 條）：沒 ACK 的作業過了保留時間會被對方清掉。
+    # 我們輪詢時碰到「作業不見了」或狀態是 expired，**要變成看得到的失敗**，而且講出下一步
+    # （錄音還在我們這裡，重送就好；重送用同一把 Idempotency-Key 也不會變成兩件）。
+    "job_gone": "JTLW 找不到這件作業了（可能超過保留時間被清掉，或語音服務的資料被重設）。錄音還在這裡，請重新送一次。",
     "language_rejected": "語音服務不接受這個語言設定 —— 請改選「自動判斷」再送一次；一直發生的話，請管理員確認語音服務支援哪些語言。",
     # 補專有名詞、只重跑校正（v1.16.41）。**每一句都要講得出下一步** —— 能不能重跑
     # 使用者自己判斷不了（到期時間、有沒有校正這一步都是伺服器端才知道的事）。
@@ -122,6 +126,13 @@ MESSAGES: dict[str, str] = {
 #: 對方退回錯寫法時 `details.reason` 的代碼（v2.28）
 _VARIANT_REASONS = frozenset({"variants_need_single_term", "variant_is_a_glossary_term",
                               "ambiguous_variant"})
+
+
+def is_job_gone(exc: "JtlwError") -> bool:
+    """對方說這件作業不存在了（404 / `not_found` / 過期）。"""
+    return (getattr(exc, "status", None) == 404
+            or str(getattr(exc, "code", "") or "") in ("not_found", "job_not_found", "expired",
+                                                       "job_expired"))
 
 
 def describe_error(code: str, *, field: str = "", retryable: bool = False,

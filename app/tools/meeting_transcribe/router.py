@@ -993,8 +993,16 @@ def _wait_until_done(job, client, remote_id: str, *, total_ms: Optional[float] =
             raise RuntimeError("已取消")
         time.sleep(wait)
         wait = min(_POLL_MAX, wait * 1.5)
-        info = _through_outage(job, client, remote_id, lambda: client.job(remote_id))
+        try:
+            info = _through_outage(job, client, remote_id, lambda: client.job(remote_id))
+        except jtlw_client.JtlwError as exc:
+            if jtlw_client.is_job_gone(exc):
+                logger.warning("JTLW 作業 %s 不見了（%s）", remote_id, exc)
+                raise RuntimeError(jtlw_client.MESSAGES["job_gone"]) from exc
+            raise
         status = str(info.get("status") or "")
+        if status == "expired":
+            raise RuntimeError(jtlw_client.MESSAGES["job_gone"])
         # 進度照轉就好，不要自己再加密（對方最多每 5 秒一筆）
         pct = _percent(info)
         if pct is not None:
@@ -1031,8 +1039,13 @@ def _finish_job(job, client, upload_id: str, meta: dict, remote_id: str, status:
     job.message = "取回逐字稿"
     job.progress = 0.96
     got: dict[str, int] = {}
-    segments = _assemble(client, remote_id, got,
-                         call=lambda f: _through_outage(job, client, remote_id, f))
+    try:
+        segments = _assemble(client, remote_id, got,
+                             call=lambda f: _through_outage(job, client, remote_id, f))
+    except jtlw_client.JtlwError as exc:
+        if jtlw_client.is_job_gone(exc):
+            raise RuntimeError(jtlw_client.MESSAGES["job_gone"]) from exc
+        raise
     if not segments:
         raise RuntimeError(jtlw_client.MESSAGES["empty_result"])
 

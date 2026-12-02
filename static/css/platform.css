@@ -1581,6 +1581,7 @@ input.field.op-input.fh-input { padding-right: 62px; }
 .jt-select-panel.op-panel { min-width: 0; max-width: calc(100vw - 32px); }
 .jt-select-option.op-opt { display: flex; align-items: baseline; gap: 12px; padding-right: 10px; }
 .jt-select-option.op-active { background: #f1f5f9; }
+.op-noex { flex: none; font-size: 11.5px; line-height: 1.5; padding: 0 6px; border-radius: 999px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; white-space: nowrap; }
 mark.op-hl { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; box-shadow: 0 0 0 1px #fcd34d inset; }
 .op-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .op-code { flex: none; font-size: 11.5px; color: #94a3b8; font-variant-numeric: tabular-nums; letter-spacing: .02em; }

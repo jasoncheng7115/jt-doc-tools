@@ -827,6 +827,11 @@
         const li = el('li');
         li.appendChild(marked('od-org-id', o.orgId || '—', o.orgId ? o.idMarks : []));
         li.appendChild(marked('', o.orgName, o.nameMarks));
+        if (o.exchangeable === false) {
+          const nx = el('span', 'op-noex', tr('無法電子交換') + ' (' + (o.status || '') + ')');
+          nx.title = tr('機關地址簿標示這個機關目前無法電子交換，請改寄紙本。');
+          li.appendChild(nx);
+        }
         orgsEl.appendChild(li);
       });
     } catch (e) {

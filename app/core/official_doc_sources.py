@@ -821,6 +821,18 @@ def _build_templates(raw: bytes, staging: Path) -> dict:
 
 _NAME_KEYS = ("orgname", "org_name", "name", "機關名稱", "機關全銜", "全銜")
 _ID_KEYS = ("orgid", "org_id", "id", "機關代碼", "代碼")
+_STATUS_KEYS = ("statuscode", "status_code", "status", "狀態")
+
+#: 地址簿的 STATUSCODE：T＝可以電子交換；F、D＝目前不能電子交換。
+#: 公開資料對 F / D 的說法不一（一說 D 暫時停用、F 已撤銷憑證；一說 F 暫停、D 停止），
+#: 兩種說法都是「不能交換」，所以這裡只認這一件事，畫面也只講「目前無法電子交換」。
+#: 機關本身還在（紙本照寄），所以不從地址簿濾掉，只標出來、交換表單（SW）不放。
+NOT_EXCHANGEABLE = frozenset({"F", "D"})
+
+
+def _status_of(v: Any) -> str:
+    t = str(v).strip().upper() if isinstance(v, (str, int)) else ""
+    return t if re.fullmatch(r"[A-Z]", t) else ""
 
 
 def _decode_text(raw: bytes) -> str:
@@ -858,9 +870,9 @@ def _rows_from_json(text: str) -> list[tuple[Any, Any]]:
     out = []
     for r in rows:
         if isinstance(r, dict):
-            out.append((_pick(r, _ID_KEYS), _pick(r, _NAME_KEYS)))
+            out.append((_pick(r, _ID_KEYS), _pick(r, _NAME_KEYS), _pick(r, _STATUS_KEYS)))
         else:
-            out.append((None, None))
+            out.append((None, None, None))
     return out
 
 
@@ -875,6 +887,7 @@ def _rows_from_csv(text: str) -> list[tuple[Any, Any]]:
     low = [h.strip().lower() for h in header]
     name_i = next((low.index(k) for k in _NAME_KEYS if k in low), None)
     id_i = next((low.index(k) for k in _ID_KEYS if k in low), None)
+    st_i = next((low.index(k) for k in _STATUS_KEYS if k in low), None)
     if name_i is None:
         raise SourceDataError("看不出是地址簿：找不到機關名稱欄位（ORGNAME）")
     out = []
@@ -883,7 +896,8 @@ def _rows_from_csv(text: str) -> list[tuple[Any, Any]]:
             if not row:
                 continue
             out.append((row[id_i] if id_i is not None and id_i < len(row) else None,
-                        row[name_i] if name_i < len(row) else None))
+                        row[name_i] if name_i < len(row) else None,
+                        row[st_i] if st_i is not None and st_i < len(row) else None))
     except csv.Error:
         raise SourceDataError("CSV 格式不正確") from None
     return out
@@ -901,7 +915,7 @@ def _build_address_book(raw: bytes, staging: Path) -> dict:
     seen_ids: set[str] = set()
     seen_names: set[str] = set()
     no_name = 0
-    for oid, oname in rows:
+    for oid, oname, ostatus in rows:
         name = _clean_text(oname, 200) if isinstance(oname, (str, int)) else ""
         if not name:
             no_name += 1
@@ -914,7 +928,7 @@ def _build_address_book(raw: bytes, staging: Path) -> dict:
         elif name in seen_names:
             continue
         seen_names.add(name)
-        orgs.append([org_id, name])
+        orgs.append([org_id, name, _status_of(ostatus)])
     if not orgs:
         raise SourceDataError("看不出是地址簿：沒有任何一筆有機關名稱")
     atomic_json.write_json(staging / "orgs.json",
@@ -967,7 +981,10 @@ def _forget_caches(sid: str) -> None:
 
 
 def _org_index(sid: str) -> Optional[tuple]:
-    """地址簿的搜尋索引：(代碼, 名稱, 正規化名稱, 正規化代碼) 四個平行串列。"""
+    """地址簿的搜尋索引：(代碼, 名稱, 正規化名稱, 正規化代碼, 狀態) 五個平行串列。
+
+    v1.17.58 之前存的 `orgs.json` 每筆只有兩欄（沒有狀態）→ 狀態當空字串（不知道），
+    下次重新下載地址簿就有了。"""
     p = _source_dir(sid) / "current" / "orgs.json"
     stamp = _stamp(p)
     key = ("orgidx", sid)
@@ -986,18 +1003,20 @@ def _org_index(sid: str) -> Optional[tuple]:
         return None
     if not isinstance(orgs, list):
         return None
-    ids, names, norms, nids = [], [], [], []
+    ids, names, norms, nids, stats = [], [], [], [], []
     for row in orgs:
-        if not (isinstance(row, list) and len(row) == 2):
+        if not (isinstance(row, list) and len(row) in (2, 3)):
             continue
         oid, name = str(row[0] or ""), str(row[1] or "")
+        status = _status_of(row[2]) if len(row) == 3 else ""
         if not name:
             continue
         ids.append(oid)
         names.append(name)
         norms.append(cjk_fts.normalize(name))
         nids.append(oid.lower())
-    idx = (ids, names, norms, nids)
+        stats.append(status)
+    idx = (ids, names, norms, nids, stats)
     with _CACHE_LOCK:
         _CACHE[key] = (stamp, idx)
     return idx
@@ -1142,7 +1161,7 @@ def search_orgs_page(q: str, limit: int = 20) -> dict:
         idx = _org_index(s["id"])
         if not idx:
             continue
-        ids, names, norms, nids = idx
+        ids, names, norms, nids, stats = idx
         hits = [i for i, n in enumerate(norms) if first in n]
         for t in terms[1:]:
             hits = [i for i in hits if t in norms[i]]
@@ -1159,12 +1178,13 @@ def search_orgs_page(q: str, limit: int = 20) -> dict:
             exact = 0 if (n == joined or nids[i] == first) else 1
             sub = 1 if len(ids[i] or "") > 10 else 0
             prefix = 0 if n.startswith(first) else 1
-            found.append((exact, sub, prefix, len(n), len(ids[i]), n, ids[i], names[i]))
+            found.append((exact, sub, prefix, len(n), len(ids[i]), n, ids[i], names[i], stats[i]))
     found.sort()
     out = []
     for r in found[:limit]:
-        oid, name = r[6], r[7]
-        item = {"orgId": oid, "orgName": name, "nameMarks": match_marks(name, terms)}
+        oid, name, status = r[6], r[7], r[8]
+        item = {"orgId": oid, "orgName": name, "nameMarks": match_marks(name, terms),
+                "status": status, "exchangeable": status not in NOT_EXCHANGEABLE}
         # 只打一個詞、比對到代碼開頭時，代碼前面那一段也標出來
         item["idMarks"] = (match_marks(oid, [first])[:1]
                            if single and cjk_fts.normalize(oid or "").startswith(first) else [])
@@ -1173,7 +1193,7 @@ def search_orgs_page(q: str, limit: int = 20) -> dict:
 
 
 def _org_maps(sid: str) -> Optional[tuple[dict, dict]]:
-    """(正規化名稱 → 代碼集合, 正規化代碼 → 正規化名稱)，跟著 `_org_index` 一起失效。"""
+    """(正規化名稱 → 代碼集合, 正規化代碼 → 正規化名稱, 正規化代碼 → 狀態)，跟著 `_org_index` 一起失效。"""
     idx = _org_index(sid)
     if not idx:
         return None
@@ -1182,15 +1202,17 @@ def _org_maps(sid: str) -> Optional[tuple[dict, dict]]:
         hit = _CACHE.get(key)
         if hit and hit[0] is idx:
             return hit[1]
-    ids, _names, norms, nids = idx
+    ids, _names, norms, nids, _stats = idx
     by_name: dict[str, set] = {}
     by_code: dict[str, str] = {}
-    for oid, norm, nid in zip(ids, norms, nids):
+    status_of: dict[str, str] = {}
+    for oid, norm, nid, st in zip(ids, norms, nids, _stats):
         if not oid:
             continue
         by_name.setdefault(norm, set()).add(oid)
         by_code.setdefault(nid, norm)
-    maps = (by_name, by_code)
+        status_of.setdefault(nid, st)
+    maps = (by_name, by_code, status_of)
     with _CACHE_LOCK:
         _CACHE[key] = (idx, maps)
     return maps
@@ -1228,6 +1250,23 @@ def org_code_matches(name: str, code: str) -> bool:
         if maps and maps[1].get(nid) == norm:
             return True
     return False
+
+
+def org_status(code: str) -> str:
+    """地址簿裡這個代碼的 STATUSCODE（`T` / `F` / `D`…）；查不到或舊格式沒有狀態 → 空字串。"""
+    if not isinstance(code, str) or not code.strip():
+        return ""
+    nid = code.strip().lower()
+    for s in _enabled_installed(KIND_ADDRESS_BOOK):
+        maps = _org_maps(s["id"])
+        if maps and nid in maps[2]:
+            return maps[2][nid]
+    return ""
+
+
+def can_exchange(code: str) -> bool:
+    """這個代碼目前能不能電子交換：地址簿標 F / D 的不行；狀態不知道（舊格式）當作可以。"""
+    return org_status(code) not in NOT_EXCHANGEABLE
 
 
 def address_book_info() -> dict:

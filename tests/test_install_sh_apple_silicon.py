@@ -81,6 +81,22 @@ def test_the_health_check_does_not_trip_over_the_linux_only_service_file():
     assert "OK 服務已上線" in out.stdout, "macOS 要真的做健康檢查，不是跳過"
 
 
+def test_the_health_check_waits_long_enough_for_a_slow_first_start():
+    """第一次啟動要準備套件（Mac 還要經過 LaunchServices）：40 秒才起來也要算成功，中途說還在等
+    （Mac 測試機 2026-11-27 全新安裝：30 秒就印「未通過健康檢查」，服務其實正常）。"""
+    script = (
+        "set -euo pipefail\n"
+        'log() { echo "LOG $*"; }\nok() { echo "OK $*"; }\nwarn() { echo "WARN $*"; }\n'
+        'N=0\ncurl() { N=$((N+1)); [ $N -ge 40 ]; }\nsleep() { :; }\n'
+        'PLATFORM=macos\nBIND_PORT=8765\nADVERTISED_HOST=127.0.0.1\n'
+        f"{_fn('health_check')}\nhealth_check\n"
+    )
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "OK 服務已上線" in out.stdout and "WARN" not in out.stdout
+    assert "已等 15 秒" in out.stdout and "已等 30 秒" in out.stdout, "等的時候要說一聲"
+
+
 def test_linux_without_the_service_file_still_skips_the_check(tmp_path):
     """反向對照：Linux 沒有 systemd 單元（容器）時照舊跳過。"""
     script = (

@@ -466,6 +466,25 @@ a.od-ref-title:hover { text-decoration:underline; }
 .od-di-xml .x-text { color:#e2e8f0; }
 .od-di-xml .x-ent { color:#f472b6; }
 .od-di-xml .x-todo { background:rgba(251, 191, 36, .25); color:#fde68a; border-radius:3px; }
+/* 電子交換包：同一種卡片，內容是三個區塊 */
+.od-x-card { height:auto; max-height:min(88vh, 900px); width:min(820px, 100%); }
+.od-x-body { padding:16px; display:flex; flex-direction:column; gap:14px; }
+.od-x-sec { background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+.od-x-sec h4 { margin:0 0 8px; font-size:14px; color:#0f172a; }
+.od-x-rcpt th { width:auto; }
+.od-x-rcpt td.ok { color:#166534; }
+.od-x-rcpt td.no { color:#92400e; }
+.od-x-paper { margin:8px 0 0; font-size:13px; color:#92400e; }
+.od-x-pick { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.od-x-size { font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.od-x-size.over { color:#b91c1c; font-weight:600; }
+.od-x-files { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
+.od-x-files li { display:flex; align-items:center; gap:8px; font-size:13px; padding:4px 8px; background:#f8fafc;
+                 border:1px solid #eef1f5; border-radius:6px; }
+.od-x-files .fn { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.od-x-files .fs { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.od-x-note { margin:8px 0 0; font-size:12.5px; }
+.od-x-steps { margin:0; padding-left:20px; font-size:13px; line-height:1.7; color:#334155; }
 @media (max-width: 640px) {
   .od-di { padding:0; }
   .od-di-card { height:100vh; border-radius:0; }
@@ -1309,6 +1328,8 @@ a.od-ref-title:hover { text-decoration:underline; }
                   data-title="{{ tr('政府電子公文的本文檔（DI，XML 格式）：匯入機關的公文系統後，照常取號、簽核、發文') }}">{{ icon('download', size=16) }} <span>{{ tr('DI 檔') }}</span></button>
           <button type="button" class="btn btn-secondary" id="odDiPreview"
                   data-title="{{ tr('打開檢視器，看 DI 檔裡每個欄位放了什麼') }}">{{ icon('eye', size=16) }} <span>{{ tr('匯出預覽') }}</span></button>
+          <button type="button" class="btn btn-secondary" id="odXchg"
+                  data-title="{{ tr('DI 檔、交換表單（SW）與附件打包成 zip，用 WebjAgent 發文') }}">{{ icon('archive', size=16) }} <span>{{ tr('電子交換包') }}</span></button>
         </div>
       </div>
       {% if workspace_enabled(request) %}
@@ -1360,6 +1381,51 @@ a.od-ref-title:hover { text-decoration:underline; }
     <span data-ic="check">{{ icon('check', size=14) }}</span>
     <span data-ic="warn">{{ icon('warn', size=14) }}</span>
   </template>
+</div>
+
+{# 電子交換包（DI 第二期，v1.17.58）：DI＋交換表單 SW＋附件打包成 zip，給用 WebjAgent 發文的企業。
+   先列出正本、副本每一個機關會不會放進交換表單（沒有代碼、地址簿標示無法電子交換的要改寄紙本），
+   再挑附件、下載。合計不可超過 2 MB（WebjAgent 的上限）。 #}
+<div class="od-di" id="odX" hidden>
+  <div class="od-di-card od-x-card" role="dialog" aria-modal="true" aria-labelledby="odXTitle">
+    <div class="od-di-head">
+      <h3 id="odXTitle">{{ icon('archive', size=18) }} <span>{{ tr('電子交換包') }}</span></h3>
+      <span class="od-di-name">{{ tr('DI 檔＋交換表單（SW）＋附件') }}</span>
+      <button type="button" class="od-di-x" id="odXClose" title="{{ tr('關閉') }}" aria-label="{{ tr('關閉') }}">{{ icon('close', size=18) }}</button>
+    </div>
+    <div class="od-di-body od-x-body">
+      <section class="od-x-sec">
+        <h4>{{ tr('受文機關') }}</h4>
+        <table class="od-di-fields od-x-rcpt">
+          <thead><tr><th>{{ tr('機關') }}</th><th>{{ tr('本別') }}</th><th>{{ tr('機關代碼') }}</th><th>{{ tr('交換表單') }}</th></tr></thead>
+          <tbody id="odXRcpt"></tbody>
+        </table>
+        <p class="od-x-paper" id="odXPaper" hidden></p>
+      </section>
+      <section class="od-x-sec">
+        <h4>{{ tr('附件') }}</h4>
+        <div class="od-x-pick">
+          <label class="btn btn-secondary btn-small" for="odXFiles">{{ icon('paperclip', size=15) }} <span>{{ tr('加入附件') }}</span></label>
+          <input type="file" id="odXFiles" multiple class="od-offscreen">
+          <span class="od-x-size" id="odXSize"></span>
+        </div>
+        <ul class="od-x-files" id="odXList"></ul>
+        <p class="muted od-x-note">{{ tr('收 PDF、ODF、Office、純文字與圖片；DI、交換表單與附件合計不可超過 2 MB。附件太大時，請在說明裡改附下載位址。') }}</p>
+      </section>
+      <section class="od-x-sec">
+        <h4>{{ tr('怎麼發文') }}</h4>
+        <ol class="od-x-steps">
+          <li>{{ tr('用工商憑證登入 WebjAgent（檔案管理局的網頁版公文收發模組）。') }}</li>
+          <li>{{ tr('「公文資料夾 → 公文發送」：先選 DI 檔上傳，再選交換表單（SW）與附件，按發文；也可以直接上傳這個 zip。') }}</li>
+          <li>{{ tr('發文後 24～72 小時內到「發文匣」確認全部機關都已確認；沒有確認的改寄紙本。') }}</li>
+        </ol>
+      </section>
+    </div>
+    <div class="od-di-foot">
+      <span class="muted od-di-hint">{{ tr('只產生檔案，不會替你送出公文。') }}</span>
+      <button type="button" class="btn btn-primary" id="odXDownload">{{ icon('download', size=16) }} <span>{{ tr('下載交換包') }}</span></button>
+    </div>
+  </div>
 </div>
 {% endblock %}
 
@@ -3495,6 +3561,9 @@ a.od-ref-title:hover { text-decoration:underline; }
       b.disabled = !ok;
       b.title = ok ? (b.dataset.title || '') : tr('找不到「主旨：」那一行，產生不了 DI 檔（主旨是必填欄位）。');
     });
+    // 交換包只做函（簽是機關內部的文件，不對外交換）
+    var xb = el('odXchg');
+    if (xb) xb.hidden = !result || result.mode !== 'letter';
   }
 
   function diIcon(name) {
@@ -3843,6 +3912,152 @@ a.od-ref-title:hover { text-decoration:underline; }
   el('odDiCopy').addEventListener('click', async function () {
     try { await navigator.clipboard.writeText(diXml); toast(tr('已複製 XML'), 'ok'); }
     catch (e) { showAlert(tr('瀏覽器不讓網頁寫入剪貼簿，請在「XML 原始碼」裡自己選取複製。')); }
+  });
+
+  // ---------------------------------------------------------------- 電子交換包（DI＋SW＋附件）
+  //
+  // `/exchange-plan` 先列出哪些機關會放進交換表單、哪些要改寄紙本；挑好附件後 `/exchange-package`
+  // 下載 zip。檔案只在下載那一次送到伺服器，不留。
+  var xBox = el('odX'), xFiles = [], xPlan = null, xLastFocus = null;
+  function xSize(n) {
+    return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+  function xFill(tpl, args) {
+    var t = tr(tpl || '');
+    (args || []).forEach(function (a, i) { t = t.replace('{' + i + '}', a); });
+    return t;
+  }
+  function renderXFiles() {
+    var list = el('odXList');
+    list.replaceChildren();
+    var total = 0;
+    xFiles.forEach(function (f, i) {
+      total += f.size;
+      var li = mk('li');
+      var fn = mk('span', 'fn', f.name);
+      fn.dataset.i18n = 'skip';
+      li.appendChild(fn);
+      li.appendChild(mk('span', 'fs', xSize(f.size)));
+      var rm = mk('button', 'od-di-x');
+      rm.type = 'button';
+      rm.title = tr('移除');
+      rm.setAttribute('aria-label', tr('移除'));
+      rm.textContent = '×';
+      rm.addEventListener('click', function () { xFiles.splice(i, 1); renderXFiles(); });
+      li.appendChild(rm);
+      list.appendChild(li);
+    });
+    var max = (xPlan && xPlan.max_bytes) || 2097152;
+    var sz = el('odXSize');
+    sz.textContent = xFiles.length
+      ? tr('附件 {0} 個，合計 {1} / 上限 {2}').replace('{0}', xFiles.length)
+          .replace('{1}', xSize(total)).replace('{2}', xSize(max))
+      : '';
+    sz.classList.toggle('over', total > max);
+  }
+  function renderXPlan(d) {
+    var tb = el('odXRcpt');
+    tb.replaceChildren();
+    var paper = [];
+    (d.recipients || []).forEach(function (r) {
+      var tr_ = mk('tr');
+      var nm = mk('td', '', r.name);
+      nm.dataset.i18n = 'skip';
+      tr_.appendChild(nm);
+      tr_.appendChild(mk('td', '', tr(r.kind)));
+      var cd = mk('td', '', r.code || '—');
+      cd.dataset.i18n = 'skip';
+      tr_.appendChild(cd);
+      var st = mk('td', r.included ? 'ok' : 'no');
+      st.appendChild(diIcon(r.included ? 'check' : 'warn'));
+      st.appendChild(document.createTextNode(' ' + (r.included ? tr('放進交換表單')
+        : tr((d.reasons || {})[r.reason] || r.reason))));
+      tr_.appendChild(st);
+      tb.appendChild(tr_);
+      if (!r.included && (r.reason === 'no_code' || r.reason === 'not_exchangeable')) paper.push(r.name);
+    });
+    var pp = el('odXPaper');
+    pp.hidden = !paper.length;
+    pp.textContent = paper.length ? tr('要改寄紙本：{0}').replace('{0}', paper.join('、')) : '';
+    var ok = (d.recipients || []).some(function (r) { return r.included; });
+    var dl = el('odXDownload');
+    dl.disabled = !ok;
+    dl.title = ok ? '' : xFill((d.messages || {}).no_recipient);
+  }
+  function closeX() {
+    xBox.hidden = true;
+    if (xLastFocus && xLastFocus.focus) xLastFocus.focus();
+  }
+  async function xError(r, fallback) {
+    try {
+      var j = await r.clone().json();
+      var det = j && j.detail;
+      if (det && typeof det === 'object' && det.code) {
+        var tpl = (xPlan && xPlan.messages && xPlan.messages[det.code]) || det.message;
+        return xFill(tpl, det.args);
+      }
+    } catch (e) { /* 交給共用的訊息 */ }
+    return window.friendlyServerError(r, fallback);
+  }
+  el('odXchg').addEventListener('click', async function () {
+    var btn = el('odXchg');
+    if (btn.disabled) return;
+    var done = busy(btn, tr('檢查中…'));
+    try {
+      var r = await postJson('/exchange-plan', { text: el('odDraft').value, case_id: caseId });
+      if (!r.ok) throw new Error(await xError(r, tr('產生交換包失敗')));
+      xPlan = await r.json();
+      el('odXFiles').accept = (xPlan.exts || []).join(',');
+      renderXPlan(xPlan);
+      renderXFiles();
+      xLastFocus = document.activeElement;
+      xBox.hidden = false;
+      el('odXClose').focus();
+    } catch (e) { showAlert((e && e.message) || tr('產生交換包失敗')); }
+    finally { done(); }
+  });
+  el('odXFiles').addEventListener('change', function (e) {
+    var max = (xPlan && xPlan.max_files) || 20;
+    Array.prototype.forEach.call(e.target.files || [], function (f) {
+      if (xFiles.length < max) xFiles.push(f);
+    });
+    e.target.value = '';
+    renderXFiles();
+  });
+  el('odXClose').addEventListener('click', closeX);
+  xBox.addEventListener('click', function (e) { if (e.target === xBox) closeX(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !xBox.hidden) { e.preventDefault(); closeX(); }
+  });
+  el('odXDownload').addEventListener('click', async function () {
+    var btn = el('odXDownload');
+    if (btn.disabled) return;
+    warnTodo();
+    var done = busy(btn, tr('打包中…'));
+    try {
+      var fd = new FormData();
+      fd.append('case_id', caseId || '');
+      fd.append('text', el('odDraft').value);
+      fd.append('title', (result && result.title) || '');
+      xFiles.forEach(function (f) { fd.append('attachments', f, f.name); });
+      var r = await fetch(BASE + '/exchange-package', { method: 'POST', body: fd });
+      if (!r.ok) throw new Error(await xError(r, tr('產生交換包失敗')));
+      var blob = await r.blob();
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = nameFrom(r) || 'exchange.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      if (r.headers.get('X-Jtdt-Di-Valid') === '0') {
+        showAlert(tr('交換包已下載，但 DI 或交換表單沒有通過格式檢查，請先用「匯出預覽」看哪裡有問題。'));
+      } else {
+        toast(tr('已下載交換包'), 'ok');
+      }
+    } catch (e) { showAlert((e && e.message) || tr('產生交換包失敗')); }
+    finally { done(); }
   });
 
   el('odCopy').addEventListener('click', async function () {

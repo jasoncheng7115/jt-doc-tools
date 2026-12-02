@@ -165,7 +165,7 @@ def test_orgs_suggestions(client, auth_off, org_data):
     # `exact`：名稱完全相同而且只有一筆時的代碼（v1.16.68）；這裡查的是名稱的一部分，所以是空的
     # `marks`：符合處的字元位置（畫面標亮用），照伺服器比對的結果原樣帶過去
     # `total`：符合的總筆數、`max`：一次最多列幾筆（v1.16.74：清單列不完時畫面講出「12 / N 筆」）
-    assert r.json() == {"orgs": [{"name": "嘉禾市政府", "id": "A15000000E", "marks": [[0, 2]]}],
+    assert r.json() == {"orgs": [{"name": "嘉禾市政府", "id": "A15000000E", "marks": [[0, 2]], "exchangeable": True}],
                         "exact": "", "total": 1, "max": ods.ORG_SEARCH_MAX}
 
 
