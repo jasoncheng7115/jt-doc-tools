@@ -202,6 +202,11 @@ def test_apply_submit_and_approve(site):
     login(info["r"], f"http://127.0.0.1:{port}/seal-request#review")
     assert wait("document.querySelectorAll('#srRows tr').length === 1"), "待我審核看不到這件"
     assert ev("document.getElementById('srReviewCount').textContent") == "1"
+    # 側欄「用印申請」的件數靠右，跟「我的工作區」那顆同一條右緣（2026-12-03：原本黏在「用印申請 Beta」後面）
+    sb = ev("""(() => { const c = document.querySelector('.sb-seal-link .sb-count'), it = document.querySelector('.sb-seal-link');
+        if (!c) return null; const pr = parseFloat(getComputedStyle(it).paddingRight) || 0;
+        return {gap: it.getBoundingClientRect().right - pr - c.getBoundingClientRect().right}; })()""")
+    assert sb and abs(sb["gap"]) <= 1.5, ("側欄「用印申請」的件數要靠右", sb)
     ev("document.querySelector('#srRows tr').click()")
     assert wait("!document.getElementById('srReview').hidden"), "審核區沒有出現"
     assert wait("document.getElementById('srPageImg').naturalWidth > 0"), "審核者看不到文件預覽"

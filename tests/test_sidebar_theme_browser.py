@@ -475,3 +475,22 @@ def test_home_logo_glow_and_title_colours(live):
     js(send, """(function () { return fetch('/admin/branding/appearance', {method: 'POST',
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify({hero_glow: 'indigo'})}); })(), true""")
     assert not errs, errs
+
+
+def test_sidebar_beta_tag_is_vertically_centred(live):
+    """側欄名稱旁的 Beta 跟左邊的名稱垂直置中（2026-12-03 使用者截圖：標籤偏下）。"""
+    base, send, errs = live
+    open_page(send, base + "/", ".sb-item-name")
+    got = js(send, r"""Array.from(document.querySelectorAll('.sb-item-name > .tool-beta')).map(function (b) {
+      var name = b.parentElement, t = Array.from(name.childNodes).find(function (n) {
+        return n.nodeType === 3 && n.textContent.trim(); });
+      if (!t || !b.getClientRects().length) return null;
+      var r = document.createRange(); r.selectNodeContents(t);
+      var a = r.getClientRects()[0], c = b.getBoundingClientRect();
+      if (!a || !c.height) return null;
+      return {name: t.textContent.trim(), diff: Math.abs((a.top + a.bottom) / 2 - (c.top + c.bottom) / 2)};
+    }).filter(Boolean)""")
+    assert got, "側欄找不到任何 Beta 標籤 —— 這條檢查的判準失效了"
+    bad = [g for g in got if g["diff"] > 1.5]
+    assert not bad, ("Beta 標籤沒有跟名稱垂直置中", bad)
+    assert not errs, errs

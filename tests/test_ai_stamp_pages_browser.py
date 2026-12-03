@@ -215,6 +215,11 @@ def test_owner_confirms_on_the_web(site):
         "確認頁沒有那一件"
     assert ev("document.querySelectorAll('.sb-item[href^=\"/ai-stamp\"]').length") == 0, "側欄不再有獨立的「AI 用印確認」"
     assert ev("document.querySelector('.sb-seal-link .sb-count').textContent.trim()") == "1", "側欄「用印申請」要有件數"
+    # 數字跟「我的工作區」那顆同一條右緣（2026-12-03：原本黏在「用印申請 Beta」後面）
+    sb = ev("""(() => { const R = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
+        const a = R('.sb-seal-link .sb-count'), it = R('.sb-seal-link');
+        return {count_r: a.right, item_r: it.right}; })()""")
+    assert sb["item_r"] - sb["count_r"] < 24, ("側欄「用印申請」的數字要靠右", sb)
     assert ev("!document.querySelector('.sr-tabs')"), "只開 AI 用印時只有一塊，不顯示分頁列"
     assert wait("[...document.querySelectorAll('.as-prev img, .as-seal img')].every(i => i.complete && i.naturalWidth > 0)"), \
         "預覽圖或章的縮圖沒有載出來"

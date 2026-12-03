@@ -25,6 +25,7 @@ from . import registry
 #: 程序內的隨機密值：MCP 轉呼叫原本的 API 時帶上，稽核才能標成「經由 MCP」（外部偽造不了）
 VIA_SECRET = secrets.token_hex(16)
 VIA_HEADER = "X-JTDT-Via-MCP"
+BASE_HEADER = "X-JTDT-MCP-Base"
 
 TEXT_PAGE = 8000          # 文字結果每次回多少字
 JSON_MAX = 12000          # JSON 結果最多回多少字（超過截斷並註明）
@@ -173,9 +174,13 @@ def _client(ctx: Ctx):
 
     from ..main import app
     transport = httpx.ASGITransport(app=app, client=(ctx.ip or "127.0.0.1", 0))
+    headers = {"Authorization": f"Bearer {ctx.token}", VIA_HEADER: VIA_SECRET,
+               "Accept": "application/json"}
+    if ctx.base:
+        # AI 連進來用的網址：站台網址沒填時，AI 用印的通知連結用它（只有帶著密值的行程內呼叫才採信）
+        headers[BASE_HEADER] = ctx.base
     return httpx.AsyncClient(transport=transport, base_url="http://mcp.internal", timeout=None,
-                             headers={"Authorization": f"Bearer {ctx.token}", VIA_HEADER: VIA_SECRET,
-                                      "Accept": "application/json"})
+                             headers=headers)
 
 
 def _form(tool: registry.McpTool, params: dict) -> dict:

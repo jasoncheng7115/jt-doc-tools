@@ -332,6 +332,8 @@ html[lang]:not([lang="zh-Hant"]) .sb-group > summary > span:first-of-type {
 /* Count badge (我的工作區) on the active item: the default white-on-translucent
    pill vanishes against the light active background — give it dark-on-tint. */
 .sb-item.active .sb-count { background: rgba(99,102,241,0.16); color: #4338ca; }
+/* 側欄單項（我的作業、用印申請、我的工作區…）的數字一律靠右、垂直置中；原本只有工作區那顆有，用印申請的數字黏在標題後面 */
+.sb-solo .sb-item > .sb-count { margin-left: auto; align-self: center; }
 
 /* Per-item icon colors: rotate through a palette using nth-of-type so each
    item in a group gets a distinct accent badge — adds the splash of colour
@@ -1524,6 +1526,10 @@ select.jt-select-native {
   background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700;
   line-height: 15px; letter-spacing: .02em; white-space: nowrap; }
 h1 .tool-beta { font-size: 11px; line-height: 17px; margin-left: 8px; }
+/* 側欄名稱旁的 Beta：`vertical-align: middle` 對齊的是英文 x 字高的一半，旁邊是中文時標籤會偏上 / 偏下
+   （2026-12-03 使用者截圖）→ 名稱那一行改成 flex 垂直置中 */
+.sb-item-name:has(> .tool-beta) { display: flex; align-items: center; }
+.sb-item-name > .tool-beta { flex: none; }
 
 /* ===== 單行欄位的「之前填過的」（static/js/field_history.js） =====
    按鈕放在輸入框**後面**（不包一層），用絕對定位疊進輸入框的右緣；位置由 JS 照輸入框

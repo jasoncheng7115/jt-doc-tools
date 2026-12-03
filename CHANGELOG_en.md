@@ -5,11 +5,19 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (988 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (989 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.60] - 2026-12-03
+
+### Improved
+
+- AI stamping and seal request notifications now include a link that opens that request directly; if you are not signed in you go to the sign-in page first and land on the request afterwards. When no site URL is set in the notification settings, the link uses the address the site was reached through.
+- AI stamping and seal request emails now use the same card layout as job notifications: heading, status label, fields and an "Open" button.
+- The count next to "Seal requests" in the sidebar is now right-aligned like the one next to "My workspace", and the "Beta" label is vertically centred with the name beside it.
 
 ## [1.17.59] - 2026-12-02
 

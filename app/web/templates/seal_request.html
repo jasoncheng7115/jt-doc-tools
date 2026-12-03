@@ -981,7 +981,11 @@
 
   const aiCount = window.jtAiStamp ? window.jtAiStamp.count() : Promise.resolve(0);
   Promise.all([refreshHome(), aiCount]).then(([, ai]) => {
-    const h = location.hash.slice(1);
+    // 通知連結是 `?req=…`（登入頁轉回來只保留查詢字串）；舊的 `#req=…` 照樣認得
+    const qs = new URLSearchParams(location.search);
+    const qreq = qs.get('req') || '', qcase = qs.get('case') || '';
+    const h = /^[0-9a-f]{32}$/.test(qreq) ? 'req=' + qreq
+            : /^[A-Za-z0-9_-]{1,64}$/.test(qcase) ? 'case=' + qcase : location.hash.slice(1);
     const hasAi = !!$('srAi');
     if (h.startsWith('case=') && /^[A-Za-z0-9_-]{1,64}$/.test(h.slice(5))) openCase(h.slice(5));
     // `#req=…` 是 AI 用印的通知連結（舊網址 /ai-stamp#req=… 轉過來也一樣）

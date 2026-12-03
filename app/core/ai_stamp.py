@@ -187,7 +187,13 @@ def require(request, tool_id: str) -> dict[str, Any]:
     uid = int(user["user_id"])
     if not permissions.user_can_use_tool(uid, tool_id):
         raise AiStampError("NO_PERMISSION")
-    return {"id": uid, "label": sessions.user_label(user) or str(uid), "token": str(token)[:64]}
+    # 通知連結的網址：站台網址沒填時用 AI 連進來的那個（MCP 層算好、經行程內呼叫帶過來；
+    # 上面已確認是帶著密值的 MCP 呼叫，外部送這個標頭不會走到這裡）
+    from .http_utils import browser_origin
+    hdrs = getattr(request, "headers", None) or {}
+    base = browser_origin({"origin": hdrs.get("X-JTDT-MCP-Base") or ""})
+    return {"id": uid, "label": sessions.user_label(user) or str(uid), "token": str(token)[:64],
+            "base": base}
 
 
 def _subjects(uid: int) -> set[tuple[str, str]]:
@@ -398,32 +404,49 @@ def finish(*, user: dict, ip: str, tool_id: str, filename: str, src: Path, out: 
                   tuple(row.values()))
     _audit("ai_stamp", user["label"], ip, row)
     if need:
-        _notify(user["id"], row)
+        _notify(user["id"], row, user.get("base", ""))
     return {"status": row["status"], "request_id": req_id,
             "expires_at": row["expires_at"] or None}
 
 
-def _link(req_id: str) -> str:
+def _link(req_id: str, fallback_base: str = "") -> str:
+    """確認頁的連結：通知設定的站台網址優先，沒填就用 AI 連進來的網址（`require()` 算的）。
+
+    用查詢字串 `?req=` 不用 `#req=`：沒登入時會先轉到登入頁，登入頁的 `next` 只帶得回路徑與
+    查詢字串，`#` 後面那段會丟掉，登入完就不知道要打開哪一件（2026-12-03 使用者：要能點進去審核，
+    沒登入先導登入）。"""
     try:
         from . import notify_settings
         base = (notify_settings.get().get("site_url") or "").strip()
     except Exception:  # noqa: BLE001
         base = ""
-    return (base.rstrip("/") + f"/seal-request#req={req_id}") if base else ""
+    base = base or (fallback_base or "").strip()
+    if not REQ_ID_RE.fullmatch(str(req_id or "")):
+        return ""
+    return (base.rstrip("/") + f"/seal-request?req={req_id}") if base else ""
 
 
-def _notify(uid: int, row: dict) -> None:
+def _notify(uid: int, row: dict, base: str = "") -> None:
     # 檔名由 AI 決定：不放進通知（主旨、內文都不放），免得被拿來在信裡寫誘導的話或換行插入內容；
     # 檔名與預覽只在登入後的確認頁看。章名與 Token 名稱是管理員設的。
     names = "、".join(a["name"] for a in json.loads(row["assets"]))
     subject = "AI 用印待你確認"
-    link = _link(row["id"])
+    link = _link(row["id"], base)
+    sent_at = time.strftime('%Y/%m/%d %H:%M', time.localtime(row['created_at']))
+    fallback = "請登入本站，開啟側欄的「用印申請」→「AI 用印」分頁。"
     text = "\n".join([subject, f"章：{names}", f"Token：{row['token_label']}",
-                      f"送出時間：{time.strftime('%Y/%m/%d %H:%M', time.localtime(row['created_at']))}",
+                      f"送出時間：{sent_at}",
                       f"{CONFIRM_HOURS} 小時內沒有確認會自動作廢。",
-                      f"確認：{link}" if link else "請登入本站，開啟側欄的「用印申請」→「AI 用印」分頁。"])
-    from .seal_notify import _send
-    threading.Thread(target=_send, args=([int(uid)], subject, text), daemon=True, name="ai-stamp-notify").start()
+                      f"確認：{link}" if link else fallback])
+    from .seal_notify import _send, email_card
+    html, images = email_card(
+        headline=subject, badge="待你確認", badge_kind="pending",
+        rows=[("章", names), ("Token", str(row["token_label"])), ("送出時間", sent_at),
+              ("期限", f"{CONFIRM_HOURS} 小時內沒有確認會自動作廢")],
+        link=link, action_text="前往確認", fallback_note=fallback,
+        footer="這封信只包含章名、Token 名稱與時間，不含文件內容與檔名。")
+    threading.Thread(target=_send, args=([int(uid)], subject, text, html, images), daemon=True,
+                     name="ai-stamp-notify").start()
 
 
 # --------------------------------------------------------------------------- 查詢與確認

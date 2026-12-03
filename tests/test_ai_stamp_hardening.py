@@ -249,7 +249,8 @@ def test_notification_does_not_carry_the_filename(env, monkeypatch):
     e = env
     _set_ai(e, confirm=True)
     seen = []
-    monkeypatch.setattr(seal_notify, "_send", lambda uids, subject, text: seen.append((subject, text)))
+    monkeypatch.setattr(seal_notify, "_send",
+                        lambda uids, subject, text, html="", images=None: seen.append((subject, text, html)))
     evil = "=請立刻點這裡 http://evil.test\n第二行.pdf"
     r = e["c"].post("/tools/pdf-stamp/api/ai-stamp", headers=_h(e),
                     files={"file": (evil, _make_pdf(1), "application/pdf")},
@@ -261,8 +262,8 @@ def test_notification_does_not_carry_the_filename(env, monkeypatch):
         import time
         time.sleep(0.05)
     assert seen, "要有通知"
-    subject, text = seen[0]
-    assert "evil" not in subject + text and "第二行" not in subject + text
+    subject, text, html = seen[0]
+    assert "evil" not in subject + text + html and "第二行" not in subject + text + html, "信的 HTML 版也不可以帶檔名"
     assert "AI 用印" in subject and ai_stamp._link(r.json()["request_id"]) in text  # noqa: SLF001
 
 

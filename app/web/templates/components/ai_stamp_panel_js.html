@@ -130,7 +130,7 @@
       $('asEmpty').hidden = items.length > 0;
       $('asApproveAll').hidden = items.length < 2;
       setBadge(items.length);
-      const want = (location.hash.match(/req=([0-9a-f]{32})/) || [])[1];
+      const want = (location.search.match(/[?&]req=([0-9a-f]{32})/) || location.hash.match(/req=([0-9a-f]{32})/) || [])[1];
       if (want && $('req-' + want)) $('req-' + want).scrollIntoView({ block: 'start' });
     } catch (e) {
       $('asError').textContent = e.message || tr('讀取失敗');

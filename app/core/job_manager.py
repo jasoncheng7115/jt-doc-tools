@@ -133,6 +133,16 @@ def set_current_actor(user: Optional[dict], client_ip: str = "",
     })
 
 
+def current_origin() -> str:
+    """這個請求的使用者從哪個網址連進來（`set_current_actor` 記下的）；拿不到回空字串。
+
+    通知連結的備援：管理員沒填站台網址時，用觸發通知那個人連進來的網址（同一個站台）。"""
+    try:
+        return str((_current_actor.get() or {}).get("origin") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @dataclass
 class Job:
     id: str

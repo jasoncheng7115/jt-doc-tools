@@ -2,7 +2,7 @@
 
 驗的是：
 
-* 舊網址 `/ai-stamp` 轉到 `/seal-request`（通知裡的 `#req=…` 由瀏覽器帶過去）；通知連結與提示指向新位置
+* 舊網址 `/ai-stamp` 轉到 `/seal-request`；通知連結是 `/seal-request?req=…`（v1.17.60 起用查詢字串，沒登入時登入頁轉回來仍帶著）
 * 用印申請頁三種情況：都沒開（只說尚未啟用）、只開 AI 用印（只有「AI 用印」分頁）、都開（多一個「AI 用印」分頁）
 * 側欄只有「用印申請」一項（不再有獨立的「AI 用印確認」），件數是「待我審核＋待我用印＋AI 待確認」
 * MCP 設定頁的「設定教學」逐項標完成 / 未完成，數字跟實際設定一致（開放 AI 的章、有設定對象的章、允許用印的 Token）
@@ -38,8 +38,13 @@ def test_chat_channels_do_not_repeat_the_subject(monkeypatch):
 def test_ai_stamp_notification_points_to_the_seal_request_page(monkeypatch):
     from app.core import ai_stamp, notify_settings
     monkeypatch.setattr(notify_settings, "get", lambda: {"site_url": "https://doc.example.com/"})
-    assert ai_stamp._link("a" * 32) == "https://doc.example.com/seal-request#req=" + "a" * 32
+    assert ai_stamp._link("a" * 32) == "https://doc.example.com/seal-request?req=" + "a" * 32
+    # 站台網址優先於 AI 連進來的網址
+    assert ai_stamp._link("a" * 32, "https://other.example.com") == "https://doc.example.com/seal-request?req=" + "a" * 32
     monkeypatch.setattr(notify_settings, "get", lambda: {"site_url": ""})
+    # 站台網址沒填：用 AI 連進來的網址（2026-12-03 使用者：通知要能點進去審核）
+    assert ai_stamp._link("a" * 32, "https://doc.example.com") == "https://doc.example.com/seal-request?req=" + "a" * 32
+    assert ai_stamp._link("../x", "https://doc.example.com") == "", "編號不對不組連結"
     sent = {}
     import app.core.seal_notify as sn
 
@@ -55,6 +60,49 @@ def test_ai_stamp_notification_points_to_the_seal_request_page(monkeypatch):
                          "created_at": 1795000000})
     text = sent["args"][2]
     assert "「用印申請」→「AI 用印」" in text and "AI 用印確認」頁" not in text
+    # 有 AI 連進來的網址時，通知裡是可以點的連結
+    ai_stamp._notify(1, {"id": "c" * 32, "assets": json.dumps([{"name": "發票章"}]), "token_label": "mcp",
+                         "created_at": 1795000000}, "https://doc.example.com")
+    assert "確認：https://doc.example.com/seal-request?req=" + "c" * 32 in sent["args"][2]
+
+
+def test_require_takes_the_base_only_from_the_mcp_hop(monkeypatch):
+    """通知的網址只採信 MCP 行程內呼叫帶過來的；格式不對的丟掉。"""
+    from types import SimpleNamespace
+    from app.core import ai_stamp, auth_settings, permissions
+    from app.mcp import settings as mcp_settings
+    monkeypatch.setattr(auth_settings, "is_enabled", lambda: True)
+    monkeypatch.setattr(mcp_settings, "get", lambda: {"enabled": True, "allow_stamp": True})
+    monkeypatch.setattr(permissions, "user_can_use_tool", lambda uid, t: True)
+
+    def req(base):
+        st = SimpleNamespace(api_token_label="mcp", api_token_mcp=True, api_token_stamp=True,
+                             api_via_mcp=True, user={"user_id": 3, "username": "u"})
+        return SimpleNamespace(state=st, headers={"X-JTDT-MCP-Base": base})
+    assert ai_stamp.require(req("https://doc.example.com"), "pdf-stamp")["base"] == "https://doc.example.com"
+    assert ai_stamp.require(req("javascript:alert(1)"), "pdf-stamp")["base"] == ""
+    assert ai_stamp.require(req("https://u:p@evil.example.com"), "pdf-stamp")["base"] == ""
+
+
+def test_mcp_hop_sends_the_base_header():
+    from app.mcp import runner
+    kw = dict(token="t", token_label="mcp", ws_key="u3", user=None, ip="127.0.0.1")
+    c = runner._client(runner.Ctx(**kw, base="https://doc.example.com"))
+    assert c.headers.get(runner.BASE_HEADER) == "https://doc.example.com"
+    c2 = runner._client(runner.Ctx(**kw, base=""))
+    assert runner.BASE_HEADER not in c2.headers
+
+
+def test_login_redirect_keeps_the_request_id(admin_session):
+    """沒登入點通知連結：轉到登入頁，next 帶著 `?req=`（`#req=` 在這一步會丟掉，所以改用查詢字串）。"""
+    from urllib.parse import parse_qs, urlsplit
+    from fastapi.testclient import TestClient
+    from app import main as app_main
+    c = TestClient(app_main.app, follow_redirects=False)
+    r = c.get("/seal-request?req=" + "d" * 32, headers={"Accept": "text/html"})
+    assert r.status_code == 302 and r.headers["location"].startswith("/login")
+    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
+    assert nxt == "/seal-request?req=" + "d" * 32, nxt
 
 
 # --------------------------------------------------------------------------- 頁面

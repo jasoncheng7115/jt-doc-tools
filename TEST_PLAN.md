@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **593 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **594 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1205,6 +1205,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_script_line_endings.py` | Windows 批次檔一律 CRLF、Unix 腳本一律 LF |
 | `test_seal_flow.py` | 用印申請第 2 版：流程範本、申請、審核（規格第 4～7、14 節） |
 | `test_seal_multi_documents.py` | 用印申請：一件申請多份用印文件（分開蓋、分開下載；使用者 2026-11-09） |
+| `test_seal_notify_link.py` | 用印申請通知的案件連結（v1.17.60；2026-12-03 使用者：通知要能點進去審核，沒登入先導登入） |
 | `test_seal_policy.py` | 用印申請第 1 版：功能開關、每顆章的管制，以及所有用印入口一致擋下受管制的章 |
 | `test_seal_policy_entry_points.py` | 結構檢查：讀資產庫給使用者用的每一個函式，都要經過用印申請的管制判斷 |
 | `test_seal_request_admin_browser.py` | 設定 → 用印申請（真瀏覽器）：啟用、把章改成管制、用印工具看不到、還有管制的章時不能停用 |
@@ -6581,6 +6582,15 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.162 v1.17.60 — 通知可以點進去審核、側欄件數靠右（**每次發版必過**）
+
+- [ ] AI 用印通知有「確認：…/seal-request?req=<編號>」；站台網址沒填時用 AI 連進來的網址（MCP 行程內呼叫帶過來，格式不對就不用）（`tests/test_ai_stamp_merged_ui.py`）。
+- [ ] 用印申請通知有「開啟案件：…/seal-request?case=<編號>」；站台網址沒填時用觸發通知的人連進來的網址；都沒有就不放連結（`tests/test_seal_notify_link.py`）。
+- [ ] 沒登入點連結：轉登入頁、`next` 帶著 `?req=`，登入完回到那一件並捲到那張卡片；舊的 `#req=` / `#case=` 照樣認得。
+- [ ] 通知信是卡片版面（同作業完成通知）：狀態標籤、欄位、按鈕；主旨跳脫；AI 用印的信不含檔名；沒有網址時不放按鈕、改寫站內怎麼找（`tests/test_seal_notify_link.py`）。
+- [ ] 側欄「用印申請」的件數靠右，跟「我的工作區」同一條右緣（`tests/test_seal_request_page_browser.py`，變異驗證過）。
+- [ ] 側欄名稱旁的「Beta」跟名稱垂直置中（中心差 ≤ 1.5px，`tests/test_sidebar_theme_browser.py::test_sidebar_beta_tag_is_vertically_centred`，變異驗證過）。
 
 ### 6.161 v1.17.59 — 交換包驗證失敗的日誌不帶換行（**每次發版必過**）
 

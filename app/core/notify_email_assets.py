@@ -107,6 +107,22 @@ def tool_icon_png(tool_id: str) -> Optional[bytes]:
     return png
 
 
+def named_icon_png(icon: str, color: str = "#6d5ae0") -> Optional[bytes]:
+    """不是工具的圖示（例如用印申請 `seal-request`）。取不到就回 None。"""
+    key = f"named:{icon}:{color}"
+    with _lock:
+        if key in _cache:
+            return _cache[key]
+    try:
+        png = _render_svg_to_png(_icon_svg(icon, color), _ICON_PX, _ICON_PX)
+    except Exception as e:  # noqa: BLE001
+        logger.info("圖示產生失敗（%s）：%s", icon, e.__class__.__name__)
+        return None
+    with _lock:
+        _cache[key] = png
+    return png
+
+
 def site_logo_png() -> Optional[bytes]:
     """站台 logo 的 PNG。管理員上傳過就用那張，否則用內建的。"""
     key = "logo"

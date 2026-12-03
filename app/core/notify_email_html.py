@@ -239,3 +239,85 @@ def render(*, site_name: str, ok: bool, tool: str, filename: str,
         '</td></tr></table></body></html>',
     ]
     return "".join(parts)
+
+
+#: `render_notice` 狀態標籤的配色
+_BADGE = {"ok": (_OK_BG, _OK_FG), "error": (_ERR_BG, _ERR_FG), "pending": ("#fffbeb", "#b45309"),
+          "info": ("#eef2ff", "#4338ca")}
+
+
+def render_notice(*, site_name: str, headline: str, badge: str = "", badge_kind: str = "info",
+                  rows: list[tuple[str, str]] | None = None, action_url: str = "",
+                  action_text: str = "", note: str = "", footer: str = "",
+                  logo_cid: str = "", icon_cid: str = "") -> str:
+    """一般通知（用印申請、AI 用印…）的 HTML 版：跟作業完成通知同一張卡片。
+
+    所有參數都當成不可信的字串（案件主旨是申請人寫的）。按鈕只在有網址時出現；
+    沒有網址時 `note` 講怎麼從站內找到（沒設站台網址就不放連結，見 `_link`）。"""
+    bg, fg = _BADGE.get(badge_kind, _BADGE["info"])
+    rows_html = "".join(_row(k, v) for k, v in (rows or []) if v)
+    action = ""
+    if action_url and action_text:
+        action = (
+            '<table role="presentation" cellpadding="0" cellspacing="0" '
+            'style="margin:18px 0 4px">'
+            '<tr><td style="border-radius:8px;background:' + _BRAND + '">'
+            f'<a href="{escape(action_url, quote=True)}" '
+            'style="display:inline-block;padding:11px 22px;color:#ffffff;'
+            'font-size:14px;font-weight:600;text-decoration:none;'
+            f'border-radius:8px">{escape(action_text)}</a>'
+            '</td></tr></table>'
+        )
+    note_html = ""
+    if note:
+        note_html = (
+            f'<div style="margin-top:14px;padding:11px 13px;background:#f8fafc;'
+            f'border:1px solid {_LINE};border-radius:8px;color:{_MUTED};'
+            f'font-size:13px;line-height:1.6;{_WRAP}">{escape(note)}</div>'
+        )
+    badge_html = ""
+    if badge:
+        badge_html = (f'<div style="display:inline-block;margin-top:10px;padding:4px 11px;'
+                      f'border-radius:999px;background:{bg};color:{fg};'
+                      f'font-size:12.5px;font-weight:600">{escape(badge)}</div>')
+    parts = [
+        '<!DOCTYPE html><html><head>'
+        '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<meta name="x-apple-disable-message-reformatting">'
+        '</head><body style="margin:0;padding:0;width:100%;'
+        'background:#f1f5f9;-webkit-text-size-adjust:100%;'
+        '-ms-text-size-adjust:100%">',
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'border="0" style="width:100%;background:#f1f5f9">',
+        '<tr><td align="center" style="padding:24px 12px">',
+        f'<div style="max-width:{_CARD_MAX}px;margin:0 auto">',
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'border="0" style="width:100%;max-width:{_CARD_MAX}px;margin:0 auto;'
+        'background:#ffffff;border-radius:12px;'
+        f'overflow:hidden;border:1px solid {_LINE};'
+        'font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\','
+        '\'Noto Sans TC\',sans-serif">',
+        _header(site_name, logo_cid),
+        f'<tr><td style="padding:22px 24px;{_WRAP}">',
+        _headline(headline, icon_cid),
+        badge_html,
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'border="0" style="width:100%;table-layout:fixed;margin-top:14px;'
+        f'border-top:1px solid {_LINE}">',
+        rows_html,
+        '</table>',
+        action,
+        note_html,
+        '</td></tr>',
+        f'<tr><td style="padding:14px 24px;border-top:1px solid {_LINE};'
+        'border-radius:0 0 12px 12px;'
+        f'color:{_MUTED};font-size:11.5px;line-height:1.6;{_WRAP}">'
+        + escape(footer or "") +
+        '<br>不想再收到可到「我的作業 → 通知設定」關閉。'
+        '</td></tr>',
+        '</table>',
+        '</div>',
+        '</td></tr></table></body></html>',
+    ]
+    return "".join(parts)
