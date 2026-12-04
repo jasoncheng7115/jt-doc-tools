@@ -144,3 +144,58 @@ def test_tesseract_from_homebrew_is_seen_under_sudo(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "繁中訓練檔已就緒" in out.stdout, out.stdout
     assert "WARN" not in out.stdout and "安裝 tesseract" not in out.stdout
+
+
+def _stop_script(tmp_path, listeners: dict, commands: dict, launcher_port: str = "") -> str:
+    app = tmp_path / "App.app"
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    if launcher_port:
+        (app / "Contents" / "MacOS" / "launcher").write_text(
+            f"exec env JTDT_HOST=127.0.0.1 JTDT_PORT={launcher_port} python -m app.main\n", encoding="utf-8")
+    lst = "".join(f'      *TCP:{p}*) echo "{" ".join(map(str, pids))}" ;;\n' for p, pids in listeners.items())
+    cmd = "".join(f'      {pid}) echo "{c}" ;;\n' for pid, c in commands.items())
+    return (
+        "set -euo pipefail\n"
+        'log() { echo "LOG $*"; }\nsleep() { :; }\nALIVE=" ' + " ".join(map(str, commands)) + ' "\n'
+        'lsof() { case "$*" in\n' + lst + '      *) : ;; esac; }\n'
+        'ps() { local pid="${@: -1}"; case "$pid" in\n' + cmd + '      *) : ;; esac; }\n'
+        'kill() { local sig="$1" pid="$2"; case "$sig" in\n'
+        '  -0) [[ "$ALIVE" == *" $pid "* ]] ;;\n'
+        '  -TERM) echo "TERM $pid"; ALIVE="${ALIVE/ $pid / }" ;;\n'
+        '  -KILL) echo "KILL $pid"; ALIVE="${ALIVE/ $pid / }" ;;\n'
+        'esac; }\n'
+        f'BIND_PORT=8765\nAPP_DIR="{app}"\n'
+        f"{_fn('stop_running_service_macos')}\nstop_running_service_macos\n"
+    )
+
+
+def test_reinstall_stops_the_old_service_first(tmp_path):
+    """原地升級：舊服務要先停，不然 `open -a` 只會把舊的叫到前面、健康檢查打到舊版
+    （Mac 測試機 2026-12-04：檔案 1.17.60、網頁 1.17.56）。"""
+    script = _stop_script(tmp_path, {8765: [501]}, {501: "/opt/homebrew/Cellar/python -m app.main"})
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert "TERM 501" in out.stdout
+
+
+def test_only_our_service_is_stopped(tmp_path):
+    """同一個埠上不是我們的程式（例如別的服務）不可以被殺。"""
+    script = _stop_script(tmp_path, {8765: [777]}, {777: "/usr/sbin/httpd -D FOREGROUND"})
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert "TERM" not in out.stdout and "KILL" not in out.stdout
+
+
+def test_old_port_from_the_previous_app_is_checked_too(tmp_path):
+    """這次改了埠：舊 App 寫的那個埠上的舊服務也要停。"""
+    script = _stop_script(tmp_path, {9000: [42]}, {42: "python -m app.main"}, launcher_port="9000")
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert "TERM 42" in out.stdout
+
+
+def test_stop_happens_before_the_app_is_relaunched():
+    src = (PUB / "install.sh").read_text(encoding="utf-8")
+    body = _fn("install_service_macos")
+    assert "stop_running_service_macos" in body
+    assert body.index("stop_running_service_macos") < body.index("open -a"), "要先停舊的再啟動"

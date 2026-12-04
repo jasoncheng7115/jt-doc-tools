@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (989 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (990 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.61] - 2026-12-04
+
+### Fixed
+
+- Re-running the one-line installer on macOS (an in-place upgrade) now stops the running old service before starting the new one. Previously the old service kept running, so the new code was in place but never loaded, and the health check reached the old service and still reported success.
 
 ## [1.17.60] - 2026-12-03
 

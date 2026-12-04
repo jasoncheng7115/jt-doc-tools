@@ -1058,8 +1058,36 @@ disable_office_restore_dialog() {
         2>/dev/null || true
 }
 
+stop_running_service_macos() {
+    # 重跑安裝（原地升級）時舊版服務還在跑：`open -a` 看到 App 已經開著只會把它叫到前面，
+    # 不會重新啟動 —— 新程式放好了卻沒有換上去，而健康檢查打到的是舊服務，照樣印「服務已上線」
+    # （Mac 測試機 2026-12-04：檔案 1.17.60、網頁還是 1.17.56）。
+    # 認法跟 `jtdt` 指令一樣：誰在聽本服務的埠（新設定的與舊 App 寫的那個），而且是 `-m app.main`。
+    local ports="$BIND_PORT" old pid i
+    # 第一次安裝沒有舊 App：sed 讀不到檔會回非 0，在 pipefail 下不可以讓整個安裝停掉
+    old="$(sed -n 's/.*JTDT_PORT=\([0-9][0-9]*\).*/\1/p' "$APP_DIR/Contents/MacOS/launcher" 2>/dev/null | head -1 || true)"
+    if [ -n "$old" ] && [ "$old" != "$BIND_PORT" ]; then
+        ports="$ports $old"
+    fi
+    for p in $ports; do
+        for pid in $(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null); do
+            ps -o command= -p "$pid" 2>/dev/null | grep -q -- "-m app.main" || continue
+            log "停止執行中的舊版服務（PID $pid）..."
+            kill -TERM "$pid" 2>/dev/null || true
+            for i in $(seq 1 15); do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 1
+            done
+            if kill -0 "$pid" 2>/dev/null; then
+                kill -KILL "$pid" 2>/dev/null || true
+            fi
+        done
+    done
+}
+
 install_service_macos() {
     disable_office_restore_dialog
+    stop_running_service_macos
     log "建立 macOS 應用程式 $APP_DIR ..."
     rm -rf "$APP_DIR"
     mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
