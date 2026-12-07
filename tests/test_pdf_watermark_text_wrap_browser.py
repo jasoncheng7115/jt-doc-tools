@@ -61,6 +61,10 @@ def test_preview_never_shows_a_broken_image(page):  # noqa: F811
     """預覽還沒好時不可以出現破圖（沒有 src 的 <img> 會畫成破圖＋替代文字；2026-12-07 使用者截圖）。"""
     goto, ev, wait, set_file = page
     goto("/tools/pdf-watermark/")
+    # 一開始（還沒有預覽）：圖藏著、先顯示「產生預覽中」—— 機器快的話預覽一下就好，
+    # 等到產生中才取樣會看不到這個狀態（CI 2026-12-07），所以在送出前就先看
+    assert ev("document.getElementById('sim-image').hidden && !document.getElementById('sim-wait').hidden"), \
+        "還沒有預覽時要藏起圖、顯示「產生預覽中」"
     ev("document.querySelector('input[name=source][value=text]').click()")
     set_file("#wmUpload-input", _pdf())
     ev("""(() => { const t = document.getElementById('wm-text'); t.value = '機密';
@@ -68,15 +72,11 @@ def test_preview_never_shows_a_broken_image(page):  # noqa: F811
     ok = ("(() => { const i = document.getElementById('sim-image');"
           " return i.hidden || (i.complete && i.naturalWidth > 0); })()")
     import time
-    seen_wait = False
     for _ in range(40):          # 產生預覽的那段時間，每 0.25 秒看一次
         assert ev(ok), "預覽還沒好時出現破圖"
-        if ev("!document.getElementById('sim-panel').hidden && !document.getElementById('sim-wait').hidden"):
-            seen_wait = True
         if ev("!document.getElementById('sim-image').hidden"):
             break
         time.sleep(0.25)
     assert wait("(() => { const i = document.getElementById('sim-image');"
                 " return !i.hidden && i.naturalWidth > 0 && document.getElementById('sim-wait').hidden; })()", 40), \
         "預覽載好之後要顯示圖、收起「產生預覽中」"
-    assert seen_wait, "產生中要顯示「產生預覽中」"
