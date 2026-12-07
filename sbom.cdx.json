@@ -1,15 +1,15 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.5",
- "serialNumber": "urn:uuid:7a3c1f5f-7ad9-5e24-8721-9bc3a0036b01",
+ "serialNumber": "urn:uuid:704dd25d-8972-5aae-97f7-e2634e64d39b",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
-   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.61",
+   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.62",
    "name": "jt-doc-tools",
-   "version": "1.17.61",
-   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.61",
+   "version": "1.17.62",
+   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.62",
    "licenses": [
     {
      "license": {
@@ -472,10 +472,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:pypi/filelock@4.2.4",
+   "bom-ref": "pkg:pypi/filelock@4.3.3",
    "name": "filelock",
-   "version": "4.2.4",
-   "purl": "pkg:pypi/filelock@4.2.4",
+   "version": "4.3.3",
+   "purl": "pkg:pypi/filelock@4.3.3",
    "scope": "required",
    "licenses": [
     {
@@ -487,7 +487,7 @@
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "c6d8663535e1650ee430507b4ffbac7b464dd64b7647ea0112a9f406499d163d"
+     "content": "91d2427a74e2a5e78a1c94fc348dc8803b5f3f64dc5d6e6bab10bad29278650f"
     }
    ],
    "properties": [
@@ -3177,7 +3177,7 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.61",
+   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.62",
    "dependsOn": [
     "jt-doc-tools-vendor:jsqr",
     "pkg:github/winsw/winsw@v2.12.0",
@@ -3342,7 +3342,7 @@
    ]
   },
   {
-   "ref": "pkg:pypi/filelock@4.2.4",
+   "ref": "pkg:pypi/filelock@4.3.3",
    "dependsOn": []
   },
   {
@@ -3816,7 +3816,7 @@
    "dependsOn": [
     "pkg:pypi/cuda-bindings@13.2.0",
     "pkg:pypi/cuda-toolkit@13.0.3.0",
-    "pkg:pypi/filelock@4.2.4",
+    "pkg:pypi/filelock@4.3.3",
     "pkg:pypi/fsspec@2026.9.0",
     "pkg:pypi/jinja2@3.1.6",
     "pkg:pypi/networkx@3.6.1",

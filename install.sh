@@ -193,7 +193,7 @@ ask_bind_host() {
         2)     BIND_HOST="0.0.0.0" ;;
         3)     printf "請輸入位址： "; read -r BIND_HOST </dev/tty
                [ -z "$BIND_HOST" ] && BIND_HOST="$BIND_HOST_DEFAULT" ;;
-        *)     warn "未識別的選項「$ans」，使用預設 ${BIND_HOST_DEFAULT}"
+        *)     warn "未識別的選項「${ans}」，使用預設 ${BIND_HOST_DEFAULT}"
                BIND_HOST="$BIND_HOST_DEFAULT" ;;
     esac
 }
@@ -385,7 +385,7 @@ install_oxoffice_linux() {
         warn "OxOffice latest release 找不到 ${pkg_kind} zip asset"
         return 1
     fi
-    log "下載 $url（約 350-400MB，請稍候）"
+    log "下載 ${url}（約 350-400MB，請稍候）"
     curl -fLo "$tmp/oxoffice-pack.zip" "$url" || return 1
 
     log "解壓套件 ..."
@@ -684,7 +684,7 @@ install_uv() {
     if [ -n "$SYS_UV" ] && [ -x "$SYS_UV" ]; then
         mkdir -p "$INSTALL_DIR/bin"
         cp "$SYS_UV" "$INSTALL_DIR/bin/uv" && chmod +x "$INSTALL_DIR/bin/uv"
-        ok "沿用系統既有的 uv（$SYS_UV）"
+        ok "沿用系統既有的 uv（${SYS_UV}）"
         return 0
     fi
     log "下載 uv (Astral Python 工具鏈) ..."
@@ -777,7 +777,7 @@ fetch_code() {
               && { git remote remove origin 2>/dev/null; git remote add origin "$REPO_URL"; } \
               && git fetch --depth=1 origin "$REPO_BRANCH" \
               && git reset --hard "origin/$REPO_BRANCH" ) \
-              || die "原地轉 git repo 失敗，請手動移除 $INSTALL_DIR（資料在 $DATA_DIR 不受影響）後重跑"
+              || die "原地轉 git repo 失敗，請手動移除 ${INSTALL_DIR}（資料在 $DATA_DIR 不受影響）後重跑"
             return 0
         fi
         log "$INSTALL_DIR 已存在但非 git repo 且無 git — 用 tarball 原地覆蓋更新 ..."
@@ -941,7 +941,7 @@ prepare_data() {
     if ! mkdir -p "$DATA_DIR" 2>/dev/null; then
         local err
         err="$(mkdir -p "$DATA_DIR" 2>&1 || true)"
-        warn "無法建立資料目錄 $DATA_DIR：$err"
+        warn "無法建立資料目錄 ${DATA_DIR}：$err"
         warn "常見原因："
         warn "  • LXC / 容器磁碟 quota 用滿 → 增加 quota 或清出空間"
         warn "  • 路徑唯讀 / 沒寫入權限"
@@ -1072,7 +1072,7 @@ stop_running_service_macos() {
     for p in $ports; do
         for pid in $(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null); do
             ps -o command= -p "$pid" 2>/dev/null | grep -q -- "-m app.main" || continue
-            log "停止執行中的舊版服務（PID $pid）..."
+            log "停止執行中的舊版服務（PID ${pid}）..."
             kill -TERM "$pid" 2>/dev/null || true
             for i in $(seq 1 15); do
                 kill -0 "$pid" 2>/dev/null || break

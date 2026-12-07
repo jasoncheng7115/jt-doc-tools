@@ -8897,5 +8897,7 @@
   "機關地址簿標示目前無法電子交換，請改寄紙本。": "The address book marks this agency as unable to exchange electronically. Send a paper copy.",
   "本機關內部單位，不經電子交換。": "An internal unit of your own organization; not sent by electronic exchange.",
   "跟前面的機關代碼相同，只放一次。": "Same agency code as an earlier entry; listed once.",
-  "JTLW 找不到這件作業了（可能超過保留時間被清掉，或語音服務的資料被重設）。錄音還在這裡，請重新送一次。": "JTLW can no longer find this job (it may have been cleared after the retention period, or the speech service's data was reset). The recording is still here, so please submit it again."
+  "JTLW 找不到這件作業了（可能超過保留時間被清掉，或語音服務的資料被重設）。錄音還在這裡，請重新送一次。": "JTLW can no longer find this job (it may have been cleared after the retention period, or the speech service's data was reset). The recording is still here, so please submit it again.",
+  "換行": "Wrapping",
+  "文字太長、轉角度後會超出頁面時自動換行": "Wrap long text onto several lines when it would run off the page (including when rotated)"
 }

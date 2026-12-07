@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -133,10 +134,12 @@ def _parse_params(payload: str) -> service.WatermarkParams:
         gap_mm=max(0.0, float(d.get("gap_mm", 30.0))),
         text=str(d.get("text") or ""),
         text_color=str(d.get("text_color") or "#cc0000"),
-        text_size_pt=float(d.get("text_size_pt", 48.0)),
+        text_size_pt=float(d.get("text_size_pt", 18.0)),
         text_bold=bool(d.get("text_bold")),
         text_italic=bool(d.get("text_italic")),
         text_underline=bool(d.get("text_underline")),
+        # 沒帶這個欄位（舊的頁面、舊的呼叫）也當作要換行 —— 預設就是開
+        text_wrap=bool(d.get("text_wrap", True)),
     )
     if p.mode not in ("tile", "single"):
         p.mode = "tile"
@@ -465,17 +468,29 @@ async def serve_preview(name: str, request: Request):
 async def text_png(
     text: str,
     color: str = "#cc0000",
-    size: float = 48.0,
+    size: float = 18.0,
     bold: bool = False,
     italic: bool = False,
     underline: bool = False,
+    wrap: bool = True,
+    page_w_mm: float = 0.0,
+    page_h_mm: float = 0.0,
+    rotation: float = 0.0,
 ):
     """Render the given text to a transparent PNG. Used by the position
     editor in single mode when source=text — the editor needs an image to
-    display as the draggable element."""
+    display as the draggable element.
+
+    `wrap` ＋頁面尺寸：跟實際加浮水印同一套換行（`service.fit_text`），拖曳框看到的就是最後的樣子。"""
     if not text.strip():
         raise HTTPException(400, "text required")
+    if len(text) > 2000:
+        raise HTTPException(400, "text too long")
     from fastapi.responses import Response
+    if wrap and 0 < page_w_mm < 5000 and 0 < page_h_mm < 5000 and -360 <= rotation <= 360:
+        text = await asyncio.to_thread(
+            service.fit_text, text, float(size), "", bold=bold, italic=italic,
+            rotation_deg=float(rotation), page_w_mm=float(page_w_mm), page_h_mm=float(page_h_mm))
     png_bytes, _w_mm, _h_mm = service._render_text_png(
         text, color, float(size), "",
         bold=bold, italic=italic, underline=underline,
@@ -500,11 +515,13 @@ async def api_pdf_watermark(
     rotation_deg: float = Form(30.0),
     mode: str = Form("tile"),
     text_color: str = Form("#cc0000"),
-    text_size_pt: float = Form(48.0),
+    text_size_pt: float = Form(18.0),
     page_mode: str = Form("all"),
+    text_wrap: bool = Form(True),
 ):
     """單次上傳 PDF + 文字浮水印，回 PDF。mode: tile（鋪滿）/ single（單點）；
-    page_mode: all（每一頁，預設）/ first（只有第一頁）/ last（只有最後一頁），跟網頁一樣。"""
+    page_mode: all（每一頁，預設）/ first（只有第一頁）/ last（只有最後一頁），跟網頁一樣。
+    text_wrap：文字太長、轉了角度後會超出頁面時自動換行（預設開）。"""
     if page_mode not in ("all", "first", "last"):
         raise HTTPException(400, "page_mode 必須是 all / first / last")
     if not (file.filename or "").lower().endswith(".pdf"):
@@ -528,6 +545,7 @@ async def api_pdf_watermark(
         text=text,
         text_color=text_color,
         text_size_pt=float(text_size_pt),
+        text_wrap=bool(text_wrap),
     )
     if page_mode != "all":
         import fitz

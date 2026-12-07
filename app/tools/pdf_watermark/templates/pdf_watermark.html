@@ -82,8 +82,8 @@
     <div class="form-row">
       <label>{{ tr('字級 (pt)') }}</label>
       <div class="field" data-s="s5f11e4db">
-        <input id="wm-text-size" type="range" min="12" max="200" value="48" data-s="sb9f4f292" />
-        <input id="wm-text-size-num" type="number" min="12" max="200" value="48" step="2" data-s="s8db8d854" />
+        <input id="wm-text-size" type="range" min="12" max="200" value="18" data-s="sb9f4f292" />
+        <input id="wm-text-size-num" type="number" min="12" max="200" value="18" step="2" data-s="s8db8d854" />
       </div>
     </div>
     <div class="form-row">
@@ -97,6 +97,14 @@
         </label>
         <label data-s="sea37c3c1">
           <input type="checkbox" id="wm-text-underline" /> <span data-s="sb61ba113">{{ tr('底線') }}</span>
+        </label>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>{{ tr('換行') }}</label>
+      <div class="field">
+        <label data-s="sea37c3c1">
+          <input type="checkbox" id="wm-text-wrap" checked /> {{ tr('文字太長、轉角度後會超出頁面時自動換行') }}
         </label>
       </div>
     </div>
@@ -191,7 +199,9 @@
     </div>
   </div>
   <div id="sim-image-wrap" data-s="sa2928aa0">
-    <img id="sim-image" alt="{{ tr('浮水印預覽') }}" data-s="s74bacc29" />
+    {# 預覽圖載好之前不顯示（沒有 src 的 <img> 會畫成破圖＋替代文字），先顯示「產生預覽中」 #}
+    <div id="sim-wait" class="muted wm-sim-wait"><span class="spinner"></span>{{ tr('產生預覽中…') }}</div>
+    <img id="sim-image" alt="{{ tr('浮水印預覽') }}" data-s="s74bacc29" hidden />
   </div>
 </div>
 
@@ -204,6 +214,8 @@
 </div>
 
 <style nonce="{{ request.state.csp_nonce }}">
+.wm-sim-wait { padding: 48px 0; font-size: 13.5px; }
+.wm-sim-wait[hidden], #sim-image[hidden] { display: none; }
 .batch-list { margin-top: 10px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; }
 .batch-list ul { list-style: disc; font-size: 13px; color: #334155; }
 .batch-list li { margin: 2px 0; word-break: break-all; }
@@ -355,10 +367,14 @@ function getEditorAssetUrl(){
     const params = new URLSearchParams({
       text: t,
       color: document.getElementById('wm-text-color').value || '#cc0000',
-      size: document.getElementById('wm-text-size').value || '48',
+      size: document.getElementById('wm-text-size').value || '18',
       bold: document.getElementById('wm-text-bold').checked,
       italic: document.getElementById('wm-text-italic').checked,
       underline: document.getElementById('wm-text-underline').checked,
+      wrap: document.getElementById('wm-text-wrap').checked,
+      page_w_mm: (previewInfo && previewInfo.paper_w_mm) || 0,
+      page_h_mm: (previewInfo && previewInfo.paper_h_mm) || 0,
+      rotation: editor ? (editor.getValue().rotation_deg || 0) : (parseFloat(rot.value) || 0),
     });
     return `/tools/pdf-watermark/text-png?${params.toString()}&v=${Date.now()}`;
   }
@@ -369,6 +385,33 @@ function getEditorAssetUrl(){
     return window._wmTempAsset ? window._wmTempAsset.dataUrl : null;
   }
   return `/assets/${id}/file?v=${Date.now()}`;
+}
+
+// 文字浮水印（指定位置）：拖曳框換成伺服器畫的文字圖，框的大小照文字圖的實際大小
+// （自動換行後行數會變，寬高比跟著變）。只有文字圖的參數變了才重抓 —— 框一變會觸發
+// refreshSim，不比對的話會一直重抓。中心點不動。
+let _lastTextImgKey = '';
+async function syncTextBox(url) {
+  const key = url.replace(/&v=\d+$/, '');
+  if (key === _lastTextImgKey) return;
+  _lastTextImgKey = key;
+  editor.$assetImg.src = window.safeImgSrc(url);
+  const size = await new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => resolve([im.naturalWidth, im.naturalHeight]);
+    im.onerror = () => resolve(null);
+    im.src = url;
+  });
+  if (!size || !size[0] || !size[1] || key !== _lastTextImgKey) return;
+  const v = editor.getValue();
+  const cx = v.x_mm + v.width_mm / 2, cy = v.y_mm + v.height_mm / 2;
+  const w = size[0] * 25.4 / 300, h = size[1] * 25.4 / 300;   // 文字圖以 300 dpi 畫
+  editor.value.width_mm = w; editor.value.height_mm = h;
+  editor.value.x_mm = cx - w / 2; editor.value.y_mm = cy - h / 2;
+  editor.aspect = w / h;
+  if (editor.$w) editor.$w.value = w.toFixed(1);
+  if (editor.$h) editor.$h.value = h.toFixed(1);
+  editor._clamp(); editor._render(); editor._emit();
 }
 
 // Probe a URL for natural image dimensions, return aspect ratio (w/h) or 1 on failure.
@@ -409,6 +452,7 @@ async function ensureEditor(){
   if (editor) {
     editor.setPaper(previewInfo?.paper_w_mm || 210, previewInfo?.paper_h_mm || 297);
     if (previewInfo?.preview_url) editor.setBackground(previewInfo.preview_url);
+    if (getSource() === 'text') { _lastTextImgKey = ''; await syncTextBox(url); return; }
     if (editor.$assetImg) editor.$assetImg.src = window.safeImgSrc(url);
     await applyAssetAspectToEditor(url);
     return;
@@ -429,7 +473,8 @@ async function ensureEditor(){
     requestAnimationFrame(() => editor.setBackground(previewInfo.preview_url));
   }
   // Adjust initial w/h to match the asset's natural aspect (so wide logos
-  // don't appear squished into a square).
+  // don't appear squished into a square). 文字用文字圖的實際大小（換行後的行數也算進去）。
+  if (getSource() === 'text') { _lastTextImgKey = ''; await syncTextBox(url); return; }
   await applyAssetAspectToEditor(url);
 }
 
@@ -460,10 +505,11 @@ function buildParams(){
   if (getSource() === 'text') {
     p.text = document.getElementById('wm-text').value || '';
     p.text_color = document.getElementById('wm-text-color').value || '#cc0000';
-    p.text_size_pt = parseFloat(document.getElementById('wm-text-size').value) || 48;
+    p.text_size_pt = parseFloat(document.getElementById('wm-text-size').value) || 18;
     p.text_bold = document.getElementById('wm-text-bold').checked;
     p.text_italic = document.getElementById('wm-text-italic').checked;
     p.text_underline = document.getElementById('wm-text-underline').checked;
+    p.text_wrap = document.getElementById('wm-text-wrap').checked;
   }
   return p;
 }
@@ -477,6 +523,18 @@ function updateWmPageNav(){
   document.getElementById('wm-prev').disabled = simPage <= 0;
   document.getElementById('wm-next').disabled = simPage >= simPageCount - 1;
 }
+// 預覽圖：載好才顯示（換頁 / 改設定時舊的那張留著，直到新的載好），載不出來就收起來、顯示文字
+function setSimImage(url) {
+  const img = document.getElementById('sim-image');
+  const wait = document.getElementById('sim-wait');
+  const probe = new Image();
+  probe.onload = () => { img.src = url; img.hidden = false; wait.hidden = true; };
+  probe.onerror = () => {
+    if (!img.getAttribute('src')) { img.hidden = true; wait.hidden = false; wait.textContent = tr('預覽產生失敗'); }
+  };
+  probe.src = url;
+}
+
 function refreshSim(){
   const f = firstFile(); if (!f) { document.getElementById('sim-panel').hidden = true; return; }
   const src = getSource();
@@ -485,7 +543,7 @@ function refreshSim(){
   // Refresh the position editor's draggable image when text params change.
   if (editor && editor.$assetImg && src === 'text') {
     const url = getEditorAssetUrl();
-    if (url) editor.$assetImg.src = window.safeImgSrc(url);
+    if (url) syncTextBox(url);
   }
   clearTimeout(simDebounce);
   simDebounce = setTimeout(async () => {
@@ -512,7 +570,7 @@ function refreshSim(){
       if (seq !== simSeq) return;
       if (!r.ok) { status.textContent = tr('預覽產生失敗'); return; }
       const j = await r.json();
-      img.src = j.preview_url + `?t=${Date.now()}`;
+      setSimImage(j.preview_url + `?t=${Date.now()}`);
       simPageCount = j.page_count || 1;
       if (typeof j.page === 'number') simPage = j.page;  // backend clamps
       updateWmPageNav();
@@ -631,7 +689,7 @@ document.querySelectorAll('input[name=source]').forEach(r => r.addEventListener(
   if (sizeRow) sizeRow.hidden = src === 'text';
   refreshSim();
 }));
-['wm-text-bold','wm-text-italic','wm-text-underline'].forEach(id => {
+['wm-text-bold','wm-text-italic','wm-text-underline','wm-text-wrap'].forEach(id => {
   document.getElementById(id).addEventListener('change', refreshSim);
 });
 const wmText = document.getElementById('wm-text');

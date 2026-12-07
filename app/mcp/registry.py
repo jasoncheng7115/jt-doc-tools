@@ -246,8 +246,10 @@ TOOLS: tuple[McpTool, ...] = (
                 "opacity": {"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.25},
                 "rotation_deg": {"type": "number", "minimum": -180, "maximum": 180, "default": 30},
                 "text_color": {"type": "string", "pattern": r"^#[0-9a-fA-F]{6}$", "default": "#cc0000"},
-                "text_size_pt": {"type": "number", "minimum": 6, "maximum": 200, "default": 48},
-                "page_mode": {"type": "string", "enum": ["all", "first", "last"], "default": "all"}},
+                "text_size_pt": {"type": "number", "minimum": 6, "maximum": 200, "default": 18},
+                "page_mode": {"type": "string", "enum": ["all", "first", "last"], "default": "all"},
+                "text_wrap": {"type": "boolean", "default": True,
+                              "description": "Wrap long text onto several lines so the (rotated) watermark stays on the page"}},
         required=("text",), output="file", output_desc="The watermarked PDF saved to the workspace.",
         example={"tool": "pdf_watermark", "files": ["<file_id>"], "params": {"text": "CONFIDENTIAL"}}),
     McpTool(

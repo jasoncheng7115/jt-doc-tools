@@ -199,3 +199,13 @@ def test_stop_happens_before_the_app_is_relaunched():
     body = _fn("install_service_macos")
     assert "stop_running_service_macos" in body
     assert body.index("stop_running_service_macos") < body.index("open -a"), "要先停舊的再啟動"
+
+
+def test_no_bare_variable_right_before_non_ascii():
+    """macOS 內建的 bash 3.2 會把 `$pid` 後面緊接的全形字（「）」「：」…）的位元組當成變數名的一部分，
+    在 `set -u` 下變成「未定義變數」、整支安裝中斷（Mac 測試機 2026-12-07 實測：`pid�: unbound variable`）。
+    中文字前面的變數一律寫成 `${變數}`。"""
+    src = (PUB / "install.sh").read_text(encoding="utf-8")
+    bad = [f"{i}: {ln.strip()[:80]}" for i, ln in enumerate(src.splitlines(), 1)
+           if re.search(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]", ln)]
+    assert not bad, "這幾行的變數後面直接接中文字，請改成 ${變數}：\n" + "\n".join(bad)

@@ -12,6 +12,7 @@ PNG by multiplying its alpha channel before insertion.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -49,11 +50,14 @@ class WatermarkParams:
     # the PNG path and the service rasterises the string here.
     text: str = ""
     text_color: str = "#cc0000"
-    text_size_pt: float = 48.0
+    text_size_pt: float = 18.0
     text_font: str = ""           # path to a TTF/OTF; "" → built-in fallback
     text_bold: bool = False
     text_italic: bool = False
     text_underline: bool = False
+    #: 文字太長、轉成浮水印後（含旋轉）會超出頁面時自動換行（v1.17.62，預設開；
+    #: 2026-12-07 使用者：字很多會超過頁面外，要換行，預設勾選）
+    text_wrap: bool = True
 
     pages: Optional[list[int]] = None
 
@@ -212,20 +216,123 @@ def _hex_to_rgba(hex_color: str, alpha: int = 255) -> tuple[int, int, int, int]:
     return (r, g, b, alpha)
 
 
+#: 換行時字距的計算基準（render_dpi 與 `_render_text_png` 相同）
+_RENDER_DPI = 300
+#: 換行後整塊要落在頁面的這個比例以內（四邊各留一點邊）
+_FIT_RATIO = 0.9
+_CJK_RE = re.compile(r"[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]")
+
+
+#: 不放在行首的標點
+_NO_LINE_START = frozenset("，。、；：！？）」』》〉】…,.;:!?)")
+
+
+def _tokens(paragraph: str) -> list[str]:
+    """換行的最小單位：中日韓字一字一段（中文本來就可以在任何字之間斷），英文以字（含後面的空白）為單位。"""
+    out: list[str] = []
+    buf = ""
+    for ch in paragraph:
+        if _CJK_RE.match(ch):
+            if buf:
+                out.append(buf)
+                buf = ""
+            out.append(ch)
+        elif ch == " ":
+            buf += ch
+            out.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    if buf:
+        out.append(buf)
+    return out
+
+
+def wrap_text(text: str, font, max_px: float) -> str:
+    """依寬度（像素）把文字折成多行；原本的換行保留。單一個英文字比一行還寬時按字母切開。"""
+    lines: list[str] = []
+    for para in (text or "").split("\n"):
+        cur = ""
+        for tok in _tokens(para):
+            if not cur or font.getlength((cur + tok).rstrip()) <= max_px or tok in _NO_LINE_START:
+                # 標點不放在行首（「，」「。」跟著前一行，寧可那一行稍微超出一點）
+                cur += tok
+            else:
+                lines.append(cur.rstrip())
+                cur = tok
+            # 一個字比一行還寬（很長的英文字）才按字母切；行尾掛著的標點不算寬度（它刻意跟著前一行）
+            while (len(cur.rstrip()) > 1
+                   and font.getlength(cur.rstrip().rstrip("".join(_NO_LINE_START))) > max_px):
+                cut = len(cur.rstrip())
+                while cut > 1 and font.getlength(cur[:cut]) > max_px:
+                    cut -= 1
+                while cut < len(cur) and cur[cut] in _NO_LINE_START:
+                    cut += 1          # 切點後面是標點：標點跟著這一行
+                lines.append(cur[:cut])
+                cur = cur[cut:]
+        lines.append(cur.rstrip())
+    return "\n".join(lines)
+
+
+def _measure_mm(text: str, font, size_px: int, italic: bool) -> tuple[float, float]:
+    """跟 `_render_text_png` 同一套量法（含留白與斜體的寬度），回 mm。"""
+    d = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    bbox = d.multiline_textbbox((0, 0), text, font=font, align="center")
+    pad = max(4, size_px // 10)
+    w = max(2, bbox[2] - bbox[0]) + pad * 2
+    h = max(2, bbox[3] - bbox[1]) + pad * 2
+    if italic:
+        w += int(0.25 * h)
+    mm = 25.4 / _RENDER_DPI
+    return w * mm, h * mm
+
+
+def fit_text(text: str, size_pt: float, font_path: str, *, bold: bool, italic: bool,
+             rotation_deg: float, page_w_mm: float, page_h_mm: float) -> str:
+    """文字（轉了角度之後）會超出頁面時，折成多行讓整塊落在頁面裡；放得下就原樣回傳。
+
+    折得越窄行數越多、整塊越高（有角度時高度也會變寬），所以從寬到窄試，取第一個放得下的；
+    怎麼折都放不下（字級太大）就取超出最少的那個 —— 不縮小字級，那是使用者自己選的。"""
+    if not text or page_w_mm <= 0 or page_h_mm <= 0:
+        return text
+    size_px = max(8, int(round(size_pt * _RENDER_DPI / 72.0)))
+    font = _load_font(font_path, size_px, bold=bold, italic=italic, text=text)
+    avail_w, avail_h = page_w_mm * _FIT_RATIO, page_h_mm * _FIT_RATIO
+
+    def over(t: str) -> float:
+        w, h = _measure_mm(t, font, size_px, italic)
+        rw, rh = _rotated_size(w, h, rotation_deg)
+        return max(rw / avail_w, rh / avail_h)
+
+    if over(text) <= 1.0:
+        return text
+    full_px = max(font.getlength(p) for p in text.split("\n")) or 1.0
+    best, best_over = text, over(text)
+    for i in range(19, 0, -1):          # 95%、90% … 5% 的原寬度
+        cand = wrap_text(text, font, full_px * i / 20)
+        o = over(cand)
+        if o <= 1.0:
+            return cand
+        if o < best_over:
+            best, best_over = cand, o
+    return best
+
+
 def _render_text_png(
     text: str, color: str, size_pt: float, font_path: str,
     bold: bool = False, italic: bool = False, underline: bool = False,
 ) -> tuple[bytes, float, float]:
     """Render ``text`` to a transparent PNG. Returns (png_bytes, w_mm, h_mm)
-    where mm uses 96 dpi mapping (matches existing image_natural_size_mm)."""
+    where mm uses 96 dpi mapping (matches existing image_natural_size_mm).
+    多行（含 `fit_text` 折出來的）置中對齊、每一行各自畫底線。"""
     # Convert pt → px at a high render DPI for crispness, then scale via mm.
-    render_dpi = 300
+    render_dpi = _RENDER_DPI
     size_px = max(8, int(round(size_pt * render_dpi / 72.0)))
     font = _load_font(font_path, size_px, bold=bold, italic=italic, text=text)
     # Measure first.
     tmp = Image.new("RGBA", (10, 10))
     d = ImageDraw.Draw(tmp)
-    bbox = d.textbbox((0, 0), text, font=font)
+    bbox = [int(round(v)) for v in d.multiline_textbbox((0, 0), text, font=font, align="center")]
     tw = max(2, bbox[2] - bbox[0])
     th = max(2, bbox[3] - bbox[1])
     pad = max(4, size_px // 10)
@@ -238,12 +345,25 @@ def _render_text_png(
     if italic:
         target_im = Image.new("RGBA", im.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(target_im)
-    d.text((pad - bbox[0], pad - bbox[1]), text, font=font, fill=rgba)
+    origin = (pad - bbox[0], pad - bbox[1])
+    d.multiline_text(origin, text, font=font, fill=rgba, align="center")
     if underline:
-        # Underline thickness scales with the size; draw a simple rectangle.
+        # Underline thickness scales with the size; draw a simple rectangle per line.
         thick = max(2, size_px // 18)
-        y = pad - bbox[1] + th + max(2, size_px // 12)
-        d.rectangle((pad, y, pad + tw, y + thick), fill=rgba)
+        if "\n" not in text:
+            y = pad - bbox[1] + th + max(2, size_px // 12)
+            d.rectangle((pad, y, pad + tw, y + thick), fill=rgba)
+        else:
+            lines = text.split("\n")
+            spacing = 4
+            line_h = (bbox[3] - bbox[1] + spacing) / len(lines)
+            for k, ln in enumerate(lines):
+                if not ln.strip():
+                    continue
+                lw = font.getlength(ln)
+                x0 = pad + (tw - lw) / 2
+                y = pad + line_h * (k + 1) - spacing - max(0, size_px // 30)
+                d.rectangle((x0, y, x0 + lw, y + thick), fill=rgba)
     if italic:
         # Skew horizontally by ~14° (tan ≈ 0.25). Pillow's affine: (a,b,c,d,e,f)
         # → x' = a*x + b*y + c. Negative b shears top to the right.
@@ -297,8 +417,19 @@ def apply_watermark(
     """``watermark_png`` may be None when ``params.text`` is set — the source
     image is then rendered from the typed text on the fly."""
     if params.text and params.text.strip():
+        text = params.text
+        if params.text_wrap:
+            # 以要加浮水印的頁面裡最小的寬、高為準（每一頁共用同一張文字圖）
+            with fitz.open(str(src_pdf)) as _d:
+                sizes = [(pt_to_mm(p.rect.width), pt_to_mm(p.rect.height))
+                         for i, p in enumerate(_d) if params.pages is None or i in params.pages]
+            if sizes:
+                text = fit_text(text, params.text_size_pt, params.text_font,
+                                bold=params.text_bold, italic=params.text_italic,
+                                rotation_deg=params.rotation_deg,
+                                page_w_mm=min(s[0] for s in sizes), page_h_mm=min(s[1] for s in sizes))
         text_bytes, text_w_mm, text_h_mm = _render_text_png(
-            params.text, params.text_color, params.text_size_pt, params.text_font,
+            text, params.text_color, params.text_size_pt, params.text_font,
             bold=params.text_bold, italic=params.text_italic,
             underline=params.text_underline,
         )

@@ -293,6 +293,8 @@
   "如有公開暴露需求，建議加上 <code>limit_req_zone</code> 防濫用": "If it needs to be exposed publicly, add <code>limit_req_zone</code> against abuse",
   "字型，預設 <code>default</code>": "Font, default <code>default</code>",
   "字級（pt）": "Font size (pt)",
+  "字級（pt），預設 <code>18</code>": "Font size (pt), default <code>18</code>",
+  "文字太長、轉了角度後會超出頁面時自動換行，預設 <code>true</code>；<code>false</code> 一律一整行": "Wrap long text onto several lines when it would run off the page (including when rotated); default <code>true</code>. <code>false</code> always keeps one line",
   "字級，預設 <code>10</code>": "Font size, default <code>10</code>",
   "存檔；回傳 JSON 的端點可接": "to save it; endpoints that return JSON can be piped through",
   "存自己的通知設定": "Save your own notification settings",

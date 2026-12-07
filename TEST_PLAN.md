@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **594 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **596 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1170,6 +1170,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_pdf_unlock_e2e.py` | 有開啟密碼的 PDF：在真的瀏覽器裡拉進去，跳出密碼視窗、解開後照常往下走 |
 | `test_pdf_watermark.py` | Tests for the watermark service — focused on CJK font fallback. |
 | `test_pdf_watermark_batch.py` | pdf-watermark 逐檔順序上傳（issue #27） |
+| `test_pdf_watermark_text_wrap.py` | 文字浮水印自動換行（v1.17.62；2026-12-07 使用者：字很多會超過頁面外，要換行，預設勾選） |
+| `test_pdf_watermark_text_wrap_browser.py` | 文字浮水印自動換行的畫面接線（真瀏覽器，v1.17.62） |
 | `test_pdf_wordcount.py` | Tests for the pdf-wordcount tool. |
 | `test_placeholder_extraction.py` | 擷取出來全是佔位字元（圓點 / 星號…）但畫面上其實是真的字 |
 | `test_powershell_scope_colon_in_strings.py` | PowerShell 的雙引號字串裡不可以寫 `"$變數:"` |
@@ -6582,6 +6584,16 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.164 v1.17.62 — 文字浮水印自動換行（**每次發版必過**）
+
+- [ ] 文字浮水印「自動換行」預設勾選；長文字（含旋轉）折成多行、落在頁面裡，短文字不動、不丟字、標點不在行首、英文不在字中間切（`tests/test_pdf_watermark_text_wrap.py`，變異驗證過）。
+- [ ] 指定位置模式：拖曳框是文字圖的實際大小，勾選 / 取消勾選即時變成多行 / 一行（`tests/test_pdf_watermark_text_wrap_browser.py`）。
+- [ ] 對外 API `text_wrap`（預設 true）、MCP `pdf_watermark` 的 `text_wrap` 參數；`/text-png` 帶頁面尺寸時跟實際輸出同一套換行。
+- [ ] 預設字級 18 pt（網頁、`_parse_params`、API、MCP、`/text-png`）。
+- [ ] 預覽還沒好時不出現破圖：圖載好前隱藏並顯示「產生預覽中」（`tests/test_pdf_watermark_text_wrap_browser.py::test_preview_never_shows_a_broken_image`）。
+- [ ] `install.sh` 沒有「`$變數`後面直接接中文字」的寫法（macOS bash 3.2 會當成變數名的一部分、`set -u` 中斷；`tests/test_install_sh_apple_silicon.py::test_no_bare_variable_right_before_non_ascii`）；Mac 實機重跑一行安裝要走完、服務換新版。
+- [ ] 手動：A4 直式、字級 18、角度 30°，貼一段兩三行長的中英混排文字，鋪滿與指定位置兩種都看一次，輸出的 PDF 文字沒有超出頁面。
 
 ### 6.163 v1.17.61 — macOS 原地升級要先停舊服務（**每次發版必過**）
 

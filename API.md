@@ -1502,7 +1502,8 @@ POST /tools/pdf-watermark/api/pdf-watermark
 | `mode` | str | | `tile`（平鋪，預設）/ `single`（單一個） |
 | `page_mode` | str | | `all`（每一頁，預設）/ `first`（只有第一頁）/ `last`（只有最後一頁） |
 | `text_color` | str | | 文字顏色 hex |
-| `text_size_pt` | float | | 字級（pt） |
+| `text_size_pt` | float | | 字級（pt），預設 `18` |
+| `text_wrap` | bool | | 文字太長、轉了角度後會超出頁面時自動換行，預設 `true`；`false` 一律一整行 |
 
 ```bash
 curl -X POST http://localhost:8765/tools/pdf-watermark/api/pdf-watermark \

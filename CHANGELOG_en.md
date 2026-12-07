@@ -5,11 +5,27 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (990 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (991 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.62] - 2026-12-07
+
+### Added
+
+- Text watermarks get an "auto wrap" option (on by default): text that would run off the page, including when rotated, is wrapped onto several lines so the whole block stays on the page. Chinese can break between any characters, English breaks between words, and punctuation never starts a line. The position editor, the preview and the output all use the same wrapping. The API and MCP accept a `text_wrap` parameter (default `true`).
+
+### Improved
+
+- The default text watermark size is now 18 pt instead of 48 pt (web page, API and MCP).
+- The live watermark preview shows "Generating the preview" until the image is ready instead of a broken image.
+
+### Fixed
+
+- The filelock dependency is updated to 4.3.3 (three Dependabot alerts; it comes in through PyTorch).
+- Re-running the one-line installer on macOS stopped at the "stop the old service" step: the bash that ships with macOS treated the Chinese punctuation right after a variable as part of its name. All such places in the installer are fixed.
 
 ## [1.17.61] - 2026-12-04
 

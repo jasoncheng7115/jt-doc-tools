@@ -293,6 +293,8 @@
   "如有公開暴露需求，建議加上 <code>limit_req_zone</code> 防濫用": "外部に公開する必要がある場合は、悪用を防ぐために <code>limit_req_zone</code> の追加をおすすめします",
   "字型，預設 <code>default</code>": "フォント。既定は <code>default</code>",
   "字級（pt）": "文字サイズ（pt）",
+  "字級（pt），預設 <code>18</code>": "文字サイズ（pt）、既定は <code>18</code>",
+  "文字太長、轉了角度後會超出頁面時自動換行，預設 <code>true</code>；<code>false</code> 一律一整行": "文字が長く、回転するとページからはみ出すときは自動で改行します。既定は <code>true</code>、<code>false</code> では常に 1 行",
   "字級，預設 <code>10</code>": "文字サイズ。既定は <code>10</code>",
   "存檔；回傳 JSON 的端點可接": "で保存します。JSON を返すエンドポイントでは次を使うと",
   "存自己的通知設定": "自分の通知設定を保存します",
