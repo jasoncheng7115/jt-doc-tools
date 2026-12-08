@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (991 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (992 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.63] - 2026-12-08
+
+### Fixed
+
+- While the business ID (VAT) database was being downloaded and imported, opening the lookup page returned an error (database locked). Every read first re-checked the table structure, which is a write, so it had to wait for the import; and the final table swap was done in several separate steps, leaving a moment when the new table had no index. The structure is now checked once per service process and the swap happens in one step, so lookups keep working during an import (showing the data from before it).
 
 ## [1.17.62] - 2026-12-07
 

@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **596 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **597 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1297,6 +1297,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_v1_4_99_audit_2fa.py` | v1.4.99 — auditor role + TOTP 2FA + separation-of-duties tests. |
 | `test_vat_db.py` | Tests for vat_db (M4.a). |
 | `test_vat_db_extra_fields.py` | 統編資料庫收進公開資料的其他欄位：總機構統一編號、資本額、設立日期、使用統一發票（v1.16.91） |
+| `test_vat_db_reads_during_ingest.py` | 統編資料庫下載匯入的時候，查詢頁不可以 500（database is locked） |
 | `test_vat_lookup_extra_fields_browser.py` | 統編查詢頁：稅籍登記的其他欄位在真的瀏覽器裡畫得出來（v1.16.92） |
 | `test_vat_upload_and_group_sync.py` | 2026-06-30 客戶回報兩項： |
 | `test_vc_runtime_repair_after_downgrade.py` | VC++ 執行階段被別的安裝程式換成舊版時，要看得出來、而且修得回來 |
@@ -6584,6 +6585,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.165 v1.17.63 — 統編資料庫匯入中照樣可以查詢（**每次發版必過**）
+
+- [ ] 別的連線佔著寫入鎖（匯入中）時，`get_meta` / `get_category_stats` / `lookup_vat` / 查詢頁都在 3 秒內回應、不回 500；換表後索引還沒建好的那一刻讀取也不去建索引；讀取路徑不下 CREATE / ALTER / DROP；換表（刪舊表、改名、建索引、寫 meta）在同一個交易（`tests/test_vat_db_reads_during_ingest.py`，重現過舊版等 10 秒，換表交易變異驗證過）。
+- [ ] 手動：管理員按「下載統編資料庫」，下載中打開統編查詢頁照常顯示、查得到（匯入前的資料）。
 
 ### 6.164 v1.17.62 — 文字浮水印自動換行（**每次發版必過**）
 

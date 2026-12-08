@@ -350,14 +350,29 @@ def _category_for_source(source_name: str) -> str:
     return CATEGORY_MAIN
 
 
+#: 這個行程已經確認過表結構的資料庫路徑。**每次讀都跑一次建表 / 補欄位**的話，讀就會變成寫：
+#: 下載匯入（長的寫入交易、建 170 萬筆的索引）的時候讀的人得等寫入鎖，10 秒後
+#: `database is locked`、統編查詢頁 500（教材會話 2026-12-08 在練習站碰到）。
+_schema_ready: set = set()
+_schema_lock = threading.Lock()
+
+
 def init_db() -> None:
-    """確保 schema 存在 — 在 app 啟動或第一次操作時呼叫。"""
-    Path(app_settings.data_dir).mkdir(parents=True, exist_ok=True)
-    conn = _connect()
-    try:
-        _init_schema(conn)
-    finally:
-        conn.close()
+    """確保 schema 存在 — 在 app 啟動或第一次操作時呼叫。同一個行程、同一個檔案只做一次。"""
+    path = _db_path()
+    key = str(path)
+    if key in _schema_ready and path.exists():
+        return
+    with _schema_lock:
+        if key in _schema_ready and path.exists():
+            return
+        Path(app_settings.data_dir).mkdir(parents=True, exist_ok=True)
+        conn = _connect()
+        try:
+            _init_schema(conn)
+        finally:
+            conn.close()
+        _schema_ready.add(key)
 
 
 # ─── CSV 欄位 alias ─────────────────────────────────────────────────
@@ -644,8 +659,11 @@ def ingest_csv(data: bytes, source: str = "manual_upload",
                 conn.execute("DROP TABLE IF EXISTS vat_registry_staging")
                 raise ValueError("CSV 解析後沒有任何有效資料")
 
-            # 3. Atomic swap
+            # 3. Atomic swap —— 刪舊表、改名、建索引、寫 meta 在**同一個交易**裡：
+            # 原本各自提交，中間有「舊表沒了、新表還沒有索引」的時刻，讀的人會撞上
+            # （而且建索引那幾秒寫入鎖都在匯入這邊）。WAL 下讀的人在提交前一直看到舊表。
             now = datetime.now(timezone.utc).isoformat()
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute("DROP TABLE IF EXISTS vat_registry")
             conn.execute("ALTER TABLE vat_registry_staging RENAME TO vat_registry")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_vat_name ON vat_registry(name)")
@@ -662,6 +680,7 @@ def ingest_csv(data: bytes, source: str = "manual_upload",
                 "INSERT OR REPLACE INTO vat_meta (key, value) VALUES (?, ?)",
                 ("record_count", str(count)),
             )
+            conn.execute("COMMIT")
 
             # 3b. 建 FTS 名稱搜尋索引 + 快取類別統計（手動上傳走這；多來源全量
             # 更新主檔傳 build_index=False，由末端統一建）。失敗不影響資料。
