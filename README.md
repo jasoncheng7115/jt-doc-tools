@@ -1,6 +1,6 @@
 **繁體中文** ｜ [English](README_en.md) ｜ [日本語](README_ja.md)
 
-# Jason Tools 文件工具箱 v1.17.65
+# Jason Tools 文件工具箱 v1.17.66
 
 > ### ⚠ 2026-09-13 之前用 git 安裝的，這一版升級前要先跑一行
 >
@@ -195,7 +195,7 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 - **好幾台伺服器** — 挑選策略有優先順序、平均分配、依格式、固定四種，連不上或滿了自動換下一台；同一份文件正在編輯時一律開在同一台（同一個帳號在兩台電腦開同一份會一起編輯）。
 - **正在編輯與強制中止** — 設定頁列出誰正在編輯哪一份檔案、用哪一台伺服器、開了多久；管理員可以強制中止單一份或整台伺服器的文件，使用者畫面 3 秒內出現紅字通知、先存檔再關閉，之後那份文件的權杖一律失效。
 - **設定** — 管理員到「設定 → 辦公文件編輯器設定」填伺服器網址並啟用（要先啟用登入）；「測試連線」會列出伺服器版本、能編輯的格式，以及伺服器設定檔要加的那一行。
-- **一行安裝網頁 Office 伺服器** — 在另一台 Ubuntu 24.04 用 root 執行 `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>`（OxOffice Online 改 `--kind oxool`，NCODS 改 `--kind ncods`，用 Docker）：加官方套件庫、安裝、只允許本站存取文件、開憑證驗證，最後印出反向代理範例與接下來的步驟；設定頁有完整的簡易 SOP。
+- **一行安裝網頁 Office 伺服器** — 在另一台 Ubuntu 24.04 用 root 執行 `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>`（OxOffice Online 改 `--kind oxool`，NCODS 改 `--kind ncods`，用 Docker）：加官方套件庫、安裝、只允許本站存取文件、開憑證驗證，最後印出反向代理範例與接下來的步驟；設定頁有完整的簡易 SOP。OxOffice Online 不可以跟本站或 OxOffice 桌面版裝在同一台（兩者共用核心套件，之後開試算表會當掉），安裝程式偵測到會停下來。
 - **權限** — 只能開自己工作區裡的檔案。每一次讀寫都驗證伺服器的簽章與權杖（權杖綁使用者、那一份檔案、讀寫模式），可再限制伺服器的來源 IP；存檔檢查格式不變與工作區容量，開啟與存檔都記稽核。
 
 ## 加密紙本備份（Beta）

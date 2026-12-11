@@ -73,6 +73,18 @@ if [ -n "${CA_FILE}" ]; then
 fi
 
 [ "$(id -u)" = 0 ] || [ "${DRY}" = 1 ] || die "run as root (sudo)"
+# OxOOL shares the oxofficelib-* / oxoffice-ure packages with the OxOffice desktop suite (which
+# jt-doc-tools' own installer puts on its host). The desktop suite upgrades that shared core to a
+# version OxOOL v5 was not built for, and OxOOL then crashes on every spreadsheet while text
+# documents still open fine. So OxOOL needs a host without the desktop suite.
+if [ "${KIND}" = oxool ]; then
+  desk="$(dpkg-query -W -f='${Package} ${Status}\n' 'oxoffice-writer' 'oxoffice-calc' 'oxoffice-impress' 2>/dev/null \
+          | awk '/install ok installed/ {print $1}' | tr '\n' ' ' || true)"
+  core="$(dpkg-query -W -f='${Version}' oxofficelib-core 2>/dev/null || true)"
+  if [ -n "${desk}" ] || [ "${core%%.*}" -ge 11 ] 2>/dev/null; then
+    die "the OxOffice desktop suite is installed here (${desk:-oxofficelib-core ${core}}); OxOOL cannot share a host with it (spreadsheets crash). Use a separate host, or remove all oxoffice* packages first."
+  fi
+fi
 [ -r /etc/os-release ] || die "cannot read /etc/os-release"
 # shellcheck disable=SC1091
 . /etc/os-release

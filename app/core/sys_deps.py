@@ -421,13 +421,14 @@ def _probe_office_editor() -> dict:
             caps = oe.capabilities(srv)
             oe.mark_health(srv["id"], True)
             ok += 1
-            marks.append(f"✓ {srv['name']} {caps.get('productName', '')} {caps.get('productVersion', '')}".strip())
+            prod = f"{caps.get('productName', '')} {caps.get('productVersion', '')}".strip()
+            marks.append(f"✓ {srv['name']}" + (f"：{prod}" if prod else ""))
         except Exception:                           # noqa: BLE001 —— 連不上只是這台的狀態，不可以讓整頁的檢查失敗
             oe.mark_health(srv["id"], False)
             marks.append(f"✗ {srv['name']}")
     return {"installed": True, "ok": ok > 0, "version": f"{ok} / {len(servers)}",
             "version_i18n": "{0} 台中 {1} 台連得上", "version_args": [len(servers), ok],
-            "extra": "；".join(marks)}
+            "extra": "；".join(marks), "extra_lines": marks}
 
 
 def _probe_pdfjs_vendor() -> dict:

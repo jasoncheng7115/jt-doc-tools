@@ -244,6 +244,7 @@
     background:#f1f5f9; color:#475569; border-radius:8px;
     font-size:11px; font-weight:500; white-space:nowrap;
   }
+  .dep-lines div + div { margin-top: 3px; }
   .dep-version {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size:12px; color:#0f172a; background:#f8fafc;
@@ -314,8 +315,10 @@
                                      : tr(d.extra || '');
       const versionPart = d.version
         ? `<span class="dep-version">${escapeHtml(versionText)}</span>` : '';
-      const extraPart = d.extra
-        ? `<div class="muted" data-s="s168f2b58">${escapeHtml(extraText)}</div>` : '';
+      // 一項底下有好幾台（辦公文件編輯器的伺服器）：一台一行，不接成一長串
+      const extraPart = (d.extra_lines && d.extra_lines.length)
+        ? `<div class="muted dep-lines" data-s="s168f2b58">${d.extra_lines.map((x) => `<div>${escapeHtml(x)}</div>`).join('')}</div>`
+        : d.extra ? `<div class="muted" data-s="s168f2b58">${escapeHtml(extraText)}</div>` : '';
       let cmdPart = '';
       if (!d.ok && d.install_cmd) {
         cmdPart = `<div class="dep-cmd-block">

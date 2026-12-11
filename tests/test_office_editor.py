@@ -157,6 +157,9 @@ def test_tool_page_csp_allows_only_the_office_origin(oe_env):
     "access_token={t}&y=/u1-0",
     "access_token={t}%2F",
     "x=1",
+    "access_token={t}&permission=admin",                 # permission 只收 edit / readonly / view
+    "access_token={t}&permission=edit&permission=edit",  # 各一次
+    "access_token={t}&permission=/u1-0",
 ])
 def test_odd_query_is_rejected(oe_env, q):
     e = oe_env
@@ -789,3 +792,63 @@ def test_token_is_never_posted_to_another_origin(oe_env, monkeypatch):
     assert oe.same_origin("http://192.0.2.5:9980/hosting/wopi/word/edit?", "http://192.0.2.5:9980")
     assert not oe.same_origin("http://192.0.2.5:9981/x", "http://192.0.2.5:9980")
     assert not oe.same_origin("http://office.example.com/x", "https://office.example.com")
+
+
+# --------------------------------------------------------------------------- v1.17.66 設定頁
+
+def test_settings_page_checks_unknown_servers(oe_env, monkeypatch):
+    """服務剛重啟時每台都是「尚未檢查」：設定頁打開就自動檢查（POST /api/check），結果記進健康狀態。"""
+    e = oe_env
+    oe = e["oe"]
+    oe.reset_for_tests()
+    srv = oe.get()["servers"][0]
+    assert oe.health(srv["id"]) == "unknown"
+    r = e["admin"].post("/admin/office-editor/api/check")
+    assert r.status_code == 200 and r.json()["status"][0]["health"] == "up"
+    # 連不上的標「連不上」
+    oe.reset_for_tests()
+
+    def boom(srv, force=False):
+        raise oe.OfficeEditorError("DISCOVERY_FAILED", 502)
+    monkeypatch.setattr(oe, "fetch_discovery", boom)
+    assert e["admin"].post("/admin/office-editor/api/check").json()["status"][0]["health"] == "down"
+    # 一般使用者叫不到
+    assert e["ca"].post("/admin/office-editor/api/check").status_code in (302, 401, 403)
+    page = e["admin"].get("/admin/office-editor").text
+    assert "/admin/office-editor/api/check" in page and "尚未檢查" in page and "還沒連過" not in page
+
+
+def test_save_button_sits_with_everything_it_saves(oe_env):
+    """使用者 2026-12-11：「儲存設定」存啟用、伺服器、連線與安全，就要跟它們在同一張卡片裡。"""
+    import re
+    html = oe_env["admin"].get("/admin/office-editor").text
+    start = html.index('id="oeSettings"')
+    nxt = html.find('<div class="panel"', start)
+    card = html[start:nxt if nxt > 0 else len(html)]
+    for el in ('id="oeEnabled"', 'id="oeStrategy"', 'id="oeServers"', 'id="oeBase"', 'id="oeHours"', 'id="oeSave"'):
+        assert el in card, el
+    assert len(re.findall(r'id="oeSave"', html)) == 1
+
+
+def test_dependency_page_lists_one_server_per_line(oe_env, monkeypatch):
+    from app.core import sys_deps
+    oe = oe_env["oe"]
+    monkeypatch.setattr(oe, "capabilities", lambda srv: {"productName": "Collabora Online", "productVersion": "26.04"})
+    r = sys_deps._probe_office_editor()
+    assert r["extra_lines"] == ["✓ COOL：Collabora Online 26.04"] and r["ok"] is True
+    tpl = (__import__("pathlib").Path(app_main.__file__).parent / "admin/templates/sys_deps.html").read_text(encoding="utf-8")
+    assert "d.extra_lines" in tpl
+
+
+def test_reconnect_with_permission_parameter_is_accepted(oe_env):
+    """OxOOL 5.0.4 / COOL 重新連線時多帶 permission=edit|readonly|view（2026-12-11 正式機的 OxOOL 升級後實際被擋成 401）。
+    只是伺服器自報的狀態：唯讀權杖帶 permission=edit 照樣寫不進去。"""
+    e = oe_env
+    tok, src = _grant(e)
+    for perm in ("edit", "readonly", "view"):
+        r = _call(e, "GET", src, tok, query=f"access_token={tok}&access_token_ttl=0&permission={perm}")
+        assert r.status_code == 200, (perm, r.text)
+    vtok, vsrc = _grant(e, mode="view")
+    r = _call(e, "POST", vsrc, vtok, "/contents", query=f"access_token={vtok}&access_token_ttl=0&permission=edit",
+              headers={"X-WOPI-Override": "PUT"}, data=_docx("x"))
+    assert r.status_code == 401

@@ -110,6 +110,11 @@ def register(router, templates) -> None:
             _audit(request, {"changed": changed})
         return JSONResponse(_state(request), headers=_NS)
 
+    @router.post("/office-editor/api/check")
+    async def office_editor_check():
+        """設定頁打開時呼叫：還沒檢查過的伺服器各讀一次 discovery，回每台的狀態。"""
+        return JSONResponse({"ok": True, "status": await asyncio.to_thread(oe.check_unknown)}, headers=_NS)
+
     @router.get("/office-editor/api/sessions")
     async def office_editor_sessions():
         """正在編輯：誰、什麼檔、哪一台（引擎）、模式、開了多久、最後讀寫、頁面還開著嗎、狀態。"""

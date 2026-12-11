@@ -1238,5 +1238,9 @@
   "表示選的類型跟伺服器實際的不符。": " when the chosen type does not match the actual server.",
   "回正在編輯的文件（": " returns the documents being edited (",
   "（一份）或": " (one document) or ",
-  "（整台），強制中止並記稽核。": " (a whole server), force-stops them and records it in the audit log."
+  "（整台），強制中止並記稽核。": " (a whole server), force-stops them and records it in the audit log.",
+  "：狀態還不知道（": ": for servers whose state is not known yet (",
+  "，例如服務剛重啟）的伺服器各讀一次 discovery，回每台的": ", for example right after a restart), reads each one's discovery once and returns every server's ",
+  "（設定頁打開時自動呼叫）。": " (the settings page calls it when it opens).",
+  "每一次都驗權杖（網址只收 <code>access_token</code>、<code>access_token_ttl</code>，以及伺服器重新連線時帶的 <code>permission</code>＝edit / readonly / view）、伺服器簽章（<code>X-WOPI-Proof</code>）與來源 IP；失敗一律 401 / 404。": "Every call checks the token (the URL may only carry <code>access_token</code> and <code>access_token_ttl</code>, plus <code>permission</code> = edit / readonly / view that servers add when they reconnect), the server signature (<code>X-WOPI-Proof</code>) and the source IP; failures always return 401 / 404."
 }

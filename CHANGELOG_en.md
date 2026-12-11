@@ -5,11 +5,30 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (994 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (995 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.66] - 2026-12-11
+
+### Added
+
+- The project site's home page now introduces the Office Editor with screenshots: the editor and the maximized view for all three web Office servers (Collabora Online, OxOffice Online, NCODS), in all three languages.
+
+### Changed
+
+- Office Editor settings: enable, web Office servers, and connection and security now sit on one card together with "Save settings" (they were on three cards, so it was not clear what the button saved). Servers whose state is still unknown are checked automatically when the page opens, and their label reads "Not checked yet".
+- Dependency check page: web Office servers are listed one per line with their versions instead of one long run.
+- When the editor address does not match the configured server, the error says which setting to check (COOL / OxOOL: server_name and ssl.termination; NCODS: wopi.host).
+- The sidebar description of "Office Editor settings" now mentions NCODS.
+
+### Fixed
+
+- Office Editor: OxOffice Online 5.0.4 and Collabora Online add a `permission` parameter to the URL when they reconnect, which was refused as an unexpected query string (401), so documents failed to open or save. The parameter is now accepted (values edit / readonly / view only); it grants nothing, and reads and writes still follow the token's mode.
+- The service log no longer records the editing token that web Office servers carry in the URL when they call back (since 1.17.64 the access log wrote it in full); parameters named like tokens or passwords are masked in other URLs as well.
+- One-line web Office server installer: when installing OxOffice Online on a host that already has the OxOffice desktop suite (which jt-doc-tools' own installer adds), it now stops and explains why. Both share the OxOffice core packages; the desktop suite upgrades them and OxOffice Online then crashes on every spreadsheet while text documents still open, which is easy to miss. The install notes on the settings page say so too.
 
 ## [1.17.65] - 2026-12-11
 

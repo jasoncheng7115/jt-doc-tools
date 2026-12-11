@@ -8942,7 +8942,7 @@
   "有": "Yes",
   "沒有（伺服器沒提供簽章公鑰，本站會拒絕它的讀寫）": "No (the server provides no signing key, so this site will refuse its reads and writes)",
   "連得上": "Reachable",
-  "網頁 Office 伺服器（Collabora Online / OxOOL），在瀏覽器裡編輯工作區的文件": "Web Office server (Collabora Online / OxOOL) for editing workspace documents in the browser",
+  "網頁 Office 伺服器（Collabora Online / OxOOL / NCODS），在瀏覽器裡編輯工作區的文件": "Web Office server (Collabora Online / OxOOL / NCODS) for editing workspace documents in the browser",
   "網頁 Office 伺服器、回連網址、允許的來源 IP、權杖時效（權杖金鑰不備份，換機後自動產新的）": "Web Office server, callback URL, allowed source IPs and token lifetime (the token signing key is not backed up; a new one is created on the new machine)",
   "辦公文件編輯器還沒設定好。請管理員到「設定 → 辦公文件編輯器設定」設定網頁 Office 伺服器並啟用。": "The Office Editor is not set up yet. Ask an administrator to configure a web Office server and enable it under Settings → Office Editor settings.",
   "辦公文件編輯器沒有啟用，請管理員到「設定 → 辦公文件編輯器設定」啟用。": "The Office Editor is not enabled. Ask an administrator to enable it under Settings → Office Editor settings.",
@@ -9031,5 +9031,7 @@
   "已中止（關閉後存回）": "Stopped (saved after closing)",
   "關閉編輯畫面後才會存回工作區": "Saved to the workspace when you close the editor",
   "管理員已中止這份文件的編輯。編輯畫面已關閉，伺服器會在約一分鐘內把修改存回工作區。": "An administrator stopped editing of this document. The editor is closed; the server saves your changes to the workspace within about a minute.",
-  "編輯畫面已關閉。伺服器會在幾秒到約一分鐘內把修改存回工作區。": "The editor is closed. The server saves your changes to the workspace within a few seconds to about a minute."
+  "編輯畫面已關閉。伺服器會在幾秒到約一分鐘內把修改存回工作區。": "The editor is closed. The server saves your changes to the workspace within a few seconds to about a minute.",
+  "OxOffice Online 不可以跟本站或 OxOffice 桌面版裝在同一台：兩者共用 OxOffice 核心套件，桌面版會把它升級，之後 OxOffice Online 一開試算表就當掉。一行安裝偵測到會停下來。": "OxOffice Online must not share a host with this site or the OxOffice desktop suite: they share the OxOffice core packages, the desktop suite upgrades them, and OxOffice Online then crashes on every spreadsheet. The one-line installer stops when it detects this.",
+  "這張卡片裡的設定（啟用、伺服器、連線與安全）按最下面的「儲存設定」一起存。": "Everything on this card (enable, servers, connection and security) is saved together with \"Save settings\" at the bottom."
 }

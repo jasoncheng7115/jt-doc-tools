@@ -6,7 +6,7 @@ WOPI 端點在 `app/web/wopi_routes.py`，工具頁在 `app/tools/office_editor/
 
 ## 安全的四道（WOPI 端點每一支都要全部過）
 
-1. **查詢字串只收 `access_token`（＋`access_token_ttl`）**，各一次、值不含 `/ ? %`。
+1. **查詢字串只收 `access_token`（＋`access_token_ttl`、`permission`）**，各一次、值不含 `/ ? %`。
    網頁 Office 伺服器用 WOPISrc 推「這是哪一份文件」，多出來的查詢參數可能讓兩份文件撞在一起
    （Euro-Office 9.3.8 就是這樣讓人加入別人的編輯工作階段；我們不接那套，但不留這條路）。
 2. **權杖**：HMAC-SHA256，綁使用者、檔案（含擁有者）、模式、伺服器、WOPI 基底網址、到期。
@@ -106,7 +106,7 @@ MESSAGES = {
     "DISCOVERY_FAILED": "讀不到網頁 Office 伺服器的設定（/hosting/discovery）。",
     "UNSUPPORTED_EXT": "這種檔案不能用辦公文件編輯器開。",
     "SERVER_CANNOT": "網頁 Office 伺服器沒有提供這種檔案的編輯。",
-    "SERVER_ORIGIN": "網頁 Office 伺服器給的編輯網址不是設定的那個網址（NCODS 請設 wopi.host），為了不把權杖送到別處，不開啟。",
+    "SERVER_ORIGIN": "網頁 Office 伺服器回報的編輯網址跟設定的伺服器網址不同（COOL / OxOOL 檢查 server_name 與 ssl.termination，NCODS 檢查 wopi.host），為了不把權杖送到別處，不開啟。",
     "NOT_FOUND": "檔案不存在。",
     "BAD_MODE": "模式只能是 edit 或 view。",
     "BAD_MAX_DOCS": "同時開檔上限要在 1 到 10000 之間。",
@@ -425,8 +425,13 @@ def check_token(token: str) -> Optional[Grant]:
 _QS_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]{1,4096}$")
 
 
+#: COOL / OxOOL 重新連線（例如伺服器重啟後）會多帶 `permission=edit|readonly|view`（2026-12-11 正式機的 OxOOL 升到
+#: 5.0.4 後實際看到，jt-zbr-doc 也照這樣放行）。只是伺服器自己報的狀態，**不給任何權限**：讀寫照權杖的模式。
+_PERMISSION_VALUES = ("edit", "readonly", "view")
+
+
 def parse_query(raw: str) -> Optional[dict[str, str]]:
-    """只收 `access_token`（＋`access_token_ttl`），各一次、值只能是權杖會用到的字元。其他一律 None。"""
+    """只收 `access_token`（＋`access_token_ttl`、`permission`），各一次、值只能是固定的字元。其他一律 None。"""
     if not raw or len(raw) > 5000:
         return None
     out: dict[str, str] = {}
@@ -434,9 +439,12 @@ def parse_query(raw: str) -> Optional[dict[str, str]]:
         if "=" not in part:
             return None
         k, v = part.split("=", 1)
-        if k not in ("access_token", "access_token_ttl") or k in out:
+        if k not in ("access_token", "access_token_ttl", "permission") or k in out:
             return None
-        if not _QS_VALUE_RE.match(v):
+        if k == "permission":
+            if v not in _PERMISSION_VALUES:
+                return None
+        elif not _QS_VALUE_RE.match(v):
             return None
         out[k] = v
     if "access_token" not in out:
@@ -770,6 +778,24 @@ def health(sid: str) -> str:
     if v[0] == "down" and time.time() - v[1] > HEALTH_TTL:
         return "unknown"
     return v[0]
+
+
+def check_unknown() -> list[dict]:
+    """設定頁打開時：狀態還是「尚未檢查」的伺服器（服務剛重啟、還沒人開過檔）各讀一次 discovery，
+    結果記進健康狀態。只讀、不帶任何使用者資料；已經知道狀態的不重測。"""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [x for x in get()["servers"] if x.get("enabled", True) and health(x["id"]) == "unknown"]
+
+    def one(srv):
+        try:
+            fetch_discovery(srv)
+            mark_health(srv["id"], True)
+        except OfficeEditorError:
+            mark_health(srv["id"], False)
+    if todo:
+        with ThreadPoolExecutor(max_workers=min(4, len(todo))) as ex:
+            list(ex.map(one, todo))
+    return status()
 
 
 def _fresh_bindings() -> dict[str, dict]:

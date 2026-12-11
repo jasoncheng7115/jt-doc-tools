@@ -360,7 +360,7 @@ POST /wopi/files/{file_key}/contents   PutFile（X-WOPI-Override: PUT）
 POST /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK
 ```
 
-每一次都驗權杖（網址只收 `access_token`、`access_token_ttl`）、伺服器簽章（`X-WOPI-Proof`）與來源 IP；失敗一律 401 / 404。
+每一次都驗權杖（網址只收 `access_token`、`access_token_ttl`，以及伺服器重新連線時帶的 `permission`＝edit / readonly / view）、伺服器簽章（`X-WOPI-Proof`）與來源 IP；失敗一律 401 / 404。
 
 ### Markdown 轉辦公文件
 
@@ -3296,12 +3296,14 @@ MCP 的 `jtdt_run` 範例（`files` 是先用 `/mcp/files/upload` 傳上去的�
 GET  /admin/office-editor/api/settings
 PUT  /admin/office-editor/api/settings
 POST /admin/office-editor/api/test
+POST /admin/office-editor/api/check
 GET  /admin/office-editor/api/sessions
 POST /admin/office-editor/api/sessions/terminate
 ```
 
 `PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool" | "ncods", url, enabled, allowed_ips, max_docs, use, formats}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
 `test` 收 `{kind, url}`（或 `server_id`），讀伺服器的 discovery，回 `{product, version, edit, view, view_only, proof_key, family, kind_mismatch, alias_snippet, snippet_kind}`。`alias_snippet` 是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（`snippet_kind: "wsd"`），NCODS 是 ipfilter 的一條規則（`snippet_kind: "ncods"`）；`kind_mismatch` 為 `true` 表示選的類型跟伺服器實際的不符。
+`check`：狀態還不知道（`unknown`，例如服務剛重啟）的伺服器各讀一次 discovery，回每台的 `status`（設定頁打開時自動呼叫）。
 `sessions` 回正在編輯的文件（`sid`、`user`、`file`、`server`、`kind`、`mode`、`opened_at`、`last_wopi`、`state`、`page_open`、`locked`、`save_on_close`）；`sessions/terminate` 收 `{sid}`（一份）或 `{server_id}`（整台），強制中止並記稽核。
 
 ### 列出資產

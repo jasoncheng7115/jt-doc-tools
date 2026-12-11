@@ -86,3 +86,38 @@ def test_ncods_runs_a_pinned_image_that_only_trusts_this_site():
     cfg = json.loads(subprocess.run(["python3", "-c", block, "doc.example.com", "office.example.com"],
                                     capture_output=True, text=True, check=True).stdout)
     assert cfg["wopi"] == {"host": "https://office.example.com"}
+
+
+def _fake_dpkg(tmp_path, desk: bool, core: str):
+    """假的 dpkg-query：模擬這台有沒有 OxOffice 桌面版、oxofficelib-core 是哪一版。"""
+    b = tmp_path / "bin"
+    b.mkdir()
+    q = b / "dpkg-query"
+    lines = "echo 'oxoffice-writer install ok installed'" if desk else "true"
+    q.write_text("#!/bin/sh\ncase \"$*\" in\n  *oxofficelib-core*) printf '%s' '" + core + "' ;;\n  *) " + lines + " ;;\nesac\n",
+                 encoding="utf-8")
+    q.chmod(0o755)
+    import os
+    return {**os.environ, "PATH": f"{b}:{os.environ.get('PATH', '')}"}
+
+
+@pytest.mark.parametrize("desk, core, refused", [
+    (True, "11.0.5-1", True),       # 同一台裝了 OxOffice 桌面版（jt-doc-tools 的一行安裝會裝）
+    (False, "11.0.5-1", True),      # 桌面版拿掉了，但共用核心還停在 11
+    (False, "10.1.0-1", False),     # OxOOL 自己的核心
+    (False, "", False),             # 全新機器
+])
+def test_oxool_refuses_a_host_with_the_oxoffice_desktop_suite(tmp_path, desk, core, refused):
+    """v1.17.66：OxOffice 桌面版跟 OxOOL 共用 oxofficelib，桌面版把核心升到 11 之後 OxOOL 一開試算表就崩潰
+    （文書檔照常，很難發現；2026-12-11 在測試機實際發生）。"""
+    env = _fake_dpkg(tmp_path, desk, core)
+    r = subprocess.run(["bash", str(SCRIPT), "--kind", "oxool", "--jtdt", "https://doc.example.com", "--dry-run"],
+                       capture_output=True, text=True, timeout=60, env=env)
+    hit = "OxOffice desktop suite" in r.stderr
+    assert hit == refused, (r.returncode, r.stderr)
+    if refused:
+        assert r.returncode != 0
+    # COOL 用自己的核心，不受影響
+    r = subprocess.run(["bash", str(SCRIPT), "--kind", "cool", "--jtdt", "https://doc.example.com", "--dry-run"],
+                       capture_output=True, text=True, timeout=60, env=env)
+    assert "OxOffice desktop suite" not in r.stderr

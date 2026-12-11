@@ -332,20 +332,30 @@ def test_single_user_mode_has_one_shared_personal_book(auth_off, fake_ocr):
 
 def test_upgrade_from_v1_keeps_batches(tmp_path, monkeypatch):
     """第 1 版的資料庫（只有辨識批次）升上來：批次照舊讀得到，名片簿的表補上（§1.98）。"""
+    import shutil
     from app.core import db
     from app.config import settings
-    monkeypatch.setattr(settings, "data_dir", tmp_path)
-    p = tmp_path / "business_cards.sqlite"
-    raw = sqlite3.connect(p)
-    raw.close()
-    db.migrate(p, [store._m1_initial])
-    c = db.get_conn(p)
+    # 第 1 版的資料庫先在資料目錄「外面」建好、確認版本，再搬進去：前面測試留下的背景執行緒會照
+    # （被改過的）資料目錄呼叫 store.conn()，在資料目錄裡建的話，檢查版本之前就被它升級了（CI 實際發生）
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    sp = stage / "business_cards.sqlite"
+    sqlite3.connect(sp).close()
+    db.migrate(sp, [store._m1_initial])
+    c = db.get_conn(sp)
     now = time.time()
     with c:
         c.execute("INSERT INTO bc_batches(id, owner, owner_label, created_at, updated_at, mode, status, notes, langs, expires_at)"
                   " VALUES (?,?,?,?,?,?,?,?,?,?)", ("a" * 32, "local", "", now, now, "single", "review", "{}", "chi_tra+eng", 0))
     assert c.execute("PRAGMA user_version").fetchone()[0] == 1
+    c.close()                                   # 關掉才會把 WAL 寫回主檔，複製過去才完整
+    getattr(db._TLS, "conns", {}).pop(str(sp.resolve()), None)
+    data = tmp_path / "data"
+    data.mkdir()
+    p = data / "business_cards.sqlite"
+    shutil.copy2(sp, p)
     store._INITED.discard(str(p))
+    monkeypatch.setattr(settings, "data_dir", data)
     assert store.get_batch("local", "a" * 32)["status"] == "review"
     assert store.conn().execute("PRAGMA user_version").fetchone()[0] == len(store._MIGRATIONS)
     v = books.Viewer(owner="local", auth=False)

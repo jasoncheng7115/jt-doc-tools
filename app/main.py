@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.65"
+VERSION = "1.17.66"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -50,6 +50,10 @@ install_os_trust()
 # OpenAPI 規格本身仍在 `/openapi.json`。
 app = FastAPI(title=settings.app_name, version=VERSION,
               docs_url=None, redoc_url=None)
+
+# 存取記錄不寫權杖（網頁 Office 伺服器回連 /wopi/ 時權杖在網址上）；見 core/log_redact.py
+from .core import log_redact as _log_redact  # noqa: E402
+_log_redact.install()
 
 # CSRF 防護（pure-ASGI）— double-submit token，疊在 SameSite=Lax 之上。
 # 加在 @app.middleware 之前 → 位於 auth gate 內層：公開端點（login / setup）
@@ -716,7 +720,7 @@ templates.env.globals["nav_settings"] = [
     {"icon": "gear", "name": "記錄轉送", "description": "將稽核轉發到外部 syslog / CEF / GELF",
      "url": "/admin/log-forward", "requires_auth": True,
      "keywords": "syslog cef gelf forward log siem splunk graylog 轉發"},
-    {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL），在瀏覽器裡編輯工作區的文件",
+    {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL / NCODS），在瀏覽器裡編輯工作區的文件",
      "url": "/admin/office-editor", "beta": True,
      "keywords": "office editor online wopi collabora cool code oxool web office server 辦公文件編輯器 網頁 office 線上編輯 伺服器 文件編輯"},
     {"icon": "sparkles", "name": "MCP（AI 連接）", "description": "讓 Claude、Codex、OpenCode 呼叫本站工具",

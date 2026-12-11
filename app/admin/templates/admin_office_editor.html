@@ -18,15 +18,6 @@
 </div>
 
 <div class="panel">
-  <label class="oe-enable">
-    <input type="checkbox" id="oeEnabled">
-    <span><b>{{ tr('啟用辦公文件編輯器') }}</b>
-      <small class="muted">{{ tr('關閉時工具反灰，網頁 Office 伺服器也讀不到任何檔案。') }}</small></span>
-  </label>
-  <div class="oe-alert" id="oeAuthWarn" hidden>{{ icon('warn', size=16) }} <span>{{ tr('還沒有啟用登入（設定 → 認證設定），所以不能啟用辦公文件編輯器。') }}</span></div>
-</div>
-
-<div class="panel">
   <h2 data-s="s53896af7">{{ icon('user', size=18) }} {{ tr('正在編輯') }}</h2>
   <p class="muted oe-hint">{{ tr('每 5 秒更新。強制中止後，使用者畫面 3 秒內會出現紅字通知、先存檔再關閉；20 秒後那份文件的權杖一律失效（NCODS 關閉後才存，再多留 2 分鐘給那一次存檔）。') }}</p>
   <div class="oe-sess-empty muted" id="oeSessEmpty">{{ tr('目前沒有人在編輯。') }}</div>
@@ -39,8 +30,16 @@
   </div>
 </div>
 
-<div class="panel">
-  <h2 data-s="s53896af7">{{ icon('gear', size=18) }} {{ tr('網頁 Office 伺服器') }}</h2>
+<div class="panel" id="oeSettings">
+  <h2 data-s="s53896af7">{{ icon('gear', size=18) }} {{ tr('設定') }}</h2>
+  <p class="muted oe-hint oe-lead">{{ tr('這張卡片裡的設定（啟用、伺服器、連線與安全）按最下面的「儲存設定」一起存。') }}</p>
+  <label class="oe-enable">
+    <input type="checkbox" id="oeEnabled">
+    <span><b>{{ tr('啟用辦公文件編輯器') }}</b>
+      <small class="muted">{{ tr('關閉時工具反灰，網頁 Office 伺服器也讀不到任何檔案。') }}</small></span>
+  </label>
+  <div class="oe-alert" id="oeAuthWarn" hidden>{{ icon('warn', size=16) }} <span>{{ tr('還沒有啟用登入（設定 → 認證設定），所以不能啟用辦公文件編輯器。') }}</span></div>
+  <h3 class="oe-sub">{{ icon('office-edit', size=16) }} {{ tr('網頁 Office 伺服器') }}</h3>
   <div class="oe-form">
     <label for="oeStrategy">{{ tr('挑選策略') }}</label>
     <div>
@@ -56,10 +55,7 @@
   <div class="oe-srv-list" id="oeServers"></div>
   <p class="muted oe-empty" id="oeNoServer" hidden>{{ tr('還沒有設定網頁 Office 伺服器。') }}</p>
   <button class="btn" id="oeAdd" type="button">{{ icon('plus', size=14) }} <span>{{ tr('新增伺服器') }}</span></button>
-</div>
-
-<div class="panel">
-  <h2 data-s="s53896af7">{{ icon('shield', size=18) }} {{ tr('連線與安全') }}</h2>
+  <h3 class="oe-sub">{{ icon('shield', size=16) }} {{ tr('連線與安全') }}</h3>
   <div class="oe-form">
     <label for="oeBase">{{ tr('回連網址') }}</label>
     <div><input class="field" id="oeBase" type="url" placeholder="https://doc.example.com">
@@ -77,7 +73,8 @@
 <div class="panel">
   <h2 data-s="s53896af7">{{ icon('download', size=18) }} {{ tr('安裝網頁 Office 伺服器（簡易 SOP）') }}</h2>
   <ol class="oe-sop">
-    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 與 NCODS 目前只支援 Ubuntu 24.04。') }}</li>
+    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 與 NCODS 目前只支援 Ubuntu 24.04。') }}
+      <span class="oe-warn-line">{{ tr('OxOffice Online 不可以跟本站或 OxOffice 桌面版裝在同一台：兩者共用 OxOffice 核心套件，桌面版會把它升級，之後 OxOffice Online 一開試算表就當掉。一行安裝偵測到會停下來。') }}</span></li>
     <li><b>{{ tr('執行一行安裝') }}</b>：{{ tr('用 root 執行下面其中一行。它會加入官方套件庫（NCODS 用 Docker 映像）、安裝、只允許本站存取文件、開啟憑證驗證，最後印出接下來要做的事。') }}
       <div class="oe-cmd"><span class="oe-cmd-k">Collabora Online (COOL)</span><pre class="oe-snippet" id="oeCmdCool"></pre>
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdCool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
@@ -153,6 +150,10 @@
 <template id="oeIconBad">{{ icon('warn', size=15) }}</template>
 
 <style nonce="{{ request.state.csp_nonce }}">
+.oe-warn-line { display: block; margin-top: 6px; color: var(--danger, #b91c1c); }
+.oe-sub { display: flex; align-items: center; gap: 8px; margin: 26px 0 12px; padding-top: 18px;
+  border-top: 1px solid var(--border); font-size: 15px; }
+.oe-lead { margin: -4px 0 14px; }
 .oe-enable { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .oe-enable small { display: block; margin-top: 2px; }
 .oe-alert { display: flex; gap: 8px; align-items: center; padding: 10px 14px; margin-top: 12px; border-radius: 8px;
@@ -176,6 +177,7 @@
 .oe-pill { font-size: 12px; border-radius: 999px; padding: 1px 9px; background: #f3f4f6; color: #4b5563; }
 .oe-pill.up { background: #dcfce7; color: #166534; }
 .oe-pill.down { background: #fee2e2; color: #991b1b; }
+.oe-pill.checking { font-style: italic; }
 .oe-srv-tools { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .oe-fmts { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-top: 6px; }
 .oe-empty { margin: 14px 0; }
@@ -224,7 +226,7 @@
     by_format: tr('只用勾了這種格式的伺服器，依清單順序；不行就換下一台。'),
     fixed: tr('只用勾了「固定使用」的伺服器，依清單順序（維護某一台時用）。'),
   };
-  const HEALTH = { up: tr('連線正常'), down: tr('連不上'), unknown: tr('還沒連過') };
+  const HEALTH = { up: tr('連線正常'), down: tr('連不上'), unknown: tr('尚未檢查'), checking: tr('檢查中…') };
   let st = null;
   let rows = [];   // 畫面上的伺服器（含還沒存的）
 
@@ -329,7 +331,24 @@
 
   async function load() {
     const r = await fetch('/admin/office-editor/api/settings', { headers: { 'Accept': 'application/json' } });
-    if (r.ok) fill(await r.json());
+    if (r.ok) { fill(await r.json()); checkUnknown(); }
+  }
+
+  // 服務剛重啟時每台都是「尚未檢查」：打開這頁就自動檢查一次，不用一台一台按測試連線
+  async function checkUnknown() {
+    const list = (st && st.status) || [];
+    if (!list.some((x) => x.health === 'unknown')) return;
+    collect();
+    list.forEach((x) => { if (x.health === 'unknown') x.health = 'checking'; });
+    render();
+    let got = null;
+    try {
+      const r = await fetch('/admin/office-editor/api/check', { method: 'POST', headers: { 'Accept': 'application/json' } });
+      if (r.ok) got = (await r.json()).status;
+    } catch (_) { /* 檢查不到就維持原狀 */ }
+    collect();
+    st.status = got || list.map((x) => ({ ...x, health: x.health === 'checking' ? 'unknown' : x.health }));
+    render();
   }
 
   const KIND = { cool: 'COOL', oxool: 'OxOOL', ncods: 'NCODS' };

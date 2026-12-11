@@ -558,6 +558,18 @@ code {
   margin: 0;
 }
 .ss-row.reverse { grid-template-columns: 7fr 5fr; }
+/* 辦公文件編輯器：三種網頁 Office 伺服器的編輯畫面並排（一般與放大視窗） */
+.ss-engines { margin-top: -40px; }
+.ss-engines-title { margin: 0 0 8px; color: #fff; font-size: 20px; font-weight: 800; }
+.ss-engines-lede { margin: 0 0 22px; color: #cbd5e1; font-size: 15px; line-height: 1.8; }
+.ss-engines-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.ss-engine { display: flex; flex-direction: column; gap: 10px; }
+.ss-engine-name { color: #fff; font-weight: 700; font-size: 14.5px; }
+.ss-engine-cap { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+@media (max-width: 900px) {
+  .ss-engines { margin-top: 0; }
+  .ss-engines-grid { grid-template-columns: 1fr; }
+}
 .ss-row.reverse .ss-text { order: 2; }
 .ss-row.reverse .ss-img  { order: 1; }
 .ss-text { color: #cbd5e1; }

@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.65
+# Jason Tools Document Toolbox v1.17.66
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -195,7 +195,7 @@ Open documents, spreadsheets and presentations (DOCX / XLSX / PPTX / ODT / ODS /
 - **Several servers**: four selection strategies (priority, balance, by format, fixed), with automatic failover when a server is unreachable or full; a document being edited always opens on the same server (the same account on two computers edits it together).
 - **Who is editing, and forced stop**: the settings page lists who is editing which file, on which server and for how long; an administrator can force-stop one document or every document on a server. The user's screen shows a red notice within 3 seconds, saves and closes, and the document's token stops working afterwards.
 - **Setup**: an administrator enters the server URL under Settings → Office Editor settings and enables it (sign-in must be enabled first). "Test connection" shows the server version, the formats it can edit, and the line to add to the server's configuration.
-- **One-line web Office server install**: on a separate Ubuntu 24.04 host, run as root `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` (use `--kind oxool` for OxOffice Online, `--kind ncods` for NCODS, which runs in Docker). It adds the official repository, installs, allows only this site to serve documents, turns on certificate verification, and finally prints a reverse-proxy example and the next steps; the settings page has the full quick SOP.
+- **One-line web Office server install**: on a separate Ubuntu 24.04 host, run as root `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` (use `--kind oxool` for OxOffice Online, `--kind ncods` for NCODS, which runs in Docker). It adds the official repository, installs, allows only this site to serve documents, turns on certificate verification, and finally prints a reverse-proxy example and the next steps; the settings page has the full quick SOP. OxOffice Online must not share a host with this site or the OxOffice desktop suite (they share the core packages, and spreadsheets then crash); the installer stops when it detects this.
 - **Access**: users can only open files in their own workspace. Every read and write checks the server's signature and the access token (bound to the user, that one file and the read/write mode), and the server's source IP can also be restricted. Saving checks that the format is unchanged and that the workspace quota allows it; opening and saving are both audited.
 
 ## Encrypted Paper Backup (Beta)

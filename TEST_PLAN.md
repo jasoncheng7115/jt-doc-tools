@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **601 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **602 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -725,6 +725,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 | 測試檔 | 守的是什麼 |
 |---|---|
+| `test_access_log_redact.py` | 存取記錄不寫權杖（v1.17.66） |
 | `test_ad_account_state.py` | AD 端的帳號狀態：已停用偵測 + 密碼到期預警 |
 | `test_ad_group_ou_renamed.py` | AD 的 OU 改名（或群組搬到別的 OU）之後，那個 OU 底下的人照樣登得進來（客戶 2026-10-28 回報） |
 | `test_ad_ou_move.py` | AD / LDAP 帳號搬 OU（DN 改變）後要能繼續登入（issue #47） |
@@ -3369,6 +3370,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/office-editor`：設定頁（啟用、伺服器、回連網址、允許的來源 IP、權杖時效）
 - [ ] `/admin/office-editor/api/settings`：GET 讀、PUT 存；網址只收 http / https 不帶帳密、IP 格式錯 400、沒開登入不能啟用；有變更才寫稽核 `office_editor_settings`
 - [ ] `/admin/office-editor/api/test`：讀伺服器的 discovery 與版本，回可編輯格式、有沒有簽章公鑰、alias_groups 那一行（NCODS 是 ipfilter 規則）、類型對不對；連不上 502
+- [ ] `/admin/office-editor/api/check`：POST，狀態還不知道的伺服器各讀一次 discovery 並回每台狀態（v1.17.66）；一般使用者 401 / 403
 - [ ] `/admin/office-editor/api/sessions`：GET 正在編輯的文件（v1.17.65）；一般使用者 401 / 403
 - [ ] `/admin/office-editor/api/sessions/terminate`：POST `{sid}` 或 `{server_id}` 強制中止，寫稽核 `office_editor_settings`（`terminate`）；一般使用者 401 / 403
 
@@ -6624,6 +6626,14 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.169 v1.17.66 — 存取記錄不寫權杖、設定頁同一張卡片、OxOOL 不可跟 OxOffice 桌面版同一台（**每次發版必過**）
+
+- [ ] OxOOL 5.0.4 / COOL 重新連線帶 `permission=edit|readonly|view` 要放行、其他值或重複照樣 401、唯讀權杖帶 permission=edit 仍寫不進去（`test_reconnect_with_permission_parameter_is_accepted`、`test_odd_query_is_rejected`，值檢查變異驗證）。正式機的 OxOOL 升 5.0.4 後實際被擋成 401。
+- [ ] 存取記錄不寫權杖：`/wopi/` 的查詢字串整段拿掉、其他網址權杖類參數遮掉；實際起 uvicorn 打 `/wopi/` 讀它寫出的記錄（`tests/test_access_log_redact.py`，拿掉 `install()` 變異驗證紅 2）。部署後在正式機看 `journalctl -u jt-doc-tools | grep wopi` 沒有 `access_token=`。
+- [ ] 設定頁：啟用、伺服器、連線與安全、儲存設定在同一張卡片（`test_save_button_sits_with_everything_it_saves`）；打開時自動檢查「尚未檢查」的伺服器（`test_settings_page_checks_unknown_servers`）；相依套件頁一台一行（`test_dependency_page_lists_one_server_per_line`）。
+- [ ] 一行安裝 `--kind oxool`：有 OxOffice 桌面版或 oxofficelib-core ≥ 11 就停（`tests/test_install_office_script.py` 假 dpkg-query 四種情況，兩處變異驗證）。實機：測試機裝了 jtdt（帶 OxOffice 11.0.5）後 OxOOL 5.0.4 開 xlsx / ods 必定 SIGSEGV、docx 正常；移除 oxoffice* 重裝 oxool（oxofficelib 10.1.0）後 xlsx 正常。
+- [ ] 介紹站：首頁第 19 項＋三種伺服器的一般與放大視窗截圖，中英日各一組（截圖在測試機用杜撰示範文件拍）。
 
 ### 6.168 v1.17.65 — 辦公文件編輯器：正在編輯與強制中止、NCODS、舊版 Office（**每次發版必過**）
 
