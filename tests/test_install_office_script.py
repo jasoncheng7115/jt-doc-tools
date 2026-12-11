@@ -56,3 +56,11 @@ def test_known_traps_are_handled():
     assert "https://pkgs.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg" in src
     assert "curl -fsSL -o /etc/apt/keyrings/OSSII.asc https://www.oxoffice.com.tw/deb/OSSII.key" in src
     assert 'ag.set("mode", "groups")' in src, "只放本站（mode=first 重啟後會鎖到第一個連進來的主機）"
+
+
+def test_plaintext_default_admin_password_is_cleared():
+    """OxOOL 出廠的 admin_console/password 是明文 admin（帳號 admin）；set-admin-password 只寫雜湊那一欄，
+    明文那欄不清掉的話預設密碼照樣能用（2026-12-11 在乾淨的 Ubuntu 24.04 VM 實裝 OxOOL 才發現；COOL 出廠是空的）。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert 'pw = ac.find("password")' in src and 'pw.text = ""' in src
+    assert src.index("set-admin-password") < src.index('pw.text = ""'), "先寫好雜湊密碼才清明文"

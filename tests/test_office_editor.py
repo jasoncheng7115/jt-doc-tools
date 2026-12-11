@@ -353,6 +353,10 @@ def test_page_uses_the_shared_upload_box_and_edits_inside_the_content_area(oe_en
     tpl = Path("app/tools/office_editor/templates/office_editor.html").read_text(encoding="utf-8")
     close_btn = tpl.split('id="oeClose"', 1)[1].split("</button>", 1)[0]
     assert "icon('close')" in close_btn, close_btn
+    head = tpl.split('id="oeClose"', 1)[0].rsplit("<button", 1)[1]
+    assert "btn-danger" in head, "關閉鈕用紅色（警告意味，防止誤按；使用者 2026-12-11）"
+    assert ".oe-ic-max, .oe-ic-min { display: inline-flex; }" in tpl, \
+        "放大鈕的圖示外層要是 flex，不然比關閉鈕高 2px（實量 36 vs 34）"
 
 
 def test_maximize_button_light_theme_and_settings_page_layout(oe_env):

@@ -205,8 +205,25 @@ fi
 ADMIN_PW=""
 if [ "${DRY}" = 0 ]; then
   ADMIN_PW="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
-  printf 'admin\n%s\n%s\n' "${ADMIN_PW}" "${ADMIN_PW}" | "${CFGTOOL}" set-admin-password >/dev/null 2>&1 \
-    || ADMIN_PW="(could not set; run: sudo ${CFGTOOL} set-admin-password)"
+  if printf 'admin\n%s\n%s\n' "${ADMIN_PW}" "${ADMIN_PW}" | "${CFGTOOL}" set-admin-password >/dev/null 2>&1; then
+    # set-admin-password only writes the hashed secure_password; OxOOL ships a plaintext default
+    # (admin / admin) in admin_console/password that keeps working until it is cleared.
+    python3 - "${CONF}" <<'PY' || ADMIN_PW="(set, but the old plaintext password could not be cleared: check admin_console in ${CONF})"
+import sys, xml.etree.ElementTree as ET
+conf = sys.argv[1]
+tree = ET.parse(conf, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+ac = tree.getroot().find("admin_console")
+sp = ac.find("secure_password") if ac is not None else None
+if sp is None or not (sp.text or "").strip():
+    sys.exit(1)
+pw = ac.find("password")
+if pw is not None:
+    pw.text = ""
+tree.write(conf, encoding="UTF-8", xml_declaration=True)
+PY
+  else
+    ADMIN_PW="(could not set; run: sudo ${CFGTOOL} set-admin-password)"
+  fi
 fi
 
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then

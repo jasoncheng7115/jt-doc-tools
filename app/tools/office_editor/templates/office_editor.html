@@ -34,7 +34,7 @@
     <span class="oe-bar-name" id="oeName"></span>
     <span class="oe-bar-state muted" id="oeState"></span>
     <button type="button" class="btn oe-max-btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大') }}</span></button>
-    <button type="button" class="btn" id="oeClose">{{ icon('close') }}<span>{{ tr('關閉') }}</span></button>
+    <button type="button" class="btn btn-danger" id="oeClose">{{ icon('close') }}<span>{{ tr('關閉') }}</span></button>
   </div>
   <div class="oe-frame" id="oeFrame"></div>
 </div>
@@ -51,6 +51,8 @@
 .oe-bar-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oe-bar-state { font-size: 12px; }
 .oe-max-btn { margin-left: auto; }
+/* 圖示外面多包了一層 span（放大 / 還原兩個圖示切換），不改成 flex 的話行高會把按鈕撐高 2px，跟旁邊的關閉鈕不一樣高 */
+.oe-ic-max, .oe-ic-min { display: inline-flex; }
 /* 放大：佔滿左邊選單以外的整個視窗；選單收起 / 展開時跟著變寬 / 變窄（選單在上面一層，☰ 鈕也在上面） */
 .oe-editor.oe-max { position: fixed; top: 0; right: 0; bottom: 0; left: 268px; height: auto; z-index: 40; border-radius: 0;
                     border-width: 0 0 0 1px; transition: left 0.2s ease; }
