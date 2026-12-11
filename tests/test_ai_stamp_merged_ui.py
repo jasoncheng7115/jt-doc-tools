@@ -136,7 +136,8 @@ def test_ai_only_mode_shows_just_the_ai_tab_and_one_sidebar_item(env):  # noqa: 
     assert 'data-box="mine"' not in html and "用印申請尚未啟用" not in html
     assert 'href="/ai-stamp"' not in html, "側欄不再有獨立的 AI 用印確認"
     assert 'class="sb-item sb-seal-link" href="/seal-request#ai"' in html
-    assert '<span class="sb-count" title="待我處理">1</span>' in html, "側欄件數含 AI 待確認"
+    assert '<span class="sb-count" id="sbSealCount" title="待我處理" data-seal="0" data-ai="1">1</span>' in html, \
+        "側欄件數含 AI 待確認（分開記 data-seal / data-ai，頁面處理完才能各自更新）"
 
 
 def test_both_on_adds_an_ai_tab(env):  # noqa: F811

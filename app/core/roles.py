@@ -36,7 +36,7 @@ _NON_ADMIN_TOOL_IDS = [
             "doc-straighten",
     "pdf-watermark",
     "pdf-extract-text", "pdf-extract-images", "pdf-attachments",
-    "office-to-pdf", "office-convert", "pdf-to-image", "image-to-pdf", "scan-merge",
+    "office-to-pdf", "office-convert", "office-editor", "pdf-to-image", "image-to-pdf", "scan-merge",
     "pdf-encrypt", "pdf-decrypt", "pdf-metadata",
     "pdf-hidden-scan", "doc-diff", "text-diff", "doc-deident", "text-deident",
     "pdf-editor", "translate-doc", "doc-translate", "pdf-ocr", "text-list", "einvoice-scan", "transit-proof", "business-card-reader",

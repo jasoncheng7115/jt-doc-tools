@@ -103,6 +103,7 @@
             <a class="nav-ep" href="#pdf-轉圖片">PDF to images</a>
             <a class="nav-ep" href="#pdf-轉-office">PDF to Office</a>
             <a class="nav-ep" href="#pdf-轉-markdown">PDF to Markdown</a>
+            <a class="nav-ep" href="#辦公文件編輯器">Office Editor</a>
             <a class="nav-ep" href="#markdown-轉辦公文件">Markdown to office document</a>
           </div>
         </div>
@@ -251,6 +252,7 @@
             <span class="nav-ch nav-ch-toggle">11. Administration API</span>
           </div>
           <div class="nav-children">
+            <a class="nav-ep" href="#辦公文件編輯器設定">Office Editor settings</a>
             <a class="nav-ep" href="#列出資產">List assets</a>
             <a class="nav-ep" href="#讀取--更新-llm-設定">Read / update LLM settings</a>
             <a class="nav-ep" href="#測試-llm-連線">Test the LLM connection</a>
@@ -466,6 +468,26 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@report.pdf&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;include_images=true&quot;</span> <span class="hl-flag">--output</span> report.zip</code></pre>
 <p><strong>The response type depends on <code>include_images</code></strong>: <code>false</code> returns <code>text/markdown</code>, <code>true</code> returns <code>application/zip</code></p>
 <hr>
+      </section>
+      <section class="doc-section" data-sec="辦公文件編輯器" data-title="Office Editor" hidden>
+<div class="doc-crumb">3. Document conversion API</div>
+<h4 id="辦公文件編輯器">Office Editor</h4>
+<p>Open workspace Office documents in the browser through a web Office server (Collabora Online / OxOOL) (Beta; available once an administrator enables it; requires sign-in).</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /tools/office-editor/api/files
+<span class="hl-method">POST</span> /tools/office-editor/api/open</code></pre>
+<p><code>api/files</code> returns the files in this user's workspace that can be opened (<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code>）。 <code>api/open</code> takes JSON:</p>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead><tbody><tr><td><code>file_id</code></td><td>str</td><td>✓</td><td>Workspace file ID (your own files only)</td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>edit</code> (default) / <code>view</code></td></tr></tbody></table></div>
+<p>The server is picked by this site using the strategy the administrator set (priority / balance / by format / fixed, falling back to the next one when unreachable or full); a document being edited always opens on the same server. Returns 503 when no server is available.</p>
+<p>Returns <code>{action_url, access_token, access_token_ttl, server, file}</code>. To embed it yourself, POST <code>access_token</code> and <code>access_token_ttl</code> as a form to <code>action_url</code> (target set to the iframe); do not put the token in the URL.</p>
+<pre><code class="lang-bash">curl <span class="hl-flag">-s</span> <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/office-editor/api/open</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;file_id&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;mode&quot;: &quot;view&quot;}&#x27;</span></code></pre>
+<p>The web Office server reads and writes files back through WOPI (called by the server, not meant for users):</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /wopi/files/{file_key}            CheckFileInfo
+<span class="hl-method">GET</span>  /wopi/files/{file_key}/contents   GetFile
+<span class="hl-method">POST</span> /wopi/files/{file_key}/contents   PutFile（X-WOPI-Override: <span class="hl-method">PUT</span>）
+<span class="hl-method">POST</span> /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK</code></pre>
+<p>Every call checks the token (the URL may only carry <code>access_token</code> and <code>access_token_ttl</code>), the server signature (<code>X-WOPI-Proof</code>) and the source IP; failures always return 401 / 404.</p>
       </section>
       <section class="doc-section" data-sec="markdown-轉辦公文件" data-title="Markdown to office document" hidden>
 <div class="doc-crumb">3. Document conversion API</div>
@@ -1925,9 +1947,17 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <p>Every stamp writes the audit event <code>ai_stamp</code> (approval / rejection / expiry write <code>ai_stamp_decision</code>): user, token name, seals, pages, SHA-256 of input and output, whether and by whom it was confirmed; never the seal image. The output PDF's document info carries a hidden <code>JTDTAIStamp</code> (id and time). Administrators: <code>GET /admin/mcp/ai-stamp</code> (log page), <code>GET /admin/mcp/ai-stamp.json</code>, <code>GET /admin/mcp/ai-stamp.csv</code> (filters <code>asset_id</code>, <code>user_id</code>, <code>since</code>, <code>until</code>, dates as <code>YYYY-MM-DD</code>); each seal's AI settings are the <code>ai</code> field (<code>enabled</code>, <code>subjects</code>, <code>confirm</code>, <code>daily_limit</code>) of <code>PUT /admin/seal-request/api/assets/{asset_id}</code>.</p>
 <hr>
       </section>
-      <section class="doc-section" data-sec="列出資產" data-title="List assets" hidden>
+      <section class="doc-section" data-sec="辦公文件編輯器設定" data-title="Office Editor settings" hidden>
 <div class="doc-crumb">11. Administration API</div>
 <p>Requires an administrator sign-in or an admin-role token.</p>
+<h4 id="辦公文件編輯器設定">Office Editor settings</h4>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/office-editor/api/settings
+<span class="hl-method">PUT</span>  /admin/office-editor/api/settings
+<span class="hl-method">POST</span> /admin/office-editor/api/test</code></pre>
+<p><code>PUT</code> takes JSON:<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code> (list order = priority; each server  <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code>  is required; without it every read and write from that server is refused), <code>wopi_base</code> (the URL the web Office server uses to call back to this site), <code>token_hours</code> (1–24). Sign-in must be enabled before  <code>enabled: true</code>。<code>GET</code>  also returns each server's  <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>: documents currently open). <code>test</code>  takes  <code>{kind, url}</code> (or  <code>server_id</code>), reads the server's discovery and returns  <code>{product, version, edit, view, proof_key, alias_snippet}</code>。</p>
+      </section>
+      <section class="doc-section" data-sec="列出資產" data-title="List assets" hidden>
+<div class="doc-crumb">11. Administration API</div>
 <h4 id="列出資產">List assets</h4>
 <p>List every stamp, signature, logo and watermark asset.</p>
 <pre><code class="lang-text"><span class="hl-method">GET</span> /admin/api/assets</code></pre>

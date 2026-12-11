@@ -406,6 +406,30 @@ def _probe_python_pkg(import_name: str, heavy: bool = False, dist_name: str = ""
         return {"installed": False, "version": "", "extra": str(e), "ok": False}
 
 
+def _probe_office_editor() -> dict:
+    """辦公文件編輯器的網頁 Office 伺服器（選用）：沒設定＝沒裝；有設定就逐台讀 discovery，回幾台連得上。"""
+    from . import office_editor as oe
+    st = oe.get()
+    servers = [x for x in st["servers"] if x.get("enabled", True)]
+    if not st["enabled"] or not servers:
+        return {"installed": False, "ok": False, "version": "",
+                "extra": "選用：設定 → 辦公文件編輯器設定", "extra_i18n": "選用：設定 → 辦公文件編輯器設定"}
+    marks, ok = [], 0
+    for srv in servers:
+        try:
+            oe.fetch_discovery(srv)
+            caps = oe.capabilities(srv)
+            oe.mark_health(srv["id"], True)
+            ok += 1
+            marks.append(f"✓ {srv['name']} {caps.get('productName', '')} {caps.get('productVersion', '')}".strip())
+        except Exception:                           # noqa: BLE001 —— 連不上只是這台的狀態，不可以讓整頁的檢查失敗
+            oe.mark_health(srv["id"], False)
+            marks.append(f"✗ {srv['name']}")
+    return {"installed": True, "ok": ok > 0, "version": f"{ok} / {len(servers)}",
+            "version_i18n": "{0} 台中 {1} 台連得上", "version_args": [len(servers), ok],
+            "extra": "；".join(marks)}
+
+
 def _probe_pdfjs_vendor() -> dict:
     """Check static/vendor/pdfjs/ has the files we need for the embedded viewer.
 
@@ -962,6 +986,20 @@ _DEPS = [
             "linux": "sudo apt install libzbar0  (or: sudo dnf install zbar)",
             "macos": "brew install zbar",
             "windows": "(bundled in pyzbar wheel — nothing to do)",
+        },
+    },
+    {
+        "key": "office-editor",
+        "label": "網頁 Office 伺服器（辦公文件編輯器）",
+        "category": "文書處理",
+        "impact": "選用。辦公文件編輯器在瀏覽器裡編輯工作區文件時用的 Collabora Online（COOL）/ OxOffice Online（OxOOL），裝在另一台 Linux。沒設定只是那支工具不能用，其他功能不受影響。",
+        "impact_en": "Optional. The Collabora Online (COOL) / OxOffice Online (OxOOL) server the Office Editor uses to edit workspace documents in the browser, installed on a separate Linux host. Without it only that tool is unavailable.",
+        "soft": True,
+        "probe": _probe_office_editor,
+        "install_cmd": {
+            "linux": "設定 → 辦公文件編輯器設定（安裝說明）",
+            "macos": "設定 → 辦公文件編輯器設定（安裝說明；伺服器要另一台 Linux）",
+            "windows": "設定 → 辦公文件編輯器設定（安裝說明；伺服器要另一台 Linux）",
         },
     },
     {

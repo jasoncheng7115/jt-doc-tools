@@ -33,7 +33,9 @@ _log = logging.getLogger("jtdt.csrf")
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 # 跨站回呼（IdP → 我方），本就跨站、改用簽章 / replay 防護 → CSRF 豁免
-_EXEMPT_PREFIXES = ("/auth/saml/acs", "/auth/saml/sls")
+#: `/wopi/files/`：辦公文件編輯器的 WOPI，呼叫的是網頁 Office 伺服器（不帶 cookie、沒有 session），
+#: 認的是網址裡的權杖＋伺服器的簽章（`app/web/wopi_routes.py`），不是瀏覽器。
+_EXEMPT_PREFIXES = ("/auth/saml/acs", "/auth/saml/sls", "/wopi/files/")
 
 
 def new_token() -> str:

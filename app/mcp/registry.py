@@ -790,6 +790,8 @@ CLASSIFIED: dict[str, str] = {
     "meeting-summary": "excluded", "mfp-fetch": "excluded",
     # 加密紙本備份處理的就是秘密，而且建立 / 還原都只在瀏覽器裡（主機不碰秘密）—— 永遠不經 AI
     "paper-backup": "excluded",
+    # 辦公文件編輯器：在瀏覽器裡由人操作網頁 Office 的編輯畫面，AI 沒有可呼叫的部分
+    "office-editor": "excluded",
     "pdf-stamp": "sensitive", "pdf-seam-stamp": "sensitive",
     # 已開放的放最後：蓋過上面「之後開放」的歸類（AI 用印那幾支維持「另有規則」）
     **{t.tool_id: "open" for t in TOOLS if not t.stamp},

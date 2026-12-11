@@ -190,13 +190,13 @@
                   title="{{ tr('內建管理員：權限固定為 admin，不可變更') }}">{{ icon('lock', size=12) }} {{ tr('內建') }}</button>
           <button class="btn btn-small" data-act="sessions" data-username="{{ u.username }}" title="{{ tr('這個帳號目前的登入裝置，可個別或全部強制登出') }}">{{ icon('smartphone', size=12) }} {{ tr('登入裝置') }}</button>
           <button class="btn btn-small" data-act="reset-pwd" data-username="{{ u.username }}">{{ icon('lock', size=12) }} {{ tr('重設密碼') }}</button>
-          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除這個使用者的 TOTP secret，下次登入會看到 QR 重新 setup') }}">{{ icon('refresh-cw', size=12) }} {{ tr('重設 2FA') }}</button>
+          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除這個使用者的 TOTP secret，下次登入會看到 QR 重新 setup') }}">{{ icon('refresh', size=12) }} {{ tr('重設 2FA') }}</button>
           {% elif u.is_audit_seed %}
           <button class="btn btn-small" type="button" disabled
                   title="{{ tr('內建稽核員：強制 2FA，無工具權限，不可刪') }}">{{ icon('lock', size=12) }} {{ tr('內建') }}</button>
           <button class="btn btn-small" data-act="sessions" data-username="{{ u.username }}" title="{{ tr('這個帳號目前的登入裝置，可個別或全部強制登出') }}">{{ icon('smartphone', size=12) }} {{ tr('登入裝置') }}</button>
           <button class="btn btn-small" data-act="reset-pwd" data-username="{{ u.username }}">{{ icon('lock', size=12) }} {{ tr('重設密碼') }}</button>
-          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除 TOTP secret，下次登入重新顯示 QR setup') }}">{{ icon('refresh-cw', size=12) }} {{ tr('重設 2FA') }}</button>
+          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除 TOTP secret，下次登入重新顯示 QR setup') }}">{{ icon('refresh', size=12) }} {{ tr('重設 2FA') }}</button>
           {% else %}
           <button class="btn btn-small" data-act="edit"
                   data-username="{{ u.username }}"
@@ -206,7 +206,7 @@
                   data-roles="{{ u.roles|join(',') }}">{{ icon('edit', size=12) }} {{ tr('編輯') }}</button>
           <button class="btn btn-small" data-act="sessions" data-username="{{ u.username }}" title="{{ tr('這個帳號目前的登入裝置，可個別或全部強制登出') }}">{{ icon('smartphone', size=12) }} {{ tr('登入裝置') }}</button>
           <button class="btn btn-small" data-act="reset-pwd" data-username="{{ u.username }}">{{ icon('lock', size=12) }} {{ tr('重設密碼') }}</button>
-          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除 TOTP secret，下次登入重新顯示 QR setup') }}">{{ icon('refresh-cw', size=12) }} {{ tr('重設 2FA') }}</button>
+          <button class="btn btn-small" data-act="reset-totp" data-username="{{ u.username }}" title="{{ tr('清除 TOTP secret，下次登入重新顯示 QR setup') }}">{{ icon('refresh', size=12) }} {{ tr('重設 2FA') }}</button>
           <button class="btn btn-small btn-danger" data-act="delete" data-username="{{ u.username }}">{{ icon('trash', size=12) }} {{ tr('刪除') }}</button>
           {% endif %}
         </td>

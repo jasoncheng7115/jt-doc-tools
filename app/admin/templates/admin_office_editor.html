@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('辦公文件編輯器設定') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器設定') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<p class="muted">{{ tr('讓使用者在瀏覽器裡直接開工作區的辦公文件來檢視與編輯。編輯畫面由網頁 Office 伺服器 Collabora Online（COOL）或 OxOffice Online（OxOOL）提供，本站負責存放檔案與權限。') }}</p>
+
+<div class="panel" data-s="s5fb956f2">
+  <b>{{ tr('說明：') }}</b>
+  <ul data-s="saa3893fb">
+    <li>{{ tr('網頁 Office 伺服器要另外安裝（建議另一台 Linux），而且要能用下面的「回連網址」連到本站。') }}</li>
+    <li>{{ tr('伺服器那邊要把本站加進允許的主機（設定檔的 alias_groups），按「測試連線」會列出要加的那一行。') }}</li>
+    <li>{{ tr('每一次讀寫檔案都會驗證伺服器的簽章與權杖；權杖只給檔案的擁有者，別人的檔案開不到。') }}</li>
+    <li>{{ tr('可以設好幾台：依策略挑一台，連不上或滿了就換下一台；同一份文件正在編輯時一律開在同一台（同一個帳號在兩台電腦開同一份也會一起編輯）。') }}</li>
+    <li>{{ tr('要先啟用登入才能啟用這個功能。') }}</li>
+  </ul>
+</div>
+
+<div class="panel">
+  <label class="oe-enable">
+    <input type="checkbox" id="oeEnabled">
+    <span><b>{{ tr('啟用辦公文件編輯器') }}</b>
+      <small class="muted">{{ tr('關閉時工具反灰，網頁 Office 伺服器也讀不到任何檔案。') }}</small></span>
+  </label>
+  <div class="oe-alert" id="oeAuthWarn" hidden>{{ icon('warn', size=16) }} <span>{{ tr('還沒有啟用登入（設定 → 認證設定），所以不能啟用辦公文件編輯器。') }}</span></div>
+</div>
+
+<div class="panel">
+  <h2 data-s="s53896af7">{{ icon('gear', size=18) }} {{ tr('網頁 Office 伺服器') }}</h2>
+  <div class="oe-form">
+    <label for="oeStrategy">{{ tr('挑選策略') }}</label>
+    <div>
+      <div class="oe-strategy"><select class="field jt-select" id="oeStrategy">
+        <option value="priority">{{ tr('優先順序') }}</option>
+        <option value="balance">{{ tr('平均分配') }}</option>
+        <option value="by_format">{{ tr('依格式') }}</option>
+        <option value="fixed">{{ tr('固定') }}</option>
+      </select></div>
+      <p class="muted oe-hint" id="oeStrategyHint"></p>
+    </div>
+  </div>
+  <div class="oe-srv-list" id="oeServers"></div>
+  <p class="muted oe-empty" id="oeNoServer" hidden>{{ tr('還沒有設定網頁 Office 伺服器。') }}</p>
+  <button class="btn" id="oeAdd" type="button">{{ icon('plus', size=14) }} <span>{{ tr('新增伺服器') }}</span></button>
+</div>
+
+<div class="panel">
+  <h2 data-s="s53896af7">{{ icon('shield', size=18) }} {{ tr('連線與安全') }}</h2>
+  <div class="oe-form">
+    <label for="oeBase">{{ tr('回連網址') }}</label>
+    <div><input class="field" id="oeBase" type="url" placeholder="https://doc.example.com">
+      <p class="muted oe-hint">{{ tr('網頁 Office 伺服器用這個網址連回本站讀寫檔案。留空＝用通知設定的站台網址；目前會用：') }} <code id="oeBaseEff"></code></p></div>
+    <label for="oeHours">{{ tr('權杖時效') }}</label>
+    <div><span class="oe-inline"><input class="field oe-num" id="oeHours" type="number" min="1" max="24"><span class="muted">{{ tr('小時') }}</span></span>
+      <p class="muted oe-hint">{{ tr('打開一份文件後，可以編輯多久（超過要重新打開）。') }}</p></div>
+  </div>
+  <div class="oe-actions">
+    <button class="btn btn-primary" id="oeSave" type="button">{{ icon('save', size=14) }} <span>{{ tr('儲存設定') }}</span></button>
+    <span class="muted" id="oeStatus"></span>
+  </div>
+</div>
+
+<div class="panel">
+  <h2 data-s="s53896af7">{{ icon('download', size=18) }} {{ tr('安裝網頁 Office 伺服器（簡易 SOP）') }}</h2>
+  <ol class="oe-sop">
+    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 目前只有 Ubuntu 24.04。') }}</li>
+    <li><b>{{ tr('執行一行安裝') }}</b>：{{ tr('用 root 執行下面其中一行。它會加入官方套件庫、安裝、只允許本站存取文件、開啟憑證驗證，最後印出管理介面密碼與接下來要做的事。') }}
+      <div class="oe-cmd"><span class="oe-cmd-k">Collabora Online (COOL)</span><pre class="oe-snippet" id="oeCmdCool"></pre>
+        <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdCool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
+      <div class="oe-cmd"><span class="oe-cmd-k">OxOffice Online (OxOOL)</span><pre class="oe-snippet" id="oeCmdOxool"></pre>
+        <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdOxool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
+      <p class="muted oe-hint">{{ tr('本站用內部 CA 簽的憑證時，加上 --ca /路徑/內部CA.pem。先看一遍會做什麼：加上 --dry-run。') }}</p></li>
+    <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>：{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放。') }}</li>
+    <li><b>{{ tr('回到這一頁新增伺服器') }}</b>：{{ tr('填反向代理的網址與允許的來源 IP（本站看到這台伺服器的位址），按「測試連線」確認，再「儲存設定」。') }}</li>
+  </ol>
+</div>
+
+<div class="panel" id="oeResult" hidden>
+  <h2 data-s="s53896af7">{{ icon('info', size=18) }} {{ tr('測試結果') }}</h2>
+  <div class="oe-form">
+    <span class="oe-k">{{ tr('伺服器') }}</span><div class="oe-v" id="oeRProduct"></div>
+    <span class="oe-k">{{ tr('可以編輯') }}</span><div class="oe-v oe-chips" id="oeREdit"></div>
+    <span class="oe-k">{{ tr('簽章公鑰') }}</span><div class="oe-v" id="oeRProof"></div>
+  </div>
+  <div class="oe-snip-head">
+    <span class="muted">{{ tr('在網頁 Office 伺服器的設定檔（Collabora：coolwsd.xml；OxOOL：oxoolwsd.xml）的 storage → wopi → alias_groups 加這一行，再重啟服務：') }}</span>
+    <button class="btn btn-small" id="oeCopy" type="button">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button>
+  </div>
+  <pre class="oe-snippet" id="oeRSnippet"></pre>
+</div>
+
+<template id="oeSrvTpl">
+  <div class="oe-srv">
+    <div class="oe-srv-head">
+      <span class="oe-srv-no"></span>
+      <b class="oe-srv-title"></b>
+      <span class="oe-pill"></span>
+      <span class="oe-srv-tools">
+        <button class="btn btn-small oe-up" type="button" title="{{ tr('往上移（優先）') }}" aria-label="{{ tr('往上移（優先）') }}">{{ icon('arrow-up', size=13) }}</button>
+        <button class="btn btn-small oe-down" type="button" title="{{ tr('往下移') }}" aria-label="{{ tr('往下移') }}">{{ icon('arrow-down', size=13) }}</button>
+        <button class="btn btn-small oe-test" type="button">{{ icon('refresh', size=13) }} <span>{{ tr('測試連線') }}</span></button>
+        <button class="btn btn-small oe-del" type="button">{{ icon('trash', size=13) }} <span>{{ tr('刪除') }}</span></button>
+      </span>
+    </div>
+    <div class="oe-form">
+      <span class="oe-k">{{ tr('啟用') }}</span>
+      <div><label class="oe-check"><input type="checkbox" class="oe-f-enabled"> <span>{{ tr('使用這台伺服器') }}</span></label></div>
+      <label>{{ tr('名稱') }}</label>
+      <div><input class="field oe-f-name" maxlength="40" placeholder="{{ tr('例：Collabora') }}"></div>
+      <label>{{ tr('類型') }}</label>
+      <div class="oe-kind"><select class="field jt-select oe-f-kind">
+        <option value="cool">Collabora Online (COOL)</option>
+        <option value="oxool">OxOffice Online (OxOOL)</option>
+      </select></div>
+      <label>{{ tr('網址') }}</label>
+      <div><input class="field oe-f-url" type="url" placeholder="https://office.example.com">
+        <p class="muted oe-hint">{{ tr('使用者的瀏覽器會直接連這個網址載入編輯畫面，本站也用它讀伺服器的設定。') }}</p></div>
+      <label>{{ tr('允許的來源 IP') }}</label>
+      <div><textarea class="field oe-ips oe-f-ips" rows="2" placeholder="192.0.2.10&#10;192.0.2.0/24"></textarea>
+        <p class="muted oe-hint">{{ tr('一行一個 IP 或網段，必填：這台伺服器回連本站時的來源位址（經反向代理時是本站看到的那個位址）。沒填這台的讀寫一律拒絕。') }}</p></div>
+      <label>{{ tr('同時開檔上限') }}</label>
+      <div><span class="oe-inline"><input class="field oe-num oe-f-max" type="number" min="1" max="10000"><span class="muted">{{ tr('份') }}</span></span>
+        <p class="muted oe-hint">{{ tr('這台同時開著的文件上限；一個帳號最多佔四分之一（最多 10 份）。滿了就換下一台。') }}</p></div>
+      <span class="oe-k oe-only-fixed">{{ tr('固定使用') }}</span>
+      <div class="oe-only-fixed"><label class="oe-check"><input type="checkbox" class="oe-f-use"> <span>{{ tr('「固定」策略時使用這台') }}</span></label></div>
+      <span class="oe-k oe-only-format">{{ tr('負責的格式') }}</span>
+      <div class="oe-only-format oe-fmts"></div>
+    </div>
+  </div>
+</template>
+<template id="oeIconOk">{{ icon('check', size=15) }}</template>
+<template id="oeIconBad">{{ icon('warn', size=15) }}</template>
+
+<style nonce="{{ request.state.csp_nonce }}">
+.oe-enable { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.oe-enable small { display: block; margin-top: 2px; }
+.oe-alert { display: flex; gap: 8px; align-items: center; padding: 10px 14px; margin-top: 12px; border-radius: 8px;
+            background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.oe-form { display: grid; grid-template-columns: 8.5em minmax(0, 38em); gap: 14px 18px; align-items: start; }
+.oe-form > label, .oe-k { padding-top: 7px; font-size: 13px; color: var(--muted); }
+.oe-form .field { width: 100%; box-sizing: border-box; }
+.oe-kind, .oe-strategy { max-width: 16em; }
+.oe-hint { margin: 6px 0 0; font-size: 12.5px; line-height: 1.6; }
+.oe-ips { font-family: var(--mono, monospace); resize: vertical; }
+.oe-inline { display: inline-flex; align-items: center; gap: 8px; }
+.oe-form .oe-num { width: 6em; }
+.oe-check { display: inline-flex; align-items: center; gap: 6px; padding-top: 6px; font-size: 13px; cursor: pointer; }
+.oe-srv-list { display: flex; flex-direction: column; gap: 14px; margin: 18px 0 14px; }
+.oe-srv { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: #fafbfc; }
+.oe-srv-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px;
+               border-bottom: 1px solid var(--border); }
+.oe-srv-no { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 999px;
+             background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 700; }
+.oe-srv-title { font-size: 15px; }
+.oe-pill { font-size: 12px; border-radius: 999px; padding: 1px 9px; background: #f3f4f6; color: #4b5563; }
+.oe-pill.up { background: #dcfce7; color: #166534; }
+.oe-pill.down { background: #fee2e2; color: #991b1b; }
+.oe-srv-tools { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.oe-fmts { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-top: 6px; }
+.oe-empty { margin: 14px 0; }
+.oe-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 18px; padding-top: 14px;
+              border-top: 1px solid var(--border); }
+.oe-v { padding-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.oe-chips code { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+.oe-ok { color: #15803d; display: inline-flex; align-items: center; gap: 4px; }
+.oe-no { color: #b91c1c; display: inline-flex; align-items: center; gap: 4px; }
+.oe-snip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 8px;
+                font-size: 13px; }
+.oe-snippet { margin: 0; white-space: pre-wrap; word-break: break-all; background: #f3f4f6; padding: 10px 12px;
+              border-radius: 6px; font-size: 12.5px; }
+.oe-bad { color: #b91c1c; }
+.oe-sop { margin: 0; padding-left: 1.4em; line-height: 1.8; font-size: 14px; }
+.oe-sop > li + li { margin-top: 10px; }
+.oe-cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; margin-top: 8px; }
+.oe-cmd-k { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 640px) {
+  .oe-form { grid-template-columns: 1fr; gap: 4px; }
+  .oe-form > label, .oe-k { padding-top: 10px; }
+  .oe-snip-head { flex-direction: column; align-items: flex-start; }
+  .oe-srv-tools { margin-left: 0; }
+}
+</style>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/custom_select.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const HINT = {
+    priority: tr('依清單順序，用第一台能處理這種格式、連得上、還沒滿的；不行就換下一台。'),
+    balance: tr('用目前開著最少文件的那台；不行就換下一台。'),
+    by_format: tr('只用勾了這種格式的伺服器，依清單順序；不行就換下一台。'),
+    fixed: tr('只用勾了「固定使用」的伺服器，依清單順序（維護某一台時用）。'),
+  };
+  const HEALTH = { up: tr('連線正常'), down: tr('連不上'), unknown: tr('還沒連過') };
+  let st = null;
+  let rows = [];   // 畫面上的伺服器（含還沒存的）
+
+  function status(t, bad) { $('oeStatus').textContent = t || ''; $('oeStatus').classList.toggle('oe-bad', !!bad); }
+
+  function readRow(card, old) {
+    return {
+      id: old.id || '',
+      enabled: card.querySelector('.oe-f-enabled').checked,
+      name: card.querySelector('.oe-f-name').value.trim() || 'Office',
+      kind: card.querySelector('.oe-f-kind').value,
+      url: card.querySelector('.oe-f-url').value.trim(),
+      allowed_ips: card.querySelector('.oe-f-ips').value.split(/\n+/).map((x) => x.trim()).filter(Boolean),
+      max_docs: Number(card.querySelector('.oe-f-max').value) || 50,
+      use: card.querySelector('.oe-f-use').checked,
+      formats: [...card.querySelectorAll('.oe-f-fmt:checked')].map((x) => x.value),
+    };
+  }
+  function collect() {
+    const cards = [...$('oeServers').children];
+    rows = cards.map((c, i) => readRow(c, rows[i] || {}));
+    return rows;
+  }
+
+  function render() {
+    const strategy = $('oeStrategy').value;
+    $('oeStrategyHint').textContent = HINT[strategy] || '';
+    const stat = {};
+    ((st && st.status) || []).forEach((x) => { stat[x.id] = x; });
+    $('oeServers').replaceChildren(...rows.map((r, i) => {
+      const card = $('oeSrvTpl').content.firstElementChild.cloneNode(true);
+        card.querySelector('.oe-srv-no').textContent = String(i + 1);
+      card.querySelector('.oe-srv-title').textContent = r.name || tr('新的伺服器');
+      const s = stat[r.id];
+      const pill = card.querySelector('.oe-pill');
+      if (s) {
+        pill.textContent = HEALTH[s.health] + (s.open ? '，' + tr('開著 {0} 份').replace('{0}', s.open) : '');
+        pill.classList.add(s.health);
+      } else pill.textContent = tr('尚未儲存');
+      card.querySelector('.oe-f-enabled').checked = r.enabled !== false;
+      card.querySelector('.oe-f-name').value = r.name || '';
+      card.querySelector('.oe-f-kind').value = r.kind || 'cool';
+      card.querySelector('.oe-f-url').value = r.url || '';
+      card.querySelector('.oe-f-ips').value = (r.allowed_ips || []).join('\n');
+      card.querySelector('.oe-f-max').value = r.max_docs || 50;
+      card.querySelector('.oe-f-use').checked = r.use !== false;
+      const fmts = card.querySelector('.oe-fmts');
+      ((st && st.formats) || []).forEach((f) => {
+        const l = document.createElement('label'); l.className = 'oe-check';
+        const c = document.createElement('input'); c.type = 'checkbox'; c.className = 'oe-f-fmt'; c.value = f;
+        c.checked = (r.formats || st.formats).includes(f);
+        const t = document.createElement('span'); t.textContent = f;
+        l.append(c, t); fmts.append(l);
+      });
+      card.querySelectorAll('.oe-only-fixed').forEach((x) => { x.hidden = strategy !== 'fixed'; });
+      card.querySelectorAll('.oe-only-format').forEach((x) => { x.hidden = strategy !== 'by_format'; });
+      card.querySelector('.oe-f-name').addEventListener('input', () => { card.querySelector('.oe-srv-title').textContent = card.querySelector('.oe-f-name').value || tr('新的伺服器'); });
+      card.querySelector('.oe-up').disabled = i === 0;
+      card.querySelector('.oe-down').disabled = i === rows.length - 1;
+      card.querySelector('.oe-up').addEventListener('click', () => move(i, -1));
+      card.querySelector('.oe-down').addEventListener('click', () => move(i, 1));
+      card.querySelector('.oe-del').addEventListener('click', async () => {
+        collect();
+        if (!(await showConfirm(tr('刪除「{0}」？存檔後才生效。').replace('{0}', rows[i].name), { okText: tr('刪除') }))) return;
+        rows.splice(i, 1); render();
+      });
+      card.querySelector('.oe-test').addEventListener('click', () => { collect(); test(rows[i]); });
+      return card;
+    }));
+    if (window.enhanceJtSelects) window.enhanceJtSelects($('oeServers'));
+    $('oeNoServer').hidden = rows.length > 0;
+    // 只有一台的時候策略沒有意義
+    $('oeStrategy').disabled = rows.length < 2;
+    if ($('oeStrategy')._jtSelect) $('oeStrategy')._jtSelect.trigger.disabled = rows.length < 2;
+  }
+
+  function move(i, d) {
+    collect();
+    const j = i + d;
+    if (j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+    render();
+  }
+
+  function fill(s) {
+    st = s;
+    $('oeEnabled').checked = !!s.enabled;
+    $('oeAuthWarn').hidden = !!s.auth_enabled;
+    $('oeStrategy').value = s.strategy || 'priority';
+    if ($('oeStrategy')._jtSelect) $('oeStrategy')._jtSelect.refresh();
+    rows = (s.servers || []).map((x) => ({ ...x }));
+    $('oeBase').value = s.wopi_base || '';
+    $('oeBaseEff').textContent = s.wopi_base_effective || tr('（不知道，請填回連網址）');
+    $('oeHours').value = s.token_hours;
+    const base = s.wopi_base_effective || 'https://<jt-doc-tools>';
+    const url = 'https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh';
+    $('oeCmdCool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind cool --jtdt ${base}`;
+    $('oeCmdOxool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind oxool --jtdt ${base}`;
+    render();
+  }
+
+  async function load() {
+    const r = await fetch('/admin/office-editor/api/settings', { headers: { 'Accept': 'application/json' } });
+    if (r.ok) fill(await r.json());
+  }
+
+  $('oeStrategy').addEventListener('change', () => { collect(); render(); });
+  $('oeAdd').addEventListener('click', () => {
+    collect();
+    rows.push({ enabled: true, name: '', kind: 'cool', url: '', allowed_ips: [], max_docs: 50, use: true });
+    render();
+    const last = $('oeServers').lastElementChild;
+    if (last) last.querySelector('.oe-f-name').focus();
+  });
+
+  $('oeSave').addEventListener('click', async () => {
+    status(tr('儲存中…'));
+    collect();
+    const r = await fetch('/admin/office-editor/api/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ enabled: $('oeEnabled').checked, strategy: $('oeStrategy').value, servers: rows.filter((x) => x.url),
+                             wopi_base: $('oeBase').value.trim(), token_hours: Number($('oeHours').value) || 10 })
+    });
+    if (!r.ok) { status(await friendlyServerError(r, tr('儲存失敗')), true); return; }
+    fill(await r.json());
+    status(tr('已儲存'));
+  });
+
+  async function test(s) {
+    $('oeResult').hidden = true;
+    if (!s.url) { status(tr('請先填網址'), true); return; }
+    status(tr('測試中…'));
+    const r = await fetch('/admin/office-editor/api/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ name: s.name, kind: s.kind, url: s.url })
+    });
+    if (!r.ok) { status(await friendlyServerError(r, tr('連不上')), true); return; }
+    const d = await r.json();
+    const mark = (ok, text) => {
+      const sp = document.createElement('span'); sp.className = ok ? 'oe-ok' : 'oe-no';
+      sp.innerHTML = $(ok ? 'oeIconOk' : 'oeIconBad').innerHTML;
+      const t = document.createElement('span'); t.textContent = text; sp.append(t); return sp;
+    };
+    $('oeRProduct').replaceChildren(mark(true, [s.name, '—', d.product, d.version].filter(Boolean).join(' ')));
+    $('oeREdit').replaceChildren(...(d.edit.length ? d.edit.map((x) => { const c = document.createElement('code'); c.textContent = x; return c; })
+                                                   : [mark(false, tr('（沒有）'))]));
+    $('oeRProof').replaceChildren(d.proof_key ? mark(true, tr('有')) : mark(false, tr('沒有（伺服器沒提供簽章公鑰，本站會拒絕它的讀寫）')));
+    $('oeRSnippet').textContent = d.alias_snippet;
+    $('oeResult').hidden = false;
+    $('oeResult').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    status(tr('連得上'));
+  }
+
+  document.querySelectorAll('.oe-copy-cmd').forEach((b) => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($(b.dataset.target).textContent); status(tr('已複製')); }
+    catch (_) { status(tr('複製失敗，請手動選取'), true); }
+  }));
+
+  $('oeCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('oeRSnippet').textContent); status(tr('已複製')); }
+    catch (_) { status(tr('複製失敗，請手動選取'), true); }
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

@@ -56,6 +56,8 @@ def build_router(templates) -> APIRouter:
     seal_request_admin.register(router, templates)   # 設定 → 用印申請
     from . import business_card_admin
     business_card_admin.register(router, templates)  # 設定 → 名片簿
+    from . import office_editor_admin
+    office_editor_admin.register(router, templates)  # 設定 → 辦公文件編輯器設定
 
     @router.get("/", response_class=HTMLResponse)
     async def admin_home(request: Request):

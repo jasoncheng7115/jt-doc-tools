@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **597 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **600 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -897,9 +897,11 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_html_conversion_uses_writer_not_web.py` | HTML 轉檔一律走 **Writer** 篩選器，不可以落到 Writer/Web |
 | `test_i18n_catalog.py` | 語系檔與樣板的一致性檢查 |
 | `test_i18n_dynamic_labels.py` | 程式端產生的顯示字串（`tr(變數)`）也必須有英文 |
+| `test_icon_names_exist.py` | 樣板裡 `icon('名稱')` 用到的名稱一定要在 `components/icons.html` 裡有定義 |
 | `test_id_from_body_acl.py` | 「id 由使用者傳入」的端點一律要有 ACL —— 靜態全面掃描 |
 | `test_impacts_pass_is_separate.py` | 「事件與影響」必須自己走一輪 —— **零退步是由構造保證的，不是調出來的** |
 | `test_install_no_dev_deps.py` | 客戶機不裝開發用的套件群組（v1.17.56，使用者 2026-11-25「做」） |
+| `test_install_office_script.py` | 網頁 Office 伺服器一行安裝（`install-office.sh`，v1.17.64；使用者 2026-12-11「最好是我們寫的一行安裝 script」） |
 | `test_install_sh_apple_silicon.py` | install.sh 在 Apple Silicon 的 Mac 上要從頭裝到服務起來（issue #57） |
 | `test_install_sh_without_tty.py` | install.sh 在沒有控制終端時不可以中止 |
 | `test_installer_languages.py` | Windows 安裝程式在英文 Windows 上要顯示英文（v1.15.27） |
@@ -1064,6 +1066,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_ocr_server_gpu_select.py` | Unit tests for jt-ocr-server's auto GPU selection (server_template.py). |
 | `test_office_convert.py` | 辦公文件格式互轉（office-convert） |
 | `test_office_convert_output_first.py` | soffice 的離開碼不可靠 —— 判準是「有沒有拿到可用的檔案」 |
+| `test_office_editor.py` | 辦公文件編輯器（office-editor，v1.17.64 試做）：WOPI 檔案主機的資安與行為 |
 | `test_office_paper_and_profile.py` | soffice 的拋棄式設定檔：巨集硬化要真的生效，紙張預設要是 A4 |
 | `test_office_source_validation.py` | 辦公文件的**來源檔**壞掉時，要在送進 soffice 之前就擋下來 |
 | `test_office_timeout_kills_the_whole_tree.py` | soffice 逾時要殺掉**整棵行程樹**，不是只殺我們拿到的那個 PID |
@@ -1358,6 +1361,18 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] 多檔批次 → ZIP
 
 ### 2.2 檔案編輯
+
+#### 辦公文件編輯器 (office-editor) 🆕 v1.17.64（Beta）
+- [ ] 沒啟用 / 沒設伺服器 / 沒開登入：工具反灰，頁面講原因（管理員看得到「前往設定」）
+- [ ] 設定 → 辦公文件編輯器設定：填 Collabora 或 OxOOL 網址按「測試連線」→ 列出版本、可編輯格式、簽章公鑰「有」、alias_groups 那一行；沒開登入不能啟用
+- [ ] 工具頁只列自己工作區的 docx / xlsx / pptx / odt / ods / odp；「上傳到工作區」後出現在清單
+- [ ] 按「編輯」整頁開編輯器、打字、Ctrl+S 或關閉 → 工作區那一份內容與大小、時間都更新；稽核有 `office_editor_open`、`office_editor_save`
+- [ ] 按「檢視」：唯讀，存不回去
+- [ ] 同一份兩個分頁同時改：後存的那邊出現「文件已變更」的選擇（409 / 1010），不可以默默蓋掉
+- [ ] 關閉鈕在右上角；有改過時先存檔再關
+- [ ] 別人的檔案開不到（換帳號開同一個 file_id → 404）
+- [ ] 手機寬度不橫向捲動
+- [ ] 自動化：`tests/test_office_editor.py`（權杖、簽章、來源 IP、停用帳號、功能關閉、換格式、鎖與 1010、CSP；每一道都變異驗證過）
 
 #### PDF 編輯器 (pdf-editor) 🆕
 - [ ] 上傳 PDF 正確 render（PDF.js 背景 + Fabric overlay）
@@ -2722,7 +2737,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] Windows **沒有 `sudo`**：文件裡的指令要分平台寫
       （Linux/macOS `sudo jtdt update`；Windows 先開系統管理員 PowerShell）。
 
-## 4. API 覆蓋檢查 🆕（v1.8.55 起完整列出，現 54 個工具）
+## 4. API 覆蓋檢查 🆕（v1.8.55 起完整列出，現 55 個工具）
 
 每個工具至少 1 個 `/api/<tool-id>` endpoint（路徑：`/tools/<tool-id>/api/<tool-id>` 或 `/tools/<tool-id>/convert`）。發版前 curl 抽測：
 
@@ -2794,6 +2809,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       `include_images=true` 改回 ZIP（**回應型別會變**）
 - [ ] `/tools/markdown-to-doc/api/markdown-to-doc` — POST file 或 text + format → pdf/docx/odt；
       非法 format 應是 400 不是 500
+- [ ] `/tools/office-editor/api/files` — GET → 自己工作區裡可以開的辦公文件；功能沒啟用 409（v1.17.64）
+- [ ] `/tools/office-editor/api/open` — POST `{file_id, mode}` → `{action_url, access_token, access_token_ttl}`；
+      別人的 file_id 404、模式不是 edit / view 400、沒啟用 409；稽核 `office_editor_open`
 
 ### 文字工具
 - [ ] `/tools/text-list/api/text-list` — POST text → JSON
@@ -3339,6 +3357,12 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/mcp/token`：用遮罩辨認 Token、打開 / 關閉「允許 MCP」；稽核只記 Token 名稱，不記 Token；`stamp` 打開 / 關閉「用印」（沒綁使用者或沒允許 MCP 回 400；關掉 MCP 一併收回）
 - [ ] `/admin/mcp/ai-stamp`：AI 用印紀錄頁（v1.17.38），依章與日期篩選；`/admin/mcp/ai-stamp.json` 回同一份；`/admin/mcp/ai-stamp.csv` 匯出（= + - @ 開頭的格子前加單引號、寫稽核 `export`）
 
+#### 辦公文件編輯器（`/admin/office-editor/*`，v1.17.64）
+
+- [ ] `/admin/office-editor`：設定頁（啟用、伺服器、回連網址、允許的來源 IP、權杖時效）
+- [ ] `/admin/office-editor/api/settings`：GET 讀、PUT 存；網址只收 http / https 不帶帳密、IP 格式錯 400、沒開登入不能啟用；有變更才寫稽核 `office_editor_settings`
+- [ ] `/admin/office-editor/api/test`：讀伺服器的 discovery 與版本，回可編輯格式、有沒有簽章公鑰、alias_groups 那一行；連不上 502
+
 #### 通知設定（`/admin/notify/*`）
 
 - [ ] **Zulip 預設私訊到帳號信箱**（v1.17.0，使用者 2026-10-18「預設請填 email 不能留空」）：「我的作業 → 完成通知」的 Zulip 欄位預設就填好帳號信箱；改了會保留；清空存檔補回帳號信箱；帳號沒有信箱才是空的、走團隊頻道（`tests/test_my_notify_zulip_browser.py`）。
@@ -3458,7 +3482,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **331 支**（工具首頁不列，§2 已逐支驗收）。
+共 **333 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3467,6 +3491,12 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /mcp`：JSON-RPC（`initialize` / `ping` / `tools/list` / `tools/call`）；沒 Token 401、總開關關或 Token 沒勾允許 MCP 403、Origin 不是站台網址 403；`tools/list` 只有固定工具而且總長度有上限；執行結果存進工作區、稽核標「經由 MCP」（`tests/test_mcp_server.py`）
 - [ ] `POST /mcp/files/upload`：只認標頭 `X-JTDT-Ticket`；成功才算用掉、重送回原本的檔案編號、比申報大回 413、雜湊不符 422、來源 IP 不符或過期 403；**把上傳的檔案打開來看**跟原檔一樣
 - [ ] `GET /mcp/files/download`：只認標頭的下載票證（上傳票證不行、網址帶票證不行）；`X-Content-SHA256` 跟檔案一致、`Content-Disposition: attachment`
+
+**辦公文件編輯器 WOPI（v1.17.64，網頁 Office 伺服器呼叫；自己驗權杖＋簽章＋來源 IP）**
+
+- [ ] `GET/POST /wopi/files/{key}`：CheckFileInfo（檔名、大小、`UserCanWrite` 依模式、`UserExtraInfo`）；LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK，鎖不同回 409＋`X-WOPI-Lock`；另存新檔、改名、刪除 501
+- [ ] `GET/POST /wopi/files/{key}/contents`：GetFile 內容跟工作區那一份一樣；PutFile 換掉內容（**打開來看**是新內容）、唯讀權杖 401、換格式 400 原檔不動、COOL 時間戳不符 409＋1010
+- [ ] 兩支共通：網址多帶參數 / 權杖竄改 / 權杖換檔 / 沒有或錯的簽章 / 時間戳過期 / 來源 IP 不在清單 / 帳號停用 → 401；功能關閉 404（`tests/test_office_editor.py`）
 
 - [ ] `GET /`
 - [ ] `POST /2fa-verify`
@@ -6585,6 +6615,23 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.167 v1.17.64 — 辦公文件編輯器（試做，Beta）（**每次發版必過**）
+
+- [ ] `tests/test_office_editor.py` 全過；WOPI 四道檢查（查詢字串、權杖綁檔案、簽章、來源 IP）與使用者停用、唯讀、換格式、時間戳衝突，每一道拿掉都要有測試紅（變異驗證過）。
+- [ ] 只有工具頁的 CSP 多放網頁 Office 伺服器（`frame-src`、`form-action`），其他頁不變。
+- [ ] 權杖金鑰 `office_editor.key` 不進設定備份；`office_editor.json` 進。
+- [ ] 實機：接內部測試用的 Collabora Online 伺服器開、改、存一份 docx / xlsx / odt，回工作區打開確認內容。
+- [ ] 版面（使用者 2026-12-11）：用共用上傳框（拖曳、點選、從工作區載入；從工作區載入直接開那一份不另存）、編輯畫面在右邊內容區（左邊選單看得到）、關閉鈕是 X（`test_page_uses_the_shared_upload_box_and_edits_inside_the_content_area`）。
+- [ ] 多台伺服器（使用者 2026-12-11）：優先順序失效轉移、平均分配、依格式、固定、停用的不用、一個人佔滿四分之一換下一台、掛掉的在 45 秒內不再連、同一份文件（同一個帳號兩台電腦）開在同一台、鎖住時那台掛了回 BOUND_SERVER_DOWN 不換台、A 的權杖拿 B 的簽章 401、每台允許 IP 必填（沒填一律拒絕）、舊設定升級（`tests/test_office_editor.py` 多台那一段，每一道都變異驗證過）。
+- [ ] 一行安裝 `install-office.sh`：語法 / shellcheck、`--jtdt` 只收 scheme://host[:port]（會寫進伺服器設定）、設定頁指令指向這支（`tests/test_install_office_script.py`）。**實機**：乾淨的 Ubuntu 24.04 VM 跑 `--kind cool` 與 `--kind oxool` 各一次，服務起得來、`/hosting/discovery` 200、alias_groups 只有本站、管理介面密碼換掉；反向代理後在設定頁「測試連線」通過、開一份 docx 編輯存檔（容器裡實跑過安裝與設定，服務啟動沒驗）。
+- [ ] 相依套件檢查頁有「網頁 Office 伺服器（辦公文件編輯器）」選用項：沒設定顯示選用、設定了顯示幾台連得上。
+- [ ] 樣板裡 `icon('名稱')` 都有定義（沒定義會畫成空心圓：辦公文件編輯器的關閉、角色管理的取消全選與重新整理、使用者管理、目錄瀏覽、統編資料庫共 7 處；`tests/test_icon_names_exist.py`）。
+
+### 6.166 v1.17.64 — 側欄「用印申請」件數處理完立即更新（**每次發版必過**）
+
+- [ ] 審核者核准後、保管人用印後，側欄「用印申請」的數字當下消失，不用重新整理（`tests/test_seal_request_page_browser.py::test_apply_submit_and_approve`）；AI 用印核准後同樣消失（`tests/test_ai_stamp_pages_browser.py::test_owner_confirms_on_the_web`）。兩支都拿掉 `jtdt:seal-counts` 監聽變異驗證過。
+- [ ] 側欄件數分開記 `data-seal` / `data-ai`，只開 AI 用印時件數照樣對（`tests/test_ai_stamp_merged_ui.py`）。
 
 ### 6.165 v1.17.63 — 統編資料庫匯入中照樣可以查詢（**每次發版必過**）
 

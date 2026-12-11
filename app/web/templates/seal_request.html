@@ -977,6 +977,9 @@
     rc.hidden = !res.review_count; rc.textContent = String(res.review_count || '');
     const sc = $('srStampCount');
     sc.hidden = !res.stamp_count; sc.textContent = String(res.stamp_count || '');
+    // 側欄「用印申請」的數字也跟著改（不然審完、用完印之後要重新整理才會消失）
+    window.dispatchEvent(new CustomEvent('jtdt:seal-counts',
+      { detail: { seal: (res.review_count || 0) + (res.stamp_count || 0) } }));
   }
 
   const aiCount = window.jtAiStamp ? window.jtAiStamp.count() : Promise.resolve(0);

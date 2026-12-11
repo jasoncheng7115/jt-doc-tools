@@ -240,6 +240,9 @@ def test_owner_confirms_on_the_web(site):
     assert wait("!!document.querySelector('.modal-ok')"), "要先問一聲"
     ev("document.querySelector('.modal-ok').click()")
     assert wait("!document.getElementById('asEmpty').hidden"), "核准後清單要清空"
+    # 側欄的件數要跟著消失，不可以等重新整理（2026-12-10 使用者：審完後左邊那個 1 還在）
+    assert wait("document.querySelector('.sb-seal-link .sb-count').hidden"), \
+        ("核准後側欄「用印申請」的數字還在", ev("document.querySelector('.sb-seal-link .sb-count').outerHTML"))
     out = subprocess.run([sys.executable, "-c", _STATUS, info["request_id"]], cwd=ROOT, env=info["env"],
                          capture_output=True, text=True, timeout=60)
     st = json.loads(out.stdout.strip().splitlines()[-1])

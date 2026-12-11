@@ -5,11 +5,24 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (992 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (993 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.64] - 2026-12-10
+
+### Added
+
+- New tool "Office Editor" (Beta, off by default): open documents, spreadsheets and presentations (DOCX / XLSX / PPTX / ODT / ODS / ODP) from your workspace in the browser to view and edit them; saving writes back to the workspace. The editor comes from a separately installed web Office server (Collabora Online or OxOOL), with this site acting as the WOPI file host. Administrators enter the server URL and enable it under Settings → Office Editor settings (sign-in must be enabled first); "Test connection" shows the server version, the formats it can edit and the line to add to the server's configuration.
+- Users can only open files in their own workspace. Every read and write checks the server's signature and the access token (bound to the user, that one file and the read/write mode), and the server's source IP can also be restricted. Saving checks that the format is unchanged and that the workspace quota allows it; when the same file is changed in two places, the editor asks how to resolve it. Opening and saving are audited. API: `/tools/office-editor/api/files`, `/tools/office-editor/api/open`.
+- Several web Office servers can be configured, with four selection strategies (priority by default, balance, by format, fixed) and automatic failover when a server is unreachable or full. Each server has its own required source-IP allowlist and a limit on open documents (one account can use at most a quarter). A document being edited always opens on the same server, so the same account opening it on two computers edits it together and two servers never save separate copies. The settings page is renamed "Office Editor settings".
+- One-line installer `install-office.sh` for the web Office server (Collabora Online / OxOffice Online, Ubuntu 24.04): adds the official repository, installs, allows only this site to serve documents, turns on certificate verification, replaces the admin console default password and prints a reverse-proxy example. The settings page gains a quick SOP with commands pre-filled with this site's address. The dependency check page lists the web Office server as an optional item.
+
+### Fixed
+
+- Seal requests: after approving, stamping or confirming an AI stamp, the to-do count next to "Seal requests" in the left menu stayed until the page was reloaded. It now updates as soon as the item is handled.
 
 ## [1.17.63] - 2026-12-08
 

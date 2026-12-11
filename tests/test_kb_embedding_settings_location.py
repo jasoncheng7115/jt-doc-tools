@@ -193,6 +193,7 @@ _BETA_SETTINGS = {
     "/admin/knowledge": "公文知識庫",
     "/admin/seal-request": "用印申請：2026-11-06 剛上線，先標 Beta（使用者決定）",
     "/admin/business-cards": "名片簿：名片辨識本身是 Beta 工具（v1.17.40），它的設定頁跟著標",
+    "/admin/office-editor": "辦公文件編輯器：v1.17.64 試做（Beta 工具），它的設定頁跟著標",
 }
 
 

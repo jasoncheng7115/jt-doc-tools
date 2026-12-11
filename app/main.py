@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.63"
+VERSION = "1.17.64"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -470,6 +470,7 @@ _TOOL_ALIASES = {
     "pdf-border":         "border frame outline slide 框線 加框 邊框 外框 頁框 投影片外框 線框 圓角 雙框 陰影 獎狀 證書",
     "doc-straighten":     "deskew straighten skew rotate crop scan photo perspective dewarp 擺正 文件擺正 拉正 歪斜 傾斜 歪掉 翻拍 手機拍 掃描 掃歪 裁邊 黑邊 透視 校正 事務機",
     "office-to-pdf":      "convert convert-to-pdf office word excel powerpoint docx xlsx pptx odt ods odp 轉檔 轉成 文書 文件 辦公文件轉PDF 辦公文件轉 PDF 辦公文件 文書轉PDF 文書轉 PDF",
+    "office-editor":      "office editor online edit wopi collabora cool oxool web office docx xlsx pptx odt ods odp word excel powerpoint 辦公文件編輯器 線上編輯 線上檢視 網頁 office 編輯文書檔 編輯試算表 編輯簡報 文件編輯 協作",
     "office-convert":     "convert format interconvert docx doc odt rtf txt xlsx xls ods csv pptx ppt odp 格式互轉 格式轉換 互轉 轉格式 轉檔 文書檔互轉 試算表互轉 簡報互轉 docx轉doc odt轉doc xlsx轉xls pptx轉odp 另存新檔 換格式 舊版格式 相容",
     "pdf-extract-images": "extract images pictures jpg png assets 擷取 提取 圖片 影像 抽圖",
     "pdf-to-image":       "convert image images png jpg jpeg raster rasterize export office word excel powerpoint docx xlsx pptx odt ods odp webp width resize thumbnail web 文書轉圖片 轉圖 轉圖片 轉png 轉webp 轉jpg 寬度 指定寬度 縮圖 網頁 轉成圖片 影像 匯出圖片 Word 轉圖 Excel 轉圖 PPT 轉圖 辦公文件轉圖片 辦公文件",
@@ -715,6 +716,9 @@ templates.env.globals["nav_settings"] = [
     {"icon": "gear", "name": "記錄轉送", "description": "將稽核轉發到外部 syslog / CEF / GELF",
      "url": "/admin/log-forward", "requires_auth": True,
      "keywords": "syslog cef gelf forward log siem splunk graylog 轉發"},
+    {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL），在瀏覽器裡編輯工作區的文件",
+     "url": "/admin/office-editor", "beta": True,
+     "keywords": "office editor online wopi collabora cool code oxool web office server 辦公文件編輯器 網頁 office 線上編輯 伺服器 文件編輯"},
     {"icon": "sparkles", "name": "MCP（AI 連接）", "description": "讓 Claude、Codex、OpenCode 呼叫本站工具",
      "url": "/admin/mcp",
      "keywords": "mcp model context protocol ai agent claude code codex OpenCode llm tool api token connector 連接 代理 人工智慧 串接"},
@@ -750,7 +754,8 @@ templates.env.globals["nav_settings"] = [
 NAV_SETTINGS_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("系統運作", ("/admin/system-status", "/admin/sys-deps", "/admin/jobs", "/admin/conversion",
                   "/admin/ocr-langs", "/admin/fonts")),
-    ("AI 與外部串接", ("/admin/llm-settings", "/admin/mcp", "/admin/api-tokens", "/admin/jtlw")),
+    ("AI 與外部串接", ("/admin/llm-settings", "/admin/mcp", "/admin/api-tokens", "/admin/jtlw",
+                      "/admin/office-editor")),
     ("品牌與資料", ("/admin/branding", "/admin/profile", "/admin/assets", "/admin/seal-request",
                     "/admin/settings-export")),
     ("工具資料", ("/admin/templates", "/admin/synonyms", "/admin/translation-glossary", "/admin/official-doc",
@@ -829,7 +834,22 @@ _SETUP_CHECKS: dict[str, tuple] = {
         "LLM 服務還沒啟用。請管理員到「設定 → LLM 設定」啟用。",
         "/admin/llm-settings",
     ),
+    # 辦公文件編輯器：要有網頁 Office 伺服器、而且啟用（也要先開登入）
+    "office_editor": (
+        lambda: not _office_editor_ready(),
+        "辦公文件編輯器還沒設定好。請管理員到「設定 → 辦公文件編輯器設定」設定網頁 Office 伺服器並啟用。",
+        "/admin/office-editor",
+    ),
 }
+
+
+def _office_editor_ready() -> bool:
+    try:
+        from .core import office_editor as _oe
+        return _oe.is_ready()
+    except Exception:          # 設定檔壞掉時當成沒設定好（反灰），不要讓側欄整個掛掉
+        logger.warning("辦公文件編輯器設定讀不回來，先反灰", exc_info=True)
+        return False
 
 #: 準備度沒好時**整個不列出**、而不是反灰的條件。代號 → 判斷函式。
 #:
@@ -1018,6 +1038,9 @@ from .web.paper_backup_routes import build_router as _build_paper_backup_router 
 app.include_router(_build_paper_backup_router())
 
 # 上傳的 PDF 有沒有開啟密碼（共用上傳元件用；解密本身在 PDF 密碼解除工具底下）
+from .web.wopi_routes import router as _wopi_router  # noqa: E402
+# 辦公文件編輯器的 WOPI 檔案主機（網頁 Office 伺服器回連用）
+app.include_router(_wopi_router)
 from .web.pdf_password_routes import router as _pdf_password_router  # noqa: E402
 app.include_router(_pdf_password_router)
 
@@ -1365,6 +1388,8 @@ from urllib.parse import quote as _qstr  # noqa: E402
 #: 之後加一條 `/login-admin` 之類的路由」。
 _PUBLIC_PREFIXES = (
                     "/i18n/",         # 介面語系字典（純靜態字串，無使用者資料）
+                    "/wopi/files/",   # 辦公文件編輯器的 WOPI：網頁 Office 伺服器沒有 session，
+                                      # 每一支自己驗權杖＋簽章＋來源 IP（app/web/wopi_routes.py）
                     "/static/",
                     "/setup-admin",   # 需前綴：還有 /setup-admin/reuse-existing
                                       # （三個處理函式都自己再擋 is_enabled()）
@@ -1485,6 +1510,10 @@ async def _security_headers(request: Request, call_next):
                    else "script-src 'self' 'unsafe-inline'; ")
     _style_src = (f"style-src 'self' 'nonce-{_nonce}'; " if _nonce
                   else "style-src 'self' 'unsafe-inline'; ")
+    # 辦公文件編輯器：那一頁要嵌網頁 Office 伺服器的 iframe、表單 POST 權杖過去 ——
+    # 只有那一頁、只放管理員設定的伺服器來源（`office_editor.frame_origins()` 驗過格式）。
+    _frames = " ".join(getattr(getattr(request, "state", None), "csp_frame_origins", ()) or ())
+    _frame_src = f"frame-src 'self' {_frames}; " if _frames else ""
     h.setdefault("Content-Security-Policy", (
         "default-src 'self'; "
         + _script_src + _style_src +
@@ -1499,8 +1528,9 @@ async def _security_headers(request: Request, call_next):
         "frame-ancestors 'self'; "
         # blocks <base href="evil"> injection
         "base-uri 'self'; "
-        # forms only post to self
-        "form-action 'self'"
+        + _frame_src +
+        # forms only post to self（辦公文件編輯器那一頁多放網頁 Office 伺服器）
+        ("form-action 'self' " + _frames).strip()
     ))
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     # 相機只開給「加密紙本備份」（還原時掃 QR，影像只在瀏覽器裡解）；其他頁一律關。

@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('辦公文件編輯器') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<p class="muted">{{ tr('在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP）來檢視與編輯，存檔就回到工作區。編輯畫面由網頁 Office 伺服器提供。') }}</p>
+
+{% if not ready %}
+<div class="info-box oe-notready">{{ icon('info', size=16) }} <span>{{ tr(reason) }}</span>
+  {% if is_admin(request) %}<a href="/admin/office-editor">{{ tr('前往設定') }}</a>{% endif %}
+</div>
+{% elif not workspace_on %}
+<div class="info-box oe-notready">{{ icon('info', size=16) }} <span>{{ tr('工作區沒有啟用：辦公文件編輯器開的是工作區裡的檔案，請管理員到「設定 → 工作區設定」啟用。') }}</span></div>
+{% else %}
+<div class="panel">
+  <h2 data-s="s53896af7">{{ tr('1. 選擇文件') }}</h2>
+  {% with upload_id='oeUp', accept=accept, hint='支援 DOCX / XLSX / PPTX / ODT / ODS / ODP。上傳的檔案會存進你的工作區；從工作區載入的直接開那一份。' %}{% include "components/file_upload.html" %}{% endwith %}
+</div>
+
+<div class="panel" id="oePick" hidden>
+  <h2 data-s="s53896af7">{{ tr('2. 檢視或編輯') }}</h2>
+  <p class="oe-file"><b id="oeFileName"></b> <span class="muted" id="oeFileMeta"></span></p>
+  <p class="muted oe-note">{{ tr('存檔會直接改寫工作區裡的這一份；要留原檔請先在「我的工作區」複製一份。') }}</p>
+  <div class="oe-acts">
+    <button type="button" class="btn btn-primary" id="oeEdit">{{ icon('office-edit') }}<span>{{ tr('編輯') }}</span></button>
+    <button type="button" class="btn" id="oeView">{{ icon('eye') }}<span>{{ tr('檢視') }}</span></button>
+  </div>
+  <div class="oe-msg" id="oeMsg" hidden></div>
+</div>
+{% endif %}
+
+<div class="oe-editor" id="oeEditor" hidden>
+  <div class="oe-bar">
+    <span class="oe-bar-name" id="oeName"></span>
+    <span class="oe-bar-state muted" id="oeState"></span>
+    <button type="button" class="btn oe-max-btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大') }}</span></button>
+    <button type="button" class="btn" id="oeClose">{{ icon('close') }}<span>{{ tr('關閉') }}</span></button>
+  </div>
+  <div class="oe-frame" id="oeFrame"></div>
+</div>
+
+<style nonce="{{ request.state.csp_nonce }}">
+.oe-notready { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oe-file { margin: 0 0 4px; word-break: break-all; }
+.oe-note { margin: 0 0 12px; }
+.oe-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.oe-msg { margin: 10px 0 0; color: #b91c1c; }
+/* 編輯畫面放在右邊的內容區裡（側欄照樣在；使用者 2026-12-11：不是另開分頁、也不是蓋滿整個畫面） */
+.oe-editor { display: flex; flex-direction: column; height: 600px; min-height: 360px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; overflow: hidden; background: var(--card, #fff); }
+.oe-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border, #e5e7eb); }
+.oe-bar-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oe-bar-state { font-size: 12px; }
+.oe-max-btn { margin-left: auto; }
+/* 放大：佔滿左邊選單以外的整個視窗；選單收起 / 展開時跟著變寬 / 變窄（選單在上面一層，☰ 鈕也在上面） */
+.oe-editor.oe-max { position: fixed; top: 0; right: 0; bottom: 0; left: 268px; height: auto; z-index: 40; border-radius: 0;
+                    border-width: 0 0 0 1px; transition: left 0.2s ease; }
+body.sidebar-collapsed .oe-editor.oe-max { left: 0; }
+/* 放大時右上的「首頁」浮動鈕會蓋住關閉鈕 —— 先收起來（還原或關閉就回來） */
+body.oe-maxed .fab-row { display: none; }
+/* 編輯中：內容區底部原本留 64px，編輯畫面會停在那裡、下面空一大塊 —— 編輯時只留 16px */
+body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
+@media (max-width: 900px) { .oe-editor.oe-max { left: 0; } }
+.oe-frame { flex: 1; min-height: 0; }
+.oe-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+</style>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/file_upload.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  const $ = (id) => document.getElementById(id);
+  if (!$('oeUp')) return;
+  let file = null;  // {file_id, name, size}
+  let cur = null;   // {origin, frame, modified, closing}
+
+  function size(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function msg(text) { $('oeMsg').textContent = text || ''; $('oeMsg').hidden = !text; }
+
+  function choose(f) {
+    file = f;
+    msg('');
+    $('oeFileName').textContent = f.name;
+    $('oeFileMeta').textContent = '（' + size(f.size) + '）';
+    $('oePick').hidden = false;
+    $('oePick').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  async function fromWorkspace(id) {
+    const r = await fetch('/tools/office-editor/api/files', { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) { showAlert(await friendlyServerError(r, tr('讀取失敗'))); return; }
+    const f = ((await r.json()).files || []).find((x) => x.file_id === id);
+    if (!f) { showAlert(tr('這個檔案不能用辦公文件編輯器開。')); return; }
+    choose(f);
+  }
+
+  // 其他工具「交給下一個工具」帶 `?from_ws=<file_id>` 過來：直接開工作區那一份，不要下載再存一份
+  const qs = new URLSearchParams(location.search);
+  const handoff = qs.get('from_ws');
+  if (handoff && /^[0-9a-f]{32}$/.test(handoff)) {
+    window.__jtHandoffClaimed = true;
+    try { const u = new URL(location.href); ['from_ws', 'from_job', 'from_name'].forEach((k) => u.searchParams.delete(k)); history.replaceState({}, '', u); } catch (_) {}
+    fromWorkspace(handoff);
+  }
+
+  const fu = new FileUpload($('oeUp'), async (_f, fs) => {
+    const f = Array.isArray(fs) ? fs[0] : fs;
+    if (!f) return;
+    // 編輯器開的是工作區裡的檔案：上傳的先存進工作區
+    const fd = new FormData();
+    fd.append('file', f); fd.append('name', f.name); fd.append('source_tool', 'office-editor');
+    const r = await fu.upload('/workspace/save', fd, { processingLabel: tr('存進工作區…') });
+    if (!r.ok) { showAlert(await friendlyServerError(r, tr('上傳失敗'))); return; }
+    const m = (await r.json()).file;
+    choose({ file_id: m.file_id, name: m.name, size: m.size });
+  }, {
+    // 從工作區載入：直接開那一份，不下載到瀏覽器再存一份
+    onWorkspacePick: async (id) => { await fromWorkspace(id); },
+  });
+
+  async function open(mode) {
+    if (!file) return;
+    msg('');
+    const r = await fetch('/tools/office-editor/api/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ file_id: file.file_id, mode })
+    });
+    if (!r.ok) { msg(await friendlyServerError(r, tr('開不起來'))); return; }
+    const d = await r.json();
+    // 每份文件新建一個 iframe（重用裝過表單 POST 的 iframe，Firefox 會出「文件已過期」）
+    const name = 'oe_' + Math.random().toString(36).slice(2);
+    const frame = document.createElement('iframe');
+    frame.name = name; frame.title = file.name;
+    frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+    $('oeFrame').replaceChildren(frame);
+    cur = { origin: d.server.origin, frame, modified: false, closing: false };
+    $('oeName').textContent = file.name;
+    $('oeState').textContent = mode === 'view' ? tr('唯讀') : '';
+    $('oeEditor').hidden = false;
+    showPanels(false);
+    fit();
+    // 權杖用表單 POST 送過去（不放在網址裡，不會進記錄檔與瀏覽紀錄）
+    const form = document.createElement('form');
+    form.method = 'POST'; form.target = name;
+    form.action = d.action_url;
+    for (const [k, v] of [['access_token', d.access_token], ['access_token_ttl', String(d.access_token_ttl)]]) {
+      const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; form.append(i);
+    }
+    document.body.append(form); form.submit(); form.remove();
+  }
+
+  // 編輯時把上面兩塊收起來，讓編輯畫面佔滿右邊的內容區；關掉再放回來
+  function showPanels(on) {
+    document.body.classList.toggle('oe-editing', !on);
+    for (const el of [$('oeUp').closest('.panel'), $('oePick')]) {
+      if (el) el.hidden = !on || (el === $('oePick') && !file);
+    }
+  }
+
+  // 編輯畫面的高度＝視窗裡它上緣以下剩的空間：整頁不出現捲軸、標題不會被捲上去（使用者 2026-12-11）
+  function fit() {
+    const ed = $('oeEditor');
+    if (ed.hidden || ed.classList.contains('oe-max')) return;
+    window.scrollTo(0, 0);
+    const top = ed.getBoundingClientRect().top;
+    const main = ed.closest('main') || document.body;
+    const pad = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+    ed.style.height = Math.max(360, Math.floor(window.innerHeight - top - pad)) + 'px';
+  }
+  window.addEventListener('resize', () => { if (cur) fit(); });
+
+  function setMax(on) {
+    const ed = $('oeEditor');
+    ed.classList.toggle('oe-max', on);
+    document.body.classList.toggle('oe-maxed', on);
+    $('oeMax').setAttribute('aria-pressed', on ? 'true' : 'false');
+    ed.querySelector('.oe-ic-max').hidden = on;
+    ed.querySelector('.oe-ic-min').hidden = !on;
+    $('oeMaxText').textContent = on ? tr('還原') : tr('放大');
+    if (on) ed.style.height = '';
+    else fit();
+  }
+  $('oeMax').addEventListener('click', () => setMax(!$('oeEditor').classList.contains('oe-max')));
+
+  function post(id, values) {
+    if (!cur) return;
+    cur.frame.contentWindow.postMessage(JSON.stringify({ MessageId: id, SendTime: Date.now(), Values: values || {} }), cur.origin);
+  }
+
+  async function refreshFile() {
+    if (!file) return;
+    try {
+      const r = await fetch('/tools/office-editor/api/files', { headers: { 'Accept': 'application/json' } });
+      const f = r.ok ? ((await r.json()).files || []).find((x) => x.file_id === file.file_id) : null;
+      if (f) { file.size = f.size; $('oeFileMeta').textContent = '（' + size(f.size) + '，' + tr('修改時間') + ' ' + jtTime.dt(f.saved_at) + '）'; }
+    } catch (_) { /* 更新不到大小不影響 */ }
+  }
+
+  function shut() {
+    if (!cur) return;
+    $('oeFrame').replaceChildren();
+    setMax(false);
+    $('oeEditor').hidden = true;
+    showPanels(true);
+    cur = null;
+    refreshFile();
+  }
+
+  function close() {
+    if (!cur || cur.closing) return;
+    cur.closing = true;
+    if (!cur.modified) { shut(); return; }
+    // 有改過：先請編輯器存檔，存好（或 8 秒還沒回）再關
+    $('oeState').textContent = tr('存檔中…');
+    post('Action_Save', { DontTerminateEdit: false, DontSaveIfUnmodified: true, Notify: true });
+    const c = cur;
+    setTimeout(() => { if (cur === c) shut(); }, 8000);
+  }
+
+  window.addEventListener('message', (e) => {
+    if (!cur || e.origin !== cur.origin || e.source !== cur.frame.contentWindow) return;
+    let m;
+    try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
+    if (!m || typeof m.MessageId !== 'string') return;
+    const v = m.Values || {};
+    if (m.MessageId === 'App_LoadingStatus' && v.Status === 'Frame_Ready') post('Host_PostmessageReady');
+    else if (m.MessageId === 'Doc_ModifiedStatus') {
+      cur.modified = !!v.Modified;
+      if (!cur.closing) $('oeState').textContent = cur.modified ? tr('有未存的修改') : '';
+    } else if (m.MessageId === 'Action_Save_Resp') {
+      if (cur.closing) shut();
+      else $('oeState').textContent = v.success === false ? tr('存檔失敗') : tr('已存檔');
+    } else if (m.MessageId === 'UI_Close') close();
+  });
+
+  $('oeEdit').addEventListener('click', () => open('edit'));
+  $('oeView').addEventListener('click', () => open('view'));
+  $('oeClose').addEventListener('click', close);
+})();
+</script>
+{% endblock %}

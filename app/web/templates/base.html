@@ -634,10 +634,27 @@
             <span class="sb-item-name">{{ tr('用印申請') }}<span class="tool-beta">Beta</span></span>
             <span class="sb-item-desc">{{ tr('送出申請，核准後用印') if _seal_on else tr('AI 送出的用印，看過再核准') }}</span>
           </span>
-          {% set _sc = (seal_review_count(request) if _seal_on else 0) + (ai_stamp_count(request) if _ai_on else 0) %}
-          {% if _sc %}<span class="sb-count" title="{{ tr('待我處理') }}">{{ _sc }}</span>{% endif %}
+          {% set _rc = seal_review_count(request) if _seal_on else 0 %}
+          {% set _ac = ai_stamp_count(request) if _ai_on else 0 %}
+          {% set _sc = _rc + _ac %}
+          <span class="sb-count" id="sbSealCount" title="{{ tr('待我處理') }}" data-seal="{{ _rc }}" data-ai="{{ _ac }}"{% if not _sc %} hidden{% endif %}>{{ _sc }}</span>
         </a>
       </div>
+      {# 數字跟著頁面更新：用印申請頁核准 / 用印 / AI 用印處理完會送 `jtdt:seal-counts`（{seal} 或 {ai}），
+         不用重新整理整頁側欄就對了（2026-12-10 使用者：審完後左邊那個 1 還在） #}
+      <script nonce="{{ request.state.csp_nonce }}">
+        window.addEventListener('jtdt:seal-counts', function (e) {
+          var el = document.getElementById('sbSealCount'), d = (e && e.detail) || {};
+          if (!el) return;
+          ['seal', 'ai'].forEach(function (k) {
+            var n = Number(d[k]);
+            if (Number.isFinite(n) && n >= 0) el.dataset[k] = String(Math.floor(n));
+          });
+          var total = (Number(el.dataset.seal) || 0) + (Number(el.dataset.ai) || 0);
+          el.textContent = String(total);
+          el.hidden = !total;
+        });
+      </script>
       {% endif %}
       {% if workspace_enabled(request) %}
       <div class="sb-solo">

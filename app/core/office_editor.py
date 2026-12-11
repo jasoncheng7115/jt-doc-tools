@@ -1,0 +1,837 @@
+"""辦公文件編輯器（office-editor）：jt-doc-tools 當 WOPI 檔案主機，讓網頁 Office 伺服器
+（Collabora Online / OxOOL）在瀏覽器裡開工作區的辦公文件。規格 `docs-share/web-office/spec-v1.md`。
+
+這支模組放「設定、伺服器的 discovery、權杖、簽章、鎖」—— 跟 HTTP 無關的部分，好測。
+WOPI 端點在 `app/web/wopi_routes.py`，工具頁在 `app/tools/office_editor/`。
+
+## 安全的四道（WOPI 端點每一支都要全部過）
+
+1. **查詢字串只收 `access_token`（＋`access_token_ttl`）**，各一次、值不含 `/ ? %`。
+   網頁 Office 伺服器用 WOPISrc 推「這是哪一份文件」，多出來的查詢參數可能讓兩份文件撞在一起
+   （Euro-Office 9.3.8 就是這樣讓人加入別人的編輯工作階段；我們不接那套，但不留這條路）。
+2. **權杖**：HMAC-SHA256，綁使用者、檔案（含擁有者）、模式、伺服器、WOPI 基底網址、到期。
+3. **簽章**：`X-WOPI-Proof`（或輪換用的 `X-WOPI-ProofOld`）用伺服器 discovery 的公鑰驗，時間戳 20 分鐘內。
+   權杖被偷走也不夠：沒有伺服器的私鑰簽不出來。
+4. **來源 IP**：管理員填了允許清單就只收清單裡的（留空＝不限，只靠 2、3；管理頁會提醒）。
+
+失敗一律回同一種錯（401 / 404），原因只記在稽核，不告訴呼叫端。
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import ipaddress
+import json
+import logging
+import re
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from . import atomic_json
+
+log = logging.getLogger(__name__)
+
+TOOL_ID = "office-editor"
+
+#: 伺服器類型（顯示用；兩種都是標準 WOPI）
+KINDS = {"cool": "Collabora Online (COOL)", "oxool": "OxOffice Online (OxOOL)"}
+
+#: 可以開的副檔名＝工作區收的辦公文件。舊格式（.doc / .xls / .ppt）工作區本來就不收。
+EDIT_EXTS = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp")
+
+#: 簽章時間戳允許的誤差（MS-WOPI 建議 20 分鐘）
+PROOF_MAX_AGE = 20 * 60
+
+#: 鎖的時效（MS-WOPI：30 分鐘）
+LOCK_TTL = 30 * 60
+
+#: discovery 的快取時間（伺服器換鑰匙時最慢這麼久才讀到新的；簽章驗不過也會立刻重讀一次）
+DISCOVERY_TTL = 60 * 60
+
+#: 有多台伺服器時怎麼挑：
+#: priority＝依清單順序，第一台能處理這種格式、沒掛、沒滿的；balance＝開著最少文件的那台；
+#: by_format＝只用勾了這種格式的伺服器，依清單順序；fixed＝只用勾了「使用」的伺服器，依清單順序（維護時用）。
+#: 每一種都會略過掛掉或滿了的，換下一台。
+STRATEGIES = ("priority", "balance", "by_format", "fixed")
+
+#: 每台伺服器同時開著的文件上限預設值；一個帳號最多佔四分之一（最多 10 份），一個人塞不滿
+DEFAULT_MAX_DOCS = 50
+
+_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    #: [{"id", "name", "kind", "url", "enabled", "allowed_ips", "max_docs", "use", "formats"}]，清單順序＝優先順序；
+    #: url 只存 scheme://host[:port]；allowed_ips 必填（空的話這台的讀寫一律拒絕）
+    "servers": [],
+    "strategy": "priority",
+    #: 網頁 Office 伺服器回連 jt-doc-tools 用的網址（scheme://host[:port]）；空＝用站台網址
+    "wopi_base": "",
+    "token_hours": 10,
+    "updated_at": 0.0,
+}
+
+_LOCK = threading.Lock()
+_cache: Optional[dict[str, Any]] = None
+
+
+class OfficeEditorError(Exception):
+    def __init__(self, code: str, status: int = 400, detail: str = ""):
+        super().__init__(code)
+        self.code = code
+        self.status = status
+        self.detail = detail
+
+
+MESSAGES = {
+    "DISABLED": "辦公文件編輯器沒有啟用，請管理員到「設定 → 辦公文件編輯器設定」啟用。",
+    "AUTH_REQUIRED": "要先啟用登入（設定 → 認證設定）才能啟用辦公文件編輯器。",
+    "NO_SERVER": "還沒有設定網頁 Office 伺服器。",
+    "BAD_URL": "網址格式不對（只收 http / https，不可以帶帳號密碼）。",
+    "BAD_KIND": "伺服器類型只能是 Collabora Online (COOL) 或 OxOffice Online (OxOOL)。",
+    "BAD_NAME": "名稱不可以空白，最長 40 個字。",
+    "BAD_IP": "允許的來源 IP 格式不對（IP 或網段，例如 192.0.2.10 或 192.0.2.0/24）。",
+    "BAD_HOURS": "權杖時效要在 1 到 24 小時之間。",
+    "NO_WOPI_BASE": "不知道網頁 Office 伺服器要用哪個網址連回本站：請填「本站給網頁 Office 伺服器的網址」或通知設定的站台網址。",
+    "DISCOVERY_FAILED": "讀不到網頁 Office 伺服器的設定（/hosting/discovery）。",
+    "UNSUPPORTED_EXT": "這種檔案不能用辦公文件編輯器開。",
+    "SERVER_CANNOT": "網頁 Office 伺服器沒有提供這種檔案的編輯。",
+    "NOT_FOUND": "檔案不存在。",
+    "BAD_MODE": "模式只能是 edit 或 view。",
+    "BAD_MAX_DOCS": "同時開檔上限要在 1 到 10000 之間。",
+    "BAD_STRATEGY": "策略只能是優先順序、平均分配、依格式或固定。",
+    "NO_AVAILABLE_SERVER": "目前沒有可用的網頁 Office 伺服器（都沒開、連不上、已滿或不支援這種格式），請稍後再試或通知管理員。",
+    "BOUND_SERVER_DOWN": "這份文件正在另一台網頁 Office 伺服器上編輯，那一台目前連不上；請稍後再試。",
+}
+
+
+def message(code: str) -> str:
+    return MESSAGES.get(code, code)
+
+
+# --------------------------------------------------------------------------- #
+# 設定
+# --------------------------------------------------------------------------- #
+
+def _path() -> Path:
+    from ..config import settings
+    return settings.data_dir / "office_editor.json"
+
+
+def _key_path() -> Path:
+    from ..config import settings
+    return settings.data_dir / "office_editor.key"
+
+
+def get() -> dict[str, Any]:
+    global _cache
+    with _LOCK:
+        if _cache is not None:
+            return json.loads(json.dumps(_cache))
+        data = dict(_DEFAULTS)
+        p = _path()
+        if p.exists():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    data.update({k: raw[k] for k in _DEFAULTS if k in raw})
+                    data["servers"] = [_upgrade_server(x, raw.get("allowed_ips")) for x in data["servers"]
+                                       if isinstance(x, dict)]
+            except Exception:                       # noqa: BLE001 —— 讀不出來就當沒啟用（預設關閉）
+                log.warning("office_editor.json 讀不出來，當作未啟用", exc_info=True)
+                data = dict(_DEFAULTS)
+        _cache = data
+        return json.loads(json.dumps(data))
+
+
+def _upgrade_server(x: dict, old_ips=None) -> dict:
+    """舊版（v1.17.64 試做第一版）只有一份全站的允許來源 IP、伺服器沒有啟用 / 上限 / 格式欄位 —— 補上。"""
+    y = dict(x)
+    y.setdefault("enabled", True)
+    if "allowed_ips" not in y:
+        y["allowed_ips"] = [str(i) for i in (old_ips or [])]
+    y.setdefault("max_docs", DEFAULT_MAX_DOCS)
+    y.setdefault("use", True)
+    y.setdefault("formats", list(EDIT_EXTS))
+    return y
+
+
+def _auth_enabled() -> bool:
+    try:
+        from . import auth_settings
+        return bool(auth_settings.is_enabled())
+    except Exception:                               # noqa: BLE001
+        return False
+
+
+def is_enabled() -> bool:
+    """功能開著、而且登入也開著（權杖要綁使用者；沒有登入就沒有「誰」）。"""
+    s = get()
+    return bool(s["enabled"]) and _auth_enabled()
+
+
+def is_ready() -> bool:
+    """工具頁可以用：啟用＋至少一台啟用中的伺服器。"""
+    return is_enabled() and any(x.get("enabled", True) for x in get()["servers"])
+
+
+_NAME_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def clean_server(item: dict) -> dict:
+    from .url_safety import safe_remote_base_url
+    name = _NAME_CTRL.sub(" ", str(item.get("name") or "")).strip()
+    if not name or len(name) > 40:
+        raise OfficeEditorError("BAD_NAME")
+    kind = str(item.get("kind") or "").strip().lower()
+    if kind not in KINDS:
+        raise OfficeEditorError("BAD_KIND")
+    try:
+        url = safe_remote_base_url(str(item.get("url") or ""))
+    except ValueError:
+        raise OfficeEditorError("BAD_URL")
+    sid = str(item.get("id") or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9]{8,32}", sid):
+        sid = secrets.token_hex(6)
+    try:
+        max_docs = int(item.get("max_docs", DEFAULT_MAX_DOCS))
+    except (TypeError, ValueError):
+        raise OfficeEditorError("BAD_MAX_DOCS")
+    if not 1 <= max_docs <= 10000:
+        raise OfficeEditorError("BAD_MAX_DOCS")
+    formats = [f for f in (item.get("formats") if isinstance(item.get("formats"), list) else EDIT_EXTS)
+               if f in EDIT_EXTS]
+    return {"id": sid, "name": name, "kind": kind, "url": url,
+            "enabled": bool(item.get("enabled", True)),
+            "allowed_ips": clean_ips(item.get("allowed_ips") or []),
+            "max_docs": max_docs, "use": bool(item.get("use", True)),
+            "formats": sorted(set(formats), key=EDIT_EXTS.index)}
+
+
+def clean_ips(items) -> list[str]:
+    out: list[str] = []
+    for raw in items or []:
+        v = str(raw or "").strip()
+        if not v:
+            continue
+        try:
+            net = ipaddress.ip_network(v, strict=False)
+        except ValueError:
+            raise OfficeEditorError("BAD_IP", detail=v[:60])
+        s = str(net) if net.num_addresses > 1 else str(net.network_address)
+        if s not in out:
+            out.append(s)
+    if len(out) > 50:
+        raise OfficeEditorError("BAD_IP", detail="too many")
+    return out
+
+
+def save(new: dict) -> dict:
+    """存設定（管理頁 / API）。回存好的設定。"""
+    global _cache
+    cur = get()
+    data = dict(cur)
+    if "enabled" in new:
+        data["enabled"] = bool(new["enabled"])
+    if "servers" in new:
+        servers = [clean_server(x) for x in (new["servers"] or [])[:10] if isinstance(x, dict)]
+        ids = [s["id"] for s in servers]
+        if len(set(ids)) != len(ids):
+            servers = [dict(s, id=secrets.token_hex(6)) if ids.count(s["id"]) > 1 else s for s in servers]
+        data["servers"] = servers
+    if "wopi_base" in new:
+        wb = str(new.get("wopi_base") or "").strip()
+        if wb:
+            from .url_safety import safe_remote_base_url
+            try:
+                wb = safe_remote_base_url(wb)
+            except ValueError:
+                raise OfficeEditorError("BAD_URL")
+        data["wopi_base"] = wb
+    if "strategy" in new:
+        st = str(new.get("strategy") or "")
+        if st not in STRATEGIES:
+            raise OfficeEditorError("BAD_STRATEGY")
+        data["strategy"] = st
+    if "token_hours" in new:
+        try:
+            h = int(new.get("token_hours"))
+        except (TypeError, ValueError):
+            raise OfficeEditorError("BAD_HOURS")
+        if not 1 <= h <= 24:
+            raise OfficeEditorError("BAD_HOURS")
+        data["token_hours"] = h
+    if data["enabled"] and not _auth_enabled():
+        raise OfficeEditorError("AUTH_REQUIRED")
+    data["updated_at"] = time.time()
+    with _LOCK:
+        atomic_json.write_json(_path(), data, mode=0o600)
+        _cache = None
+    _discovery.clear()
+    # 管理員改了伺服器或策略：沒鎖住的綁定放掉（下次開照新規則挑）；鎖住的留著（正在編輯，換台會各存各的）
+    with _route_guard:
+        for k in [k for k in _bindings if not lock_server(k)]:
+            _bindings.pop(k, None)
+        _health.clear()
+    return get()
+
+
+def server(sid: str) -> Optional[dict]:
+    for s in get()["servers"]:
+        if s["id"] == sid:
+            return s
+    return None
+
+
+def default_server() -> Optional[dict]:
+    s = [x for x in get()["servers"] if x.get("enabled", True)]
+    return s[0] if s else None
+
+
+def wopi_base(request=None) -> str:
+    """網頁 Office 伺服器回連本站的網址：設定值 → 站台網址 → 這次請求的網址。"""
+    s = get()
+    if s["wopi_base"]:
+        return s["wopi_base"]
+    try:
+        from . import notify_settings
+        from .url_safety import safe_remote_base_url
+        su = (notify_settings.get().get("site_url") or "").strip()
+        if su:
+            return safe_remote_base_url(su)
+    except Exception:                               # noqa: BLE001
+        pass
+    if request is not None:
+        from ..mcp.server import request_base
+        return request_base(request)
+    return ""
+
+
+# --------------------------------------------------------------------------- #
+# 權杖金鑰（獨立檔、0600，不進設定備份）
+# --------------------------------------------------------------------------- #
+
+_key_lock = threading.Lock()
+
+
+def _secret() -> bytes:
+    p = _key_path()
+    with _key_lock:
+        if p.exists():
+            try:
+                k = bytes.fromhex(p.read_text(encoding="utf-8").strip())
+                if len(k) >= 32:
+                    return k
+            except ValueError:
+                pass
+        k = secrets.token_bytes(32)
+        atomic_json.write_text(p, k.hex(), mode=0o600)
+        return k
+
+
+# --------------------------------------------------------------------------- #
+# 檔案鍵：u<使用者 id>-<工作區檔案 id>
+# --------------------------------------------------------------------------- #
+
+FILE_KEY_RE = re.compile(r"^u([1-9][0-9]{0,9})-([0-9a-f]{32})$")
+
+
+def file_key(user_id: int, file_id: str) -> str:
+    return f"u{int(user_id)}-{file_id}"
+
+
+def split_key(key: str) -> Optional[tuple[int, str]]:
+    m = FILE_KEY_RE.match(key or "")
+    if not m:
+        return None
+    return int(m.group(1)), m.group(2)
+
+
+# --------------------------------------------------------------------------- #
+# 權杖
+# --------------------------------------------------------------------------- #
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
+
+
+def _unb64(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+@dataclass
+class Grant:
+    user_id: int
+    key: str
+    mode: str          # edit / view
+    server_id: str
+    base: str          # WOPI 基底網址（驗簽章時組網址用）
+    origin: str        # 使用者瀏覽器的來源（PostMessageOrigin）
+    exp: int
+    label: str = ""
+
+
+def issue_token(user_id: int, key: str, mode: str, server_id: str, base: str,
+                origin: str, label: str = "") -> tuple[str, int]:
+    """回（權杖, 到期的毫秒時間戳）。"""
+    if mode not in ("edit", "view"):
+        raise OfficeEditorError("BAD_MODE")
+    exp = int(time.time()) + int(get()["token_hours"]) * 3600
+    payload = {"u": int(user_id), "k": key, "m": mode, "s": server_id, "b": base,
+               "o": origin, "e": exp, "l": label[:120], "n": secrets.token_hex(4)}
+    body = _b64(json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+    sig = _b64(hmac.new(_secret(), body.encode("ascii"), hashlib.sha256).digest())
+    return f"{body}.{sig}", exp * 1000
+
+
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,4000}\.[A-Za-z0-9_-]{43}$")
+
+
+def check_token(token: str) -> Optional[Grant]:
+    if not _TOKEN_RE.match(token or ""):
+        return None
+    body, sig = token.split(".", 1)
+    want = _b64(hmac.new(_secret(), body.encode("ascii"), hashlib.sha256).digest())
+    if not hmac.compare_digest(want, sig):
+        return None
+    try:
+        p = json.loads(_unb64(body))
+        g = Grant(user_id=int(p["u"]), key=str(p["k"]), mode=str(p["m"]), server_id=str(p["s"]),
+                  base=str(p["b"]), origin=str(p["o"]), exp=int(p["e"]), label=str(p.get("l") or ""))
+    except Exception:                               # noqa: BLE001
+        return None
+    if g.exp < time.time() or g.mode not in ("edit", "view") or not FILE_KEY_RE.match(g.key):
+        return None
+    return g
+
+
+# --------------------------------------------------------------------------- #
+# 查詢字串
+# --------------------------------------------------------------------------- #
+
+_QS_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]{1,4096}$")
+
+
+def parse_query(raw: str) -> Optional[dict[str, str]]:
+    """只收 `access_token`（＋`access_token_ttl`），各一次、值只能是權杖會用到的字元。其他一律 None。"""
+    if not raw or len(raw) > 5000:
+        return None
+    out: dict[str, str] = {}
+    for part in raw.split("&"):
+        if "=" not in part:
+            return None
+        k, v = part.split("=", 1)
+        if k not in ("access_token", "access_token_ttl") or k in out:
+            return None
+        if not _QS_VALUE_RE.match(v):
+            return None
+        out[k] = v
+    if "access_token" not in out:
+        return None
+    if "access_token_ttl" in out and not out["access_token_ttl"].isdigit():
+        return None
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# discovery（編輯網址、簽章公鑰）
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Discovery:
+    actions: dict[str, dict[str, str]] = field(default_factory=dict)   # ext -> {edit/view: urlsrc}
+    keys: list[Any] = field(default_factory=list)                      # [current, old]（RSA 公鑰）
+    fetched_at: float = 0.0
+    product: str = ""
+
+
+_discovery: dict[str, Discovery] = {}
+_disc_lock = threading.Lock()
+
+
+def _rsa_key(modulus_b64: str, exponent_b64: str):
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+    n = int.from_bytes(base64.b64decode(modulus_b64), "big")
+    e = int.from_bytes(base64.b64decode(exponent_b64), "big")
+    return RSAPublicNumbers(e, n).public_key()
+
+
+def parse_discovery(xml_bytes: bytes) -> Discovery:
+    from defusedxml import ElementTree as ET
+    root = ET.fromstring(xml_bytes)
+    d = Discovery(fetched_at=time.time())
+    for app in root.iter("app"):
+        for act in app.iter("action"):
+            ext = "." + (act.get("ext") or "").lower().strip(".")
+            name = (act.get("name") or "").lower()
+            urlsrc = act.get("urlsrc") or ""
+            if ext == "." or name not in ("edit", "view") or not urlsrc.startswith(("http://", "https://")):
+                continue
+            d.actions.setdefault(ext, {})[name] = urlsrc
+    pk = root.find(".//proof-key")
+    if pk is not None:
+        for m, e in (("modulus", "exponent"), ("oldmodulus", "oldexponent")):
+            if pk.get(m) and pk.get(e):
+                try:
+                    d.keys.append(_rsa_key(pk.get(m), pk.get(e)))
+                except Exception:                   # noqa: BLE001
+                    log.warning("discovery 的 %s 讀不出來", m)
+    return d
+
+
+def fetch_discovery(srv: dict, *, force: bool = False) -> Discovery:
+    with _disc_lock:
+        d = _discovery.get(srv["id"])
+        if d and not force and time.time() - d.fetched_at < DISCOVERY_TTL:
+            return d
+    import httpx
+    from .url_safety import safe_remote_base_url
+    base = safe_remote_base_url(srv["url"])
+    try:
+        r = httpx.get(f"{base}/hosting/discovery", timeout=10.0, follow_redirects=False)
+        r.raise_for_status()
+        if len(r.content) > 2 * 1024 * 1024:
+            raise OfficeEditorError("DISCOVERY_FAILED", 502, "too large")
+        d = parse_discovery(r.content)
+    except OfficeEditorError:
+        raise
+    except Exception as exc:                        # noqa: BLE001
+        raise OfficeEditorError("DISCOVERY_FAILED", 502, f"{type(exc).__name__}")
+    with _disc_lock:
+        _discovery[srv["id"]] = d
+    return d
+
+
+def capabilities(srv: dict) -> dict:
+    """伺服器自報的產品名與版本（COOL / OxOOL 都有 /hosting/capabilities）；讀不到回空。"""
+    import httpx
+    from .url_safety import safe_remote_base_url
+    try:
+        r = httpx.get(f"{safe_remote_base_url(srv['url'])}/hosting/capabilities", timeout=10.0,
+                      follow_redirects=False)
+        if r.status_code == 200 and len(r.content) < 200_000:
+            j = r.json()
+            if isinstance(j, dict):
+                return {k: j.get(k) for k in ("productName", "productVersion", "productVersionHash",
+                                              "hasProxyPrefix", "hasWOPIExtendedData") if k in j}
+    except Exception:                               # noqa: BLE001
+        pass
+    return {}
+
+
+_PLACEHOLDER_RE = re.compile(r"<[^>]*>")
+
+
+def action_url(urlsrc: str, wopi_src: str, lang: str = "") -> str:
+    """把 discovery 的 urlsrc 組成編輯網址：去掉 `<…>` 佔位、加 WOPISrc（與介面語言）。"""
+    from urllib.parse import quote
+    u = _PLACEHOLDER_RE.sub("", urlsrc).rstrip("?&")
+    sep = "&" if "?" in u else "?"
+    u = f"{u}{sep}WOPISrc={quote(wopi_src, safe='')}"
+    if lang:
+        u += f"&lang={quote(lang, safe='')}"
+    return u
+
+
+# --------------------------------------------------------------------------- #
+# 簽章
+# --------------------------------------------------------------------------- #
+
+def _ticks_to_unix(ticks: int) -> float:
+    return (ticks - 621355968000000000) / 1e7
+
+
+def proof_message(token: str, url: str, timestamp: int) -> bytes:
+    t = token.encode("utf-8")
+    u = url.upper().encode("utf-8")
+    return (len(t).to_bytes(4, "big") + t + len(u).to_bytes(4, "big") + u
+            + (8).to_bytes(4, "big") + int(timestamp).to_bytes(8, "big", signed=True))
+
+
+def _verify(key, sig_b64: str, msg: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    try:
+        key.verify(base64.b64decode(sig_b64), msg, padding.PKCS1v15(), hashes.SHA256())
+        return True
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+
+
+def check_proof(srv: dict, token: str, url: str, headers) -> bool:
+    """驗 `X-WOPI-Proof` / `X-WOPI-ProofOld`。驗不過時重讀一次 discovery（伺服器可能剛換鑰匙）。"""
+    ts_raw = (headers.get("x-wopi-timestamp") or "").strip()
+    proof = (headers.get("x-wopi-proof") or "").strip()
+    proof_old = (headers.get("x-wopi-proofold") or "").strip()
+    if not ts_raw.isdigit() or not proof or len(proof) > 2000 or len(proof_old) > 2000:
+        return False
+    ts = int(ts_raw)
+    if abs(time.time() - _ticks_to_unix(ts)) > PROOF_MAX_AGE:
+        return False
+    msg = proof_message(token, url, ts)
+    for force in (False, True):
+        try:
+            d = fetch_discovery(srv, force=force)
+        except OfficeEditorError:
+            return False
+        if not d.keys:
+            return False
+        cur, old = d.keys[0], (d.keys[1] if len(d.keys) > 1 else None)
+        # MS-WOPI：①新鑰驗 Proof ②新鑰驗 ProofOld（伺服器剛換鑰匙）③舊鑰驗 Proof（我們的快取比較新）
+        if _verify(cur, proof, msg) or (proof_old and _verify(cur, proof_old, msg)) \
+                or (old is not None and _verify(old, proof, msg)):
+            return True
+    return False
+
+
+def ip_allowed(srv: dict, ip: str) -> bool:
+    """這台伺服器的允許來源。**沒填＝一律拒絕**（預設拒絕）。"""
+    nets = srv.get("allowed_ips") or []
+    if not nets:
+        return False
+    try:
+        a = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return False
+    return any(a in ipaddress.ip_network(n, strict=False) for n in nets)
+
+
+# --------------------------------------------------------------------------- #
+# 鎖（記憶體；服務是單一行程）
+# --------------------------------------------------------------------------- #
+
+_locks: dict[str, tuple[str, float, str]] = {}
+_locks_guard = threading.Lock()
+
+
+def get_lock(key: str) -> str:
+    with _locks_guard:
+        v = _locks.get(key)
+        if v and v[1] > time.time():
+            return v[0]
+        _locks.pop(key, None)
+        return ""
+
+
+def lock_server(key: str) -> str:
+    """鎖住這份文件的是哪一台伺服器（沒鎖回空字串）。"""
+    with _locks_guard:
+        v = _locks.get(key)
+        return v[2] if v and v[1] > time.time() else ""
+
+
+def set_lock(key: str, lock: str, server_id: str = "") -> None:
+    with _locks_guard:
+        _locks[key] = (lock, time.time() + LOCK_TTL, server_id)
+
+
+def clear_lock(key: str) -> None:
+    with _locks_guard:
+        _locks.pop(key, None)
+
+
+# --------------------------------------------------------------------------- #
+# 檔案時間
+# --------------------------------------------------------------------------- #
+
+def iso_mtime(path: Path) -> str:
+    st = path.stat()
+    return datetime.fromtimestamp(st.st_mtime_ns / 1e9, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def version(path: Path) -> str:
+    st = path.stat()
+    return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+
+
+# --------------------------------------------------------------------------- #
+# 多台伺服器：健康狀態、文件綁定、挑選
+# --------------------------------------------------------------------------- #
+
+#: 伺服器標成「掛了」之後多久再試一次
+HEALTH_TTL = 45.0
+#: 一份文件綁在某一台伺服器上：最後一次讀寫之後多久內，不管誰再開都導到同一台
+#: （同一個帳號在兩台電腦開同一份＝同一個編輯工作階段，一起編輯；也不會兩台伺服器各存各的）
+BIND_TTL = 20 * 60
+
+_health: dict[str, tuple[str, float]] = {}          # server_id -> ("up" | "down", 時間)
+_bindings: dict[str, dict] = {}                     # file_key -> {"server", "user", "seen"}
+_route_guard = threading.Lock()
+_file_locks: dict[str, threading.Lock] = {}
+
+
+def _file_lock(key: str) -> threading.Lock:
+    with _route_guard:
+        lk = _file_locks.get(key)
+        if lk is None:
+            lk = _file_locks[key] = threading.Lock()
+            if len(_file_locks) > 5000:              # 不讓它無限長大（鎖只在挑選那一下用到）
+                for k in list(_file_locks)[:1000]:
+                    if k != key:
+                        _file_locks.pop(k, None)
+        return lk
+
+
+def mark_health(sid: str, up: bool) -> None:
+    with _route_guard:
+        _health[sid] = ("up" if up else "down", time.time())
+
+
+def health(sid: str) -> str:
+    """up / down / unknown（掛了超過 HEALTH_TTL 就當不知道，下次開檔會再試）。"""
+    with _route_guard:
+        v = _health.get(sid)
+    if not v:
+        return "unknown"
+    if v[0] == "down" and time.time() - v[1] > HEALTH_TTL:
+        return "unknown"
+    return v[0]
+
+
+def _fresh_bindings() -> dict[str, dict]:
+    now = time.time()
+    with _route_guard:
+        for k in [k for k, b in _bindings.items() if now - b["seen"] > BIND_TTL]:
+            _bindings.pop(k, None)
+        return {k: dict(b) for k, b in _bindings.items()}
+
+
+def bound_server(key: str) -> str:
+    """這份文件現在綁在哪一台：鎖住它的那台優先，其次是最近有讀寫的那台。"""
+    ls = lock_server(key)
+    if ls:
+        return ls
+    b = _fresh_bindings().get(key)
+    return b["server"] if b else ""
+
+
+def bind(key: str, sid: str, uid: int) -> None:
+    with _route_guard:
+        _bindings[key] = {"server": sid, "user": int(uid), "seen": time.time()}
+
+
+def touch(key: str, sid: str, uid: int) -> None:
+    """WOPI 每一次讀寫都更新綁定（只更新綁在同一台的；別台的讀者不搶綁定）。"""
+    with _route_guard:
+        b = _bindings.get(key)
+        if b is None or b["server"] == sid:
+            _bindings[key] = {"server": sid, "user": int(uid), "seen": time.time()}
+
+
+def open_counts() -> tuple[dict[str, int], dict[tuple[str, int], int]]:
+    """每台伺服器、每台每個人目前開著幾份（最近 BIND_TTL 內有讀寫的文件）。"""
+    per_srv: dict[str, int] = {}
+    per_user: dict[tuple[str, int], int] = {}
+    for b in _fresh_bindings().values():
+        per_srv[b["server"]] = per_srv.get(b["server"], 0) + 1
+        per_user[(b["server"], b["user"])] = per_user.get((b["server"], b["user"]), 0) + 1
+    return per_srv, per_user
+
+
+def user_cap(max_docs: int) -> int:
+    return max(1, min(10, int(max_docs) // 4))
+
+
+def _supports(disc: Discovery, ext: str, mode: str) -> bool:
+    acts = disc.actions.get(ext) or {}
+    return "edit" in acts if mode == "edit" else bool(acts.get("view") or acts.get("edit"))
+
+
+def candidates(ext: str) -> list[dict]:
+    """依策略排好的候選伺服器（還沒看健康與滿不滿）。"""
+    st = get()
+    servers = [x for x in st["servers"] if x.get("enabled", True)]
+    strategy = st.get("strategy", "priority")
+    if strategy == "fixed":
+        servers = [x for x in servers if x.get("use", True)]
+    elif strategy == "by_format":
+        servers = [x for x in servers if ext in (x.get("formats") or [])]
+    elif strategy == "balance":
+        per_srv, _ = open_counts()
+        order = {x["id"]: i for i, x in enumerate(servers)}
+        servers = sorted(servers, key=lambda x: (per_srv.get(x["id"], 0), order[x["id"]]))
+    return servers
+
+
+def choose(key: str, uid: int, ext: str, mode: str) -> tuple[dict, Discovery]:
+    """挑一台伺服器開這份文件，並綁定。
+
+    * 這份文件正綁在某一台（鎖住、或最近有讀寫）→ 一律用那一台（同一個帳號在兩台電腦開同一份＝同一個編輯工作階段）；
+      那台連不上：有鎖就回 BOUND_SERVER_DOWN（換台會兩邊各存各的），沒鎖就放掉綁定重挑。
+    * 其他：照策略排序，略過掛了的、滿了的（這台上限或一個人佔四分之一）、不支援這種格式的，連得上就用。
+    同一份文件的挑選與綁定在同一把鎖裡做，兩個人同時開不會落到兩台。"""
+    with _file_lock(key):
+        servers = {x["id"]: x for x in get()["servers"] if x.get("enabled", True)}
+        if not servers:
+            raise OfficeEditorError("NO_SERVER", 409)
+        bsid = bound_server(key)
+        if bsid and bsid in servers:
+            srv = servers[bsid]
+            try:
+                disc = fetch_discovery(srv)
+                mark_health(bsid, True)
+            except OfficeEditorError:
+                mark_health(bsid, False)
+                if lock_server(key):
+                    raise OfficeEditorError("BOUND_SERVER_DOWN", 503)
+                disc = None
+            if disc is not None and _supports(disc, ext, mode):
+                bind(key, bsid, uid)
+                return srv, disc
+        per_srv, per_user = open_counts()
+        for srv in candidates(ext):
+            sid = srv["id"]
+            if health(sid) == "down":
+                continue
+            cap = int(srv.get("max_docs") or DEFAULT_MAX_DOCS)
+            if per_srv.get(sid, 0) >= cap or per_user.get((sid, int(uid)), 0) >= user_cap(cap):
+                continue
+            try:
+                disc = fetch_discovery(srv)
+            except OfficeEditorError:
+                mark_health(sid, False)
+                continue
+            mark_health(sid, True)
+            if not _supports(disc, ext, mode):
+                continue
+            bind(key, sid, uid)
+            return srv, disc
+        raise OfficeEditorError("NO_AVAILABLE_SERVER", 503)
+
+
+def status() -> list[dict]:
+    """管理頁用：每台的健康狀態與目前開著幾份。"""
+    per_srv, _ = open_counts()
+    return [{"id": x["id"], "health": health(x["id"]), "open": per_srv.get(x["id"], 0)} for x in get()["servers"]]
+
+
+def reset_for_tests() -> None:
+    global _cache
+    with _LOCK:
+        _cache = None
+    _discovery.clear()
+    with _locks_guard:
+        _locks.clear()
+    with _route_guard:
+        _health.clear()
+        _bindings.clear()
+        _file_locks.clear()
+
+
+def frame_origins() -> list[str]:
+    """工具頁 CSP 要多放的來源（`frame-src` / `form-action`）：已設定的伺服器，格式在存檔時就驗過。"""
+    if not is_ready():
+        return []
+    out = []
+    for s in get()["servers"]:
+        if not s.get("enabled", True):
+            continue
+        u = s.get("url") or ""
+        if re.fullmatch(r"https?://[a-z0-9.\-\[\]:]+", u) and u not in out:
+            out.append(u)
+    return out

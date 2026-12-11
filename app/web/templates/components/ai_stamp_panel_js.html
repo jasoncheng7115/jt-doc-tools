@@ -118,6 +118,7 @@
   function setBadge(n) {
     const b = $('srAiCount');
     if (b) { b.hidden = !n; b.textContent = String(n || ''); }
+    window.dispatchEvent(new CustomEvent('jtdt:seal-counts', { detail: { ai: n || 0 } }));
   }
 
   async function load() {

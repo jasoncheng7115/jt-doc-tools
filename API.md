@@ -318,6 +318,44 @@ curl -X POST http://localhost:8765/tools/pdf-to-markdown/api/pdf-to-markdown \
 
 ---
 
+### 辦公文件編輯器
+
+在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。
+
+```text
+GET  /tools/office-editor/api/files
+POST /tools/office-editor/api/open
+```
+
+`api/files` 回這個使用者工作區裡可以開的檔案（`.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp`）。
+`api/open` 收 JSON：
+
+| 參數 | 類型 | 必填 | 說明 |
+|---|---|---|---|
+| `file_id` | str | ✓ | 工作區檔案編號（只能是自己的） |
+| `mode` | str | | `edit`（預設）/ `view` |
+
+伺服器由本站依管理員設的策略挑（優先順序 / 平均分配 / 依格式 / 固定，連不上或滿了換下一台）；同一份文件正在編輯時一律開在同一台。沒有可用的伺服器回 503。
+
+回 `{action_url, access_token, access_token_ttl, server, file}`。要自己嵌入時，用表單 POST `access_token`、`access_token_ttl` 到 `action_url`（target 指向 iframe），不要把權杖放進網址。
+
+```bash
+curl -s -X POST http://localhost:8765/tools/office-editor/api/open \
+  -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"file_id": "0123456789abcdef0123456789abcdef", "mode": "view"}'
+```
+
+網頁 Office 伺服器回來讀寫檔案走 WOPI（由伺服器呼叫，不是給使用者用的）：
+
+```text
+GET  /wopi/files/{file_key}            CheckFileInfo
+GET  /wopi/files/{file_key}/contents   GetFile
+POST /wopi/files/{file_key}/contents   PutFile（X-WOPI-Override: PUT）
+POST /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK
+```
+
+每一次都驗權杖（網址只收 `access_token`、`access_token_ttl`）、伺服器簽章（`X-WOPI-Proof`）與來源 IP；失敗一律 401 / 404。
+
 ### Markdown 轉辦公文件
 
 把 Markdown 轉成 PDF / Word / OpenDocument。內容可用 `file` 上傳，也可以直接用 `text` 帶進來。
@@ -3245,6 +3283,17 @@ MCP 的 `jtdt_run` 範例（`files` 是先用 `/mcp/files/upload` 傳上去的�
 ## 11. 管理端 API
 
 需 admin 登入或 admin role token。
+
+### 辦公文件編輯器設定
+
+```text
+GET  /admin/office-editor/api/settings
+PUT  /admin/office-editor/api/settings
+POST /admin/office-editor/api/test
+```
+
+`PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool", url, enabled, allowed_ips, max_docs, use, formats}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
+`test` 收 `{kind, url}`（或 `server_id`），讀伺服器的 discovery，回 `{product, version, edit, view, proof_key, alias_snippet}`。
 
 ### 列出資產
 

@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.63
+# Jason Tools Document Toolbox v1.17.64
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -25,7 +25,7 @@
 > `jtdt update` then works as usual. **Unaffected**: tarball installs, the Windows installer,
 > and anything installed after 2026-09-13. Fixed from v1.15.43 onwards.
 
-> An integrated PDF / Office document platform. 54 tools cover **form filling and stamping**, **watermarks**, **merge / split / rotate / reorder**, **format conversion**, **scan stitching**, **de-identification**, **word counts**, **annotation handling**, **diffing**, **sentence translation**, **list processing**, **e-invoice processing**, **VAT lookup**, **a page editor**, **encryption / decryption** and more.
+> An integrated PDF / Office document platform. 55 tools cover **form filling and stamping**, **watermarks**, **merge / split / rotate / reorder**, **format conversion**, **scan stitching**, **de-identification**, **word counts**, **annotation handling**, **diffing**, **sentence translation**, **list processing**, **e-invoice processing**, **VAT lookup**, **a page editor**, **encryption / decryption** and more.
 >
 > Enterprise features: **local / LDAP / AD multi-realm authentication**, **single sign-on** (OIDC + SAML, ready for M365 / Google / Keycloak), **RBAC roles and permissions**, **audit log**, **SIEM forwarding** (syslog / CEF / GELF), **font management**, **user workspace**, **seal requests (stamped by the custodian after approval)**, **background jobs with completion notices**, a **REST API** and **MCP (lets Claude Code / Codex / OpenCode call the non-LLM tools; AI stamping needs each seal approved and can require the owner's confirmation)**.
 >
@@ -95,7 +95,7 @@ Detailed installation notes are in **[INSTALL.md](INSTALL.md)** (required tools,
 
 ---
 
-## The 54 tools at a glance
+## The 55 tools at a glance
 
 ### Forms and stamps
 - **Auto-fill forms**; field detection plus template values
@@ -112,6 +112,7 @@ Detailed installation notes are in **[INSTALL.md](INSTALL.md)** (required tools,
 - **Merge files / split pages**
 - **Bookmarks and contents** [needs OxOffice/LibreOffice]; add bookmarks (the reader's side navigation) and a clickable contents page; **select several files and they are joined with each filename as a top-level bookmark**, with each document's own bookmarks one level down; invaluable for tenders and annual reports that combine a dozen files into hundreds of pages. Headings can also be detected automatically or a ready-made contents list pasted in (office input needs the engine).
 - **Scan merge**: drop in several scans, detect the areas with content, keep the original colour and compose them onto one white A4 sheet at their original positions; built for both sides of an ID, with drag adjustment and automatic whitening of light grey backgrounds
+- **Office Editor** (Beta, optional): open documents, spreadsheets and presentations (DOCX / XLSX / PPTX / ODT / ODS / ODP) from your workspace in the browser to view and edit them; saving writes back to the workspace. The editor is provided by a separately installed web Office server (Collabora Online or OxOOL); off by default
 
 ### Content
 - **Extract text / images / attachments**; with optional LLM paragraph re-flow
@@ -185,6 +186,15 @@ Official seals, such as the company seal or the representative's seal, can be se
 Account login must be enabled first. Administrators enable the feature under "Settings → Seal requests"; custodians, flows and the retention period can be set up before enabling it; it cannot be disabled while any seal is still restricted. It is currently marked Beta. Seal requests are an internal approval process: the stamped seal is an image, not a digital signature.
 
 ---
+
+## Office Editor (Beta, optional, off by default)
+
+Open documents, spreadsheets and presentations (DOCX / XLSX / PPTX / ODT / ODS / ODP) from your workspace right in the browser to view and edit them; saving writes back to the workspace.
+
+- **The editor comes from a web Office server**: Collabora Online and OxOOL are supported (standard WOPI). Install it separately, preferably on another Linux host; this site stores the files and enforces access.
+- **Setup**: an administrator enters the server URL under Settings → Office Editor settings and enables it (sign-in must be enabled first). "Test connection" shows the server version, the formats it can edit, and the line to add to the server's configuration.
+- **One-line web Office server install**: on a separate Ubuntu 24.04 host, run as root `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` (use `--kind oxool` for OxOffice Online). It adds the official repository, installs, allows only this site to serve documents, turns on certificate verification, and finally prints a reverse-proxy example and the next steps; the settings page has the full quick SOP.
+- **Access**: users can only open files in their own workspace. Every read and write checks the server's signature and the access token (bound to the user, that one file and the read/write mode), and the server's source IP can also be restricted. Saving checks that the format is unchanged and that the workspace quota allows it; opening and saving are both audited.
 
 ## Encrypted Paper Backup (Beta)
 

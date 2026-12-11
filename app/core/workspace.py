@@ -1228,6 +1228,52 @@ def delete_file(request: Request, file_id: str) -> bool:
     return True
 
 
+#: 原位換內容時，同一個檔一次只讓一個寫入者進來（辦公文件編輯器自動存檔＋手動存檔可能同時到）
+_REPLACE_LOCK = threading.Lock()
+
+
+def replace_content_for_key(key: str, file_id: str, data: bytes) -> dict[str, Any]:
+    """把工作區裡**既有**檔案的內容換掉（辦公文件編輯器存回來用，`app/web/wopi_routes.py`）。
+
+    跟新存一份走同一套檢查：工作區要開著、內容要認得出格式而且**跟原檔同一種**
+    （docx 不可以被存成 zip 或別的型別）、單檔上限與額度（只算多出來的量）。
+    寫 `.part` 再 `os.replace`，最後才更新 meta 的大小與時間 —— 中途失敗原檔不動。"""
+    if not is_enabled():
+        raise WorkspaceDisabled("工作區功能未啟用")
+    meta = find_for_key(key, file_id)
+    if meta is None:
+        raise NotFound("檔案不存在")
+    if not data:
+        raise WorkspaceError("檔案為空")
+    ext = meta.get("ext", "")
+    kind = detect_kind(data, f"x{ext}")
+    if kind is None or kind[1] != ext:
+        raise UnsupportedType(UNEXPECTED_KIND_MESSAGE)
+    d = _root() / key / file_id
+    fp = d / f"file{ext}"
+    with _REPLACE_LOCK:
+        old = fp.stat().st_size if fp.exists() else 0
+        with _reserve(key, ext, max(0, len(data) - old)):
+            lim = max_bytes_for(ext)
+            if lim and len(data) > lim:
+                raise QuotaExceeded(TOO_BIG_MESSAGE.replace("{0}", str(lim // 1024 // 1024)))
+            tmp = d / f"file{ext}.part"
+            try:
+                tmp.write_bytes(data)
+                os.replace(tmp, fp)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+        # 縮圖是舊內容畫的 —— 刪掉讓它下次重畫
+        for t in d.glob("thumb*"):
+            t.unlink(missing_ok=True)
+        meta["size"] = len(data)
+        meta["saved_at"] = time.time()
+        meta["mime"] = kind[0]
+        atomic_json.write_json(_meta_path(d), meta)
+    return meta
+
+
 def rename_file(request: Request, file_id: str, new_name: str) -> dict[str, Any]:
     if not is_enabled():
         raise WorkspaceDisabled("工作區功能未啟用")

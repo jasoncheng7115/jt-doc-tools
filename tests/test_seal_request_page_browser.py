@@ -215,6 +215,9 @@ def test_apply_submit_and_approve(site):
     ev("document.getElementById('srApprove').click()")
     assert wait("!!document.querySelector('#srCaseMeta .sr-state.awaiting_stamp')"), "核准後沒有變成待用印"
     assert ev("document.getElementById('srReview').hidden") is True
+    # 側欄的件數跟著消失，不可以等重新整理（2026-12-10 使用者：審完後左邊那個 1 還在）
+    assert wait("document.querySelector('.sb-seal-link .sb-count').hidden"), \
+        ("核准後側欄「用印申請」的數字還在", ev("document.querySelector('.sb-seal-link .sb-count').outerHTML"))
 
     # 保管人：待我用印 → 預覽上有實際的章圖 → 確認用印 → 已完成
     login(info["c"], f"http://127.0.0.1:{port}/seal-request#stamp")
@@ -232,6 +235,7 @@ def test_apply_submit_and_approve(site):
     ev("document.querySelector('.modal-ok').click()")
     assert wait("!!document.querySelector('#srCaseMeta .sr-state.done') && !document.getElementById('srDone').hidden"), \
         ("用印後沒有變成已完成", ev("document.getElementById('srStampMsg').textContent"))
+    assert wait("document.querySelector('.sb-seal-link .sb-count').hidden"), "用印後側欄「用印申請」的數字還在"
 
     # 申請者：看得到下載連結、拿得到蓋好章的 PDF
     login(info["a"], f"http://127.0.0.1:{port}/seal-request#mine")

@@ -103,6 +103,7 @@
             <a class="nav-ep" href="#pdf-轉圖片">PDF 轉圖片</a>
             <a class="nav-ep" href="#pdf-轉-office">PDF 轉 Office</a>
             <a class="nav-ep" href="#pdf-轉-markdown">PDF 轉 Markdown</a>
+            <a class="nav-ep" href="#辦公文件編輯器">辦公文件編輯器</a>
             <a class="nav-ep" href="#markdown-轉辦公文件">Markdown 轉辦公文件</a>
           </div>
         </div>
@@ -251,6 +252,7 @@
             <span class="nav-ch nav-ch-toggle">11. 管理端 API</span>
           </div>
           <div class="nav-children">
+            <a class="nav-ep" href="#辦公文件編輯器設定">辦公文件編輯器設定</a>
             <a class="nav-ep" href="#列出資產">列出資產</a>
             <a class="nav-ep" href="#讀取--更新-llm-設定">讀取 / 更新 LLM 設定</a>
             <a class="nav-ep" href="#測試-llm-連線">測試 LLM 連線</a>
@@ -466,6 +468,26 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@report.pdf&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;include_images=true&quot;</span> <span class="hl-flag">--output</span> report.zip</code></pre>
 <p><strong>回應型別依 <code>include_images</code> 而不同</strong>：<code>false</code> 回 <code>text/markdown</code>，<code>true</code> 回 <code>application/zip</code>。</p>
 <hr>
+      </section>
+      <section class="doc-section" data-sec="辦公文件編輯器" data-title="辦公文件編輯器" hidden>
+<div class="doc-crumb">3. 文件轉換 API</div>
+<h4 id="辦公文件編輯器">辦公文件編輯器</h4>
+<p>在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /tools/office-editor/api/files
+<span class="hl-method">POST</span> /tools/office-editor/api/open</code></pre>
+<p><code>api/files</code> 回這個使用者工作區裡可以開的檔案（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code>）。 <code>api/open</code> 收 JSON：</p>
+<div class="table-wrap"><table><thead><tr><th>參數</th><th>類型</th><th>必填</th><th>說明</th></tr></thead><tbody><tr><td><code>file_id</code></td><td>str</td><td>✓</td><td>工作區檔案編號（只能是自己的）</td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>edit</code>（預設）/ <code>view</code></td></tr></tbody></table></div>
+<p>伺服器由本站依管理員設的策略挑（優先順序 / 平均分配 / 依格式 / 固定，連不上或滿了換下一台）；同一份文件正在編輯時一律開在同一台。沒有可用的伺服器回 503。</p>
+<p>回 <code>{action_url, access_token, access_token_ttl, server, file}</code>。要自己嵌入時，用表單 POST <code>access_token</code>、<code>access_token_ttl</code> 到 <code>action_url</code>（target 指向 iframe），不要把權杖放進網址。</p>
+<pre><code class="lang-bash">curl <span class="hl-flag">-s</span> <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/office-editor/api/open</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;file_id&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;mode&quot;: &quot;view&quot;}&#x27;</span></code></pre>
+<p>網頁 Office 伺服器回來讀寫檔案走 WOPI（由伺服器呼叫，不是給使用者用的）：</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /wopi/files/{file_key}            CheckFileInfo
+<span class="hl-method">GET</span>  /wopi/files/{file_key}/contents   GetFile
+<span class="hl-method">POST</span> /wopi/files/{file_key}/contents   PutFile（X-WOPI-Override: <span class="hl-method">PUT</span>）
+<span class="hl-method">POST</span> /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK</code></pre>
+<p>每一次都驗權杖（網址只收 <code>access_token</code>、<code>access_token_ttl</code>）、伺服器簽章（<code>X-WOPI-Proof</code>）與來源 IP；失敗一律 401 / 404。</p>
       </section>
       <section class="doc-section" data-sec="markdown-轉辦公文件" data-title="Markdown 轉辦公文件" hidden>
 <div class="doc-crumb">3. 文件轉換 API</div>
@@ -1925,9 +1947,17 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <p>每一次寫稽核 <code>ai_stamp</code>（核准 / 退回 / 逾時寫 <code>ai_stamp_decision</code>）：使用者、Token 名稱、章、頁、原檔與成品的 SHA-256、 是否經確認、確認者；不含章的圖。產出的 PDF 文件資訊裡有一筆不顯示的 <code>JTDTAIStamp</code>（編號與時間）。 管理員：<code>GET /admin/mcp/ai-stamp</code>（紀錄頁）、<code>GET /admin/mcp/ai-stamp.json</code>、<code>GET /admin/mcp/ai-stamp.csv</code> （篩選 <code>asset_id</code>、<code>user_id</code>、<code>since</code>、<code>until</code>，日期 <code>YYYY-MM-DD</code>）；每顆章的 AI 設定是 <code>PUT /admin/seal-request/api/assets/{asset_id}</code> 的 <code>ai</code>（<code>enabled</code>、<code>subjects</code>、<code>confirm</code>、<code>daily_limit</code>）。</p>
 <hr>
       </section>
-      <section class="doc-section" data-sec="列出資產" data-title="列出資產" hidden>
+      <section class="doc-section" data-sec="辦公文件編輯器設定" data-title="辦公文件編輯器設定" hidden>
 <div class="doc-crumb">11. 管理端 API</div>
 <p>需 admin 登入或 admin role token。</p>
+<h4 id="辦公文件編輯器設定">辦公文件編輯器設定</h4>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/office-editor/api/settings
+<span class="hl-method">PUT</span>  /admin/office-editor/api/settings
+<span class="hl-method">POST</span> /admin/office-editor/api/test</code></pre>
+<p><code>PUT</code> 收 JSON：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（清單順序＝優先順序，每台 <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> 必填，沒填這台的讀寫一律拒絕）、<code>wopi_base</code>（網頁 Office 伺服器回連本站的網址）、<code>token_hours</code>（1～24）。要先啟用登入才能 <code>enabled: true</code>。<code>GET</code> 另外回每台的 <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：目前開著幾份）。 <code>test</code> 收 <code>{kind, url}</code>（或 <code>server_id</code>），讀伺服器的 discovery，回 <code>{product, version, edit, view, proof_key, alias_snippet}</code>。</p>
+      </section>
+      <section class="doc-section" data-sec="列出資產" data-title="列出資產" hidden>
+<div class="doc-crumb">11. 管理端 API</div>
 <h4 id="列出資產">列出資產</h4>
 <p>列出所有印章 / 簽名 / Logo / 浮水印資產。</p>
 <pre><code class="lang-text"><span class="hl-method">GET</span> /admin/api/assets</code></pre>

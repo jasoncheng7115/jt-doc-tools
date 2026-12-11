@@ -103,6 +103,7 @@
             <a class="nav-ep" href="#pdf-轉圖片">PDF → 画像</a>
             <a class="nav-ep" href="#pdf-轉-office">PDF → Office</a>
             <a class="nav-ep" href="#pdf-轉-markdown">PDF → Markdown</a>
+            <a class="nav-ep" href="#辦公文件編輯器">オフィス文書エディター</a>
             <a class="nav-ep" href="#markdown-轉辦公文件">Markdown → オフィス文書</a>
           </div>
         </div>
@@ -251,6 +252,7 @@
             <span class="nav-ch nav-ch-toggle">11. 管理側 API</span>
           </div>
           <div class="nav-children">
+            <a class="nav-ep" href="#辦公文件編輯器設定">オフィス文書エディターの設定</a>
             <a class="nav-ep" href="#列出資產">アセットの一覧</a>
             <a class="nav-ep" href="#讀取--更新-llm-設定">LLM 設定の読み取り / 更新</a>
             <a class="nav-ep" href="#測試-llm-連線">LLM 接続のテスト</a>
@@ -466,6 +468,26 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@report.pdf&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;include_images=true&quot;</span> <span class="hl-flag">--output</span> report.zip</code></pre>
 <p><strong>レスポンスの型は <code>include_images</code> によって変わります</strong>：<code>false</code> なら <code>text/markdown</code>、<code>true</code> なら <code>application/zip</code> を返します。</p>
 <hr>
+      </section>
+      <section class="doc-section" data-sec="辦公文件編輯器" data-title="オフィス文書エディター" hidden>
+<div class="doc-crumb">3. 文書変換 API</div>
+<h4 id="辦公文件編輯器">オフィス文書エディター</h4>
+<p>Web Office サーバー（Collabora Online / OxOOL）でワークスペースのオフィス文書をブラウザーで開きます（Beta。管理者が有効にした後に利用可能、ログインが必要）。</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /tools/office-editor/api/files
+<span class="hl-method">POST</span> /tools/office-editor/api/open</code></pre>
+<p><code>api/files</code> は、このユーザーのワークスペースで開けるファイルを返します（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code>）。 <code>api/open</code> は JSON を受け取ります：</p>
+<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file_id</code></td><td>str</td><td>✓</td><td>ワークスペースのファイル ID（自分のファイルのみ）</td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>edit</code>（既定）/ <code>view</code></td></tr></tbody></table></div>
+<p>サーバーは管理者が設定した戦略（優先順位・均等分散・形式別・固定。接続できないか満杯なら次へ）でこのサイトが選びます。編集中の文書は常に同じサーバーで開きます。利用できるサーバーがない場合は 503 を返します。</p>
+<p><code>{action_url, access_token, access_token_ttl, server, file}</code> を返します。自分で埋め込む場合は、<code>access_token</code> と <code>access_token_ttl</code> をフォームで <code>action_url</code> に POST し（target は iframe）、トークンを URL に入れないでください。</p>
+<pre><code class="lang-bash">curl <span class="hl-flag">-s</span> <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/office-editor/api/open</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;file_id&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;mode&quot;: &quot;view&quot;}&#x27;</span></code></pre>
+<p>Web Office サーバーは WOPI でファイルを読み書きします（サーバーが呼び出すもので、ユーザー向けではありません）：</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /wopi/files/{file_key}            CheckFileInfo
+<span class="hl-method">GET</span>  /wopi/files/{file_key}/contents   GetFile
+<span class="hl-method">POST</span> /wopi/files/{file_key}/contents   PutFile（X-WOPI-Override: <span class="hl-method">PUT</span>）
+<span class="hl-method">POST</span> /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK</code></pre>
+<p>毎回トークン（URL には <code>access_token</code>、<code>access_token_ttl</code> だけを許可）、サーバー署名（<code>X-WOPI-Proof</code>）、接続元 IP を検証します。失敗時は常に 401 / 404 を返します。</p>
       </section>
       <section class="doc-section" data-sec="markdown-轉辦公文件" data-title="Markdown → オフィス文書" hidden>
 <div class="doc-crumb">3. 文書変換 API</div>
@@ -1925,9 +1947,17 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <p>毎回監査イベント <code>ai_stamp</code> を記録します（承認 / 差し戻し / 期限切れは <code>ai_stamp_decision</code>）：ユーザー、トークン名、印鑑、ページ、入力と出力の SHA-256、確認の有無と確認者。印鑑の画像は含みません。出力 PDF の文書情報には表示されない <code>JTDTAIStamp</code>（番号と時刻）が入ります。管理者：<code>GET /admin/mcp/ai-stamp</code>（記録ページ）、<code>GET /admin/mcp/ai-stamp.json</code>、<code>GET /admin/mcp/ai-stamp.csv</code>（絞り込み <code>asset_id</code>、<code>user_id</code>、<code>since</code>、<code>until</code>、日付は <code>YYYY-MM-DD</code>）。印鑑ごとの AI 設定は <code>PUT /admin/seal-request/api/assets/{asset_id}</code> の <code>ai</code>（<code>enabled</code>、<code>subjects</code>、<code>confirm</code>、<code>daily_limit</code>）です。</p>
 <hr>
       </section>
-      <section class="doc-section" data-sec="列出資產" data-title="アセットの一覧" hidden>
+      <section class="doc-section" data-sec="辦公文件編輯器設定" data-title="オフィス文書エディターの設定" hidden>
 <div class="doc-crumb">11. 管理側 API</div>
 <p>admin でのログイン、または admin role の token が必要です。</p>
+<h4 id="辦公文件編輯器設定">オフィス文書エディターの設定</h4>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/office-editor/api/settings
+<span class="hl-method">PUT</span>  /admin/office-editor/api/settings
+<span class="hl-method">POST</span> /admin/office-editor/api/test</code></pre>
+<p><code>PUT</code> は JSON を受け取ります：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（リストの順＝優先順位。各サーバーは  <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> は必須で、未入力の場合そのサーバーからの読み書きはすべて拒否）、<code>wopi_base</code>（Web Office サーバーがこのサイトに接続する URL）、<code>token_hours</code>（1～24）。先にログインを有効にしないと設定できない項目： <code>enabled: true</code>。<code>GET</code>  はさらに各サーバーの  <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：現在開いている文書数）を返します。 <code>test</code>  は  <code>{kind, url}</code>（または  <code>server_id</code>）を受け取り、サーバーの discovery を読んで次を返します： <code>{product, version, edit, view, proof_key, alias_snippet}</code>。</p>
+      </section>
+      <section class="doc-section" data-sec="列出資產" data-title="アセットの一覧" hidden>
+<div class="doc-crumb">11. 管理側 API</div>
 <h4 id="列出資產">アセットの一覧</h4>
 <p>すべての印章 / 署名 / ロゴ / 透かしのアセットを一覧表示します。</p>
 <pre><code class="lang-text"><span class="hl-method">GET</span> /admin/api/assets</code></pre>

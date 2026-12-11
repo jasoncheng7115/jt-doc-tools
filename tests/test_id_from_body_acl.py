@@ -65,6 +65,9 @@ SKIP_DIRS = (
 
 #: 例外清單。**每一項都要寫明為什麼安全**，不可以只是「先讓測試綠燈」。
 EXEMPT: dict[tuple[str, str], str] = {
+    ("app/tools/office_editor/router.py", "api_open"):
+        "file_id 交給 `workspace.get_file(request, file_id)`，只在呼叫者自己的工作區目錄底下找（u<id>/<file_id>），"
+        "別人的檔案一律 NotFound → 404；權杖也綁這個人與這份檔（tests/test_office_editor.py::test_cannot_open_someone_elses_file）",
     ("app/web/speech_routes.py", "speech_audio"):
         "**存取控制就是簽章本身** —— 網址帶 `exp` 與 `sig`，簽章綁住"
         "「檔案 id ＋ 到期時間」，驗不過一律當成找不到（404）。"
