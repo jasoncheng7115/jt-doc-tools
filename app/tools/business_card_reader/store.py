@@ -344,6 +344,19 @@ def set_batch(owner: str, bid: str, **kw) -> None:
                   (*cols.values(), bid, owner))
 
 
+def finish_to_review(owner: str, bid: str) -> bool:
+    """背景辨識做完：改成「校對」，**除非**使用者這時候剛切成多張模式（狀態是 frames）。
+
+    讀狀態跟寫狀態要在同一句 SQL：分成兩步的話，中間使用者切模式寫進的 frames 會被這裡蓋回 review
+    （CI 實際發生：切成多張之後停在校對，重找的卡沒有確認範圍就被當成辨識完）。回有沒有改到。"""
+    get_batch(owner, bid)
+    c = conn()
+    with db.tx(c):
+        cur = c.execute("UPDATE bc_batches SET status='review', updated_at=? WHERE id=? AND owner=? AND status!='frames'",
+                        (time.time(), bid, owner))
+    return cur.rowcount > 0
+
+
 def delete_batch(owner: str, bid: str) -> None:
     get_batch(owner, bid)
     c = conn()

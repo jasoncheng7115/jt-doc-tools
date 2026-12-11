@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (995 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (996 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.67] - 2026-12-12
+
+### Fixed
+
+- Business card reader: switching to "several cards per photo" while recognition was still running could occasionally be overwritten by the background job finishing, leaving the batch in review with the re-detected cards unconfirmed. The final status change is now checked and written in one step, and the job registers the card it is working on before checking the status, so a mode switch is no longer lost.
 
 ## [1.17.66] - 2026-12-11
 

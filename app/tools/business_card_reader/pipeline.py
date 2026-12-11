@@ -269,21 +269,36 @@ def _run_batch(owner: str, bid: str, job=None) -> None:
                 break
             stopped = False
             for cid in todo:
-                if store.get_batch(owner, bid)["status"] == "frames":
+                # 先登記「手上有一張」再看狀態：改模式那邊是「先寫 frames、再等手上這張做完」，
+                # 順序反過來的話，看完狀態到登記之間切了模式，那邊會以為沒人在辨識、直接換掉卡面
+                with _lock:
+                    _inflight.add(bid)
+                try:
+                    to_frames = store.get_batch(owner, bid)["status"] == "frames"
+                except BaseException:
+                    with _lock:
+                        _inflight.discard(bid)        # 批次被刪掉等：登記一定要拿掉，不然改模式那邊會一直等
+                    raise
+                if to_frames:
+                    with _lock:
+                        _inflight.discard(bid)
                     stopped = True                    # 改成多張模式：停下來等使用者確認範圍
                     break
                 if job is not None and job.cancelled:
-                    stopped = True                    # 在「我的作業」按了取消：還沒辨識的留著，之後可以再按辨識
-                    store.set_batch(owner, bid, status="review")
-                    break
-                if store.claim_card(cid):
                     with _lock:
-                        _inflight.add(bid)
-                    try:
+                        _inflight.discard(bid)
+                    stopped = True                    # 在「我的作業」按了取消：還沒辨識的留著，之後可以再按辨識
+                    store.finish_to_review(owner, bid)
+                    break
+                claimed = False
+                try:
+                    if store.claim_card(cid):
+                        claimed = True
                         _recognize(owner, bid, cid)
-                    finally:
-                        with _lock:
-                            _inflight.discard(bid)
+                finally:
+                    with _lock:
+                        _inflight.discard(bid)
+                if claimed:
                     processed.append(cid)
                     if job is not None:
                         job.progress = min(0.99, len(processed) / total)
@@ -291,8 +306,7 @@ def _run_batch(owner: str, bid: str, job=None) -> None:
             if stopped:
                 return
         try:
-            if store.get_batch(owner, bid)["status"] != "frames":
-                store.set_batch(owner, bid, status="review")
+            store.finish_to_review(owner, bid)        # 同一句 SQL 判斷，不會蓋掉剛切的多張模式
         except store.NotFound:
             processed = []                            # 辨識中被刪掉：什麼都不留，也不通知
         if processed and job is None:                 # 走作業系統的由它照通知設定通知，不重複

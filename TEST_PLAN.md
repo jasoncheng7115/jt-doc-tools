@@ -6627,6 +6627,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.170 v1.17.67 — 名片辨識切換模式不被背景收尾蓋掉（**每次發版必過**）
+
+- [ ] 背景辨識收尾改「校對」跟使用者切成多張模式同時發生：狀態留在「確認範圍」（`tests/test_business_card_api.py::test_finishing_does_not_overwrite_a_mode_switch`，讀完狀態的下一刻模擬切模式；改回先讀再寫的變異驗證紅）；`test_switch_mode_stops_a_running_batch_first` 在 CI 偶發紅的就是這個。
+- [ ] 背景每張先登記「正在辨識」再看狀態；看狀態時批次被刪掉，登記一定拿掉（不然切模式那邊會一直等）。
+
 ### 6.169 v1.17.66 — 存取記錄不寫權杖、設定頁同一張卡片、OxOOL 不可跟 OxOffice 桌面版同一台（**每次發版必過**）
 
 - [ ] OxOOL 5.0.4 / COOL 重新連線帶 `permission=edit|readonly|view` 要放行、其他值或重複照樣 401、唯讀權杖帶 permission=edit 仍寫不進去（`test_reconnect_with_permission_parameter_is_accepted`、`test_odd_query_is_rejected`，值檢查變異驗證）。正式機的 OxOOL 升 5.0.4 後實際被擋成 401。

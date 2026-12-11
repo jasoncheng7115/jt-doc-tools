@@ -486,3 +486,31 @@ def test_big5_refuses_characters_it_cannot_hold(anon):
     r = c.post(f"{API}/batches/{b['id']}/export", json={"format": "csv", "scope": "all", "encoding": "big5"})
     assert r.status_code == 422 and "们" in r.json()["detail"]
     assert c.post(f"{API}/batches/{b['id']}/export", json={"format": "csv", "scope": "all"}).status_code == 200
+
+
+def test_finishing_does_not_overwrite_a_mode_switch(anon, monkeypatch):
+    """背景辨識收尾改成「校對」時，使用者剛好切成多張模式（frames）：不可以被蓋回校對。
+    原本是「先讀狀態、再寫 review」兩步，中間切的模式會被蓋掉（v1.17.66 CI 實際紅過）；改成同一句 SQL。"""
+    from app.core import db
+    c = anon
+    b = c.post(f"{API}/batches", files=_files(S.scene_single()[0]), data={"mode": "single"}).json()
+    pipeline.wait_idle(60)
+    bid = b["id"]
+    owner = store.conn().execute("SELECT owner FROM bc_batches WHERE id=?", (bid,)).fetchone()[0]
+    store.set_batch(owner, bid, status="recognizing")
+    real = store.get_batch
+
+    def get_then_user_switches(o, x):
+        row = real(o, x)
+        cc = store.conn()
+        with db.tx(cc):                                # 讀完的下一刻，使用者切成多張模式
+            cc.execute("UPDATE bc_batches SET status='frames' WHERE id=?", (x,))
+        return row
+    monkeypatch.setattr(store, "get_batch", get_then_user_switches)
+    pipeline._run_batch(owner, bid)                    # 沒有待辨識的卡：直接走到收尾
+    monkeypatch.setattr(store, "get_batch", real)
+    assert store.get_batch(owner, bid)["status"] == "frames"
+    # 沒有切模式時照樣改成校對
+    store.set_batch(owner, bid, status="recognizing")
+    pipeline._run_batch(owner, bid)
+    assert store.get_batch(owner, bid)["status"] == "review"
