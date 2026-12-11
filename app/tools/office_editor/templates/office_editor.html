@@ -3,7 +3,7 @@
 {% block title %}{{ tr('辦公文件編輯器') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
-<p class="muted">{{ tr('在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP）來檢視與編輯，存檔就回到工作區。編輯畫面由網頁 Office 伺服器提供。') }}</p>
+<p class="muted">{{ tr('在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP，以及舊版的 DOC / XLS / PPT）來檢視與編輯，存檔就回到工作區。編輯畫面由網頁 Office 伺服器提供。') }}</p>
 
 {% if not ready %}
 <div class="info-box oe-notready">{{ icon('info', size=16) }} <span>{{ tr(reason) }}</span>
@@ -14,7 +14,7 @@
 {% else %}
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('1. 選擇文件') }}</h2>
-  {% with upload_id='oeUp', accept=accept, hint='支援 DOCX / XLSX / PPTX / ODT / ODS / ODP。上傳的檔案會存進你的工作區；從工作區載入的直接開那一份。' %}{% include "components/file_upload.html" %}{% endwith %}
+  {% with upload_id='oeUp', accept=accept, hint='支援 DOCX / XLSX / PPTX / ODT / ODS / ODP，以及舊版的 DOC / XLS / PPT。上傳的檔案會存進你的工作區；從工作區載入的直接開那一份。' %}{% include "components/file_upload.html" %}{% endwith %}
 </div>
 
 <div class="panel" id="oePick" hidden>
@@ -33,9 +33,10 @@
   <div class="oe-bar">
     <span class="oe-bar-name" id="oeName"></span>
     <span class="oe-bar-state muted" id="oeState"></span>
-    <button type="button" class="btn oe-max-btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大') }}</span></button>
+    <button type="button" class="btn oe-max-btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大視窗') }}</span></button>
     <button type="button" class="btn btn-danger" id="oeClose">{{ icon('close') }}<span>{{ tr('關閉') }}</span></button>
   </div>
+  <div class="oe-stop" id="oeStop" role="alert" hidden>{{ icon('warn', size=16) }} <span id="oeStopText"></span></div>
   <div class="oe-frame" id="oeFrame"></div>
 </div>
 
@@ -51,18 +52,20 @@
 .oe-bar-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oe-bar-state { font-size: 12px; }
 .oe-max-btn { margin-left: auto; }
-/* 圖示外面多包了一層 span（放大 / 還原兩個圖示切換），不改成 flex 的話行高會把按鈕撐高 2px，跟旁邊的關閉鈕不一樣高 */
+/* 圖示外面多包了一層 span（放大視窗 / 縮小視窗兩個圖示切換），不改成 flex 的話行高會把按鈕撐高 2px，跟旁邊的關閉鈕不一樣高 */
 .oe-ic-max, .oe-ic-min { display: inline-flex; }
 /* 放大：佔滿左邊選單以外的整個視窗；選單收起 / 展開時跟著變寬 / 變窄（選單在上面一層，☰ 鈕也在上面） */
 .oe-editor.oe-max { position: fixed; top: 0; right: 0; bottom: 0; left: 268px; height: auto; z-index: 40; border-radius: 0;
                     border-width: 0 0 0 1px; transition: left 0.2s ease; }
 body.sidebar-collapsed .oe-editor.oe-max { left: 0; }
-/* 放大時右上的「首頁」浮動鈕會蓋住關閉鈕 —— 先收起來（還原或關閉就回來） */
+/* 放大時右上的「首頁」浮動鈕會蓋住關閉鈕 —— 先收起來（縮小視窗或關閉就回來） */
 body.oe-maxed .fab-row { display: none; }
 /* 編輯中：內容區底部原本留 64px，編輯畫面會停在那裡、下面空一大塊 —— 編輯時只留 16px */
 body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
 @media (max-width: 900px) { .oe-editor.oe-max { left: 0; } }
 .oe-frame { flex: 1; min-height: 0; }
+.oe-stop { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #fef2f2; color: #b91c1c;
+           border-bottom: 1px solid #fecaca; font-weight: 600; }
 .oe-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 </style>
 {% endblock %}
@@ -139,9 +142,12 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     frame.name = name; frame.title = file.name;
     frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
     $('oeFrame').replaceChildren(frame);
-    cur = { origin: d.server.origin, frame, modified: false, closing: false };
+    cur = { origin: d.server.origin, frame, modified: false, closing: false, sid: d.session, terminating: false, saved: false,
+            soc: !!d.save_on_close, mode };
+    watch(cur);
     $('oeName').textContent = file.name;
-    $('oeState').textContent = mode === 'view' ? tr('唯讀') : '';
+    // NCODS 只在關閉編輯畫面之後才存回工作區，也不會回報「已存檔」：開的時候先講清楚
+    $('oeState').textContent = mode === 'view' ? tr('唯讀') : (cur.soc ? tr('關閉編輯畫面後才會存回工作區') : '');
     $('oeEditor').hidden = false;
     showPanels(false);
     fit();
@@ -182,7 +188,7 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     $('oeMax').setAttribute('aria-pressed', on ? 'true' : 'false');
     ed.querySelector('.oe-ic-max').hidden = on;
     ed.querySelector('.oe-ic-min').hidden = !on;
-    $('oeMaxText').textContent = on ? tr('還原') : tr('放大');
+    $('oeMaxText').textContent = on ? tr('縮小視窗') : tr('放大視窗');
     if (on) ed.style.height = '';
     else fit();
   }
@@ -202,8 +208,67 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     } catch (_) { /* 更新不到大小不影響 */ }
   }
 
-  function shut() {
+  // 管理員強制中止：這一頁每 3 秒問一次，收到就先存檔、跳紅字、關掉（使用者 2026-12-11：要讓使用者馬上知道）
+  function watch(c) {
+    c.timer = setInterval(async () => {
+      if (cur !== c || !c.sid) { clearInterval(c.timer); return; }
+      let st;
+      try {
+        const r = await fetch('/tools/office-editor/api/session/' + encodeURIComponent(c.sid), { headers: { 'Accept': 'application/json' } });
+        if (!r.ok) return;
+        st = await r.json();
+      } catch (_) { return; }
+      if (cur !== c || c.terminating) return;
+      if (st.state === 'terminating' || st.state === 'terminated') terminated(c, st);
+    }, 3000);
+  }
+
+  function terminated(c, st) {
+    c.terminating = true;
+    clearInterval(c.timer);
+    $('oeStop').hidden = false;
+    $('oeStopText').textContent = tr('管理員已中止這份文件的編輯，正在存檔並關閉…');
+    $('oeState').textContent = '';
+    const finish = async (saved, nothing) => {
+      if (cur !== c) return;
+      try {
+        await fetch('/tools/office-editor/api/session/' + encodeURIComponent(c.sid) + '/ack', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ saved })
+        });
+      } catch (_) { /* 伺服器那邊寬限期一到照樣收回 */ }
+      shut(true);
+      showAlert(nothing ? tr('管理員已中止這份文件的編輯。沒有未存的修改。')
+                : saved ? tr('管理員已中止這份文件的編輯。關閉前已存檔。')
+                : tr('管理員已中止這份文件的編輯。最後的修改可能沒有存到，請重新開啟確認。'),
+                { title: tr('編輯已中止'), kind: 'warn' });
+    };
+    c.finish = finish;
+    if (c.soc) {
+      // 關閉後才存的伺服器（NCODS）：沒有「存檔」指令可送，關掉編輯畫面它就會存回來
+      if (cur !== c) return;
+      fetch('/tools/office-editor/api/session/' + encodeURIComponent(c.sid) + '/ack', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ saved: false })
+      }).catch(() => {});
+      shut(true);
+      laterRefresh();
+      showAlert(tr('管理員已中止這份文件的編輯。編輯畫面已關閉，伺服器會在約一分鐘內把修改存回工作區。'),
+                { title: tr('編輯已中止'), kind: 'warn' });
+      return;
+    }
+    if (!c.modified) { finish(true, true); return; }
+    if (st.state === 'terminated') { finish(false); return; }
+    post('Action_Save', { DontTerminateEdit: false, DontSaveIfUnmodified: true, Notify: true });
+    setTimeout(() => { if (cur === c) finish(false); }, 10000);
+  }
+
+  function shut(silent) {
     if (!cur) return;
+    const c = cur;
+    clearInterval(c.timer);
+    if (!silent && c.sid && !c.terminating) {
+      fetch('/tools/office-editor/api/session/' + encodeURIComponent(c.sid) + '/close', { method: 'POST' }).catch(() => {});
+    }
+    $('oeStop').hidden = true;
     $('oeFrame').replaceChildren();
     setMax(false);
     $('oeEditor').hidden = true;
@@ -212,9 +277,21 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     refreshFile();
   }
 
+  // 關閉後才存的伺服器：存回來要等幾秒到約一分鐘，之後再更新一次檔案大小與時間
+  function laterRefresh() {
+    setTimeout(refreshFile, 10000);
+    setTimeout(refreshFile, 45000);
+  }
+
   function close() {
     if (!cur || cur.closing) return;
     cur.closing = true;
+    if (cur.soc) {
+      const edit = cur.mode !== 'view';
+      shut();
+      if (edit) { msg(tr('編輯畫面已關閉。伺服器會在幾秒到約一分鐘內把修改存回工作區。')); laterRefresh(); }
+      return;
+    }
     if (!cur.modified) { shut(); return; }
     // 有改過：先請編輯器存檔，存好（或 8 秒還沒回）再關
     $('oeState').textContent = tr('存檔中…');
@@ -234,9 +311,17 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
       cur.modified = !!v.Modified;
       if (!cur.closing) $('oeState').textContent = cur.modified ? tr('有未存的修改') : '';
     } else if (m.MessageId === 'Action_Save_Resp') {
+      if (cur.terminating && cur.finish) { cur.finish(v.success !== false); return; }
       if (cur.closing) shut();
       else $('oeState').textContent = v.success === false ? tr('存檔失敗') : tr('已存檔');
     } else if (m.MessageId === 'UI_Close') close();
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (cur && cur.sid && !cur.terminating) {
+      // sendBeacon 帶不了 CSRF 標頭（會被擋）；keepalive 的 fetch 會經過 csrf.js 補標頭，關分頁時也送得出去
+      try { fetch('/tools/office-editor/api/session/' + encodeURIComponent(cur.sid) + '/close', { method: 'POST', keepalive: true }); } catch (_) {}
+    }
   });
 
   $('oeEdit').addEventListener('click', () => open('edit'));

@@ -1,6 +1,6 @@
 """WOPI 檔案主機端點（辦公文件編輯器，`app/core/office_editor.py`）。
 
-網頁 Office 伺服器（Collabora Online / OxOOL）拿 WOPISrc 回來讀寫工作區的檔案：
+網頁 Office 伺服器（Collabora Online / OxOOL / NCODS）拿 WOPISrc 回來讀寫工作區的檔案：
 
 * `GET  /wopi/files/{key}`            CheckFileInfo
 * `GET  /wopi/files/{key}/contents`   GetFile
@@ -79,6 +79,8 @@ def _authorize(request: Request, key: str, *, write: bool = False) -> Union[_Ctx
     g = oe.check_token(token)
     if g is None or g.key != key:
         return _deny(request, key, "token")
+    if oe.session_revoked(g.sid):                    # 管理員強制中止過（寬限期過了 / 使用者那頁已回報）
+        return _deny(request, key, "terminated")
     srv = oe.server(g.server_id)
     if srv is None:
         return _deny(request, key, "server")
@@ -104,6 +106,7 @@ def _authorize(request: Request, key: str, *, write: bool = False) -> Union[_Ctx
         return _deny(request, key, "file", 404)
     path = workspace._root() / ukey / file_id / f"file{meta['ext']}"   # noqa: SLF001 —— find_for_key 已確認在
     oe.touch(key, srv["id"], uid)                    # 這份文件綁在這台（同一份再開也導到這台）
+    oe.touch_session(g.sid)
     return _Ctx(grant=g, server=srv, user_key=ukey, file_id=file_id, meta=meta, path=path)
 
 
@@ -120,6 +123,10 @@ def check_file_info(key: str, request: Request):
         return ctx
     g = ctx.grant
     edit = g.mode == "edit"
+    # NCODS（Euro-Office）：UserCanWrite=false 時不管是不是故意用檢視開，都會跳「檔案被鎖住或你沒有權限編輯」。
+    # 唯讀開啟改說 UserCanWrite=true＋ReadOnly=true（編輯器照樣唯讀）—— 只是顯示，所有寫入（PutFile、LOCK）
+    # 一律照權杖的模式擋（`_authorize(write=True)`）。
+    eo = oe.save_on_close(ctx.server)
     info = {
         "BaseFileName": _file_name(ctx.meta),
         "OwnerId": ctx.user_key,
@@ -128,7 +135,7 @@ def check_file_info(key: str, request: Request):
         "Size": ctx.path.stat().st_size,
         "Version": oe.version(ctx.path),
         "LastModifiedTime": oe.iso_mtime(ctx.path),
-        "UserCanWrite": edit,
+        "UserCanWrite": edit or eo,
         "ReadOnly": not edit,
         "UserCanNotWriteRelative": True,
         "UserCanRename": False,
@@ -227,6 +234,28 @@ async def put_file(key: str, request: Request):
     return await asyncio.to_thread(_put, request, key, ctx, data)
 
 
+_CONFLICT = {"COOLStatusCode": 1010, "LOOLStatusCode": 1010, "OXOOLStatusCode": 1010}
+
+
+def _conflict_copy(request: Request, key: str, ctx: _Ctx, data: bytes) -> Response:
+    from ..core import workspace
+    name = oe.conflict_name(_file_name(ctx.meta), ctx.meta.get("ext", ""))
+    try:
+        meta = workspace.save_bytes_for_key(ctx.user_key, data, name, source_tool=oe.TOOL_ID,
+                                            user_label=ctx.grant.label)
+    except workspace.WorkspaceError as exc:
+        # 額度滿了、格式不對……修改只剩在伺服器上：記下來讓管理員知道
+        _audit("office_editor_save_failed", request, key,
+               {"file": _file_name(ctx.meta), "reason": "conflict_copy_failed", "why": type(exc).__name__},
+               ctx.grant.label)
+        return JSONResponse(_CONFLICT, status_code=409, headers=_NO_STORE)
+    _audit("office_editor_save", request, key,
+           {"file": _file_name(ctx.meta), "size": len(data), "server": ctx.server["name"],
+            "exit": True, "conflict_copy": meta.get("name", name)}, ctx.grant.label)
+    return JSONResponse({"LastModifiedTime": oe.iso_mtime(ctx.path)},
+                        headers={**_NO_STORE, "X-WOPI-ItemVersion": oe.version(ctx.path)})
+
+
 def _put(request: Request, key: str, ctx: _Ctx, data: bytes) -> Response:
     from ..core import workspace
     lock = (request.headers.get("x-wopi-lock") or "").strip()
@@ -235,9 +264,14 @@ def _put(request: Request, key: str, ctx: _Ctx, data: bytes) -> Response:
         return _conflict(cur)
     # 伺服器以為的檔案時間跟現在的不一樣＝別人（另一個分頁）先存過了：回 1010，編輯器會問使用者要怎麼辦
     ts = _vendor_header(request, "timestamp")
-    if ts and ts != oe.iso_mtime(ctx.path):
-        return JSONResponse({"COOLStatusCode": 1010, "LOOLStatusCode": 1010, "OXOOLStatusCode": 1010},
-                            status_code=409, headers=_NO_STORE)
+    if ts and not oe.same_time(ts, oe.iso_mtime(ctx.path)):
+        if oe.save_on_close(ctx.server) and _vendor_header(request, "isexitsave").lower() == "true":
+            # NCODS 只在最後一位編輯者離開後才存、對誰都不顯示衝突：回 409 的話這次的修改只留在它那邊的備份，
+            # 下一個人打開看到的是那份備份、不是工作區裡較新的版本 → 另存一份「檔名 (編輯衝突)」放在旁邊
+            return _conflict_copy(request, key, ctx, data)
+        _audit("office_editor_save_failed", request, key,
+               {"file": _file_name(ctx.meta), "reason": "newer_version"}, ctx.grant.label)
+        return JSONResponse(_CONFLICT, status_code=409, headers=_NO_STORE)
     try:
         workspace.replace_content_for_key(ctx.user_key, ctx.file_id, data)
     except workspace.QuotaExceeded:

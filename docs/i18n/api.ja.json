@@ -1228,5 +1228,15 @@
   "（清單順序＝優先順序，每台": "（リストの順＝優先順位。各サーバーは ",
   "必填，沒填這台的讀寫一律拒絕）、": "は必須で、未入力の場合そのサーバーからの読み書きはすべて拒否）、",
   "另外回每台的": " はさらに各サーバーの ",
-  "：目前開著幾份）。": "：現在開いている文書数）を返します。"
+  "：目前開著幾份）。": "：現在開いている文書数）を返します。",
+  "在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL / NCODS）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。": "Web Office サーバー（Collabora Online / OxOOL / NCODS）でワークスペースのオフィス文書をブラウザーで開きます（Beta。管理者が有効にした後に利用可能、ログインが必要）。",
+  "；舊格式能不能編輯看伺服器）。": "。旧形式を編集できるかはサーバーによります）。",
+  "回 <code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code>。要自己嵌入時，用表單 POST <code>access_token</code>、<code>access_token_ttl</code> 到 <code>action_url</code>（target 指向 iframe），不要把權杖放進網址。 <code>save_on_close</code> 為 <code>true</code>（NCODS）時，伺服器要等最後一位編輯者關閉文件後才存回工作區，畫面不會收到「已存檔」。": "<code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code> を返します。自分で埋め込む場合は、<code>access_token</code> と <code>access_token_ttl</code> をフォームで <code>action_url</code> に POST し（target は iframe）、トークンを URL に入れないでください。<code>save_on_close</code> が <code>true</code>（NCODS）のときは、最後の編集者が文書を閉じた後にサーバーがワークスペースへ保存し、ページには「保存済み」の通知が届きません。",
+  "編輯畫面開著時，每幾秒 <code>GET api/session/{session}</code> 問一次狀態（只能問自己的，別人的回 404）：<code>state</code> 為 <code>terminating</code>（管理員強制中止，請先存檔再關閉）或 <code>terminated</code>。存好之後 <code>POST …/ack</code>（JSON <code>{saved}</code>），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 <code>POST …/close</code>。": "編集画面を開いている間は、数秒ごとに <code>GET api/session/{session}</code> で状態を確認します（自分のものだけ。他人のものは 404）。<code>state</code> が <code>terminating</code>（管理者が強制中止。保存してから閉じてください）または <code>terminated</code> になります。保存後に <code>POST …/ack</code>（JSON <code>{saved}</code>）を送るとトークンは直ちに無効になります（NCODS は閉じた後の保存のためさらに 2 分残します）。自分で編集画面を閉じたときは <code>POST …/close</code>。",
+  "是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（": " はサーバー側に追加する許可設定です。COOL / OxOOL は alias_groups の 1 行（",
+  "），NCODS 是 ipfilter 的一條規則（": "）、NCODS は ipfilter のルール 1 件（",
+  "表示選的類型跟伺服器實際的不符。": "のときは、選んだ種類がサーバーの実際の種類と一致していません。",
+  "回正在編輯的文件（": " は編集中の文書を返します（",
+  "（一份）或": "（1 件）または ",
+  "（整台），強制中止並記稽核。": "（サーバー全体）を受け取り、強制中止して監査ログに記録します。"
 }

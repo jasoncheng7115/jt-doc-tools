@@ -3,13 +3,14 @@
 {% block title %}{{ tr('辦公文件編輯器設定') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器設定') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
-<p class="muted">{{ tr('讓使用者在瀏覽器裡直接開工作區的辦公文件來檢視與編輯。編輯畫面由網頁 Office 伺服器 Collabora Online（COOL）或 OxOffice Online（OxOOL）提供，本站負責存放檔案與權限。') }}</p>
+<p class="muted">{{ tr('讓使用者在瀏覽器裡直接開工作區的辦公文件來檢視與編輯。編輯畫面由網頁 Office 伺服器 Collabora Online（COOL）、OxOffice Online（OxOOL）或 Nextcloud Office Document Server（NCODS）提供，本站負責存放檔案與權限。') }}</p>
 
 <div class="panel" data-s="s5fb956f2">
   <b>{{ tr('說明：') }}</b>
   <ul data-s="saa3893fb">
     <li>{{ tr('網頁 Office 伺服器要另外安裝（建議另一台 Linux），而且要能用下面的「回連網址」連到本站。') }}</li>
-    <li>{{ tr('伺服器那邊要把本站加進允許的主機（設定檔的 alias_groups），按「測試連線」會列出要加的那一行。') }}</li>
+    <li>{{ tr('伺服器那邊要把本站加進允許的主機（COOL / OxOOL：設定檔的 alias_groups；NCODS：ipfilter 規則），按「測試連線」會列出要加的那一行。') }}</li>
+    <li>{{ tr('NCODS 要等最後一位編輯者關閉文件後才會存回工作區；使用者開啟編輯時會看到這個提示。') }}</li>
     <li>{{ tr('每一次讀寫檔案都會驗證伺服器的簽章與權杖；權杖只給檔案的擁有者，別人的檔案開不到。') }}</li>
     <li>{{ tr('可以設好幾台：依策略挑一台，連不上或滿了就換下一台；同一份文件正在編輯時一律開在同一台（同一個帳號在兩台電腦開同一份也會一起編輯）。') }}</li>
     <li>{{ tr('要先啟用登入才能啟用這個功能。') }}</li>
@@ -23,6 +24,19 @@
       <small class="muted">{{ tr('關閉時工具反灰，網頁 Office 伺服器也讀不到任何檔案。') }}</small></span>
   </label>
   <div class="oe-alert" id="oeAuthWarn" hidden>{{ icon('warn', size=16) }} <span>{{ tr('還沒有啟用登入（設定 → 認證設定），所以不能啟用辦公文件編輯器。') }}</span></div>
+</div>
+
+<div class="panel">
+  <h2 data-s="s53896af7">{{ icon('user', size=18) }} {{ tr('正在編輯') }}</h2>
+  <p class="muted oe-hint">{{ tr('每 5 秒更新。強制中止後，使用者畫面 3 秒內會出現紅字通知、先存檔再關閉；20 秒後那份文件的權杖一律失效（NCODS 關閉後才存，再多留 2 分鐘給那一次存檔）。') }}</p>
+  <div class="oe-sess-empty muted" id="oeSessEmpty">{{ tr('目前沒有人在編輯。') }}</div>
+  <div class="oe-sess-wrap" id="oeSessWrap" hidden>
+    <table class="oe-sess">
+      <thead><tr><th>{{ tr('使用者') }}</th><th>{{ tr('檔案') }}</th><th>{{ tr('引擎') }}</th><th>{{ tr('模式') }}</th>
+        <th>{{ tr('已開') }}</th><th>{{ tr('最後讀寫') }}</th><th>{{ tr('狀態') }}</th><th></th></tr></thead>
+      <tbody id="oeSessRows"></tbody>
+    </table>
+  </div>
 </div>
 
 <div class="panel">
@@ -63,14 +77,16 @@
 <div class="panel">
   <h2 data-s="s53896af7">{{ icon('download', size=18) }} {{ tr('安裝網頁 Office 伺服器（簡易 SOP）') }}</h2>
   <ol class="oe-sop">
-    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 目前只有 Ubuntu 24.04。') }}</li>
-    <li><b>{{ tr('執行一行安裝') }}</b>：{{ tr('用 root 執行下面其中一行。它會加入官方套件庫、安裝、只允許本站存取文件、開啟憑證驗證，最後印出管理介面密碼與接下來要做的事。') }}
+    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 與 NCODS 目前只支援 Ubuntu 24.04。') }}</li>
+    <li><b>{{ tr('執行一行安裝') }}</b>：{{ tr('用 root 執行下面其中一行。它會加入官方套件庫（NCODS 用 Docker 映像）、安裝、只允許本站存取文件、開啟憑證驗證，最後印出接下來要做的事。') }}
       <div class="oe-cmd"><span class="oe-cmd-k">Collabora Online (COOL)</span><pre class="oe-snippet" id="oeCmdCool"></pre>
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdCool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
       <div class="oe-cmd"><span class="oe-cmd-k">OxOffice Online (OxOOL)</span><pre class="oe-snippet" id="oeCmdOxool"></pre>
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdOxool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
+      <div class="oe-cmd"><span class="oe-cmd-k">Nextcloud Office Document Server (NCODS)</span><pre class="oe-snippet" id="oeCmdNcods"></pre>
+        <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdNcods">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
       <p class="muted oe-hint">{{ tr('本站用內部 CA 簽的憑證時，加上 --ca /路徑/內部CA.pem。先看一遍會做什麼：加上 --dry-run。') }}</p></li>
-    <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>：{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放。') }}</li>
+    <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>：{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放（NCODS 的轉檔不需要權杖，一定要擋）。') }}</li>
     <li><b>{{ tr('回到這一頁新增伺服器') }}</b>：{{ tr('填反向代理的網址與允許的來源 IP（本站看到這台伺服器的位址），按「測試連線」確認，再「儲存設定」。') }}</li>
   </ol>
 </div>
@@ -80,10 +96,13 @@
   <div class="oe-form">
     <span class="oe-k">{{ tr('伺服器') }}</span><div class="oe-v" id="oeRProduct"></div>
     <span class="oe-k">{{ tr('可以編輯') }}</span><div class="oe-v oe-chips" id="oeREdit"></div>
+    <span class="oe-k">{{ tr('只能檢視') }}</span><div class="oe-v oe-chips" id="oeRView"></div>
     <span class="oe-k">{{ tr('簽章公鑰') }}</span><div class="oe-v" id="oeRProof"></div>
   </div>
+  <div class="oe-alert" id="oeRMismatch" hidden>{{ icon('warn', size=16) }} <span id="oeRMismatchText"></span></div>
   <div class="oe-snip-head">
-    <span class="muted">{{ tr('在網頁 Office 伺服器的設定檔（Collabora：coolwsd.xml；OxOOL：oxoolwsd.xml）的 storage → wopi → alias_groups 加這一行，再重啟服務：') }}</span>
+    <span class="muted" id="oeRHintWsd">{{ tr('在網頁 Office 伺服器的設定檔（Collabora：coolwsd.xml；OxOOL：oxoolwsd.xml）的 storage → wopi → alias_groups 加這一行，再重啟服務：') }}</span>
+    <span class="muted" id="oeRHintNcods" hidden>{{ tr('在 NCODS 的 local-production-linux.json 的 services → CoAuthoring → ipfilter → rules 加這一條（要放在最後那條 "*" 不允許之前），再重啟容器：') }}</span>
     <button class="btn btn-small" id="oeCopy" type="button">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button>
   </div>
   <pre class="oe-snippet" id="oeRSnippet"></pre>
@@ -99,6 +118,7 @@
         <button class="btn btn-small oe-up" type="button" title="{{ tr('往上移（優先）') }}" aria-label="{{ tr('往上移（優先）') }}">{{ icon('arrow-up', size=13) }}</button>
         <button class="btn btn-small oe-down" type="button" title="{{ tr('往下移') }}" aria-label="{{ tr('往下移') }}">{{ icon('arrow-down', size=13) }}</button>
         <button class="btn btn-small oe-test" type="button">{{ icon('refresh', size=13) }} <span>{{ tr('測試連線') }}</span></button>
+        <button class="btn btn-small btn-danger oe-stop-all" type="button" hidden>{{ icon('close', size=13) }} <span>{{ tr('全部中止') }}</span></button>
         <button class="btn btn-small oe-del" type="button">{{ icon('trash', size=13) }} <span>{{ tr('刪除') }}</span></button>
       </span>
     </div>
@@ -111,6 +131,7 @@
       <div class="oe-kind"><select class="field jt-select oe-f-kind">
         <option value="cool">Collabora Online (COOL)</option>
         <option value="oxool">OxOffice Online (OxOOL)</option>
+        <option value="ncods">Nextcloud Office Document Server (NCODS)</option>
       </select></div>
       <label>{{ tr('網址') }}</label>
       <div><input class="field oe-f-url" type="url" placeholder="https://office.example.com">
@@ -169,6 +190,17 @@
 .oe-snippet { margin: 0; white-space: pre-wrap; word-break: break-all; background: #f3f4f6; padding: 10px 12px;
               border-radius: 6px; font-size: 12.5px; }
 .oe-bad { color: #b91c1c; }
+.oe-sess-wrap { overflow-x: auto; }
+.oe-sess { width: 100%; border-collapse: collapse; font-size: 13px; }
+.oe-sess th, .oe-sess td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.oe-sess th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.oe-sess td.oe-file { word-break: break-all; min-width: 12em; }
+.oe-sess td.oe-nowrap { white-space: nowrap; }
+.oe-st { font-size: 12px; border-radius: 999px; padding: 1px 9px; white-space: nowrap; background: #dcfce7; color: #166534; }
+.oe-st.terminating { background: #fef3c7; color: #92400e; }
+.oe-st.terminated { background: #fee2e2; color: #991b1b; }
+.oe-st.gone { background: #f3f4f6; color: #4b5563; }
+.oe-sess-empty { padding: 6px 0; }
 .oe-sop { margin: 0; padding-left: 1.4em; line-height: 1.8; font-size: 14px; }
 .oe-sop > li + li { margin-top: 10px; }
 .oe-cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; margin-top: 8px; }
@@ -291,6 +323,7 @@
     const url = 'https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh';
     $('oeCmdCool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind cool --jtdt ${base}`;
     $('oeCmdOxool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind oxool --jtdt ${base}`;
+    $('oeCmdNcods').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind ncods --jtdt ${base}`;
     render();
   }
 
@@ -298,6 +331,69 @@
     const r = await fetch('/admin/office-editor/api/settings', { headers: { 'Accept': 'application/json' } });
     if (r.ok) fill(await r.json());
   }
+
+  const KIND = { cool: 'COOL', oxool: 'OxOOL', ncods: 'NCODS' };
+  function ago(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return tr('{0} 秒').replace('{0}', sec);
+    if (sec < 3600) return tr('{0} 分').replace('{0}', Math.floor(sec / 60));
+    return tr('{0} 小時 {1} 分').replace('{0}', Math.floor(sec / 3600)).replace('{1}', Math.floor(sec % 3600 / 60));
+  }
+  async function stop(body, label) {
+    if (!(await showConfirm(label, { okText: tr('強制中止'), kind: 'danger' }))) return;
+    const r = await fetch('/admin/office-editor/api/sessions/terminate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!r.ok) { showAlert(await friendlyServerError(r, tr('中止失敗'))); return; }
+    loadSessions();
+  }
+  let sessCount = {};
+  async function loadSessions() {
+    let d;
+    try {
+      const r = await fetch('/admin/office-editor/api/sessions', { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) return;
+      d = await r.json();
+    } catch (_) { return; }
+    const list = d.sessions || [];
+    sessCount = {};
+    $('oeSessRows').replaceChildren(...list.map((x) => {
+      if (x.state === 'active') sessCount[x.server] = (sessCount[x.server] || 0) + 1;
+      const tr_ = document.createElement('tr');
+      const td = (text, cls) => { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; return c; };
+      const st = document.createElement('span');
+      st.className = 'oe-st';
+      if (x.state === 'terminating') { st.classList.add('terminating'); st.textContent = tr('中止中'); }
+      else if (x.state === 'terminated') { st.classList.add('terminated'); st.textContent = x.save_on_close ? tr('已中止（關閉後存回）') : x.saved === true ? tr('已中止（已存檔）') : tr('已中止'); }
+      else if (!x.page_open) { st.classList.add('gone'); st.textContent = tr('畫面已離開'); }
+      else st.textContent = x.locked ? tr('編輯中') : tr('開啟中');
+      const stc = document.createElement('td'); stc.append(st);
+      const act = document.createElement('td'); act.className = 'oe-nowrap';
+      if (x.state === 'active') {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn btn-small btn-danger';
+        b.textContent = tr('強制中止');
+        b.addEventListener('click', () => stop({ sid: x.sid },
+          tr('強制中止 {0} 正在開的「{1}」？對方畫面會跳出通知、先存檔再關閉。').replace('{0}', x.user).replace('{1}', x.file)));
+        act.append(b);
+      }
+      tr_.append(td(x.user, 'oe-nowrap'), td(x.file, 'oe-file'), td(x.server + '（' + (KIND[x.kind] || x.kind) + '）'),
+                 td(x.mode === 'edit' ? tr('編輯') : tr('檢視'), 'oe-nowrap'), td(ago(d.now - x.opened_at), 'oe-nowrap'),
+                 td(x.last_wopi ? tr('{0}前').replace('{0}', ago(d.now - x.last_wopi)) : '—', 'oe-nowrap'), stc, act);
+      return tr_;
+    }));
+    $('oeSessWrap').hidden = !list.length;
+    $('oeSessEmpty').hidden = !!list.length;
+    // 伺服器卡片上的「全部中止」：那一台有人在編輯才出現
+    [...$('oeServers').children].forEach((card, i) => {
+      const r = rows[i] || {};
+      const btn = card.querySelector('.oe-stop-all');
+      const n = r.id ? (sessCount[r.name] || 0) : 0;
+      btn.hidden = !n;
+      btn.onclick = () => stop({ server_id: r.id }, tr('中止「{0}」上全部 {1} 份正在開的文件？').replace('{0}', r.name).replace('{1}', n));
+    });
+  }
+  setInterval(loadSessions, 5000);
 
   $('oeStrategy').addEventListener('change', () => { collect(); render(); });
   $('oeAdd').addEventListener('click', () => {
@@ -339,6 +435,15 @@
     $('oeRProduct').replaceChildren(mark(true, [s.name, '—', d.product, d.version].filter(Boolean).join(' ')));
     $('oeREdit').replaceChildren(...(d.edit.length ? d.edit.map((x) => { const c = document.createElement('code'); c.textContent = x; return c; })
                                                    : [mark(false, tr('（沒有）'))]));
+    const chips = (list) => list.map((x) => { const c = document.createElement('code'); c.textContent = x; return c; });
+    $('oeRView').replaceChildren(...((d.view_only || []).length ? chips(d.view_only) : [document.createTextNode('—')]));
+    const mm = $('oeRMismatch');
+    mm.hidden = !d.kind_mismatch;
+    $('oeRMismatchText').textContent = s.kind === 'ncods'
+      ? tr('這台不像 NCODS（Euro-Office）：類型請改成 Collabora Online 或 OxOffice Online。')
+      : tr('這台看起來是 NCODS（Euro-Office）：類型請改成 Nextcloud Office Document Server (NCODS)，不然存檔時機的提示會不對。');
+    $('oeRHintWsd').hidden = d.snippet_kind === 'ncods';
+    $('oeRHintNcods').hidden = d.snippet_kind !== 'ncods';
     $('oeRProof').replaceChildren(d.proof_key ? mark(true, tr('有')) : mark(false, tr('沒有（伺服器沒提供簽章公鑰，本站會拒絕它的讀寫）')));
     $('oeRSnippet').textContent = d.alias_snippet;
     $('oeResult').hidden = false;
@@ -356,7 +461,7 @@
     catch (_) { status(tr('複製失敗，請手動選取'), true); }
   });
 
-  load();
+  load().then(loadSessions);
 })();
 </script>
 {% endblock %}

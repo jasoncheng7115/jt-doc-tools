@@ -472,13 +472,17 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="辦公文件編輯器" data-title="辦公文件編輯器" hidden>
 <div class="doc-crumb">3. 文件轉換 API</div>
 <h4 id="辦公文件編輯器">辦公文件編輯器</h4>
-<p>在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。</p>
+<p>在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL / NCODS）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。</p>
 <pre><code class="lang-text"><span class="hl-method">GET</span>  /tools/office-editor/api/files
-<span class="hl-method">POST</span> /tools/office-editor/api/open</code></pre>
-<p><code>api/files</code> 回這個使用者工作區裡可以開的檔案（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code>）。 <code>api/open</code> 收 JSON：</p>
+<span class="hl-method">POST</span> /tools/office-editor/api/open
+<span class="hl-method">GET</span>  /tools/office-editor/api/session/{session}
+<span class="hl-method">POST</span> /tools/office-editor/api/session/{session}/ack
+<span class="hl-method">POST</span> /tools/office-editor/api/session/{session}/close</code></pre>
+<p><code>api/files</code> 回這個使用者工作區裡可以開的檔案（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code> <code>.doc</code> <code>.xls</code> <code>.ppt</code>；舊格式能不能編輯看伺服器）。 <code>api/open</code> 收 JSON：</p>
 <div class="table-wrap"><table><thead><tr><th>參數</th><th>類型</th><th>必填</th><th>說明</th></tr></thead><tbody><tr><td><code>file_id</code></td><td>str</td><td>✓</td><td>工作區檔案編號（只能是自己的）</td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>edit</code>（預設）/ <code>view</code></td></tr></tbody></table></div>
 <p>伺服器由本站依管理員設的策略挑（優先順序 / 平均分配 / 依格式 / 固定，連不上或滿了換下一台）；同一份文件正在編輯時一律開在同一台。沒有可用的伺服器回 503。</p>
-<p>回 <code>{action_url, access_token, access_token_ttl, server, file}</code>。要自己嵌入時，用表單 POST <code>access_token</code>、<code>access_token_ttl</code> 到 <code>action_url</code>（target 指向 iframe），不要把權杖放進網址。</p>
+<p>回 <code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code>。要自己嵌入時，用表單 POST <code>access_token</code>、<code>access_token_ttl</code> 到 <code>action_url</code>（target 指向 iframe），不要把權杖放進網址。 <code>save_on_close</code> 為 <code>true</code>（NCODS）時，伺服器要等最後一位編輯者關閉文件後才存回工作區，畫面不會收到「已存檔」。</p>
+<p>編輯畫面開著時，每幾秒 <code>GET api/session/{session}</code> 問一次狀態（只能問自己的，別人的回 404）：<code>state</code> 為 <code>terminating</code>（管理員強制中止，請先存檔再關閉）或 <code>terminated</code>。存好之後 <code>POST …/ack</code>（JSON <code>{saved}</code>），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 <code>POST …/close</code>。</p>
 <pre><code class="lang-bash">curl <span class="hl-flag">-s</span> <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/office-editor/api/open</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;file_id&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;mode&quot;: &quot;view&quot;}&#x27;</span></code></pre>
@@ -1953,8 +1957,10 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <h4 id="辦公文件編輯器設定">辦公文件編輯器設定</h4>
 <pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/office-editor/api/settings
 <span class="hl-method">PUT</span>  /admin/office-editor/api/settings
-<span class="hl-method">POST</span> /admin/office-editor/api/test</code></pre>
-<p><code>PUT</code> 收 JSON：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（清單順序＝優先順序，每台 <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> 必填，沒填這台的讀寫一律拒絕）、<code>wopi_base</code>（網頁 Office 伺服器回連本站的網址）、<code>token_hours</code>（1～24）。要先啟用登入才能 <code>enabled: true</code>。<code>GET</code> 另外回每台的 <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：目前開著幾份）。 <code>test</code> 收 <code>{kind, url}</code>（或 <code>server_id</code>），讀伺服器的 discovery，回 <code>{product, version, edit, view, proof_key, alias_snippet}</code>。</p>
+<span class="hl-method">POST</span> /admin/office-editor/api/test
+<span class="hl-method">GET</span>  /admin/office-editor/api/sessions
+<span class="hl-method">POST</span> /admin/office-editor/api/sessions/terminate</code></pre>
+<p><code>PUT</code> 收 JSON：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（清單順序＝優先順序，每台 <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot; | &quot;ncods&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> 必填，沒填這台的讀寫一律拒絕）、<code>wopi_base</code>（網頁 Office 伺服器回連本站的網址）、<code>token_hours</code>（1～24）。要先啟用登入才能 <code>enabled: true</code>。<code>GET</code> 另外回每台的 <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：目前開著幾份）。 <code>test</code> 收 <code>{kind, url}</code>（或 <code>server_id</code>），讀伺服器的 discovery，回 <code>{product, version, edit, view, view_only, proof_key, family, kind_mismatch, alias_snippet, snippet_kind}</code>。<code>alias_snippet</code> 是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（<code>snippet_kind: &quot;wsd&quot;</code>），NCODS 是 ipfilter 的一條規則（<code>snippet_kind: &quot;ncods&quot;</code>）；<code>kind_mismatch</code> 為 <code>true</code> 表示選的類型跟伺服器實際的不符。 <code>sessions</code> 回正在編輯的文件（<code>sid</code>、<code>user</code>、<code>file</code>、<code>server</code>、<code>kind</code>、<code>mode</code>、<code>opened_at</code>、<code>last_wopi</code>、<code>state</code>、<code>page_open</code>、<code>locked</code>、<code>save_on_close</code>）；<code>sessions/terminate</code> 收 <code>{sid}</code>（一份）或 <code>{server_id}</code>（整台），強制中止並記稽核。</p>
       </section>
       <section class="doc-section" data-sec="列出資產" data-title="列出資產" hidden>
 <div class="doc-crumb">11. 管理端 API</div>

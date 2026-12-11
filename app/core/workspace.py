@@ -280,6 +280,9 @@ _OOXML_MAIN_TYPES = (
 
 # 把 Office 型別併進 ALLOWED，維持單一事實來源 —— 兩邊各寫一份遲早會不一致
 ALLOWED.update({m: e for m, e in _ODF_KINDS.items()})
+# 舊版 Office（.doc / .xls / .ppt，判斷在 `cfb`）
+ALLOWED.update({"application/msword": ".doc", "application/vnd.ms-excel": ".xls",
+                "application/vnd.ms-powerpoint": ".ppt"})
 ALLOWED.update({m: e for _p, m, e in _OOXML_KINDS})
 # 錄音 / 錄影：清單**只有一份**，在 `audio_formats`（「會議錄音轉逐字稿」也從那裡拿）。
 # 這裡再寫一份的話，症狀是工作區存得進去、轉逐字稿卻挑不到（或反過來），沒有錯誤訊息。
@@ -425,6 +428,11 @@ def detect_kind(data: bytes, name: str = "") -> Optional[tuple[str, str]]:
                             return mime, ext
         except Exception:  # noqa: BLE001 — malformed zip → unsupported
             return None
+    # 舊版 Office（.doc / .xls / .ppt）：微軟複合文件，看最上層的串流名字分辨（`cfb`），
+    # 不認得的複合文件（加密的新格式、MSI、.msg …）一律不收。v1.17.65（辦公文件編輯器要開舊格式）。
+    if data[:8] == _CFB_MAGIC:
+        from . import cfb
+        return cfb.detect(data)
     # 錄音 / 錄影：只看檔頭（判準與理由在 `audio_formats`）。放在純文字前面 ——
     # 文字的判斷要解整份 UTF-8，錄音檔不必白跑那一趟。
     av = audio_formats.sniff(data, name)
@@ -690,7 +698,7 @@ def _write_meta(d: Path, display_name: str, ext: str, mime: str, size: int,
 
 def _head_is_in_memory_kind(head: bytes) -> bool:
     """檔頭看起來是不是 PDF / PNG / zip / 純文字 —— 只用來決定「太大」時講哪一句。"""
-    if head[:4] in (b"%PDF", b"PK\x03\x04") or head[:8] == b"\x89PNG\r\n\x1a\n":
+    if head[:4] in (b"%PDF", b"PK\x03\x04") or head[:8] in (b"\x89PNG\r\n\x1a\n", _CFB_MAGIC):
         return True
     # 檔頭可能剛好切在一個中文字的中間 —— 退幾個位元組再判斷
     for cut in range(4):
@@ -731,6 +739,8 @@ def save_stream_for_key(key: str, fobj, display_name: str, source_tool: str = ""
 
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
+#: 微軟複合文件（舊版 .doc / .xls / .ppt 的外殼）
+_CFB_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
 def _image_kind(head: bytes) -> Optional[tuple[str, str]]:
@@ -1041,7 +1051,7 @@ def get_file(request: Request, file_id: str) -> tuple[Path, dict[str, Any]]:
 
 
 #: 需要先轉成 PDF 才畫得出第一頁的格式。
-_OFFICE_THUMB_EXTS = (".docx", ".odt", ".xlsx", ".ods", ".pptx", ".odp", ".odg")
+_OFFICE_THUMB_EXTS = (".docx", ".odt", ".xlsx", ".ods", ".pptx", ".odp", ".odg", ".doc", ".xls", ".ppt")
 #: 純文字：沒有可以畫的「第一頁」，縮圖一律回空白佔位圖。
 _TEXT_EXTS = (".txt", ".md", ".json")
 

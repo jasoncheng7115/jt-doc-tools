@@ -472,13 +472,17 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="辦公文件編輯器" data-title="オフィス文書エディター" hidden>
 <div class="doc-crumb">3. 文書変換 API</div>
 <h4 id="辦公文件編輯器">オフィス文書エディター</h4>
-<p>Web Office サーバー（Collabora Online / OxOOL）でワークスペースのオフィス文書をブラウザーで開きます（Beta。管理者が有効にした後に利用可能、ログインが必要）。</p>
+<p>Web Office サーバー（Collabora Online / OxOOL / NCODS）でワークスペースのオフィス文書をブラウザーで開きます（Beta。管理者が有効にした後に利用可能、ログインが必要）。</p>
 <pre><code class="lang-text"><span class="hl-method">GET</span>  /tools/office-editor/api/files
-<span class="hl-method">POST</span> /tools/office-editor/api/open</code></pre>
-<p><code>api/files</code> は、このユーザーのワークスペースで開けるファイルを返します（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code>）。 <code>api/open</code> は JSON を受け取ります：</p>
+<span class="hl-method">POST</span> /tools/office-editor/api/open
+<span class="hl-method">GET</span>  /tools/office-editor/api/session/{session}
+<span class="hl-method">POST</span> /tools/office-editor/api/session/{session}/ack
+<span class="hl-method">POST</span> /tools/office-editor/api/session/{session}/close</code></pre>
+<p><code>api/files</code> は、このユーザーのワークスペースで開けるファイルを返します（<code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code> <code>.doc</code> <code>.xls</code> <code>.ppt</code>。旧形式を編集できるかはサーバーによります）。 <code>api/open</code> は JSON を受け取ります：</p>
 <div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file_id</code></td><td>str</td><td>✓</td><td>ワークスペースのファイル ID（自分のファイルのみ）</td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>edit</code>（既定）/ <code>view</code></td></tr></tbody></table></div>
 <p>サーバーは管理者が設定した戦略（優先順位・均等分散・形式別・固定。接続できないか満杯なら次へ）でこのサイトが選びます。編集中の文書は常に同じサーバーで開きます。利用できるサーバーがない場合は 503 を返します。</p>
-<p><code>{action_url, access_token, access_token_ttl, server, file}</code> を返します。自分で埋め込む場合は、<code>access_token</code> と <code>access_token_ttl</code> をフォームで <code>action_url</code> に POST し（target は iframe）、トークンを URL に入れないでください。</p>
+<p><code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code> を返します。自分で埋め込む場合は、<code>access_token</code> と <code>access_token_ttl</code> をフォームで <code>action_url</code> に POST し（target は iframe）、トークンを URL に入れないでください。<code>save_on_close</code> が <code>true</code>（NCODS）のときは、最後の編集者が文書を閉じた後にサーバーがワークスペースへ保存し、ページには「保存済み」の通知が届きません。</p>
+<p>編集画面を開いている間は、数秒ごとに <code>GET api/session/{session}</code> で状態を確認します（自分のものだけ。他人のものは 404）。<code>state</code> が <code>terminating</code>（管理者が強制中止。保存してから閉じてください）または <code>terminated</code> になります。保存後に <code>POST …/ack</code>（JSON <code>{saved}</code>）を送るとトークンは直ちに無効になります（NCODS は閉じた後の保存のためさらに 2 分残します）。自分で編集画面を閉じたときは <code>POST …/close</code>。</p>
 <pre><code class="lang-bash">curl <span class="hl-flag">-s</span> <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/office-editor/api/open</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;file_id&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;mode&quot;: &quot;view&quot;}&#x27;</span></code></pre>
@@ -1953,8 +1957,10 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <h4 id="辦公文件編輯器設定">オフィス文書エディターの設定</h4>
 <pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/office-editor/api/settings
 <span class="hl-method">PUT</span>  /admin/office-editor/api/settings
-<span class="hl-method">POST</span> /admin/office-editor/api/test</code></pre>
-<p><code>PUT</code> は JSON を受け取ります：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（リストの順＝優先順位。各サーバーは  <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> は必須で、未入力の場合そのサーバーからの読み書きはすべて拒否）、<code>wopi_base</code>（Web Office サーバーがこのサイトに接続する URL）、<code>token_hours</code>（1～24）。先にログインを有効にしないと設定できない項目： <code>enabled: true</code>。<code>GET</code>  はさらに各サーバーの  <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：現在開いている文書数）を返します。 <code>test</code>  は  <code>{kind, url}</code>（または  <code>server_id</code>）を受け取り、サーバーの discovery を読んで次を返します： <code>{product, version, edit, view, proof_key, alias_snippet}</code>。</p>
+<span class="hl-method">POST</span> /admin/office-editor/api/test
+<span class="hl-method">GET</span>  /admin/office-editor/api/sessions
+<span class="hl-method">POST</span> /admin/office-editor/api/sessions/terminate</code></pre>
+<p><code>PUT</code> は JSON を受け取ります：<code>enabled</code>、<code>strategy</code>（<code>priority</code> / <code>balance</code> / <code>by_format</code> / <code>fixed</code>）、<code>servers</code>（リストの順＝優先順位。各サーバーは  <code>{name, kind: &quot;cool&quot; | &quot;oxool&quot; | &quot;ncods&quot;, url, enabled, allowed_ips, max_docs, use, formats}</code>；<code>allowed_ips</code> は必須で、未入力の場合そのサーバーからの読み書きはすべて拒否）、<code>wopi_base</code>（Web Office サーバーがこのサイトに接続する URL）、<code>token_hours</code>（1～24）。先にログインを有効にしないと設定できない項目： <code>enabled: true</code>。<code>GET</code>  はさらに各サーバーの  <code>status</code>（<code>health</code>：<code>up</code> / <code>down</code> / <code>unknown</code>，<code>open</code>：現在開いている文書数）を返します。 <code>test</code>  は  <code>{kind, url}</code>（または  <code>server_id</code>）を受け取り、サーバーの discovery を読んで次を返します： <code>{product, version, edit, view, view_only, proof_key, family, kind_mismatch, alias_snippet, snippet_kind}</code>。<code>alias_snippet</code>  はサーバー側に追加する許可設定です。COOL / OxOOL は alias_groups の 1 行（<code>snippet_kind: &quot;wsd&quot;</code>）、NCODS は ipfilter のルール 1 件（<code>snippet_kind: &quot;ncods&quot;</code>）；<code>kind_mismatch</code> が <code>true</code> のときは、選んだ種類がサーバーの実際の種類と一致していません。 <code>sessions</code>  は編集中の文書を返します（<code>sid</code>、<code>user</code>、<code>file</code>、<code>server</code>、<code>kind</code>、<code>mode</code>、<code>opened_at</code>、<code>last_wopi</code>、<code>state</code>、<code>page_open</code>、<code>locked</code>、<code>save_on_close</code>）；<code>sessions/terminate</code>  は  <code>{sid}</code>（1 件）または  <code>{server_id}</code>（サーバー全体）を受け取り、強制中止して監査ログに記録します。</p>
       </section>
       <section class="doc-section" data-sec="列出資產" data-title="アセットの一覧" hidden>
 <div class="doc-crumb">11. 管理側 API</div>

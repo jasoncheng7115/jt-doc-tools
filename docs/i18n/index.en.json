@@ -610,5 +610,5 @@
  "自動切卡與編號": "Automatic card splitting and numbering",
  "逐欄對照原圖校對": "Field-by-field review against the image",
  "辦公文件編輯器": "Office Editor",
- "在瀏覽器裡直接開工作區的文書檔、試算表、簡報來檢視與編輯，存檔就回到工作區；需另外安裝網頁 Office 伺服器（Collabora Online 或 OxOOL），Beta、預設關閉": "View and edit workspace documents, spreadsheets and presentations right in the browser; saving writes back to the workspace. Needs a separately installed web Office server (Collabora Online or OxOOL); Beta, off by default"
+ "在瀏覽器裡直接開工作區的文書檔、試算表、簡報來檢視與編輯，存檔就回到工作區；需另外安裝網頁 Office 伺服器（Collabora Online、OxOOL 或 NCODS），Beta、預設關閉": "View and edit workspace documents, spreadsheets and presentations right in the browser; saving writes back to the workspace. Needs a separately installed web Office server (Collabora Online, OxOOL or NCODS); Beta, off by default"
 }

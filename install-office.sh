@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Install a web Office server (Collabora Online "COOL" or OxOffice Online "OxOOL") for the
-# jt-doc-tools Office Editor, on a separate Linux host.
+# Install a web Office server (Collabora Online "COOL", OxOffice Online "OxOOL" or Nextcloud Office
+# Document Server "NCODS", built from Euro-Office DocumentServer) for the jt-doc-tools Office Editor,
+# on a separate Linux host.
 #
 #   curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh \
 #     | sudo bash -s -- --kind cool --jtdt https://doc.example.com
 #
 # Options:
-#   --kind cool|oxool        which server to install (required)
+#   --kind cool|oxool|ncods  which server to install (required); ncods runs in Docker
 #   --jtdt URL               the jt-doc-tools address this server must call back to (required);
 #                            only this host is allowed to serve documents to the editor
-#   --server-name NAME       public host name of this server behind your reverse proxy (optional)
+#   --server-name NAME       public host name of this server behind your reverse proxy (optional;
+#                            for ncods it fixes the editor addresses to https://NAME)
 #   --ca FILE                extra CA certificate (PEM) to trust, when jt-doc-tools uses an internal CA
 #   --no-cjk-fonts           do not install Noto CJK fonts (COOL only; OxOOL bundles its own)
 #   --dry-run                print what would be done, change nothing
 #
-# Supported: Ubuntu 24.04 (both), Ubuntu 22.04 / Debian 12 (COOL only). OSSII publishes OxOOL v5
+# Supported: Ubuntu 24.04 (all three), Ubuntu 22.04 / Debian 12 (COOL only). OSSII publishes OxOOL v5
 # only for Ubuntu 24.04 (and EL8 rpm, not handled here).
 #
 # The server listens on plain HTTP port 9980 with TLS terminated by your reverse proxy
@@ -40,12 +42,12 @@ while [ $# -gt 0 ]; do
     --ca) CA_FILE="${2:-}"; shift 2 ;;
     --no-cjk-fonts) CJK=0; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
 
-case "${KIND}" in cool|oxool) ;; *) die "--kind must be cool or oxool" ;; esac
+case "${KIND}" in cool|oxool|ncods) ;; *) die "--kind must be cool, oxool or ncods" ;; esac
 [ -n "${JTDT}" ] || die "--jtdt https://<your jt-doc-tools address> is required"
 
 # --jtdt: scheme://host[:port] only, no credentials / path / spaces (it goes into the server config)
@@ -76,20 +78,161 @@ fi
 . /etc/os-release
 OS="${ID:-}-${VERSION_ID:-}"
 case "${KIND}:${OS}" in
-  cool:ubuntu-24.04|cool:ubuntu-22.04|cool:debian-12|oxool:ubuntu-24.04) ;;
+  cool:ubuntu-24.04|cool:ubuntu-22.04|cool:debian-12|oxool:ubuntu-24.04|ncods:ubuntu-24.04) ;;
   *) die "${KIND} is not supported on ${PRETTY_NAME:-${OS}} by this script (see the header for supported systems)" ;;
 esac
 [ "$(dpkg --print-architecture 2>/dev/null || echo unknown)" = amd64 ] || die "only amd64 (x86_64) is supported"
 
 info "checking network"
-for u in https://pkgs.collaboraoffice.com https://www.oxoffice.com.tw; do
+for u in https://pkgs.collaboraoffice.com https://www.oxoffice.com.tw https://ghcr.io; do
   if [ "${KIND}" = cool ] && [ "${u}" != https://pkgs.collaboraoffice.com ]; then continue; fi
   if [ "${KIND}" = oxool ] && [ "${u}" != https://www.oxoffice.com.tw ]; then continue; fi
+  if [ "${KIND}" = ncods ] && [ "${u}" != https://ghcr.io ]; then continue; fi
   curl -fsSL -o /dev/null --max-time 15 "${u}/" || curl -sSL -o /dev/null --max-time 15 -w '%{http_code}' "${u}/" | grep -q '^[234]' \
     || die "cannot reach ${u} (check the network / proxy)"
 done
 
 export DEBIAN_FRONTEND=noninteractive
+
+# ---------------------------------------------------------------------------------------------
+# NCODS (Euro-Office DocumentServer) in Docker. Layout under /opt/ncods (root only):
+#   compose.yaml, config/local-production-linux.json (our settings, read after the image's own
+#   local.json, which the entrypoint rewrites on every start), data/ (generated secrets and the
+#   WOPI proof keys), lib/, logs/, and a named volume for the bundled PostgreSQL.
+# ---------------------------------------------------------------------------------------------
+# Pinned by digest, never "latest": a new image can change the WOPI behaviour this relies on.
+NCODS_IMAGE="${NCODS_IMAGE:-ghcr.io/euro-office/documentserver:v9.3.8@sha256:0f19cb676d48f85b826e199ac9e773ea12130f7d32bfc9a45e86aea320441b8a}"
+if [ "${KIND}" = ncods ]; then
+  D=/opt/ncods
+  run apt-get update -q
+  info "installing Docker (Ubuntu packages)"
+  run apt-get install -y -q curl ca-certificates python3 docker.io docker-compose-v2
+  run systemctl enable --now docker
+  run install -d -m 0750 "${D}" "${D}/config" "${D}/data" "${D}/lib" "${D}/logs"
+  JTDT_NAME="${HOSTPORT%%:*}"
+  NCODS_CFG=$(cat <<'PY'
+import json, sys
+jtdt_name, server_name = sys.argv[1], sys.argv[2]
+cfg = {"services": {"CoAuthoring": {
+    # WOPI host allow list: first match wins; only jt-doc-tools, everything else refused
+    "ipfilter": {"rules": [{"address": jtdt_name, "allowed": True}, {"address": "*", "allowed": False}],
+                 "useforrequest": False, "errorcode": 403},
+    "request-filtering-agent": {"allowPrivateIPAddress": False, "allowMetaIPAddress": False}}}}
+if server_name:
+    cfg["wopi"] = {"host": "https://" + server_name}
+print(json.dumps(cfg, indent=2))
+PY
+)
+  CA_MOUNT=""
+  CA_ENV=""
+  if [ -n "${CA_FILE}" ]; then
+    run install -m 0644 "${CA_FILE}" "${D}/config/wopi-ca.pem"
+    CA_MOUNT="      - ./config/wopi-ca.pem:/etc/ssl/ncods/wopi-ca.pem:ro"
+    CA_ENV="      NODE_EXTRA_CA_CERTS: /etc/ssl/ncods/wopi-ca.pem"
+  fi
+  if [ "${DRY}" = 1 ]; then
+    echo "[dry-run] write ${D}/config/local-production-linux.json: ipfilter allows only ${JTDT_NAME}${SERVER_NAME:+, wopi.host https://${SERVER_NAME}}"
+    echo "[dry-run] write ${D}/compose.yaml: ${NCODS_IMAGE}, port 9980 -> 80"
+  else
+    if [ -f "${D}/compose.yaml" ]; then cp -p "${D}/compose.yaml" "${D}/compose.yaml.bak-$(date +%Y%m%d-%H%M%S)"; fi
+    python3 -c "${NCODS_CFG}" "${JTDT_NAME}" "${SERVER_NAME}" > "${D}/config/local-production-linux.json"
+    {
+      echo "name: ncods"
+      echo "services:"
+      echo "  ncods:"
+      echo "    image: ${NCODS_IMAGE}"
+      echo "    container_name: ncods"
+      echo "    restart: unless-stopped"
+      echo "    ports:"
+      echo "      - \"9980:80\""
+      echo "    environment:"
+      echo "      WOPI_ENABLED: \"true\""
+      echo "      JWT_ENABLED: \"true\""
+      echo "      ADMINPANEL_ENABLED: \"false\""
+      echo "      EXAMPLE_ENABLED: \"false\""
+      echo "      METRICS_ENABLED: \"false\""
+      echo "      ALLOW_PRIVATE_IP_ADDRESS: \"false\""
+      echo "      ALLOW_META_IP_ADDRESS: \"false\""
+      echo "      USE_UNAUTHORIZED_STORAGE: \"false\""
+      if [ -n "${CA_ENV}" ]; then echo "${CA_ENV}"; fi
+      echo "    volumes:"
+      echo "      - ./config/local-production-linux.json:/etc/euro-office/documentserver/local-production-linux.json:ro"
+      echo "      - ./data:/var/www/euro-office/Data"
+      echo "      - ./lib:/var/lib/euro-office/documentserver"
+      echo "      - ./logs:/var/log/euro-office/documentserver"
+      echo "      - pgdata:/var/lib/postgresql"
+      if [ -n "${CA_MOUNT}" ]; then echo "${CA_MOUNT}"; fi
+      echo "    logging:"
+      echo "      driver: json-file"
+      echo "      options: { max-size: \"10m\", max-file: \"5\" }"
+      echo "volumes:"
+      echo "  pgdata:"
+    } > "${D}/compose.yaml"
+    # the services inside the container run as their own user: the settings file (no secrets in it)
+    # must be readable by everyone, or they exit with EACCES
+    chmod 0640 "${D}/compose.yaml"
+    chmod 0644 "${D}/config/local-production-linux.json"
+  fi
+  info "pulling ${NCODS_IMAGE%%@*} (several GB, can take a while)"
+  run docker compose -f "${D}/compose.yaml" pull -q
+  # logs/ and lib/ are mounted over directories that already have content in the image (log
+  # subdirectories that supervisord needs, App_Data): copy it out the first time, or the services
+  # do not start ("directory ... adminpanel/out.log does not exist").
+  for pair in "logs:/var/log/euro-office/documentserver" "lib:/var/lib/euro-office/documentserver"; do
+    sub="${pair%%:*}"; src="${pair#*:}"
+    if [ -z "$(ls -A "${D}/${sub}" 2>/dev/null)" ]; then
+      run docker run --rm --entrypoint sh -v "${D}/${sub}:/seed" "${NCODS_IMAGE}" -c "cp -a ${src}/. /seed/"
+    fi
+  done
+  info "starting NCODS (the first start takes about 3 minutes)"
+  run docker compose -f "${D}/compose.yaml" up -d
+  if [ "${DRY}" = 0 ]; then
+    ok=0
+    for _ in $(seq 1 120); do
+      if [ "$(curl -fsS --max-time 3 http://127.0.0.1:9980/healthcheck 2>/dev/null)" = true ] \
+         && curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:9980/hosting/discovery; then ok=1; break; fi
+      sleep 3
+    done
+    [ "${ok}" = 1 ] || die "NCODS did not answer on http://127.0.0.1:9980/hosting/discovery within 6 minutes (docker logs ncods)"
+  fi
+  IPS="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.' | tr '\n' ' ' || true)"
+  cat <<SUMMARY
+
+========================================================================
+ NCODS is running in Docker and listening on http://<this host>:9980
+ Only ${JTDT_NAME} may serve documents to it (ipfilter in
+ ${D}/config/local-production-linux.json; after editing: cd ${D} && docker compose restart).
+ The admin panel and the example page are off. NCODS saves a document back
+ to jt-doc-tools only after the last editor has closed it.
+
+ Next steps
+ 1. Reverse proxy (HTTPS) in front of this host, e.g. nginx:
+      location / {
+          proxy_pass http://<this host>:9980;
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade \$http_upgrade;
+          proxy_set_header Connection "upgrade";
+          proxy_set_header Host \$host;
+          proxy_set_header X-Forwarded-Host \$host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_read_timeout 36000s;
+          client_max_body_size 210m;
+      }
+      # never reachable from outside (conversion needs no token in this version):
+      location ~ ^/(cool|lool)/convert-to|^/(converter|coauthoring|docbuilder|admin|example|info|internal)(/|\$) { return 403; }
+    Docker's published port bypasses ufw: allow port 9980 only from the proxy
+    (iptables chain DOCKER-USER).
+ 2. In jt-doc-tools: Settings > Office Editor settings > Add server
+      Type: ncods   URL: https://<the proxy name for this host>
+      Allowed source IPs: the address jt-doc-tools sees for this server.
+        This host's addresses: ${IPS:-unknown}
+    Then press "Test connection" and "Save".
+ Files: ${D} (compose.yaml, config/; data/ holds the generated secrets: keep it private)
+========================================================================
+SUMMARY
+  exit 0
+fi
+
 run apt-get update -q
 run apt-get install -y -q curl ca-certificates python3
 run install -d -m 0755 /etc/apt/keyrings

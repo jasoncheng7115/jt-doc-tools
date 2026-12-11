@@ -1,6 +1,6 @@
 **繁體中文** ｜ [English](README_en.md) ｜ [日本語](README_ja.md)
 
-# Jason Tools 文件工具箱 v1.17.64
+# Jason Tools 文件工具箱 v1.17.65
 
 > ### ⚠ 2026-09-13 之前用 git 安裝的，這一版升級前要先跑一行
 >
@@ -112,7 +112,7 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 - **檔案合併 / 頁面分拆**
 - **書籤與目錄** [需 OxOffice/LibreOffice] — 替 PDF 加書籤（閱讀器左側的導覽）與可點的目錄頁；**一次選多個檔案會自動串接，並以檔名建立第一層書籤**，子文件原有的書籤降一層保留，標案 / 年報這種十幾個檔合成幾百頁的文件最有感。也可自動偵測標題或貼上現成目錄清單（文書檔輸入時需引擎）
 - **掃描拼合** — 拉入多張掃描，自動抓出有內容的區塊、保留原彩色，依原位置合成到同一張 A4 白底；主打證件正反面，可拖曳微調、淡灰底自動淨白
-- **辦公文件編輯器**（Beta，選用）— 在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP）來檢視與編輯，存檔就回到工作區；編輯畫面由另外安裝的網頁 Office 伺服器（Collabora Online 或 OxOOL）提供，預設關閉
+- **辦公文件編輯器**（Beta，選用）— 在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP，以及舊版 DOC / XLS / PPT）來檢視與編輯，存檔就回到工作區；編輯畫面由另外安裝的網頁 Office 伺服器（Collabora Online、OxOOL 或 NCODS）提供，預設關閉
 
 ### 內容處理
 - **擷取文字 / 圖片 / 附件** — 含 LLM 段落重排選項
@@ -189,11 +189,13 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 
 ## 辦公文件編輯器（Beta，選用，預設不啟用）
 
-在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP）來檢視與編輯，存檔就回到工作區。
+在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP，以及舊版 DOC / XLS / PPT）來檢視與編輯，存檔就回到工作區。
 
-- **編輯畫面由網頁 Office 伺服器提供** — 支援 Collabora Online 與 OxOOL（標準 WOPI），要另外安裝，建議放在另一台 Linux；本站負責存放檔案與權限。
+- **編輯畫面由網頁 Office 伺服器提供** — 支援 Collabora Online、OxOOL 與 Nextcloud Office Document Server（NCODS，以 Euro-Office DocumentServer 建置），都走標準 WOPI，要另外安裝，建議放在另一台 Linux；本站負責存放檔案與權限。NCODS 要等最後一位編輯者關閉文件後才存回工作區（編輯時畫面會提示）；關閉時工作區已經有較新的版本，這次的修改另存成「檔名 (編輯衝突)」，不會蓋掉。舊版 DOC / XLS / PPT 能不能編輯看伺服器（NCODS 只能檢視）。
+- **好幾台伺服器** — 挑選策略有優先順序、平均分配、依格式、固定四種，連不上或滿了自動換下一台；同一份文件正在編輯時一律開在同一台（同一個帳號在兩台電腦開同一份會一起編輯）。
+- **正在編輯與強制中止** — 設定頁列出誰正在編輯哪一份檔案、用哪一台伺服器、開了多久；管理員可以強制中止單一份或整台伺服器的文件，使用者畫面 3 秒內出現紅字通知、先存檔再關閉，之後那份文件的權杖一律失效。
 - **設定** — 管理員到「設定 → 辦公文件編輯器設定」填伺服器網址並啟用（要先啟用登入）；「測試連線」會列出伺服器版本、能編輯的格式，以及伺服器設定檔要加的那一行。
-- **一行安裝網頁 Office 伺服器** — 在另一台 Ubuntu 24.04 用 root 執行 `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>`（OxOffice Online 改 `--kind oxool`）：加官方套件庫、安裝、只允許本站存取文件、開憑證驗證，最後印出反向代理範例與接下來的步驟；設定頁有完整的簡易 SOP。
+- **一行安裝網頁 Office 伺服器** — 在另一台 Ubuntu 24.04 用 root 執行 `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>`（OxOffice Online 改 `--kind oxool`，NCODS 改 `--kind ncods`，用 Docker）：加官方套件庫、安裝、只允許本站存取文件、開憑證驗證，最後印出反向代理範例與接下來的步驟；設定頁有完整的簡易 SOP。
 - **權限** — 只能開自己工作區裡的檔案。每一次讀寫都驗證伺服器的簽章與權杖（權杖綁使用者、那一份檔案、讀寫模式），可再限制伺服器的來源 IP；存檔檢查格式不變與工作區容量，開啟與存檔都記稽核。
 
 ## 加密紙本備份（Beta）

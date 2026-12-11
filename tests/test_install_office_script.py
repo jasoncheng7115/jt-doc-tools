@@ -31,7 +31,7 @@ def test_syntax_and_shellcheck():
 
 
 @pytest.mark.parametrize("args, msg", [
-    (["--kind", "onlyoffice", "--jtdt", "https://doc.example.com"], "--kind must be cool or oxool"),
+    (["--kind", "onlyoffice", "--jtdt", "https://doc.example.com"], "--kind must be cool, oxool or ncods"),
     (["--kind", "cool"], "--jtdt"),
     (["--kind", "cool", "--jtdt", "https://doc.example.com/x"], "only scheme://host[:port]"),
     (["--kind", "cool", "--jtdt", "https://u:p@doc.example.com"], "only scheme://host[:port]"),
@@ -47,7 +47,7 @@ def test_bad_arguments_are_refused(args, msg):
 def test_settings_page_points_at_this_script():
     tpl = (ROOT / "app/admin/templates/admin_office_editor.html").read_text(encoding="utf-8")
     assert "jt-doc-tools@main/install-office.sh" in tpl
-    assert "--kind cool --jtdt" in tpl and "--kind oxool --jtdt" in tpl
+    assert "--kind cool --jtdt" in tpl and "--kind oxool --jtdt" in tpl and "--kind ncods --jtdt" in tpl
 
 
 def test_known_traps_are_handled():
@@ -64,3 +64,25 @@ def test_plaintext_default_admin_password_is_cleared():
     src = SCRIPT.read_text(encoding="utf-8")
     assert 'pw = ac.find("password")' in src and 'pw.text = ""' in src
     assert src.index("set-admin-password") < src.index('pw.text = ""'), "先寫好雜湊密碼才清明文"
+
+
+def test_ncods_runs_a_pinned_image_that_only_trusts_this_site():
+    """NCODS（v1.17.65）：Docker 映像用 digest 固定（新版可能改掉這裡依賴的 WOPI 行為）、WOPI 開、JWT 開、
+    管理面板與範例頁關（範例頁沒有存取控制）、私有位址過濾不放寬；ipfilter 只放本站、最後一條全部拒絕。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert "ghcr.io/euro-office/documentserver:v9.3.8@sha256:" in src and ":latest" not in src
+    for env in ('WOPI_ENABLED: \\"true\\"', 'JWT_ENABLED: \\"true\\"', 'ADMINPANEL_ENABLED: \\"false\\"',
+                'EXAMPLE_ENABLED: \\"false\\"', 'ALLOW_PRIVATE_IP_ADDRESS: \\"false\\"'):
+        assert env in src, env
+    assert "ncods:ubuntu-24.04" in src
+    # 產生設定的那段 Python 實際跑一次
+    block = src.split("NCODS_CFG=$(cat <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    import json
+    out = subprocess.run(["python3", "-c", block, "doc.example.com", ""], capture_output=True, text=True, check=True).stdout
+    cfg = json.loads(out)
+    rules = cfg["services"]["CoAuthoring"]["ipfilter"]["rules"]
+    assert rules == [{"address": "doc.example.com", "allowed": True}, {"address": "*", "allowed": False}]
+    assert "wopi" not in cfg
+    cfg = json.loads(subprocess.run(["python3", "-c", block, "doc.example.com", "office.example.com"],
+                                    capture_output=True, text=True, check=True).stdout)
+    assert cfg["wopi"] == {"host": "https://office.example.com"}

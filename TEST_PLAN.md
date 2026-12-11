@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **600 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **601 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1315,6 +1315,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_workspace_audio.py` | 工作區收錄音檔 ＋ 轉逐字稿「從工作區載入」（使用者 2026-09-23 交代） |
 | `test_workspace_jpeg_tiff.py` | 工作區收 JPEG 與 TIFF（使用者 2026-10-14：「工作區允許 tiff」） |
 | `test_workspace_large_files.py` | 工作區收大檔：不整份讀進記憶體、容量預留、已存過的不再存一次 |
+| `test_workspace_legacy_office.py` | 工作區收舊版 Office（.doc / .xls / .ppt，v1.17.65；使用者 2026-12-11 要辦公文件編輯器開舊格式） |
 | `test_workspace_office_thumbnail.py` | 工作區的 Office / ODF 檔要有第一頁縮圖 |
 | `test_workspace_ooxml_detect.py` | 工作區的型別判斷要以**內容型別**為準，不是主檔的路徑名 |
 | `test_workspace_picker_follows_upload_accept.py` | 「從工作區載入」可選的格式要跟上傳框一致（客戶 2026-10-28 回報） |
@@ -1373,6 +1374,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] 別人的檔案開不到（換帳號開同一個 file_id → 404）
 - [ ] 手機寬度不橫向捲動
 - [ ] 自動化：`tests/test_office_editor.py`（權杖、簽章、來源 IP、停用帳號、功能關閉、換格式、鎖與 1010、CSP；每一道都變異驗證過）
+- [ ] 設定頁「正在編輯」（v1.17.65）：列出使用者、檔案、伺服器、模式、已開多久；按「強制中止」→ 使用者畫面 3 秒內紅字通知、先存檔再關閉；「全部中止」整台
+- [ ] NCODS（v1.17.65）：編輯時狀態列寫「關閉編輯畫面後才會存回工作區」；關閉後一分鐘內工作區那一份更新；關閉前別處先存了較新的版本 → 多一份「檔名 (編輯衝突)」，原本那份不變
+- [ ] 舊版 DOC / XLS / PPT（v1.17.65）：上傳到工作區、用編輯器開；COOL / OxOOL 可編輯，NCODS 只能檢視
 
 #### PDF 編輯器 (pdf-editor) 🆕
 - [ ] 上傳 PDF 正確 render（PDF.js 背景 + Fabric overlay）
@@ -2812,6 +2816,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/tools/office-editor/api/files` — GET → 自己工作區裡可以開的辦公文件；功能沒啟用 409（v1.17.64）
 - [ ] `/tools/office-editor/api/open` — POST `{file_id, mode}` → `{action_url, access_token, access_token_ttl}`；
       別人的 file_id 404、模式不是 edit / view 400、沒啟用 409；稽核 `office_editor_open`
+- [ ] `/tools/office-editor/api/session/{sid}` — GET → `{state, by, server}`；別人的 404（v1.17.65）
+- [ ] `/tools/office-editor/api/session/{sid}/ack` — POST `{saved}` → 中止中的工作階段權杖失效（NCODS 再留 2 分鐘）；別人的 404
+- [ ] `/tools/office-editor/api/session/{sid}/close` — POST → 從「正在編輯」拿掉；別人的 404
 
 ### 文字工具
 - [ ] `/tools/text-list/api/text-list` — POST text → JSON
@@ -3361,7 +3368,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 - [ ] `/admin/office-editor`：設定頁（啟用、伺服器、回連網址、允許的來源 IP、權杖時效）
 - [ ] `/admin/office-editor/api/settings`：GET 讀、PUT 存；網址只收 http / https 不帶帳密、IP 格式錯 400、沒開登入不能啟用；有變更才寫稽核 `office_editor_settings`
-- [ ] `/admin/office-editor/api/test`：讀伺服器的 discovery 與版本，回可編輯格式、有沒有簽章公鑰、alias_groups 那一行；連不上 502
+- [ ] `/admin/office-editor/api/test`：讀伺服器的 discovery 與版本，回可編輯格式、有沒有簽章公鑰、alias_groups 那一行（NCODS 是 ipfilter 規則）、類型對不對；連不上 502
+- [ ] `/admin/office-editor/api/sessions`：GET 正在編輯的文件（v1.17.65）；一般使用者 401 / 403
+- [ ] `/admin/office-editor/api/sessions/terminate`：POST `{sid}` 或 `{server_id}` 強制中止，寫稽核 `office_editor_settings`（`terminate`）；一般使用者 401 / 403
 
 #### 通知設定（`/admin/notify/*`）
 
@@ -6615,6 +6624,13 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.168 v1.17.65 — 辦公文件編輯器：正在編輯與強制中止、NCODS、舊版 Office（**每次發版必過**）
+
+- [ ] 正在編輯與強制中止（使用者 2026-12-11：要讓使用者馬上知道）：只有擁有者問得到自己的工作階段、強制中止後寬限期內還能存、回報後立刻失效、沒人回報寬限期過了也失效而且撐過服務重啟、整台中止、關閉後從清單拿掉（`tests/test_office_editor.py` 正在編輯那一段，變異驗證過）。瀏覽器實測：中止後使用者畫面 1 秒內出現紅字並關閉。
+- [ ] NCODS（Euro-Office）：discovery 的 urlsrc 在 `/hosting/wopi/` 底下才算 Euro-Office 一族；淺色用 `thm=1`；唯讀說 `UserCanWrite=true`＋`ReadOnly=true` 但唯讀權杖照樣寫不進去；類型選 ncods 但不是 Euro-Office 一律照一般行為；離開時存檔晚了一步另存「檔名 (編輯衝突)」、不是離開時照樣 1010、COOL 不另存；強制中止多留 2 分鐘給關閉後的存檔、之後失效；檔案代號不互為前綴；設定頁測試連線給 ipfilter 規則與類型提醒（`tests/test_office_editor.py` NCODS 那一段，五處變異驗證過）。
+- [ ] 一行安裝 `--kind ncods`：乾淨的 Ubuntu 24.04 VM 實裝（Docker、映像以 digest 固定、ipfilter 只允許本站、管理面板與範例關閉），`/healthcheck` 回 true、`/hosting/discovery` 有 proof-key。
+- [ ] 舊版 Office：`tests/test_workspace_legacy_office.py`（Word / Excel / Excel 95 / PowerPoint 看內容、有密碼的與其他複合文件不收、截斷 / 繞圈的鏈 0.5 秒內拒絕；有 Office 引擎時用真的 .doc / .xls 驗）。
 
 ### 6.167 v1.17.64 — 辦公文件編輯器（試做，Beta）（**每次發版必過**）
 

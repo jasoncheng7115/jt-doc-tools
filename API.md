@@ -320,14 +320,17 @@ curl -X POST http://localhost:8765/tools/pdf-to-markdown/api/pdf-to-markdown \
 
 ### 辦公文件編輯器
 
-在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。
+在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL / NCODS）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。
 
 ```text
 GET  /tools/office-editor/api/files
 POST /tools/office-editor/api/open
+GET  /tools/office-editor/api/session/{session}
+POST /tools/office-editor/api/session/{session}/ack
+POST /tools/office-editor/api/session/{session}/close
 ```
 
-`api/files` 回這個使用者工作區裡可以開的檔案（`.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp`）。
+`api/files` 回這個使用者工作區裡可以開的檔案（`.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp` `.doc` `.xls` `.ppt`；舊格式能不能編輯看伺服器）。
 `api/open` 收 JSON：
 
 | 參數 | 類型 | 必填 | 說明 |
@@ -337,7 +340,10 @@ POST /tools/office-editor/api/open
 
 伺服器由本站依管理員設的策略挑（優先順序 / 平均分配 / 依格式 / 固定，連不上或滿了換下一台）；同一份文件正在編輯時一律開在同一台。沒有可用的伺服器回 503。
 
-回 `{action_url, access_token, access_token_ttl, server, file}`。要自己嵌入時，用表單 POST `access_token`、`access_token_ttl` 到 `action_url`（target 指向 iframe），不要把權杖放進網址。
+回 `{action_url, access_token, access_token_ttl, session, save_on_close, server, file}`。要自己嵌入時，用表單 POST `access_token`、`access_token_ttl` 到 `action_url`（target 指向 iframe），不要把權杖放進網址。
+`save_on_close` 為 `true`（NCODS）時，伺服器要等最後一位編輯者關閉文件後才存回工作區，畫面不會收到「已存檔」。
+
+編輯畫面開著時，每幾秒 `GET api/session/{session}` 問一次狀態（只能問自己的，別人的回 404）：`state` 為 `terminating`（管理員強制中止，請先存檔再關閉）或 `terminated`。存好之後 `POST …/ack`（JSON `{saved}`），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 `POST …/close`。
 
 ```bash
 curl -s -X POST http://localhost:8765/tools/office-editor/api/open \
@@ -3290,10 +3296,13 @@ MCP 的 `jtdt_run` 範例（`files` 是先用 `/mcp/files/upload` 傳上去的�
 GET  /admin/office-editor/api/settings
 PUT  /admin/office-editor/api/settings
 POST /admin/office-editor/api/test
+GET  /admin/office-editor/api/sessions
+POST /admin/office-editor/api/sessions/terminate
 ```
 
-`PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool", url, enabled, allowed_ips, max_docs, use, formats}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
-`test` 收 `{kind, url}`（或 `server_id`），讀伺服器的 discovery，回 `{product, version, edit, view, proof_key, alias_snippet}`。
+`PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool" | "ncods", url, enabled, allowed_ips, max_docs, use, formats}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
+`test` 收 `{kind, url}`（或 `server_id`），讀伺服器的 discovery，回 `{product, version, edit, view, view_only, proof_key, family, kind_mismatch, alias_snippet, snippet_kind}`。`alias_snippet` 是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（`snippet_kind: "wsd"`），NCODS 是 ipfilter 的一條規則（`snippet_kind: "ncods"`）；`kind_mismatch` 為 `true` 表示選的類型跟伺服器實際的不符。
+`sessions` 回正在編輯的文件（`sid`、`user`、`file`、`server`、`kind`、`mode`、`opened_at`、`last_wopi`、`state`、`page_open`、`locked`、`save_on_close`）；`sessions/terminate` 收 `{sid}`（一份）或 `{server_id}`（整台），強制中止並記稽核。
 
 ### 列出資產
 

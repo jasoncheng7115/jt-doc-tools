@@ -1,5 +1,5 @@
 """辦公文件編輯器（office-editor）：jt-doc-tools 當 WOPI 檔案主機，讓網頁 Office 伺服器
-（Collabora Online / OxOOL）在瀏覽器裡開工作區的辦公文件。規格 `docs-share/web-office/spec-v1.md`。
+（Collabora Online / OxOOL / NCODS）在瀏覽器裡開工作區的辦公文件。規格 `docs-share/web-office/spec-v1.md`。
 
 這支模組放「設定、伺服器的 discovery、權杖、簽章、鎖」—— 跟 HTTP 無關的部分，好測。
 WOPI 端點在 `app/web/wopi_routes.py`，工具頁在 `app/tools/office_editor/`。
@@ -12,7 +12,11 @@ WOPI 端點在 `app/web/wopi_routes.py`，工具頁在 `app/tools/office_editor/
 2. **權杖**：HMAC-SHA256，綁使用者、檔案（含擁有者）、模式、伺服器、WOPI 基底網址、到期。
 3. **簽章**：`X-WOPI-Proof`（或輪換用的 `X-WOPI-ProofOld`）用伺服器 discovery 的公鑰驗，時間戳 20 分鐘內。
    權杖被偷走也不夠：沒有伺服器的私鑰簽不出來。
-4. **來源 IP**：管理員填了允許清單就只收清單裡的（留空＝不限，只靠 2、3；管理頁會提醒）。
+4. **來源 IP**：每台伺服器各自的允許清單，只收清單裡的（留空＝這台的讀寫一律拒絕）。
+
+檔案代號 `u<帳號>-<32 位十六進位>` 長度固定，任兩個都不會一個是另一個的開頭 —— NCODS（Euro-Office 9.3.8）
+用 WOPISrc 最後一段當文件代號、列印端點又收「開頭相同」的代號，代號互為前綴就可能讀到別人的文件
+（jt-zbr-doc 為此在代號後面加結尾符；我們的代號本來就不會互為前綴，見測試）。
 
 失敗一律回同一種錯（401 / 404），原因只記在稽核，不告訴呼叫端。
 """
@@ -40,10 +44,12 @@ log = logging.getLogger(__name__)
 TOOL_ID = "office-editor"
 
 #: 伺服器類型（顯示用；兩種都是標準 WOPI）
-KINDS = {"cool": "Collabora Online (COOL)", "oxool": "OxOffice Online (OxOOL)"}
+KINDS = {"cool": "Collabora Online (COOL)", "oxool": "OxOffice Online (OxOOL)",
+         "ncods": "Nextcloud Office Document Server (NCODS)"}
 
-#: 可以開的副檔名＝工作區收的辦公文件。舊格式（.doc / .xls / .ppt）工作區本來就不收。
-EDIT_EXTS = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp")
+#: 可以開的副檔名＝工作區收的辦公文件（舊格式 .doc / .xls / .ppt 從 v1.17.65 起工作區也收，判斷在 `cfb`）。
+#: 能不能「編輯」由各台伺服器的 discovery 決定（例如 NCODS 對舊格式只給檢視）。
+EDIT_EXTS = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".doc", ".xls", ".ppt")
 
 #: 簽章時間戳允許的誤差（MS-WOPI 建議 20 分鐘）
 PROOF_MAX_AGE = 20 * 60
@@ -92,7 +98,7 @@ MESSAGES = {
     "AUTH_REQUIRED": "要先啟用登入（設定 → 認證設定）才能啟用辦公文件編輯器。",
     "NO_SERVER": "還沒有設定網頁 Office 伺服器。",
     "BAD_URL": "網址格式不對（只收 http / https，不可以帶帳號密碼）。",
-    "BAD_KIND": "伺服器類型只能是 Collabora Online (COOL) 或 OxOffice Online (OxOOL)。",
+    "BAD_KIND": "伺服器類型只能是 Collabora Online (COOL)、OxOffice Online (OxOOL) 或 Nextcloud Office Document Server (NCODS)。",
     "BAD_NAME": "名稱不可以空白，最長 40 個字。",
     "BAD_IP": "允許的來源 IP 格式不對（IP 或網段，例如 192.0.2.10 或 192.0.2.0/24）。",
     "BAD_HOURS": "權杖時效要在 1 到 24 小時之間。",
@@ -100,6 +106,7 @@ MESSAGES = {
     "DISCOVERY_FAILED": "讀不到網頁 Office 伺服器的設定（/hosting/discovery）。",
     "UNSUPPORTED_EXT": "這種檔案不能用辦公文件編輯器開。",
     "SERVER_CANNOT": "網頁 Office 伺服器沒有提供這種檔案的編輯。",
+    "SERVER_ORIGIN": "網頁 Office 伺服器給的編輯網址不是設定的那個網址（NCODS 請設 wopi.host），為了不把權杖送到別處，不開啟。",
     "NOT_FOUND": "檔案不存在。",
     "BAD_MODE": "模式只能是 edit 或 view。",
     "BAD_MAX_DOCS": "同時開檔上限要在 1 到 10000 之間。",
@@ -373,16 +380,17 @@ class Grant:
     origin: str        # 使用者瀏覽器的來源（PostMessageOrigin）
     exp: int
     label: str = ""
+    sid: str = ""      # 編輯工作階段（管理員可以強制中止）
 
 
 def issue_token(user_id: int, key: str, mode: str, server_id: str, base: str,
-                origin: str, label: str = "") -> tuple[str, int]:
+                origin: str, label: str = "", sid: str = "") -> tuple[str, int]:
     """回（權杖, 到期的毫秒時間戳）。"""
     if mode not in ("edit", "view"):
         raise OfficeEditorError("BAD_MODE")
     exp = int(time.time()) + int(get()["token_hours"]) * 3600
     payload = {"u": int(user_id), "k": key, "m": mode, "s": server_id, "b": base,
-               "o": origin, "e": exp, "l": label[:120], "n": secrets.token_hex(4)}
+               "o": origin, "e": exp, "l": label[:120], "n": secrets.token_hex(4), "i": sid}
     body = _b64(json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
     sig = _b64(hmac.new(_secret(), body.encode("ascii"), hashlib.sha256).digest())
     return f"{body}.{sig}", exp * 1000
@@ -401,7 +409,8 @@ def check_token(token: str) -> Optional[Grant]:
     try:
         p = json.loads(_unb64(body))
         g = Grant(user_id=int(p["u"]), key=str(p["k"]), mode=str(p["m"]), server_id=str(p["s"]),
-                  base=str(p["b"]), origin=str(p["o"]), exp=int(p["e"]), label=str(p.get("l") or ""))
+                  base=str(p["b"]), origin=str(p["o"]), exp=int(p["e"]), label=str(p.get("l") or ""),
+                  sid=str(p.get("i") or ""))
     except Exception:                               # noqa: BLE001
         return None
     if g.exp < time.time() or g.mode not in ("edit", "view") or not FILE_KEY_RE.match(g.key):
@@ -447,6 +456,8 @@ class Discovery:
     keys: list[Any] = field(default_factory=list)                      # [current, old]（RSA 公鑰）
     fetched_at: float = 0.0
     product: str = ""
+    #: 程式家族，只看 urlsrc 的路徑：Euro-Office / ONLYOFFICE 一族在 `/hosting/wopi/` 底下＝"eo"，其他＝""
+    family: str = ""
 
 
 _discovery: dict[str, Discovery] = {}
@@ -472,6 +483,9 @@ def parse_discovery(xml_bytes: bytes) -> Discovery:
             if ext == "." or name not in ("edit", "view") or not urlsrc.startswith(("http://", "https://")):
                 continue
             d.actions.setdefault(ext, {})[name] = urlsrc
+    from urllib.parse import urlsplit
+    if any("/hosting/wopi/" in urlsplit(u).path for a in d.actions.values() for u in a.values()):
+        d.family = "eo"
     pk = root.find(".//proof-key")
     if pk is not None:
         for m, e in (("modulus", "exponent"), ("oldmodulus", "oldexponent")):
@@ -526,6 +540,19 @@ def capabilities(srv: dict) -> dict:
 _PLACEHOLDER_RE = re.compile(r"<[^>]*>")
 
 
+def same_origin(urlsrc: str, server_url: str) -> bool:
+    """discovery 給的編輯網址跟設定的伺服器網址是不是同一個來源：權杖會用表單送到編輯網址，不同源就不送。"""
+    from urllib.parse import urlsplit
+    a, b = urlsplit(urlsrc), urlsplit(server_url)
+
+    def port(u):
+        return u.port or (443 if u.scheme == "https" else 80)
+    try:
+        return (a.scheme.lower(), (a.hostname or "").lower(), port(a)) == (b.scheme.lower(), (b.hostname or "").lower(), port(b))
+    except ValueError:
+        return False
+
+
 def action_url(urlsrc: str, wopi_src: str, lang: str = "") -> str:
     """把 discovery 的 urlsrc 組成編輯網址：去掉 `<…>` 佔位、加 WOPISrc（與介面語言）。"""
     from urllib.parse import quote
@@ -535,6 +562,58 @@ def action_url(urlsrc: str, wopi_src: str, lang: str = "") -> str:
     if lang:
         u += f"&lang={quote(lang, safe='')}"
     return u
+
+
+def save_on_close(srv: dict, disc: Optional[Discovery] = None) -> bool:
+    """NCODS（Euro-Office）的行為：管理員選了 ncods **而且** discovery 真的是 Euro-Office 一族才算。
+
+    這一族只在最後一位編輯者關閉文件之後才存回來（之前不送「已存檔」、也不收 Action_Save），
+    唯讀開啟要說 UserCanWrite=true＋ReadOnly=true（不然編輯器跳「檔案被鎖住或沒有權限」）。
+    discovery 用快取的（WOPI 端點驗簽章時已經讀過，這裡不會再連線）；類型選錯（例如把 COOL 設成 ncods）
+    或讀不到 discovery，一律照一般行為。
+    """
+    if srv.get("kind") != "ncods":
+        return False
+    d = disc if disc is not None else _discovery.get(srv.get("id", ""))
+    if d is None:
+        try:
+            d = fetch_discovery(srv)
+        except OfficeEditorError:
+            return False
+    return d.family == "eo"
+
+
+def theme_param(srv: dict, disc: Optional[Discovery] = None) -> str:
+    """編輯器跟著本站用淺色（使用者 2026-12-11）：COOL 用 darkTheme，Euro-Office 用 thm（1 淺、2 深），OxOOL 本來就淺色。"""
+    if save_on_close(srv, disc):
+        return "&thm=1"
+    return "&darkTheme=false"
+
+
+def same_time(a: str, b: str) -> bool:
+    """WOPI 時間戳是不是同一個時間（到毫秒；格式不同也算，例如 Euro-Office 只給三位小數）。讀不出來就逐字比。"""
+    def _p(x: str) -> Optional[int]:
+        try:
+            t = datetime.fromisoformat(x.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return int(t.timestamp() * 1000) if abs(t.timestamp()) < 1e11 else None
+    pa, pb = _p(a), _p(b)
+    if pa is None or pb is None:
+        return a.strip() == b.strip()
+    return pa == pb
+
+
+CONFLICT_LABEL = "編輯衝突"
+
+
+def conflict_name(name: str, ext: str, n: int = 1) -> str:
+    """離開時存檔晚了一步的那份另存的名字：「報告.docx」→「報告 (編輯衝突).docx」、第二份「報告 (編輯衝突 2).docx」。"""
+    base = name[:-len(ext)] if ext and name.lower().endswith(ext.lower()) else name
+    suffix = f" ({CONFLICT_LABEL}{' ' + str(n) if n > 1 else ''})"
+    return base[:200 - len(suffix) - len(ext)].rstrip() + suffix + ext
 
 
 # --------------------------------------------------------------------------- #
@@ -804,6 +883,203 @@ def choose(key: str, uid: int, ext: str, mode: str) -> tuple[dict, Discovery]:
         raise OfficeEditorError("NO_AVAILABLE_SERVER", 503)
 
 
+# --------------------------------------------------------------------------- #
+# 編輯工作階段：誰在編輯什麼、強制中止（使用者 2026-12-11：要讓使用者馬上知道）
+# --------------------------------------------------------------------------- #
+
+#: 管理員按下強制中止後，給使用者的頁面多久時間先存檔再關（使用者那頁每 3 秒問一次狀態）
+TERMINATE_GRACE = 20.0
+#: 使用者那頁多久沒來問狀態，就當作頁面已經關了（清單上標「已離開」）
+PAGE_GONE_AFTER = 30.0
+SID_RE = re.compile(r"^[0-9a-f]{24}$")
+
+_sessions: dict[str, dict] = {}
+_sess_guard = threading.Lock()
+
+
+def _revoked_path() -> Path:
+    from ..config import settings
+    return settings.data_dir / "office_editor_revoked.json"
+
+
+def _load_revoked() -> dict[str, list]:
+    """強制中止的工作階段：sid → [權杖到期時間, 從什麼時候起無效]。存檔：服務重啟之後收回的權杖照樣無效
+    （按下中止那一刻就寫，不等使用者那頁回報 —— 那頁可能已經關了）。"""
+    p = _revoked_path()
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except Exception:                               # noqa: BLE001 —— 讀不出來就當空的（權杖最多幾小時就自己到期）
+        log.warning("office_editor_revoked.json 讀不出來", exc_info=True)
+        raw = {}
+    now = time.time()
+    out = {}
+    for k, v in (raw.items() if isinstance(raw, dict) else []):
+        try:
+            exp, at = (int(v[0]), float(v[1])) if isinstance(v, list) else (int(v), 0.0)
+        except (TypeError, ValueError, IndexError):
+            continue
+        if isinstance(k, str) and SID_RE.match(k) and exp > now:
+            out[k] = [exp, at]
+    return out
+
+
+_revoked: Optional[dict[str, list]] = None
+
+
+def _revoke(sid: str, exp: int, at: Optional[float] = None) -> None:
+    """記下「這個工作階段從 at 起無效」（at 不給＝現在）。已經記過、而且比較早生效的就不往後延。"""
+    global _revoked
+    when = time.time() if at is None else float(at)
+    with _sess_guard:
+        if _revoked is None:
+            _revoked = _load_revoked()
+        old = _revoked.get(sid)
+        _revoked[sid] = [int(exp), min(when, old[1]) if old else when]
+        now = time.time()
+        _revoked = {k: v for k, v in _revoked.items() if v[0] > now}
+        atomic_json.write_json(_revoked_path(), _revoked, mode=0o600)
+
+
+#: 「關閉後才存」的伺服器（NCODS）：使用者那頁關掉編輯器之後，伺服器還要幾秒～約一分鐘才把內容存回來，
+#: 強制中止時權杖要多留這麼久，不然那一次存檔會被擋掉（內容只剩在伺服器上）
+EXIT_SAVE_GRACE = 120.0
+
+
+def new_session(user_id: int, label: str, key: str, file_name: str, srv: dict, mode: str, exp_ms: int,
+                save_on_close: bool = False) -> str:
+    sid = secrets.token_hex(12)
+    now = time.time()
+    with _sess_guard:
+        _sessions[sid] = {"sid": sid, "user_id": int(user_id), "user": label, "key": key, "file": file_name[:200],
+                          "server_id": srv["id"], "server": srv["name"], "kind": srv["kind"], "mode": mode,
+                          "opened_at": now, "last_wopi": 0.0, "page_seen": now, "state": "active",
+                          "deadline": 0.0, "by": "", "saved": None, "exp": int(exp_ms // 1000),
+                          "save_on_close": bool(save_on_close)}
+        # 不讓它無限長大：權杖到期的、關掉很久的丟掉
+        for k in [k for k, v in _sessions.items() if v["exp"] < now or v["state"] in ("closed",) and now - v["page_seen"] > 3600]:
+            _sessions.pop(k, None)
+    return sid
+
+
+def _state(v: dict, now: float) -> str:
+    if v["state"] == "terminating" and now >= v["deadline"]:
+        return "terminated"
+    return v["state"]
+
+
+def session_revoked(sid: str) -> bool:
+    """WOPI 每一次都問：這個權杖的工作階段被中止了沒（中止中的寬限期內還算有效，讓使用者那頁先存檔）。"""
+    global _revoked
+    if not sid:
+        return False
+    now = time.time()
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is not None and _state(v, now) == "terminated" and not v["save_on_close"]:
+            return True                              # 關閉後才存的：照下面記的生效時間（多留存檔的時間）
+        if _revoked is None:
+            _revoked = _load_revoked()
+        r = _revoked.get(sid)
+        return bool(r) and now >= r[1]
+
+
+def touch_session(sid: str) -> None:
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is not None:
+            v["last_wopi"] = time.time()
+
+
+def page_poll(sid: str, user_id: int) -> Optional[dict]:
+    """使用者那頁每 3 秒來問一次：回狀態（不是這個人的 → None）。順便記「頁面還開著」。"""
+    now = time.time()
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is None or v["user_id"] != int(user_id):
+            return None
+        v["page_seen"] = now
+        st = _state(v, now)
+        if st == "terminated" and v["state"] != "terminated":
+            v["state"] = "terminated"
+            done = True
+        else:
+            done = False
+        out = {"state": st, "by": v["by"], "server": v["server"]}
+    if done:
+        _revoke(sid, v["exp"], at=now + (EXIT_SAVE_GRACE if v["save_on_close"] else 0.0))
+    return out
+
+
+def page_ack(sid: str, user_id: int, saved: bool) -> bool:
+    """使用者那頁收到中止通知、存好檔（或存不了）之後回報：立刻收回權杖。"""
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is None or v["user_id"] != int(user_id) or v["state"] not in ("terminating", "terminated"):
+            return False
+        v["state"] = "terminated"
+        v["saved"] = bool(saved)
+        exp = v["exp"]
+        # 關閉後才存的伺服器：編輯畫面剛關，存檔還在路上 —— 多留一段時間給那一次存檔
+        later = EXIT_SAVE_GRACE if v["save_on_close"] else 0.0
+    _revoke(sid, exp, at=time.time() + later)
+    return True
+
+
+def page_close(sid: str, user_id: int) -> bool:
+    """使用者自己關掉編輯畫面。"""
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is None or v["user_id"] != int(user_id):
+            return False
+        if v["state"] == "active":
+            v["state"] = "closed"
+        v["page_seen"] = time.time()
+        return True
+
+
+def terminate(sid: str, by: str) -> Optional[dict]:
+    """管理員強制中止：先標「中止中」，使用者那頁 3 秒內收到、先存檔再關；寬限期過了權杖一律無效。"""
+    now = time.time()
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is None or v["state"] not in ("active",):
+            return None
+        v["state"] = "terminating"
+        v["deadline"] = now + TERMINATE_GRACE
+        v["by"] = by[:120]
+        out = dict(v)
+    # 先寫進檔案：寬限期一到，就算服務重啟、沒人回報也無效（關閉後才存的伺服器再多留存檔的時間）
+    _revoke(sid, out["exp"], at=out["deadline"] + (EXIT_SAVE_GRACE if out["save_on_close"] else 0.0))
+    return out
+
+
+def terminate_server(server_id: str, by: str) -> list[dict]:
+    with _sess_guard:
+        sids = [k for k, v in _sessions.items() if v["server_id"] == server_id and v["state"] == "active"]
+    return [x for x in (terminate(k, by) for k in sids) if x]
+
+
+def list_sessions() -> list[dict]:
+    """管理頁「正在編輯」：還沒關、權杖還沒到期的（頁面離開超過 PAGE_GONE_AFTER 的標「已離開」）。"""
+    now = time.time()
+    out = []
+    with _sess_guard:
+        for v in _sessions.values():
+            st = _state(v, now)
+            if v["exp"] < now or st == "closed":
+                continue
+            if st == "terminated" and now - max(v["deadline"], v["page_seen"]) > 600:
+                continue
+            row = {k: v[k] for k in ("sid", "user", "file", "server", "kind", "mode", "opened_at", "last_wopi", "by", "saved",
+                                     "save_on_close")}
+            row["state"] = st
+            row["page_open"] = now - v["page_seen"] <= PAGE_GONE_AFTER
+            row["locked"] = bool(get_lock(v["key"])) and lock_server(v["key"]) == v["server_id"]
+            out.append(row)
+    out.sort(key=lambda r: r["opened_at"], reverse=True)
+    return out
+
+
 def status() -> list[dict]:
     """管理頁用：每台的健康狀態與目前開著幾份。"""
     per_srv, _ = open_counts()
@@ -821,6 +1097,10 @@ def reset_for_tests() -> None:
         _health.clear()
         _bindings.clear()
         _file_locks.clear()
+    global _revoked
+    with _sess_guard:
+        _sessions.clear()
+        _revoked = None
 
 
 def frame_origins() -> list[str]:

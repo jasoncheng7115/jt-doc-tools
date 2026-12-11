@@ -1228,5 +1228,15 @@
   "（清單順序＝優先順序，每台": " (list order = priority; each server ",
   "必填，沒填這台的讀寫一律拒絕）、": " is required; without it every read and write from that server is refused), ",
   "另外回每台的": " also returns each server's ",
-  "：目前開著幾份）。": ": documents currently open)."
+  "：目前開著幾份）。": ": documents currently open).",
+  "在瀏覽器裡用網頁 Office 伺服器（Collabora Online / OxOOL / NCODS）開工作區的辦公文件（Beta，管理員啟用後才可用；要啟用登入）。": "Open workspace Office documents in the browser through a web Office server (Collabora Online / OxOOL / NCODS) (Beta; available once an administrator enables it; requires sign-in).",
+  "；舊格式能不能編輯看伺服器）。": "; whether the legacy formats can be edited depends on the server).",
+  "回 <code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code>。要自己嵌入時，用表單 POST <code>access_token</code>、<code>access_token_ttl</code> 到 <code>action_url</code>（target 指向 iframe），不要把權杖放進網址。 <code>save_on_close</code> 為 <code>true</code>（NCODS）時，伺服器要等最後一位編輯者關閉文件後才存回工作區，畫面不會收到「已存檔」。": "Returns <code>{action_url, access_token, access_token_ttl, session, save_on_close, server, file}</code>. To embed it yourself, POST <code>access_token</code> and <code>access_token_ttl</code> as a form to <code>action_url</code> (with an iframe as the target); never put the token in the URL. When <code>save_on_close</code> is <code>true</code> (NCODS), the server saves to the workspace only after the last editor has closed the document, and the page gets no \"saved\" message.",
+  "編輯畫面開著時，每幾秒 <code>GET api/session/{session}</code> 問一次狀態（只能問自己的，別人的回 404）：<code>state</code> 為 <code>terminating</code>（管理員強制中止，請先存檔再關閉）或 <code>terminated</code>。存好之後 <code>POST …/ack</code>（JSON <code>{saved}</code>），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 <code>POST …/close</code>。": "While the editor is open, poll <code>GET api/session/{session}</code> every few seconds (only your own; others return 404): <code>state</code> is <code>terminating</code> (an administrator force-stopped it; save, then close) or <code>terminated</code>. After saving, <code>POST …/ack</code> (JSON <code>{saved}</code>) and the token stops working at once (NCODS keeps it 2 more minutes for the save after closing); when you close the editor yourself, <code>POST …/close</code>.",
+  "是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（": " is the allow setting to add on the server: for COOL / OxOOL a line in alias_groups (",
+  "），NCODS 是 ipfilter 的一條規則（": "), for NCODS an ipfilter rule (",
+  "表示選的類型跟伺服器實際的不符。": " when the chosen type does not match the actual server.",
+  "回正在編輯的文件（": " returns the documents being edited (",
+  "（一份）或": " (one document) or ",
+  "（整台），強制中止並記稽核。": " (a whole server), force-stops them and records it in the audit log."
 }

@@ -5,11 +5,23 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (993 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (994 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.65] - 2026-12-11
+
+### Added
+
+- Office Editor: the settings page lists who is editing which file, on which server, for how long and when it last read or wrote. An administrator can force-stop one document or every document on a server: the user's screen shows a red notice within 3 seconds, saves and closes, and the document's token stops working afterwards (also after a service restart). Forced stops are audited.
+- The Office Editor supports Nextcloud Office Document Server (NCODS, built from Euro-Office DocumentServer): a new server type, "Test connection" shows its ipfilter rule and warns when the type does not match the server. NCODS saves to the workspace only after the last editor has closed the document, and the editor says so; if the workspace got a newer version meanwhile, the edit is kept as a separate file "name (`編輯衝突`)" instead of overwriting it. The one-line installer `install-office.sh` gains `--kind ncods` (Docker, Ubuntu 24.04).
+- The workspace and the Office Editor accept legacy Office files (DOC / XLS / PPT), recognised by their content; password-protected Office files and other compound files are refused. Whether they can be edited depends on the web Office server (NCODS views them only).
+
+### Changed
+
+- The Office Editor's maximise button now reads "Maximize / Exit maximize" (the old "Restore" looked like undo).
 
 ## [1.17.64] - 2026-12-10
 

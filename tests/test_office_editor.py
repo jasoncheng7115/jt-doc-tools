@@ -506,3 +506,286 @@ def test_a_down_server_is_not_retried_until_the_health_ttl(two, monkeypatch):
     calls.clear()
     assert _server_of(_open(e["cb"], e["bfid"])) == OFFICE_B
     assert OFFICE not in calls, ("剛標成掛了的伺服器又被連了一次", calls)
+
+
+# --------------------------------------------------------------------------- 正在編輯 / 強制中止（2026-12-11 使用者：要讓使用者馬上知道）
+
+def _open_sid(e, who="a", mode="edit"):
+    r = _open(e["c" + who], e["fid" if who == "a" else "bfid"], mode)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    src = parse_qs(urlsplit(d["action_url"]).query)["WOPISrc"][0]
+    return d["session"], d["access_token"], src
+
+
+def test_admin_sees_who_is_editing_what(oe_env):
+    e = oe_env
+    sid, _tok, _src = _open_sid(e)
+    rows = e["admin"].get("/admin/office-editor/api/sessions").json()["sessions"]
+    row = next(x for x in rows if x["sid"] == sid)
+    assert row["file"] == "合約草稿.docx" and row["user"].startswith("oe-alice") and row["mode"] == "edit"
+    assert row["server"] == "COOL" and row["kind"] == "cool" and row["state"] == "active" and row["page_open"] is True
+    # 一般使用者叫不到管理端
+    assert e["ca"].get("/admin/office-editor/api/sessions").status_code in (302, 401, 403)
+    assert e["ca"].post("/admin/office-editor/api/sessions/terminate", json={"sid": sid}).status_code in (302, 401, 403)
+
+
+def test_session_endpoints_only_for_the_owner(oe_env):
+    e = oe_env
+    sid, _tok, _src = _open_sid(e)
+    base = f"/tools/office-editor/api/session/{sid}"
+    assert e["cb"].get(base).status_code == 404
+    assert e["cb"].post(base + "/ack", json={"saved": True}).status_code == 404
+    assert e["cb"].post(base + "/close").status_code == 404
+    assert e["ca"].get(base).json()["state"] == "active"
+    assert e["ca"].get("/tools/office-editor/api/session/not-a-sid").status_code == 404
+
+
+def test_terminate_notifies_then_revokes(oe_env):
+    e = oe_env
+    sid, tok, src = _open_sid(e)
+    r = e["admin"].post("/admin/office-editor/api/sessions/terminate", json={"sid": sid})
+    assert r.status_code == 200 and r.json()["terminated"] == 1
+    st = e["ca"].get(f"/tools/office-editor/api/session/{sid}").json()
+    assert st["state"] == "terminating" and st["by"]
+    # 寬限期內還能存（使用者那頁正在存檔）
+    assert _call(e, "POST", src, tok, "/contents", headers={"X-WOPI-Override": "PUT"}, data=_docx("last")).status_code == 200
+    # 使用者那頁回報存好 → 立刻收回
+    assert e["ca"].post(f"/tools/office-editor/api/session/{sid}/ack", json={"saved": True}).status_code == 200
+    assert _call(e, "GET", src, tok).status_code == 401
+    rows = e["admin"].get("/admin/office-editor/api/sessions").json()["sessions"]
+    assert next(x for x in rows if x["sid"] == sid)["state"] == "terminated"
+    # 重新打開是新的工作階段，不受影響
+    _sid2, tok2, src2 = _open_sid(e)
+    assert _call(e, "GET", src2, tok2).status_code == 200
+    from app.core import audit_db
+    for _ in range(50):
+        if audit_db.conn().execute("SELECT 1 FROM audit_events WHERE event_type='office_editor_settings' "
+                                   "AND details_json LIKE '%terminate%'").fetchone():
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("強制中止要記稽核")
+
+
+def test_terminate_revokes_after_the_grace_even_without_the_page(oe_env):
+    """使用者那頁已經關了（沒人回報）：寬限期一過權杖照樣失效，而且服務重啟之後還是無效。"""
+    e = oe_env
+    oe = e["oe"]
+    sid, tok, src = _open_sid(e)
+    assert oe.terminate(sid, "admin@local") is not None
+    # 模擬「寬限期已過、使用者那頁早就關了、服務也重啟了」：記憶體清掉、只剩按下中止時寫的檔案
+    with oe._sess_guard:
+        oe._revoked[sid][1] = time.time() - 1
+        oe.atomic_json.write_json(oe._revoked_path(), oe._revoked)
+        oe._sessions.clear()
+        oe._revoked = None
+    assert _call(e, "GET", src, tok).status_code == 401, "收回的權杖要撐過服務重啟（沒人回報也一樣）"
+
+
+def test_terminate_a_whole_server_and_close_removes_from_list(oe_env):
+    e = oe_env
+    sid_a, _t, _s = _open_sid(e)
+    sid_b, _t2, _s2 = _open_sid(e, who="b")
+    srv = e["oe"].get()["servers"][0]
+    r = e["admin"].post("/admin/office-editor/api/sessions/terminate", json={"server_id": srv["id"]})
+    assert r.json()["terminated"] == 2
+    sid_c, _t3, _s3 = _open_sid(e)
+    assert e["ca"].post(f"/tools/office-editor/api/session/{sid_c}/close").status_code == 200
+    rows = {x["sid"] for x in e["admin"].get("/admin/office-editor/api/sessions").json()["sessions"]}
+    assert sid_c not in rows and sid_a in rows and sid_b in rows
+
+
+# --------------------------------------------------------------------------- NCODS（Euro-Office，v1.17.65）
+# 參考 jt-zbr-doc 對 NCODS 9.3.8 的實測：discovery 的 urlsrc 在 /hosting/wopi/ 底下、結尾 `?&`；淺色用 thm=1；
+# 唯讀要 UserCanWrite=true＋ReadOnly=true；只在最後一位編輯者關閉後才存；離開時存檔晚了一步 → 另存一份。
+
+EO = "https://nc.example.com"
+
+
+def _eo_disc(e, family="eo"):
+    oe = e["oe"]
+    acts = {}
+    for x in oe.EDIT_EXTS:
+        app = {".xlsx": "cell", ".xls": "cell", ".ods": "cell", ".pptx": "slide", ".ppt": "slide", ".odp": "slide"}.get(x, "word")
+        acts[x] = {"view": f"{EO}/hosting/wopi/{app}/view?<rs=DC_LLCC&>&"}
+        if x not in (".doc", ".xls", ".ppt"):                 # 舊格式在 NCODS 只能檢視
+            acts[x]["edit"] = f"{EO}/hosting/wopi/{app}/edit?&"
+    return oe.Discovery(actions=acts, keys=[e["key"].public_key(), e["old"].public_key()],
+                        fetched_at=time.time(), family=family)
+
+
+def _ws_list(ws, ukey):
+    base = ws._root() / ukey
+    return [m for m in (ws._read_meta(d) for d in base.iterdir() if d.is_dir()) if m]
+
+
+@pytest.fixture
+def eo_env(oe_env, monkeypatch):
+    e = oe_env
+    oe = e["oe"]
+    disc = _eo_disc(e)
+    monkeypatch.setattr(oe, "fetch_discovery", lambda srv, force=False: disc)
+    oe.save({"enabled": True, "servers": [{"name": "NCODS", "kind": "ncods", "url": EO, "allowed_ips": [SRV_NET]}],
+             "wopi_base": BASE})
+    return e
+
+
+def test_discovery_family_is_read_from_the_urlsrc_path():
+    from app.core import office_editor as oe
+    eo = oe.parse_discovery(f'<wopi-discovery><net-zone><app name="Word"><action ext="docx" name="edit" '
+                            f'urlsrc="{EO}/hosting/wopi/word/edit?&amp;&lt;rs=DC_LLCC&amp;&gt;"/></app></net-zone>'
+                            f'</wopi-discovery>'.encode())
+    cool = oe.parse_discovery(f'<wopi-discovery><net-zone><app name="writer"><action ext="docx" name="edit" '
+                              f'urlsrc="{OFFICE}/browser/abc/cool.html?"/></app></net-zone></wopi-discovery>'.encode())
+    assert eo.family == "eo" and cool.family == ""
+    u = oe.action_url(eo.actions[".docx"]["edit"], f"{BASE}/wopi/files/u1-" + "a" * 32)
+    assert "?&" not in u and "&&" not in u and "<" not in u and "/hosting/wopi/word/edit?WOPISrc=" in u
+
+
+def test_ncods_open_light_theme_and_save_on_close(eo_env):
+    e = eo_env
+    r = _open(e["ca"], e["fid"])
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["save_on_close"] is True
+    assert d["action_url"].endswith("&thm=1") and "darkTheme" not in d["action_url"], "NCODS 的淺色參數是 thm=1"
+    rows = e["admin"].get("/admin/office-editor/api/sessions").json()["sessions"]
+    assert next(x for x in rows if x["sid"] == d["session"])["save_on_close"] is True
+    page = e["ca"].get("/tools/office-editor/").text
+    assert "關閉編輯畫面後才會存回工作區" in page and "d.save_on_close" in page, "編輯頁要提示關閉後才存"
+
+
+def test_ncods_view_says_can_write_but_stays_read_only(eo_env):
+    e = eo_env
+    tok, src = _grant(e, mode="view")
+    info = _call(e, "GET", src, tok).json()
+    assert info["UserCanWrite"] is True and info["ReadOnly"] is True, "NCODS 唯讀要這樣說，不然跳「檔案被鎖住」"
+    # 只是顯示：唯讀權杖照樣寫不進去
+    assert _call(e, "POST", src, tok, "/contents", headers={"X-WOPI-Override": "PUT"}, data=_docx("x")).status_code == 401
+    assert _call(e, "POST", src, tok, headers={"X-WOPI-Override": "LOCK", "X-WOPI-Lock": "L"}).status_code == 401
+    tok, src = _grant(e, mode="edit")
+    info = _call(e, "GET", src, tok).json()
+    assert info["UserCanWrite"] is True and info["ReadOnly"] is False
+
+
+def test_kind_ncods_on_a_non_euro_office_server_behaves_normally(oe_env, monkeypatch):
+    """類型選了 ncods、伺服器其實不是 Euro-Office：不套 NCODS 的特殊行為（唯讀照樣說不能寫、主題用 darkTheme）。"""
+    e = oe_env
+    oe = e["oe"]
+    disc = _eo_disc(e, family="")
+    monkeypatch.setattr(oe, "fetch_discovery", lambda srv, force=False: disc)
+    oe.save({"enabled": True, "servers": [{"name": "X", "kind": "ncods", "url": EO, "allowed_ips": [SRV_NET]}],
+             "wopi_base": BASE})
+    d = _open(e["ca"], e["fid"], "view").json()
+    assert d["save_on_close"] is False and d["action_url"].endswith("&darkTheme=false")
+    src = parse_qs(urlsplit(d["action_url"]).query)["WOPISrc"][0]
+    assert _call(e, "GET", src, d["access_token"]).json()["UserCanWrite"] is False
+
+
+def test_ncods_legacy_formats_are_view_only(eo_env):
+    oe = eo_env["oe"]
+    srv = oe.get()["servers"][0]
+    disc = oe.fetch_discovery(srv)
+    assert oe._supports(disc, ".doc", "view") and not oe._supports(disc, ".doc", "edit")
+    with pytest.raises(oe.OfficeEditorError):
+        oe.choose(oe.file_key(eo_env["a"], "c" * 32), eo_env["a"], ".doc", "edit")
+
+
+def test_ncods_exit_save_after_a_newer_version_becomes_a_copy(eo_env):
+    e = eo_env
+    oe, ws = e["oe"], e["ws"]
+    tok, src = _grant(e)
+    ukey = f"u{e['a']}"
+    path = ws._root() / ukey / e["fid"] / "file.docx"
+    old_ts = oe.iso_mtime(path)
+    time.sleep(0.01)
+    ws.replace_content_for_key(ukey, e["fid"], _docx("newer"))      # 編輯中，別的地方先存了較新的版本
+    put = {"X-WOPI-Override": "PUT", "X-LOOL-WOPI-Timestamp": old_ts}
+    # 一般存檔（不是離開時）：照 COOL 的方式回 1010
+    r = _call(e, "POST", src, tok, "/contents", headers=put, data=_docx("mine"))
+    assert r.status_code == 409 and r.json()["LOOLStatusCode"] == 1010
+    r = _call(e, "POST", src, tok, "/contents", headers={**put, "X-LOOL-WOPI-IsExitSave": "true"}, data=_docx("mine"))
+    assert r.status_code == 200, r.text
+    assert b"newer" in zipfile.ZipFile(path).read("word/document.xml"), "較新的版本不可以被蓋掉"
+    copies = [m for m in _ws_list(ws, ukey) if m["name"] == "合約草稿 (編輯衝突).docx"]
+    assert len(copies) == 1, [m["name"] for m in _ws_list(ws, ukey)]
+    cp = ws._root() / ukey / copies[0]["file_id"] / "file.docx"
+    assert b"mine" in zipfile.ZipFile(cp).read("word/document.xml")
+
+
+def test_cool_exit_save_conflict_is_not_copied(oe_env):
+    """不是 NCODS 的伺服器：離開時存檔衝突照樣回 1010，不另存（COOL / OxOOL 會自己問使用者）。"""
+    e = oe_env
+    oe, ws = e["oe"], e["ws"]
+    tok, src = _grant(e)
+    ukey = f"u{e['a']}"
+    n = len(_ws_list(ws, ukey))
+    r = _call(e, "POST", src, tok, "/contents", data=_docx("mine"),
+              headers={"X-WOPI-Override": "PUT", "X-COOL-WOPI-Timestamp": "2000-01-01T00:00:00.000Z",
+                       "X-COOL-WOPI-IsExitSave": "true"})
+    assert r.status_code == 409 and len(_ws_list(ws, ukey)) == n
+    del oe
+
+
+def test_ncods_terminate_leaves_time_for_the_exit_save(eo_env):
+    """強制中止 NCODS 的文件：使用者那頁關掉編輯器之後，伺服器才會存 —— 權杖要再撐一段時間，之後一樣失效。"""
+    e = eo_env
+    oe = e["oe"]
+    sid, tok, src = _open_sid(e)
+    assert e["admin"].post("/admin/office-editor/api/sessions/terminate", json={"sid": sid}).json()["terminated"] == 1
+    assert e["ca"].post(f"/tools/office-editor/api/session/{sid}/ack", json={"saved": False}).status_code == 200
+    r = _call(e, "POST", src, tok, "/contents", headers={"X-WOPI-Override": "PUT"}, data=_docx("exit"))
+    assert r.status_code == 200, "關閉後的那一次存檔要收得到"
+    with oe._sess_guard:
+        oe._revoked[sid][1] = time.time() - 1                    # 存檔的時間過了
+    assert _call(e, "GET", src, tok).status_code == 401
+
+
+def test_file_keys_are_prefix_free():
+    """NCODS 用 WOPISrc 最後一段當文件代號、列印端點收「開頭相同」的代號：我們的代號不可以互為前綴。"""
+    import secrets as _s
+    from app.core import office_editor as oe
+    keys = {oe.file_key(u, _s.token_hex(16)) for u in (1, 2, 12, 123, 1234567890) for _ in range(20)}
+    keys |= {oe.file_key(1, "a" * 32), oe.file_key(11, "a" * 32), oe.file_key(1, "a" * 31 + "b")}
+    for k in keys:
+        assert oe.FILE_KEY_RE.match(k)
+        assert not any(o != k and o.startswith(k) for o in keys), k
+
+
+def test_same_time_and_conflict_name():
+    from app.core import office_editor as oe
+    assert oe.same_time("2026-12-11T01:02:03.456789Z", "2026-12-11T01:02:03.456Z")
+    assert not oe.same_time("2026-12-11T01:02:03.456Z", "2026-12-11T01:02:03.457Z")
+    assert not oe.same_time("not-a-time", "2026-12-11T01:02:03.456Z")
+    assert oe.same_time("x", "x")
+    assert oe.conflict_name("報告.docx", ".docx") == "報告 (編輯衝突).docx"
+    assert oe.conflict_name("報告", ".docx") == "報告 (編輯衝突).docx"
+    assert oe.conflict_name("報告.docx", ".docx", 2) == "報告 (編輯衝突 2).docx"
+    assert len(oe.conflict_name("長" * 400 + ".docx", ".docx")) <= 200
+
+
+def test_admin_test_gives_the_ncods_allow_rule(eo_env, monkeypatch):
+    e = eo_env
+    oe = e["oe"]
+    monkeypatch.setattr(oe, "capabilities", lambda srv: {})
+    d = e["admin"].post("/admin/office-editor/api/test", json={"name": "n", "kind": "ncods", "url": EO}).json()
+    assert d["snippet_kind"] == "ncods" and json.loads(d["alias_snippet"]) == {"address": "doc.example.com", "allowed": True}
+    assert d["kind_mismatch"] is False and d["family"] == "eo" and ".doc" in d["view_only"] and ".docx" in d["edit"]
+    d = e["admin"].post("/admin/office-editor/api/test", json={"name": "n", "kind": "cool", "url": EO}).json()
+    assert d["kind_mismatch"] is True and d["snippet_kind"] == "wsd" and "<group>" in d["alias_snippet"]
+
+
+def test_token_is_never_posted_to_another_origin(oe_env, monkeypatch):
+    """discovery 的編輯網址跟設定的伺服器不同源（NCODS 沒設 wopi.host、或被竄改）：不發權杖、不開。"""
+    e = oe_env
+    oe = e["oe"]
+    bad = oe.Discovery(actions={x: {"edit": "https://evil.example.net/browser/cool.html?", "view": "https://evil.example.net/v?"}
+                                for x in oe.EDIT_EXTS}, keys=[e["key"].public_key()], fetched_at=time.time())
+    monkeypatch.setattr(oe, "fetch_discovery", lambda srv, force=False: bad)
+    r = _open(e["ca"], e["fid"])
+    assert r.status_code == 502 and r.json()["code"] == "SERVER_ORIGIN" and "access_token" not in r.json()
+    assert oe.same_origin("https://office.example.com:443/x?", "https://office.example.com")
+    assert oe.same_origin("http://192.0.2.5:9980/hosting/wopi/word/edit?", "http://192.0.2.5:9980")
+    assert not oe.same_origin("http://192.0.2.5:9981/x", "http://192.0.2.5:9980")
+    assert not oe.same_origin("http://office.example.com/x", "https://office.example.com")

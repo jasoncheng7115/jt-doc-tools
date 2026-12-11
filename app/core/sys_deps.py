@@ -992,8 +992,8 @@ _DEPS = [
         "key": "office-editor",
         "label": "網頁 Office 伺服器（辦公文件編輯器）",
         "category": "文書處理",
-        "impact": "選用。辦公文件編輯器在瀏覽器裡編輯工作區文件時用的 Collabora Online（COOL）/ OxOffice Online（OxOOL），裝在另一台 Linux。沒設定只是那支工具不能用，其他功能不受影響。",
-        "impact_en": "Optional. The Collabora Online (COOL) / OxOffice Online (OxOOL) server the Office Editor uses to edit workspace documents in the browser, installed on a separate Linux host. Without it only that tool is unavailable.",
+        "impact": "選用。辦公文件編輯器在瀏覽器裡編輯工作區文件時用的 Collabora Online（COOL）/ OxOffice Online（OxOOL）/ Nextcloud Office Document Server（NCODS），裝在另一台 Linux。沒設定只是那支工具不能用，其他功能不受影響。",
+        "impact_en": "Optional. The Collabora Online (COOL) / OxOffice Online (OxOOL) / Nextcloud Office Document Server (NCODS) server the Office Editor uses to edit workspace documents in the browser, installed on a separate Linux host. Without it only that tool is unavailable.",
         "soft": True,
         "probe": _probe_office_editor,
         "install_cmd": {
