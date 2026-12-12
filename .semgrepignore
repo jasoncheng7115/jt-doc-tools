@@ -1,0 +1,15 @@
+# Semgrep：不掃的路徑（說明見 SECURITY.md「原碼掃描範圍」）
+# 測試程式（刻意放假帳密、假權杖與攻擊字串）
+tests/
+# 第三方元件（由 SBOM / Dependabot 檢查）
+static/vendor/
+# 由原始檔產生的
+paper-backup-offline/
+docs/
+# 開發與發版工具（服務不會載入）
+tools/
+scripts/
+build-*.py
+docker-gpu-excl.py
+# 二進位檔
+packaging/windows/*.exe

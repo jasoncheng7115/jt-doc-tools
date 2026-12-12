@@ -6,6 +6,12 @@
 
 ---
 
+## [1.17.68] - 2026-12-12
+
+### 新增
+
+- 原碼掃描範圍：`SECURITY.md` 新增「原碼掃描範圍」一節，列出請第三方做原碼檢測時要掃與要排除的路徑（測試、第三方元件、產生的檔、開發工具、說明網站、二進位檔）與原因；並附上各工具的設定檔：`sonar-project.properties`（SonarQube / SonarCloud）、`.semgrepignore`（Semgrep）、`.snyk`（Snyk Code）、`pyproject.toml` 的 `[tool.bandit]`（Bandit）、`.gitattributes`（第三方與產生的檔）。
+
 ## [1.17.67] - 2026-12-12
 
 ### 修正

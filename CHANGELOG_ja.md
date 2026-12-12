@@ -5,12 +5,18 @@
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従い、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
 > **収録の範囲。** 本プロジェクトの主要言語は繁体字中国語で、
-> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（996 リリース）。
+> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（997 リリース）。
 > この日本語のファイルは**直近のリリース**をまとめたもので、何が変わったか、
 > アップグレードすべきかを判断できる程度の内容です。それより古いものは
 > 中国語のファイルをご覧ください。
 
 ---
+
+## [1.17.68] - 2026-12-12
+
+### 追加
+
+- ソースコードスキャンの範囲：`SECURITY.md` に「ソースコードスキャンの範囲」の節を追加し、第三者にソースコード検査（SAST）を依頼する際にスキャンする／除外するパス（テスト、サードパーティ、生成ファイル、開発ツール、紹介サイト、バイナリ）とその理由を記載しました。各ツールの設定ファイルも用意しています：`sonar-project.properties`（SonarQube / SonarCloud）、`.semgrepignore`（Semgrep）、`.snyk`（Snyk Code）、`pyproject.toml` の `[tool.bandit]`（Bandit）、`.gitattributes`（サードパーティと生成ファイル）。
 
 ## [1.17.67] - 2026-12-12
 

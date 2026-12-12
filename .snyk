@@ -1,0 +1,13 @@
+# Snyk Code：不掃的路徑（說明見 SECURITY.md「原碼掃描範圍」）
+version: v1.25.0
+exclude:
+  global:
+    - tests/**
+    - static/vendor/**
+    - paper-backup-offline/**
+    - docs/**
+    - tools/**
+    - scripts/**
+    - build-*.py
+    - docker-gpu-excl.py
+    - packaging/windows/*.exe

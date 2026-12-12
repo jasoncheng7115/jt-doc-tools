@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (996 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (997 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.68] - 2026-12-12
+
+### Added
+
+- Source code scanning scope: `SECURITY.md` has a new section listing what a third-party SAST review should scan and exclude (tests, third-party libraries, generated files, development tools, the project website, binaries) and why, with ready-made settings for each tool: `sonar-project.properties` (SonarQube / SonarCloud), `.semgrepignore` (Semgrep), `.snyk` (Snyk Code), `[tool.bandit]` in `pyproject.toml` (Bandit) and `.gitattributes` (third-party and generated files).
 
 ## [1.17.67] - 2026-12-12
 

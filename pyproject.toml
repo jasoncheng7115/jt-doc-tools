@@ -1,6 +1,6 @@
 [project]
 name = "jt-doc-tools"
-version = "1.17.67"
+version = "1.17.68"
 description = "Jason Tools 文件工具箱 — 整合式 PDF / Office 文件處理平台"
 authors = [{ name = "Jason Cheng (Jason Tools)", email = "jason@jason.tools" }]
 requires-python = ">=3.11"
@@ -201,3 +201,7 @@ dev = [
     # numpy 給視覺 / 章面置中那幾支測試算像素用（本體不依賴它）
     "numpy>=2.0",
 ]
+
+# Bandit：不掃測試、第三方與開發工具（說明見 SECURITY.md「原碼掃描範圍」）
+[tool.bandit]
+exclude_dirs = ["tests", "static/vendor", "paper-backup-offline", "docs", "tools", "scripts", ".venv"]

@@ -17,6 +17,36 @@ We aim to acknowledge within 3 business days and to release a fix and publish a 
 within 7 days for confirmed issues. Only the latest release receives security fixes; please upgrade before reporting.
 Published advisories: <https://github.com/jasoncheng7115/jt-doc-tools/security/advisories>
 
+## 原碼掃描範圍
+
+請第三方做原碼檢測（SAST）時，**掃這些**：
+
+- `app/`：後端程式與頁面樣板（主體）
+- `static/js/`、`static/css/`：本專案的前端程式
+- `run.py`
+- 安裝與部署：`install.sh`、`install.ps1`、`install-office.sh`、`setup-python.cmd`、`packaging/windows/*.ps1`、`packaging/windows/*.nsi`、`Dockerfile`、`docker-compose.yml`
+- `.github/workflows/`
+
+**排除這些**：
+
+| 路徑 | 內容 | 排除原因 |
+|---|---|---|
+| `tests/` | 測試程式 | 不出貨；刻意放了假帳密、假權杖與攻擊字串來驗證防護，會造成大量誤報 |
+| `static/vendor/` | PDF.js、Fabric.js、marked、DOMPurify、jsQR、qrcode-generator、shamir-secret-sharing | 第三方元件（多為壓縮版），以 SBOM（`sbom.cdx.json`）與 Dependabot 做元件弱點檢查 |
+| `paper-backup-offline/` | 離線還原程式 | 由 `static/js/paper_backup/` 等原始檔產生，原始檔已在範圍內 |
+| `docs/` | 介紹網站（GitHub Pages） | 靜態說明網站，不在產品內 |
+| `tools/`、`scripts/`、`build-*.py`、`docker-gpu-excl.py` | 開發、發版、產生文件的工具 | 只在開發環境執行，服務不會載入 |
+| `packaging/windows/*.exe` | WinSW、NSSM | 第三方執行檔 |
+| `sbom.cdx.json`、`uv.lock`、`requirements.txt` | 相依清單 | 屬於元件弱點檢查（SCA） |
+
+各工具的設定檔已照這份清單放好：`sonar-project.properties`（SonarQube / SonarCloud）、`.semgrepignore`（Semgrep）、`.snyk`（Snyk Code）、`pyproject.toml` 的 `[tool.bandit]`（Bandit）、`.gitattributes`（GitHub 語言統計）、`.github/codeql/codeql-config.yml`（CodeQL）。Checkmarx、Fortify 等在工具端設定，照上表即可。
+
+### Source code scanning scope (English)
+
+Scan `app/`, `static/js/`, `static/css/`, `run.py`, the install and deployment scripts (`install.sh`, `install.ps1`, `install-office.sh`, `setup-python.cmd`, `packaging/windows/*.ps1`, `packaging/windows/*.nsi`, `Dockerfile`, `docker-compose.yml`) and `.github/workflows/`.
+Exclude `tests/` (test code with deliberate dummy credentials and attack strings), `static/vendor/` (third-party libraries, covered by the SBOM and Dependabot), `paper-backup-offline/` (generated), `docs/` (project website), `tools/`, `scripts/`, `build-*.py`, `docker-gpu-excl.py` (development tools, never loaded by the service), `packaging/windows/*.exe` (third-party binaries) and the dependency manifests.
+Ready-made settings: `sonar-project.properties`, `.semgrepignore`, `.snyk`, `[tool.bandit]` in `pyproject.toml`, `.gitattributes` and `.github/codeql/codeql-config.yml`.
+
 ## 設計原則
 
 1. **預設安全（secure by default）**：全新安裝預設 backend=off 為單機模式，但啟用認證後一律 `default-deny`（沒角色 = 看不到任何工具）。

@@ -6,3 +6,9 @@
 
 # Unix 腳本一律 LF
 *.sh   text eol=lf
+
+# 原碼掃描與 GitHub 語言統計：第三方、產生的、說明網站不算本專案原碼（說明見 SECURITY.md「原碼掃描範圍」）
+static/vendor/** linguist-vendored
+paper-backup-offline/** linguist-generated
+docs/** linguist-documentation
+packaging/windows/*.exe binary
