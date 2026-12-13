@@ -194,6 +194,15 @@
 <rect x="3" y="4" width="8" height="16" rx="1" /><rect x="13" y="4" width="8" height="16" rx="1" /><path d="M7 8h.01M7 12h.01M7 16h.01M17 8h.01M17 12h.01M17 16h.01" />
 {%- elif name == 'archive' -%}
 <rect x="3" y="3" width="18" height="4" rx="1" /><path d="M5 7v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7" /><path d="M10 12h4" />
+{%- elif name == 'history' -%}
+{# 版本歷史：逆時針箭頭＋時鐘 #}
+<path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M12 7v5l3 2" />
+{%- elif name == 'users' -%}
+{# 一起編輯的人：兩個人 #}
+<circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.6" /><path d="M16 14.2c2.8.4 5 2.8 5 5.8" />
+{%- elif name == 'share' -%}
+{# 工作區檔案分享：三個節點連線 #}
+<circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4" /><path d="M8.2 13.2l7.6 4.4" />
 {%- elif name == 'phone' -%}
 <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
 {%- elif name == 'smartphone' -%}

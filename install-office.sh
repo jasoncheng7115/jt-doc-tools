@@ -381,6 +381,31 @@ PY
   fi
 fi
 
+# OxOOL: a "jtdt" integration theme. jt-doc-tools sends theme=jtdt when the server's theme field is set,
+# and OxOOL (use_integration_theme, on by default) then loads browser/dist/jtdt/branding-*.css instead of the
+# defaults. Each file imports the default one, so nothing else changes; desktop / tablet add a rule that keeps
+# the other people's name labels visible while co-editing (OxOOL hides them after 3 seconds) and makes them
+# larger (9px -> 13px). The directory is not part of the oxool package, so upgrades leave it alone.
+THEME_DIR=/usr/share/oxool/browser/dist/jtdt
+if [ "${KIND}" = oxool ]; then
+  info "adding the jtdt theme (co-editing name labels stay visible): ${THEME_DIR}"
+  if [ "${DRY}" = 1 ]; then
+    echo "[dry-run] write ${THEME_DIR}/branding.css, branding-desktop.css, branding-tablet.css, branding-mobile.css"
+  else
+    LABEL_RULE='.leaflet-cursor-header{visibility:visible !important;height:auto !important;margin-top:-20px !important;padding:2px 6px !important;font-size:13px !important;line-height:16px !important;white-space:nowrap;border-radius:4px 4px 4px 0}'
+    mkdir -p "${THEME_DIR}"
+    for f in branding branding-desktop branding-tablet branding-mobile; do
+      {
+        echo "/* jt-doc-tools theme: the default ${f}.css, plus (desktop / tablet) co-editing name labels that stay visible */"
+        echo "@import url(\"../${f}.css\");"
+        case "${f}" in branding-desktop|branding-tablet) echo "${LABEL_RULE}" ;; esac
+      } > "${THEME_DIR}/${f}.css"
+    done
+    chmod 755 "${THEME_DIR}"
+    chmod 644 "${THEME_DIR}"/*.css
+  fi
+fi
+
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   info "restarting ${SVC}"
   run systemctl enable "${SVC}" >/dev/null 2>&1 || true
@@ -397,6 +422,9 @@ else
   info "no systemd here: start ${SVC} yourself"
 fi
 
+THEME_HINT=""
+[ "${KIND}" = oxool ] && THEME_HINT="
+    Theme (optional): jtdt  -- keeps the other people's name labels visible while co-editing"
 IPS="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.' | tr '\n' ' ' || true)"
 PATHS="/browser/, /hosting/, /cool/"
 [ "${KIND}" = oxool ] && PATHS="/browser/, /hosting/, /oxool/, /lool/"
@@ -426,7 +454,7 @@ cat <<EOF
       Allowed source IPs: the address jt-doc-tools sees for this server.
         This host's addresses: ${IPS:-unknown}
         (behind a reverse proxy it can be the proxy's address instead)
-    Then press "Test connection" and "Save".
+    Then press "Test connection" and "Save".${THEME_HINT}
  Config backup: ${CONF}.bak-*
 ========================================================================
 EOF

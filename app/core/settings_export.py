@@ -117,6 +117,10 @@ CATEGORIES: list[dict] = [
      "items": ["office_editor.json"],
      "desc": "網頁 Office 伺服器、回連網址、允許的來源 IP、權杖時效（權杖金鑰不備份，換機後自動產新的）",
      "default": True},
+    # 工作區檔案分享的管理員設定（v1.17.70）。誰分享了什麼（`workspace_shares.sqlite`）跟著工作區檔案走，不在這裡。
+    {"id": "workspace_share", "label": "工作區檔案分享", "kind": "files",
+     "items": ["workspace_share.json"],
+     "desc": "功能開關、分享到期上限、通知寫不寫檔名、到期前提醒", "default": True},
     {"id": "official_doc_sources", "label": "公文撰擬資料來源", "kind": "files",
      "items": ["official_doc_sources.json"],
      "desc": "公文範本與機關地址簿的下載網址與自訂來源（下載下來的資料不備份，還原後再按一次下載）",

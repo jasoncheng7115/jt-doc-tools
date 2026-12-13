@@ -71,6 +71,10 @@ MANAGED: tuple[dict, ...] = (
      "impact": "名片簿裡的人、歷史名片與互動紀錄、辨識批次遺失（名片圖在 business_cards 目錄，不受影響但對不上資料）",
      "impact_en": "people, card history and interaction records in card books, and recognition batches are lost "
                   "(the card images in business_cards remain but can no longer be matched)"},
+    {"file": "workspace_shares.sqlite", "label": "工作區檔案分享", "backup": True,
+     "impact": "工作區的分享設定遺失（檔案本身在各人的工作區，不受影響；擁有者要重新分享）",
+     "impact_en": "workspace sharing settings are lost (the files stay in each owner's workspace; "
+                  "owners have to share them again)"},
     {"file": "vat_db.sqlite", "label": "統編資料庫", "backup": False,
      "impact": "統一編號查詢失效；可從官方來源重新下載（檔案大，不納入備份）",
      "impact_en": "VAT lookup unavailable; re-downloadable from the official "

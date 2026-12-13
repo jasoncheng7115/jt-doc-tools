@@ -716,7 +716,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **603 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **609 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -883,6 +883,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_extract_text_download_filenames.py` | 擷取文字的下載：**寫檔名與讀檔名一定要是同一個值** |
 | `test_extract_text_glyph_repair.py` | 壞掉的文字對應表：擷取文字 / 字數統計 / 逐句翻譯也要能還原 |
 | `test_favicon_follows_the_logo.py` | 換 Logo 時 favicon 要一起變（使用者 2026-10-22） |
+| `test_file_versions.py` | 工作區檔案分享第三期：版本歷史與還原（v1.17.70；`app/core/file_versions.py`） |
 | `test_font_display_names.py` | 自訂上傳字型的顯示名稱 |
 | `test_format_terminology.py` | 格式用語要一致：「辦公文件」是統稱，「文書檔」是其中一類 |
 | `test_forwarded_proto.py` | `X-Forwarded-Proto` 的解析要全站一致 |
@@ -1019,6 +1020,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_mfp_report.py` | 事務機診斷報告的多種格式（txt / md / json / html / pdf） |
 | `test_mfp_scan_hold_merge.py` | 從事務機掃描：先暫存、預覽，接著掃多次，最後合成一份多頁 PDF |
 | `test_mfp_scan_page_browser.py` | 從事務機掃描、共用事務機的管理頁 —— 在真的瀏覽器裡跑一次（對本機一台假的 eSCL 設備） |
+| `test_mfp_scan_rotate.py` | 事務機掃描：掃完轉向（v1.17.69） |
 | `test_mfp_settings.py` | 管理員設定：允許使用者自行新增事務機（使用者 2026-10-14：「管理員可以設定是否允許使用者自行新增事務機，預設允許」） |
 | `test_mfp_share.py` | 檔案分享取件（實驗功能）：Canon Advanced Box（WebDAV / SMB）、Konica 公用信箱（SMB）、SHARP NAS（SMB） |
 | `test_mfp_share_jobs.py` | 檔案分享取件（實驗功能）—— 路由與背景作業 |
@@ -1068,6 +1070,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_office_convert.py` | 辦公文件格式互轉（office-convert） |
 | `test_office_convert_output_first.py` | soffice 的離開碼不可靠 —— 判準是「有沒有拿到可用的檔案」 |
 | `test_office_editor.py` | 辦公文件編輯器（office-editor，v1.17.64 試做）：WOPI 檔案主機的資安與行為 |
+| `test_office_editor_coedit.py` | 工作區檔案分享第二期：多人共編（v1.17.70；規格 docs-share/workspace-share/spec-draft-v0.md） |
 | `test_office_paper_and_profile.py` | soffice 的拋棄式設定檔：巨集硬化要真的生效，紙張預設要是 A4 |
 | `test_office_source_validation.py` | 辦公文件的**來源檔**壞掉時，要在送進 soffice 之前就擋下來 |
 | `test_office_timeout_kills_the_whole_tree.py` | soffice 逾時要殺掉**整棵行程樹**，不是只殺我們拿到的那個 PID |
@@ -1266,6 +1269,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_text_deident_e2e.py` | 文字去識別化：走完整條路徑的驗收 |
 | `test_text_diff.py` | Tests for the new 文字差異比對 tool — paste-text variant of doc-diff. |
 | `test_text_list.py` | Tests for text-list tool — pipeline ops, file extraction, export formats. |
+| `test_tool_inputs.py` | 「我的工作區 → 交給工具」（v1.17.70，使用者 2026-12-13）：`app/core/tool_inputs.py` 與 `/workspace/api/handoff-tools` |
 | `test_tool_search_keywords.py` | 每一支工具都要有搜尋關鍵字（中文 + 英文） |
 | `test_tool_ui_locales.py` | 工具的介面語系白名單（`ToolMetadata.locales`） |
 | `test_tr_number_pattern_fallback.py` | `tr()` 查不到時，把數字換成 `{0}` 再查一次（v1.15.51） |
@@ -1323,6 +1327,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_workspace_picker_follows_upload_accept.py` | 「從工作區載入」可選的格式要跟上傳框一致（客戶 2026-10-28 回報） |
 | `test_workspace_picker_multi_e2e.py` | 「從工作區載入」一次選多個檔 —— 在真的瀏覽器裡勾、真的載入 |
 | `test_workspace_save_button.py` | 「存至工作區」按鈕出現的條件，必須跟工作區真正收得下的格式一致 |
+| `test_workspace_share.py` | 工作區檔案分享第一期（v1.17.70；使用者 2026-12-13 規格，決定在 docs-share/workspace-share/spec-draft-v0.md） |
+| `test_workspace_share_browser.py` | 工作區檔案分享（v1.17.70）：真瀏覽器走一次分享與開啟 |
 | `test_workspace_thumb_pending.py` | 縮圖還沒做好時回的那張空白圖，不可以被瀏覽器快取 |
 | `test_zap_scan_records.py` | ZAP 掃描紀錄留存（使用者 2026-10-21：每次的報告都要留下來） |
 | `test_zap_seed_stays_out_of_the_public_tree.py` | ZAP 掃描的種子腳本不可以進公開樹 |
@@ -2818,6 +2824,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/tools/office-editor/api/files` — GET → 自己工作區裡可以開的辦公文件；功能沒啟用 409（v1.17.64）
 - [ ] `/tools/office-editor/api/open` — POST `{file_id, mode}` → `{action_url, access_token, access_token_ttl}`；
       別人的 file_id 404、模式不是 edit / view 400、沒啟用 409；稽核 `office_editor_open`
+- [ ] `/tools/office-editor/api/shared/{share_id}` — GET → 分享進來、可以一起編輯的檔（名稱、大小、擁有者、開著的人）；沒有編輯權、不是辦公文件、多人共編關著、沒有編輯器權限一律 404（v1.17.70）
 - [ ] `/tools/office-editor/api/session/{sid}` — GET → `{state, by, server}`；別人的 404（v1.17.65）
 - [ ] `/tools/office-editor/api/session/{sid}/ack` — POST `{saved}` → 中止中的工作階段權杖失效（NCODS 再留 2 分鐘）；別人的 404
 - [ ] `/tools/office-editor/api/session/{sid}/close` — POST → 從「正在編輯」拿掉；別人的 404
@@ -3375,6 +3382,30 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/office-editor/api/sessions`：GET 正在編輯的文件（v1.17.65）；一般使用者 401 / 403
 - [ ] `/admin/office-editor/api/sessions/terminate`：POST `{sid}` 或 `{server_id}` 強制中止，寫稽核 `office_editor_settings`（`terminate`）；一般使用者 401 / 403
 
+#### 工作區檔案分享（`/admin/workspace-share/*`，v1.17.70）
+
+- [ ] `/admin/workspace-share`：設定頁（啟用、分享到期上限、到期前提醒、通知寫不寫檔名、分享中的檔案與撤銷）；沒開登入、工作區停用時紅字說明
+- [ ] `/admin/workspace-share/api/settings`：GET 讀（`auth_enabled`、`workspace_enabled`、`active`）、PUT 存；`max_days` 1～3650、`remind_days` 0～30，超出 400；沒開登入不能啟用 409 `AUTH_REQUIRED`；有變更才寫稽核 `workspace_share_settings`
+- [ ] `/admin/workspace-share/api/shares`：GET 分享中的檔案（擁有者、檔名、對象數、時間），看不到內容；一般使用者 401 / 403
+- [ ] `/admin/workspace-share/api/shares/{share_id}`：DELETE 撤銷，對象立刻打不開；已撤銷 / 不存在 404；寫稽核 `workspace_share_revoke`（`by_admin`）
+
+#### 工作區「交給工具」（session，v1.17.70）
+
+- [ ] `/workspace/api/handoff-tools?file_id=`：只列這個人能用（權限、介面語言、外部服務設定完整）、收得了這個格式的工具；別人的檔 / 不存在 404（`tests/test_tool_inputs.py`）。格式表 `app/core/tool_inputs.py` 跟每支工具頁第一個上傳框的 `accept` 一致（實際渲染比對）
+
+#### 工作區檔案的版本歷史（session，v1.17.70）
+
+- [ ] `/workspace/api/versions/{file_id}`：GET 版本清單（只給擁有者，別人與分享對象 404）、DELETE `…/{vid}` 刪一版
+- [ ] `/workspace/api/versions/{file_id}/{vid}`：GET 下載那一版，**打開看是舊內容**
+- [ ] `/workspace/api/versions/{file_id}/{vid}/restore`：POST 還原 —— 檔案變回那一版、還原前的內容多一個 `restore` 版本；有 WOPI 鎖或有人開著 409 `EDITING`（`tests/test_file_versions.py`）
+
+#### 工作區檔案分享：使用者端 API（session，v1.17.70）
+
+- [ ] `/workspace/api/share/{file_id}`：GET 這個檔案的分享、PUT 設定（`targets` 每個對象各自 `download`、`expires_at`）、DELETE 撤銷。別人的檔案（含被分享的人）一律 404；分享給自己 `SELF_TARGET`、不存在的使用者 `UNKNOWN_USER`、角色等其他類型 `BAD_TARGET`、到期超過上限或在過去 `BAD_EXPIRES`；沒有「分享工作區檔案」權限 403 `NO_PERMISSION`；功能關閉 404（`tests/test_workspace_share.py`）
+- [ ] `/workspace/api/share-counts`：我分享中的檔案與對象數；功能關閉回 `enabled: false`
+- [ ] `/workspace/api/share-subjects`：沒帶關鍵字回空清單（不整份列出全公司帳號）、每類最多 20 筆、不含自己與停用帳號
+- [ ] `/workspace/api/shared-with-me`：只列現在還能開的（撤銷、到期、帳號停用、離開群組當下消失）
+
 #### 通知設定（`/admin/notify/*`）
 
 - [ ] **Zulip 預設私訊到帳號信箱**（v1.17.0，使用者 2026-10-18「預設請填 email 不能留空」）：「我的作業 → 完成通知」的 Zulip 欄位預設就填好帳號信箱；改了會保留；清空存檔補回帳號信箱；帳號沒有信箱才是空的、走團隊頻道（`tests/test_my_notify_zulip_browser.py`）。
@@ -3494,7 +3525,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **333 支**（工具首頁不列，§2 已逐支驗收）。
+共 **339 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3574,6 +3605,12 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /workspace/save`
 - [ ] `POST /pdf-password/check` — 上傳的 PDF 要不要開啟密碼（只有擁有者密碼的回 false）＋能不能在這裡解；檢查完不留暫存檔；未登入擋
 - [ ] `GET /workspace/thumb/{file_id}`
+- [ ] `GET /workspace/shared/{share_id}` —— 分享連結頁（v1.17.70）：要登入、要在分享對象裡；擁有者本人與不在對象裡的人 404
+- [ ] `GET /workspace/shared/{share_id}/info` —— 檔名、分享人、權限、預覽方式與頁數；每次存取記稽核 `workspace_share_view`
+- [ ] `GET /workspace/shared/{share_id}/page/{n}` —— 判準：回的是 PNG 而且頁數對（PDF / 辦公文件轉成圖片，不交出原檔）；撤銷後立刻 404
+- [ ] `GET /workspace/shared/{share_id}/image` —— 圖片重新畫成 PNG
+- [ ] `GET /workspace/shared/{share_id}/text` —— 純文字內容
+- [ ] `GET /workspace/shared/{share_id}/download` —— 只有勾「可下載」的對象拿得到，**打開檔案看是原檔**；沒權限 404；記稽核 `workspace_share_download`
 
 **business-card-reader（名片辨識）** 🆕 v1.17.40
 
@@ -6627,6 +6664,54 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.177 v1.17.70 — 放不掉的鎖、綁定只在有人開著時、分享者卡片（**每次發版必過**）
+
+- [ ] 強制中止 / 撤銷分享之後，那張權杖仍可 **UNLOCK**（其他讀寫一律 401；鎖的值不對照樣 409），之後別人開檔拿得到鎖、不會變唯讀（正式機實際發生：中止被分享者的編輯 → UNLOCK 401 → 後面每次開啟 LOCK 409「無法鎖定，以唯讀開啟」；`tests/test_office_editor_coedit.py::test_a_revoked_token_can_still_release_its_lock`，變異驗證兩處）
+- [ ] 同一份文件綁同一台只在有人開著或還有鎖時；都關了只再留 2 分鐘（`RELEASE_GRACE`），之後照新的優先順序挑（使用者改第一優先為 NCODS 後還一直開在 oxool1；`tests/test_office_editor.py::test_binding_is_released_once_nobody_has_the_document_open`，變異驗證）
+- [ ] 分享者名字移過去 / 鍵盤移過去彈出卡片（顯示名稱、帳號@來源、認證來源，縮寫圓圈依來源配色，不帶 email）：辦公文件編輯器「○○ 分享給你的檔案」、與我共用、分享連結頁；API 各處帶 `owner_info`（`tests/test_workspace_share.py::test_owner_info_tells_same_names_apart`）
+
+### 6.176 v1.17.70 — 交給工具、編輯中狀態、頭像、名字標籤佈景主題（**每次發版必過**）
+
+- [ ] 「我的工作區」每個檔案「交給工具」：對話框依分類列出能用、收得了這個格式的工具（有圖示），選了帶著檔案打開那個工具頁並收到檔案（`tests/test_workspace_share_browser.py::test_send_a_workspace_file_to_a_tool`、`tests/test_tool_inputs.py`）
+- [ ] 版本按鈕有文字「版本 N」；「編輯中：誰」改成醒目的標籤、每 15 秒更新、沒開分享功能也顯示
+- [ ] 編輯工作階段寫進資料目錄（`office_editor_sessions.json`）：服務重啟後「誰正在編輯」與頁面的輪詢接得上；關掉的不讀回來（`tests/test_office_editor_coedit.py::test_sessions_survive_a_restart`）
+- [ ] 編輯器右上角使用者清單的頭像：jtdt 的縮寫圓圈（顯示名稱前兩個字、依帳號來源配色、名字有跳脫；`UserExtraInfo.avatar` data: SVG）
+- [ ] 伺服器設定「佈景主題（選填）」：只收英數、底線、連字號；有填才送 `theme`、NCODS 不送；一行安裝 `--kind oxool` 放 `browser/dist/jtdt/` 四個檔（每個先匯入預設那一份，desktop / tablet 加名字標籤一直顯示、13px）。**office-test1 實測**：兩個帳號同時編輯，不送主題時對方標籤 9px、3 秒後隱藏；送 `jtdt` 時 10 秒後仍顯示、13px（`docs-share/web-office/screenshot-tools/oe_coedit_label.py`）。少了主題目錄的 `branding.css` 會 404、預設配色不見（實測抓到）
+
+### 6.175 v1.17.70 — 工作區檔案分享第三期：版本歷史與還原（**每次發版必過**）
+
+- [ ] 辦公文件編輯器存檔：新一輪編輯（隔 30 分鐘）的第一次存檔前留舊內容；同一輪自動存檔不重複留；一直編輯每 2 小時留一個；分享對象存的也留、記是誰存的（`tests/test_file_versions.py`，變異驗證：每次都留紅 1、拿掉存檔前留版本紅 6、編輯中也能還原紅 1、額度不夠照留紅 1、丟版本不刪檔紅 2）
+- [ ] 保留數 / 天數（工作區設定，預設 10 / 30；0＝不留）、排程清理；版本算擁有者容量，放不下先丟最舊、還是放不下就不留，**存檔照常**
+- [ ] 還原只給擁有者：先留目前內容再寫回；編輯中 409；刪檔時版本一起刪
+- [ ] 畫面：有舊版本的卡片「版本」按鈕、版本對話框（下載 / 還原 / 刪除、編輯中紅字）；工作區設定頁兩個欄位（真瀏覽器 `tests/test_workspace_share_browser.py`）
+
+### 6.174 v1.17.70 — 工作區檔案分享第二期：多人共編（**每次發版必過**）
+
+- [ ] 擁有者在分享對話框對辦公文件勾「可編輯」（PDF 等其他格式不出現）；對方在「與我共用」按「一起編輯」→ 辦公文件編輯器標出誰分享的 → 編輯存檔改寫擁有者工作區那一份、算擁有者容量（`tests/test_office_editor_coedit.py`、`tests/test_workspace_share_browser.py`）
+- [ ] 同一份文件大家用擁有者的檔案代號：綁同一台伺服器、同一個編輯工作階段；CheckFileInfo 的 `UserId` 是操作者、`OwnerId` 是擁有者；擁有者沒給下載時關掉匯出與列印
+- [ ] WOPI 每一次重新檢查分享：撤銷、拿掉編輯權、關掉多人共編、到期 → 下一次讀寫 401，編輯畫面輪詢收到 `revoked` 關掉並說明；權杖帶的分享對不上檔案、沒帶分享卻打別人的檔 → 401（變異驗證：拿掉編輯權檢查紅 2、擁有者檢查紅 1、檔案比對紅 1、匯出開關紅 1、頁面收回紅 4）
+- [ ] 只有檢視權的不能用編輯器開（走分享連結頁的圖片）；沒有辦公文件編輯器權限的看不到「一起編輯」
+- [ ] 「我的工作區」卡片與「與我共用」顯示「編輯中：…」；編輯器上方顯示「一起編輯：…」
+- [ ] 辦公文件編輯器選好自己的檔案後（與編輯中的上方工具列）有「分享」、標出已分享給幾個對象，開的是同一個分享對話框（`components/share_dialog.html`＋`static/js/share_dialog.js`）；別人分享進來的檔沒有分享鈕（`tests/test_workspace_share_browser.py::test_share_from_the_office_editor`）
+- [ ] 別人的游標名字標籤由網頁 Office 伺服器自己畫：COOL / OxOOL 都是游標移動時顯示 3 秒（寫死）、滑鼠移到游標上再顯示；選取區沒有名字 —— 不是本站能設定的
+- [ ] 設定 → 工作區檔案分享「多人共編」開關；辦公文件編輯器沒設定好時紅字說明
+- [ ] **實機待驗**：兩個帳號在 COOL / OxOOL 同時開同一份、互相看到游標與修改；NCODS 最後一人關閉後才存回
+
+### 6.173 v1.17.70 — 工作區檔案分享第一期（**每次發版必過**）
+
+- [ ] 分享給使用者 / 群組 / 組織單位，群組成員每次存取即時判斷（離開群組當下打不開）；撤銷、到期、被分享者停用、擁有者停用、刪檔都當下失效；擁有者本人與不在對象裡的人經分享連結一律 404（`tests/test_workspace_share.py`，變異驗證：拿掉到期檢查紅 1、拿掉擁有者停用檢查紅 1、保留期限不看分享紅 1）
+- [ ] 檢視不交出原檔（PDF / 辦公文件轉成 PNG、圖片重畫、純文字）；只有勾「可下載」的對象拿得到原檔
+- [ ] 分享中的檔案不被工作區保留期限清掉；撤銷 / 到期後從那時起重新計算、過了保留期限才清，清掉時分享紀錄一起刪
+- [ ] 刪帳號時一併刪他分享出去的與「分享給他本人」的對象；`workspace_shares.sqlite` 進每日資料庫備份；`workspace_share.json` 進設定備份
+- [ ] 通知：新加的對象照各自的通知設定收到「誰分享了檔案給你＋連結」，Email / 通訊軟體預設不寫檔名；站內通知匣帶檔名；快到期前提醒擁有者，每筆只提醒一次
+- [ ] 「分享工作區檔案」是角色權限（預設給一般使用者），拿掉後分享 API 403；未啟用登入不能開這個功能
+- [ ] 畫面：工作區卡片「分享」按鈕與分享中人數、分享對話框（搜尋對象、每個對象「可下載」、到期日、複製連結、撤銷）、「與我共用」頁籤、分享連結頁；設定 → 工作區檔案分享（真瀏覽器 `tests/test_workspace_share_browser.py`：擁有者搜尋、加入、儲存、卡片標人數；被分享的人在「與我共用」開啟，頁面圖片真的載入、沒有下載鈕、無 JavaScript 錯誤）
+
+### 6.172 v1.17.69 — 掃描轉向、必須對外開放時的檢查清單（**每次發版必過**）
+
+- [ ] eSCL 掃描「轉向」（不轉 / 向右 90° / 180° / 向左 90°，順時針）：設定只收 0 / 90 / 180 / 270、不送給設備（ScanSettings XML 不變）；PDF 頁面尺寸跟著轉、黑塊落在對的角、`/Rotate` 維持 0；JPEG 像素轉好、解析度照原本；只能出 JPEG 的設備合成 PDF 後每頁都轉；暫存再合併每次各自轉好、合併後方向照舊；轉向記在事務機偏好（`kind=scan`，0 也記），共用事務機每個成員各記各的（`tests/test_mfp_scan_rotate.py`，四處變異驗證：轉向方向反了紅 3、PDF 不轉紅 4、JPEG 不轉紅 3、不記偏好紅 2）。一律用假設備，不對真的事務機送 ScanJobs；實機（RICOH IM C2500 這類 A3 機種）請使用者試。
+- [ ] `OPS.md`「必須對外開放時的檢查清單」的路徑都是真的路由（`/login`、`/2fa-verify`、`/auth/*`、`/admin/*`、`/mcp`、`/wopi/files/*`、`/api/*`、`/healthz`、`/readyz`）；不可以寫成整段擋 `/api/*`（網頁也用 `/api`）。合規說明頁「必須對外開放時」中英日都有、`JTDT_SHOW_MISSING=1` 缺 0。
 
 ### 6.171 v1.17.68 — 原碼掃描範圍（**每次發版必過**）
 

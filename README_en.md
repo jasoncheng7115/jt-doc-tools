@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.68
+# Jason Tools Document Toolbox v1.17.70
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -162,9 +162,10 @@ Files your tools produce (PDF / PNG, Word / Excel / PowerPoint, OpenDocument, pl
 
 - **Save to workspace**; keep a tool's PDF / PNG / Word / ODT output on the server in one click, isolated per account and visible only to you.
 - **Load from workspace**; pull it back into any tool's upload area (OCR → stamp → redaction …) without hunting for the file.
-- **The workspace page**: thumbnail previews (the first PDF page rendered), a usage bar and retention period, download / rename / delete, multi-select bulk delete, and drag-and-drop upload.
+- **The workspace page**: thumbnail previews (the first PDF page rendered), a usage bar and retention period, download / rename / delete, multi-select bulk delete, and drag-and-drop upload; files saved from the office editor keep earlier versions you can download or restore. "Send to tool" opens a tool that accepts that kind of file with it already loaded.
 - **Administrator control**: enable or disable the whole feature (disabled means completely hidden), set per-person quotas, per-file limits and retention hours, and clear a user's usage.
 - **Isolation and safety**; each person sees only their own files; with authentication off it becomes one shared workspace; retention is enforced by a scheduled cleanup.
+- **File sharing and co-editing** (Beta, off by default, needs sign-in) — share one file with users, groups or organizational units (OU); it stays in your workspace and is not copied. Each recipient can be allowed to download or not (otherwise they only view an image rendering on the web page) and, for office documents, to edit it together with you in the office editor. Shares expire and can be revoked at any time; recipients find them under "Shared with me" and are notified. Shared files are not removed by the retention period; administrators turn the feature on and manage it under Settings → Workspace file sharing, without access to file contents.
 
 Enabled by default; an administrator can turn it off at any time under “Settings → workspace settings”.
 

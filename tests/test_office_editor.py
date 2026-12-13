@@ -122,7 +122,7 @@ def test_open_and_round_trip(oe_env):
     assert r.status_code == 200, r.text
     info = r.json()
     assert info["BaseFileName"] == "合約草稿.docx" and info["UserCanWrite"] is True and info["ReadOnly"] is False
-    assert info["UserCanNotWriteRelative"] is True and info["UserExtraInfo"] == {}
+    assert info["UserCanNotWriteRelative"] is True and set(info["UserExtraInfo"]) == {"avatar"}
     r = _call(e, "GET", src, tok, "/contents")
     assert r.status_code == 200 and b"alice" in zipfile.ZipFile(io.BytesIO(r.content)).read("word/document.xml")
     r = _call(e, "POST", src, tok, "/contents", headers={"X-WOPI-Override": "PUT"}, data=_docx("edited"))
@@ -852,3 +852,66 @@ def test_reconnect_with_permission_parameter_is_accepted(oe_env):
     r = _call(e, "POST", vsrc, vtok, "/contents", query=f"access_token={vtok}&access_token_ttl=0&permission=edit",
               headers={"X-WOPI-Override": "PUT"}, data=_docx("x"))
     assert r.status_code == 401
+
+
+def test_avatar_is_the_jtdt_initials_circle(oe_env):
+    """編輯器右上角的頭像用 jtdt「我的帳號」那個縮寫圓圈（使用者 2026-12-13）：前兩個字大寫、依來源配色、data: SVG。"""
+    import base64
+    e = oe_env
+    from app.core import user_manager
+    user_manager.update(e["a"], display_name="jason cheng")
+    tok, src = _grant(e)
+    av = _call(e, "GET", src, tok).json()["UserExtraInfo"]["avatar"]
+    assert av.startswith("data:image/svg+xml;base64,")
+    svg = base64.b64decode(av.split(",", 1)[1]).decode()
+    assert ">JA</text>" in svg and "#16a34a" in svg, "本機帳號綠色、取顯示名稱去空白的前兩個字"
+    user_manager.update(e["a"], display_name="<b>&\"x")
+    svg = base64.b64decode(_call(e, "GET", src, tok).json()["UserExtraInfo"]["avatar"].split(",", 1)[1]).decode()
+    assert "<b>" not in svg and "&lt;B" in svg, "名字要跳脫，不可以變成 SVG 標記"
+
+
+def test_server_theme_is_optional_and_only_sent_for_cool_and_oxool(oe_env):
+    """佈景主題（選填）：開編輯器時多送 theme，伺服器改載入那個主題目錄的樣式（OxOOL 共編名字標籤一直顯示）。
+    主題目錄不存在時編輯器會跑版 → 預設空白、不送；只收英數、底線、連字號；NCODS 不送。"""
+    e = oe_env
+    oe = e["oe"]
+    srv = dict(oe.get()["servers"][0])
+    assert srv.get("theme", "") == ""
+    assert _open(e["ca"], e["fid"]).json()["theme"] == ""
+    for bad in ("../x", "a b", "x" * 33, "<b>"):
+        with pytest.raises(oe.OfficeEditorError) as ei:
+            oe.clean_server({**srv, "theme": bad})
+        assert ei.value.code == "BAD_THEME"
+    oe.save({"servers": [{**srv, "theme": "jtdt", "kind": "oxool"}]})
+    assert _open(e["ca"], e["fid"]).json()["theme"] == "jtdt"
+    oe.save({"servers": [{**srv, "theme": "jtdt", "kind": "ncods"}]})
+    assert _open(e["ca"], e["fid"]).json()["theme"] == "", "NCODS 沒有這個機制，不送"
+    tpl = __import__("pathlib").Path(__file__).resolve().parents[1] / "app/tools/office_editor/templates/office_editor.html"
+    assert "if (d.theme) fields.push(['theme', d.theme]);" in tpl.read_text(encoding="utf-8")
+
+
+def test_binding_is_released_once_nobody_has_the_document_open(oe_env):
+    """同一份文件綁同一台只在有人開著（或還有鎖）時；都關了再留 2 分鐘就照新的優先順序挑（使用者 2026-12-13：
+    第一優先改成別台、也沒人開文件，還是開在舊的那台 —— 原本不管有沒有人開著一律綁 20 分鐘）。"""
+    e = oe_env
+    oe = e["oe"]
+    key = oe.file_key(e["a"], e["fid"])
+    d = _open(e["ca"], e["fid"]).json()
+    first = d["server"]["id"]
+    assert oe.bound_server(key) == first
+    # 有人開著：一直綁著（就算最後一次讀寫是很久以前）
+    with oe._route_guard:
+        oe._bindings[key]["seen"] -= 10 * 60
+    assert oe.bound_server(key) == first, "有人開著要綁同一台（同一個編輯工作階段）"
+    e["ca"].post(f"/tools/office-editor/api/session/{d['session']}/close")
+    assert oe.bound_server(key) == "", "都關了、超過 2 分鐘：放掉綁定"
+    # 剛關（2 分鐘內）：還綁著，讓伺服器把最後一次存檔送回來
+    with oe._route_guard:
+        oe._bindings[key]["seen"] = time.time() - 30
+    assert oe.bound_server(key) == first
+    # 有鎖：不管多久一律那台
+    with oe._route_guard:
+        oe._bindings[key]["seen"] -= 10 * 60
+    oe.set_lock(key, "L1", first)
+    assert oe.bound_server(key) == first
+    oe.clear_lock(key)

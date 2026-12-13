@@ -568,7 +568,7 @@ async def api_scan(request: Request, conn_id: int):
     if not who.usable(c):
         return _err("USER_DEVICES_DISABLED", 403)
     body = await _json(request)
-    opts = {k: body.get(k) for k in ("source", "color", "resolution", "paper", "file_name", "format")}
+    opts = {k: body.get(k) for k in ("source", "color", "resolution", "paper", "file_name", "format", "rotate")}
     # 先暫存、最後合併（使用者 2026-11-03）：掃完不存進工作區，畫面預覽、接著掃，最後 `/api/scans/merge`
     opts["hold"] = body.get("hold") is True
     try:
@@ -587,6 +587,12 @@ async def api_scan(request: Request, conn_id: int):
                             status_code=400)
     _audit(request, "mfp_scan_start", c["host"], {"id": conn_id, "scan": rec["id"], "shared": bool(c.get("shared")),
                                                   "settings": rec.get("settings")})
+    # 這台下次預設照這次的轉向（跟著帳號走；共用事務機每人各記各的）
+    try:
+        mfp_store.save_prefs(who.owner, c, "scan", {"rotate": int((rec.get("settings") or {}).get("rotate") or 0)},
+                             admin=who.admin)
+    except Exception:  # noqa: BLE001 —— 記不住只是下次要再選，不影響這次掃描
+        logger.warning("記住掃描轉向失敗", exc_info=True)
     return JSONResponse({"ok": True, "scan": mfp_scan.public(rec)}, status_code=202)
 
 

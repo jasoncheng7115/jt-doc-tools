@@ -17,6 +17,7 @@
     <li>{{ tr('錄音 / 錄影檔（給「會議錄音轉逐字稿」從工作區載入用）另有單檔上限，其他格式用「單檔上限」。錄音是敏感資料：一樣照保留時數自動清除，下方也看得到每個人存了多少錄音、可以清空。') }}</li>
     <li>{{ tr('保留時數到期由背景排程（每 6 小時）清理；填') }} <code>-1</code> {{ tr('表示永久保留。') }}</li>
     <li>{{ tr('容量 / 單檔上限填') }} <code>0</code> {{ tr('表示不限制。') }}</li>
+    <li>{{ tr('版本：用辦公文件編輯器存檔時，每一輪編輯的第一次存檔前先留下舊內容（隔 30 分鐘沒存檔算新一輪，一直編輯則每 2 小時留一次）；版本算在擁有者的容量，放不下時先丟最舊的，存檔本身照常。擁有者在「我的工作區」可以下載、還原、刪除。') }}</li>
   </ul>
 </div>
 
@@ -41,6 +42,14 @@
   <div class="form-row">
     <label>{{ tr('保留時數') }}</label>
     <input class="field field-num" type="number" id="ws-retention" value="{{ settings.retention_hours }}" min="-1" max="876000"> <span class="field-unit">{{ tr('小時（-1 = 永久）') }}</span>
+  </div>
+  <div class="form-row">
+    <label>{{ tr('版本保留數') }}</label>
+    <input class="field field-num" type="number" id="ws-vkeep" value="{{ settings.versions_keep }}" min="0" max="100"> <span class="field-unit">{{ tr('個（每個檔案；0 = 不留版本）') }}</span>
+  </div>
+  <div class="form-row">
+    <label>{{ tr('版本保留天數') }}</label>
+    <input class="field field-num" type="number" id="ws-vdays" value="{{ settings.versions_days }}" min="0" max="3650"> <span class="field-unit">{{ tr('天（0 = 不看天數）') }}</span>
   </div>
   <p data-s="s553a645f">
     <button class="btn btn-primary" id="saveBtn">{{ icon('save', size=14) }} {{ tr('儲存設定') }}</button>
@@ -88,6 +97,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     max_file_mb: parseInt(document.getElementById('ws-maxfile').value, 10),
     max_audio_mb: parseInt(document.getElementById('ws-maxaudio').value, 10),
     retention_hours: parseInt(document.getElementById('ws-retention').value, 10),
+    versions_keep: parseInt(document.getElementById('ws-vkeep').value, 10),
+    versions_days: parseInt(document.getElementById('ws-vdays').value, 10),
   };
   const r = await fetch('/admin/workspace/save', {
     method: 'POST', headers: {'Content-Type':'application/json'},

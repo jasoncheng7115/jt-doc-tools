@@ -325,6 +325,7 @@ curl -X POST http://localhost:8765/tools/pdf-to-markdown/api/pdf-to-markdown \
 ```text
 GET  /tools/office-editor/api/files
 POST /tools/office-editor/api/open
+GET  /tools/office-editor/api/shared/{share_id}
 GET  /tools/office-editor/api/session/{session}
 POST /tools/office-editor/api/session/{session}/ack
 POST /tools/office-editor/api/session/{session}/close
@@ -335,15 +336,18 @@ POST /tools/office-editor/api/session/{session}/close
 
 | 參數 | 類型 | 必填 | 說明 |
 |---|---|---|---|
-| `file_id` | str | ✓ | 工作區檔案編號（只能是自己的） |
+| `file_id` | str | ✓（沒帶 `share_id` 時） | 工作區檔案編號（只能是自己的） |
+| `share_id` | str | | 一起編輯別人分享的檔（v1.17.70）：工作區檔案分享的分享編號，要有那個分享的「可編輯」；檔案仍在擁有者的工作區，存檔改寫擁有者那一份 |
 | `mode` | str | | `edit`（預設）/ `view` |
 
 伺服器由本站依管理員設的策略挑（優先順序 / 平均分配 / 依格式 / 固定，連不上或滿了換下一台）；同一份文件正在編輯時一律開在同一台。沒有可用的伺服器回 503。
 
-回 `{action_url, access_token, access_token_ttl, session, save_on_close, server, file}`。要自己嵌入時，用表單 POST `access_token`、`access_token_ttl` 到 `action_url`（target 指向 iframe），不要把權杖放進網址。
+回 `{action_url, access_token, access_token_ttl, theme, session, save_on_close, server, file}`。要自己嵌入時，用表單 POST `access_token`、`access_token_ttl`（`theme` 不是空的時也一起送）到 `action_url`（target 指向 iframe），不要把權杖放進網址。
 `save_on_close` 為 `true`（NCODS）時，伺服器要等最後一位編輯者關閉文件後才存回工作區，畫面不會收到「已存檔」。
 
-編輯畫面開著時，每幾秒 `GET api/session/{session}` 問一次狀態（只能問自己的，別人的回 404）：`state` 為 `terminating`（管理員強制中止，請先存檔再關閉）或 `terminated`。存好之後 `POST …/ack`（JSON `{saved}`），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 `POST …/close`。
+`api/shared/{share_id}` 回分享進來、可以一起編輯的那份檔（`file`：`name`、`size`、`saved_at`、`owner`）與現在開著的人（`editing`）；沒有編輯權、不是辦公文件、多人共編關著、沒有辦公文件編輯器權限一律 404。
+
+編輯畫面開著時，每幾秒 `GET api/session/{session}` 問一次狀態（只能問自己的，別人的回 404）：`state` 為 `terminating`（管理員強制中止，請先存檔再關閉）、`terminated`，或 `revoked`（經分享開的：分享撤銷、到期、拿掉編輯權，權杖已經失效、請關掉編輯畫面）；`others` 是同一份文件其他開著的人（`user`、`mode`）。存好之後 `POST …/ack`（JSON `{saved}`），權杖立刻失效（NCODS 再留 2 分鐘給關閉後的存檔）；自己關掉編輯畫面時 `POST …/close`。
 
 ```bash
 curl -s -X POST http://localhost:8765/tools/office-editor/api/open \
@@ -361,6 +365,7 @@ POST /wopi/files/{file_key}            LOCK / UNLOCK / REFRESH_LOCK / GET_LOCK
 ```
 
 每一次都驗權杖（網址只收 `access_token`、`access_token_ttl`，以及伺服器重新連線時帶的 `permission`＝edit / readonly / view）、伺服器簽章（`X-WOPI-Proof`）與來源 IP；失敗一律 401 / 404。
+經工作區分享一起編輯時（v1.17.70），同一份文件大家用擁有者的 `file_key`（同一台伺服器、同一個編輯工作階段），權杖另外綁分享編號，每一次都重新檢查分享（撤銷、到期、拿掉編輯權、帳號停用、離開群組，下一次讀寫就 401）；CheckFileInfo 的 `UserId` 是操作者、`OwnerId` 是擁有者，擁有者沒給下載時 `DisableExport` / `DisablePrint` 為 `true`。
 
 ### Markdown 轉辦公文件
 
@@ -2727,7 +2732,7 @@ DELETE /tools/mfp-fetch/api/connections/{id}            # 從清單移除（不�
 #### 記住的設定
 
 ```text
-GET /tools/mfp-fetch/api/connections/{id}/prefs?kind=box     # kind：box（機內信箱）或 share（檔案分享 / 直接取件）
+GET /tools/mfp-fetch/api/connections/{id}/prefs?kind=box     # kind：box（機內信箱）、share（檔案分享 / 直接取件）或 scan（掃描的轉向 `rotate`）
 PUT /tools/mfp-fetch/api/connections/{id}/prefs              # {"kind": "box", "patch": {"trust": "<64 碼 sha256>", "box": "96"}}
 ```
 
@@ -2783,6 +2788,7 @@ GET  /tools/mfp-fetch/api/scans/{scan_id}/download    # 沒存進工作區時下
 | `format` | string | 存成 `pdf`（預設，多頁合成一份）或 `jpeg`（每頁一個檔，設備要能出 JPEG）；可選的值在 `scan.sources.<來源>.outputs` |
 | `file_name` | string | 檔名（選填，最多 100 字，自動補副檔名；路徑與特殊字元會去掉） |
 | `hold` | bool | `true`：掃完先暫存、不存進工作區（紀錄標 `HELD`），之後用下面的「先暫存、最後合併」存成一份 PDF。只在存成 PDF 時有效；預設 `false` |
+| `rotate` | int | 掃完轉向（順時針度數）：`0`（預設，不轉）/ `90`（向右）/ `180` / `270`（向左）。存檔前轉好，PDF 與 JPEG 都適用；不送給設備。A3 機種把 A4 橫放、選 `90` 就是直式滿版。會記成這個帳號用這台的預設（`prefs?kind=scan`） |
 
 ```bash
 curl -X POST http://localhost:8765/tools/mfp-fetch/api/connections/3/scan \
@@ -3301,10 +3307,22 @@ GET  /admin/office-editor/api/sessions
 POST /admin/office-editor/api/sessions/terminate
 ```
 
-`PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool" | "ncods", url, enabled, allowed_ips, max_docs, use, formats}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
+`PUT` 收 JSON：`enabled`、`strategy`（`priority` / `balance` / `by_format` / `fixed`）、`servers`（清單順序＝優先順序，每台 `{name, kind: "cool" | "oxool" | "ncods", url, enabled, allowed_ips, max_docs, use, formats, theme}`；`allowed_ips` 必填，沒填這台的讀寫一律拒絕；`theme` 選填（COOL / OxOOL：開編輯器時送給伺服器的佈景主題名稱，伺服器改載入 `browser/dist/<theme>/` 的樣式；一行安裝的 OxOOL 放好了 `jtdt`，共編時別人的名字標籤一直顯示、字放大；只收英數、底線、連字號，最多 32 字）、`wopi_base`（網頁 Office 伺服器回連本站的網址）、`token_hours`（1～24）。要先啟用登入才能 `enabled: true`。`GET` 另外回每台的 `status`（`health`：`up` / `down` / `unknown`，`open`：目前開著幾份）。
 `test` 收 `{kind, url}`（或 `server_id`），讀伺服器的 discovery，回 `{product, version, edit, view, view_only, proof_key, family, kind_mismatch, alias_snippet, snippet_kind}`。`alias_snippet` 是伺服器那邊要加的允許設定：COOL / OxOOL 是 alias_groups 的一行（`snippet_kind: "wsd"`），NCODS 是 ipfilter 的一條規則（`snippet_kind: "ncods"`）；`kind_mismatch` 為 `true` 表示選的類型跟伺服器實際的不符。
 `check`：狀態還不知道（`unknown`，例如服務剛重啟）的伺服器各讀一次 discovery，回每台的 `status`（設定頁打開時自動呼叫）。
 `sessions` 回正在編輯的文件（`sid`、`user`、`file`、`server`、`kind`、`mode`、`opened_at`、`last_wopi`、`state`、`page_open`、`locked`、`save_on_close`）；`sessions/terminate` 收 `{sid}`（一份）或 `{server_id}`（整台），強制中止並記稽核。
+
+### 工作區檔案分享設定
+
+```text
+GET    /admin/workspace-share/api/settings
+PUT    /admin/workspace-share/api/settings
+GET    /admin/workspace-share/api/shares
+DELETE /admin/workspace-share/api/shares/{share_id}
+```
+
+`PUT` 收 JSON：`enabled`、`coedit`（多人共編，預設 `true`；關掉時既有的編輯權一律不作用）、`max_days`（分享到期上限，1～3650 天，預設 30）、`remind_days`（到期前幾天提醒擁有者，0～30，0＝不提醒）、`notify_filename`（Email / 通訊軟體的分享通知要不要寫檔名，預設 `false`）。要先啟用登入才能 `enabled: true`（409 `AUTH_REQUIRED`）。`GET settings` 另外回 `auth_enabled`、`workspace_enabled`、`active`（三個條件都成立才真的作用）。
+`shares` 列出分享中的檔案（`id`、`owner`、`name`、`targets` 對象數、`created_at`、`expires_at`），管理員看不到檔案內容；`DELETE` 撤銷一筆並記稽核 `workspace_share_revoke`（`by_admin: true`）。
 
 ### 列出資產
 
@@ -3729,9 +3747,44 @@ sudo systemctl start jt-doc-tools
 | `/workspace/thumb/{file_id}` | GET | 縮圖（PDF 首頁渲染 / PNG 原圖）；純文字與錄音檔回 1×1 透明佔位圖（`Cache-Control: no-store`），請照 `preview` 判斷，不要拿它當縮圖 |
 | `/workspace/delete` | POST | 刪除（`file_id`）|
 | `/workspace/rename` | POST | 重新命名（`file_id`、`name`）|
+| `/workspace/api/handoff-tools?file_id=` | GET | 「交給工具」選單：這個人能用（權限、介面語言、外部服務設定完整）、而且收得了這個檔案格式的工具（`id`、`name`、`group`、`url`）；打開 `url?from_ws=<file_id>&from_name=<檔名>` 就把檔案帶過去。只看自己的檔，別人的 404 |
 | `/tools/meeting-transcribe/from-workspace` | POST | 把自己工作區裡的錄音檔交給轉逐字稿（JSON `{"file_id": "…"}`，不重新上傳），回的內容同 `/tools/meeting-transcribe/upload`；別人的檔案 / 不存在 → 404、不是錄音 → 400、語音服務沒設定 → 503 |
 
-容量額度、單檔上限、錄音檔上限、保留時數、啟用 / 停用由 admin 在 `/admin/workspace` 設定（全站統一，無個人特例）。
+容量額度、單檔上限、錄音檔上限、保留時數、版本保留數與天數（`versions_keep` / `versions_days`）、啟用 / 停用由 admin 在 `/admin/workspace` 設定（全站統一，無個人特例）。
+
+### 檔案分享（v1.17.70 起，Beta）
+
+把自己工作區的一個檔案分享給使用者、群組或組織單位（OU）。檔案仍在擁有者的工作區、不複製；要啟用登入，管理員在 `/admin/workspace-share` 開啟，沒開時下列端點一律 404（`share-counts` / `shared-with-me` 回 `enabled: false`）。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/workspace/api/share/{file_id}` | GET | 這個檔案目前的分享（`share`：`id`、`targets`、`expires_at`、`active`）、`can_share`、`max_days` |
+| `/workspace/api/share/{file_id}` | PUT | 設定分享：JSON `{"targets": [{"type": "user", "key": "12", "download": false, "edit": true}], "expires_at": 1767225600}`；`type` 是 `user`、`group` 或 `ou`，每個對象各自一組權限（檢視一定有，`download` 另外給）；`edit`＝可以用辦公文件編輯器一起編輯（只對辦公文件、而且管理員開著多人共編才作用）；`targets` 空＝撤銷；`expires_at`（Unix 秒）要在現在之後、不超過上限天數（400 `BAD_EXPIRES`）；沒有「分享工作區檔案」權限 403 `NO_PERMISSION`；新加的對象照各自的通知設定收到通知 |
+| `/workspace/api/share/{file_id}` | DELETE | 撤銷 |
+| `/workspace/api/share-counts` | GET | 我哪些檔案正在分享、各分享給幾個對象（`counts`），加上 `enabled`、`can_share`；`editing` 是現在有人用辦公文件編輯器開著的檔案（file_id → 開著的人） |
+| `/workspace/api/share-subjects?q=` | GET | 挑分享對象：使用者、群組、組織單位；一定要帶關鍵字，每類最多 20 筆 |
+| `/workspace/api/shared-with-me` | GET | 與我共用：別人分享給我、現在還能開的檔案（`share_id`、`name`、`owner`、`owner_info`＝`{name, account, source}` 分享者的帳號與認證來源、`download`、`edit`、`expires_at`；`coedit`＝現在能用辦公文件編輯器一起編輯、`editing`＝現在開著的人） |
+| `/workspace/shared/{share_id}` | GET | 分享連結頁（要登入、要在分享對象裡） |
+| `/workspace/shared/{share_id}/info` | GET | 檔名、分享人、權限、預覽方式（`kind`：`pages` / `image` / `text` / `none`）與頁數 |
+| `/workspace/shared/{share_id}/page/{n}` | GET | 第 n 頁（從 0 起）畫成 PNG（PDF 與辦公文件；`?w=` 寬度）|
+| `/workspace/shared/{share_id}/image` | GET | 圖片重新畫成 PNG |
+| `/workspace/shared/{share_id}/text` | GET | 純文字內容 |
+| `/workspace/shared/{share_id}/download` | GET | 下載原檔（要有下載權限）|
+
+### 版本歷史（v1.17.70 起）
+
+辦公文件編輯器存回工作區時（擁有者自己或分享對象一起編輯），**新一輪編輯的第一次存檔前**先把舊內容存成一個版本（隔 30 分鐘沒存檔算新一輪；一直編輯則每 2 小時留一次）。版本放在檔案自己的目錄、算擁有者的容量，放不下時先丟最舊的、還是放不下就這一次不留（存檔照常）。每個檔案最多 `versions_keep` 個、`versions_days` 天（工作區設定，預設 10、30；保留數 0＝不留）。只有擁有者看得到，別人與分享對象一律 404。`/workspace/api/list` 的檔案多 `versions`（有幾個舊版本）。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/workspace/api/versions/{file_id}` | GET | 版本清單（新的在前：`id`、`saved_at` 內容時間、`archived_at`、`by` 存檔的人、`reason`＝`edit` / `restore`、`size`），加上 `keep`、`days`、`editing`（正在編輯中） |
+| `/workspace/api/versions/{file_id}/{vid}` | GET | 下載那一版（檔名加上版本時間） |
+| `/workspace/api/versions/{file_id}/{vid}/restore` | POST | 還原：先把目前內容存成一個版本（`restore`），再寫回那一版；正在辦公文件編輯器裡編輯 409 `EDITING`、容量不夠 413 `QUOTA` |
+| `/workspace/api/versions/{file_id}/{vid}` | DELETE | 刪掉那一版 |
+
+稽核：`workspace_version_restore`、`workspace_version_delete`、`workspace_version_download`；容量不夠沒留版本時 `workspace_version_skipped`。
+
+被分享者的每一個端點都重新檢查（撤銷、到期、帳號停用、群組異動當下生效），不通過一律 404、不說原因。分享中的檔案不被工作區保留期限清除；分享到期或撤銷後從那時起重新計算。稽核：`workspace_share_set`、`workspace_share_revoke`、`workspace_share_view`、`workspace_share_download`。
 
 ---
 

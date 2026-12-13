@@ -20,20 +20,27 @@
 <div class="panel" id="oePick" hidden>
   <h2 data-s="s53896af7">{{ tr('2. 檢視或編輯') }}</h2>
   <p class="oe-file"><b id="oeFileName"></b> <span class="muted" id="oeFileMeta"></span></p>
-  <p class="muted oe-note">{{ tr('存檔會直接改寫工作區裡的這一份；要留原檔請先在「我的工作區」複製一份。') }}</p>
+  <p class="oe-shared" id="oeSharedNote" hidden>{{ icon('share', size=14) }}<span id="oeSharedText"></span></p>
+  <p class="muted oe-note" id="oeOwnNote">{{ tr('存檔會直接改寫工作區裡的這一份；要留原檔請先在「我的工作區」複製一份。') }}</p>
   <div class="oe-acts">
     <button type="button" class="btn btn-primary" id="oeEdit">{{ icon('office-edit') }}<span>{{ tr('編輯') }}</span></button>
     <button type="button" class="btn" id="oeView">{{ icon('eye') }}<span>{{ tr('檢視') }}</span></button>
+    <button type="button" class="btn" id="oeShare" hidden>{{ icon('share') }}<span>{{ tr('分享') }}</span></button>
+    <span class="oe-share-state" id="oeShareState" hidden></span>
   </div>
   <div class="oe-msg" id="oeMsg" hidden></div>
 </div>
+{% include "components/share_dialog.html" %}
 {% endif %}
 
 <div class="oe-editor" id="oeEditor" hidden>
   <div class="oe-bar">
     <span class="oe-bar-name" id="oeName"></span>
     <span class="oe-bar-state muted" id="oeState"></span>
-    <button type="button" class="btn oe-max-btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大視窗') }}</span></button>
+    <span class="oe-bar-others" id="oeOthers" hidden>{{ icon('users', size=14) }}<span id="oeOthersText"></span></span>
+    <span class="oe-bar-sp"></span>
+    <button type="button" class="btn" id="oeShareBar" hidden>{{ icon('share') }}<span>{{ tr('分享') }}</span></button>
+    <button type="button" class="btn" id="oeMax" aria-pressed="false"><span class="oe-ic-max">{{ icon('maximize') }}</span><span class="oe-ic-min" hidden>{{ icon('minimize') }}</span><span id="oeMaxText">{{ tr('放大視窗') }}</span></button>
     <button type="button" class="btn btn-danger" id="oeClose">{{ icon('close') }}<span>{{ tr('關閉') }}</span></button>
   </div>
   <div class="oe-stop" id="oeStop" role="alert" hidden>{{ icon('warn', size=16) }} <span id="oeStopText"></span></div>
@@ -46,12 +53,18 @@
 .oe-note { margin: 0 0 12px; }
 .oe-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .oe-msg { margin: 10px 0 0; color: #b91c1c; }
+.oe-acts { align-items: center; }
+.oe-share-state { font-size: 12.5px; color: #0f766e; }
+.oe-shared { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; color: #0f766e; }
+.oe-bar-others { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #0f766e; background: #f0fdfa;
+                 border: 1px solid #99f6e4; border-radius: 999px; padding: 1px 8px; max-width: 40%; overflow: hidden;
+                 text-overflow: ellipsis; white-space: nowrap; }
 /* 編輯畫面放在右邊的內容區裡（側欄照樣在；使用者 2026-12-11：不是另開分頁、也不是蓋滿整個畫面） */
 .oe-editor { display: flex; flex-direction: column; height: 600px; min-height: 360px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; overflow: hidden; background: var(--card, #fff); }
 .oe-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border, #e5e7eb); }
 .oe-bar-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oe-bar-state { font-size: 12px; }
-.oe-max-btn { margin-left: auto; }
+.oe-bar-sp { flex: 1; }
 /* 圖示外面多包了一層 span（放大視窗 / 縮小視窗兩個圖示切換），不改成 flex 的話行高會把按鈕撐高 2px，跟旁邊的關閉鈕不一樣高 */
 .oe-ic-max, .oe-ic-min { display: inline-flex; }
 /* 放大：佔滿左邊選單以外的整個視窗；選單收起 / 展開時跟著變寬 / 變窄（選單在上面一層，☰ 鈕也在上面） */
@@ -86,13 +99,47 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
   }
   function msg(text) { $('oeMsg').textContent = text || ''; $('oeMsg').hidden = !text; }
 
+  // 工作區檔案分享（v1.17.70）：自己的檔才給分享；功能沒開、沒有分享權限就不出現
+  const SHARE = { enabled: false, can_share: false, counts: {} };
+  async function loadShare() {
+    try {
+      const r = await fetch('/workspace/api/share-counts', { headers: { 'Accept': 'application/json' } });
+      if (r.ok) Object.assign(SHARE, await r.json());
+    } catch (_) { /* 讀不到就當沒開 */ }
+    SHARE.counts = SHARE.counts || {};
+    showShare();
+  }
+  function showShare() {
+    const on = !!(file && !file.share_id && SHARE.enabled && SHARE.can_share && window.ShareDialog);
+    $('oeShare').hidden = !on;
+    $('oeShareBar').hidden = !on || $('oeEditor').hidden;
+    const n = on ? (SHARE.counts[file.file_id] || 0) : 0;
+    $('oeShareState').hidden = !n;
+    $('oeShareState').textContent = n ? tr('已分享給 {0} 個對象').replace('{0}', n) : '';
+  }
+  function openShare() {
+    if (!file || file.share_id || !window.ShareDialog) return;
+    window.ShareDialog.open(file.file_id, file.name, { onChange: loadShare });
+  }
+  $('oeShare').addEventListener('click', openShare);
+  $('oeShareBar').addEventListener('click', openShare);
+
   function choose(f) {
     file = f;
     msg('');
+    $('oeSharedNote').hidden = !f.share_id;
+    $('oeOwnNote').hidden = !!f.share_id;
+    if (f.share_id) {
+      // 分享者名字移過去彈出卡片（帳號、認證來源）：同名不同來源的人分得出來
+      const parts = tr('{0} 分享給你的檔案：存檔會改寫對方工作區裡的這一份，其他人可以同時編輯。').split('{0}');
+      const who = window.UserCard ? window.UserCard.make(f.owner_info || { name: f.owner }) : document.createTextNode(f.owner || '');
+      $('oeSharedText').replaceChildren(document.createTextNode(parts[0] || ''), who, document.createTextNode(parts.slice(1).join('{0}')));
+    }
     $('oeFileName').textContent = f.name;
     $('oeFileMeta').textContent = '（' + size(f.size) + '）';
     $('oePick').hidden = false;
     $('oePick').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    loadShare();
   }
 
   async function fromWorkspace(id) {
@@ -103,8 +150,18 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     choose(f);
   }
 
+  // 經工作區分享一起編輯（「與我共用」帶 `?share=<分享編號>` 過來）
+  async function fromShare(id) {
+    const r = await fetch('/tools/office-editor/api/shared/' + encodeURIComponent(id), { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) { showAlert(await friendlyServerError(r, tr('這份分享已經無法編輯（可能已撤銷、到期，或沒有給你編輯權）。'))); return; }
+    const d = await r.json();
+    choose({ share_id: id, name: d.file.name, size: d.file.size, owner: d.file.owner, owner_info: d.file.owner_info });
+  }
+
   // 其他工具「交給下一個工具」帶 `?from_ws=<file_id>` 過來：直接開工作區那一份，不要下載再存一份
   const qs = new URLSearchParams(location.search);
+  const shareParam = qs.get('share');
+  if (shareParam && /^[0-9a-f]{32}$/.test(shareParam)) fromShare(shareParam);
   const handoff = qs.get('from_ws');
   if (handoff && /^[0-9a-f]{32}$/.test(handoff)) {
     window.__jtHandoffClaimed = true;
@@ -132,7 +189,7 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     msg('');
     const r = await fetch('/tools/office-editor/api/open', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ file_id: file.file_id, mode })
+      body: JSON.stringify(file.share_id ? { share_id: file.share_id, mode } : { file_id: file.file_id, mode })
     });
     if (!r.ok) { msg(await friendlyServerError(r, tr('開不起來'))); return; }
     const d = await r.json();
@@ -149,13 +206,16 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     // NCODS 只在關閉編輯畫面之後才存回工作區，也不會回報「已存檔」：開的時候先講清楚
     $('oeState').textContent = mode === 'view' ? tr('唯讀') : (cur.soc ? tr('關閉編輯畫面後才會存回工作區') : '');
     $('oeEditor').hidden = false;
+    showShare();
     showPanels(false);
     fit();
     // 權杖用表單 POST 送過去（不放在網址裡，不會進記錄檔與瀏覽紀錄）
     const form = document.createElement('form');
     form.method = 'POST'; form.target = name;
     form.action = d.action_url;
-    for (const [k, v] of [['access_token', d.access_token], ['access_token_ttl', String(d.access_token_ttl)]]) {
+    const fields = [['access_token', d.access_token], ['access_token_ttl', String(d.access_token_ttl)]];
+    if (d.theme) fields.push(['theme', d.theme]);   // 伺服器的佈景主題（例如共編名字標籤一直顯示）
+    for (const [k, v] of fields) {
       const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; form.append(i);
     }
     document.body.append(form); form.submit(); form.remove();
@@ -201,6 +261,13 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
 
   async function refreshFile() {
     if (!file) return;
+    if (file.share_id) {
+      try {
+        const r = await fetch('/tools/office-editor/api/shared/' + encodeURIComponent(file.share_id), { headers: { 'Accept': 'application/json' } });
+        if (r.ok) { const f = (await r.json()).file; file.size = f.size; $('oeFileMeta').textContent = '（' + size(f.size) + '，' + tr('修改時間') + ' ' + jtTime.dt(f.saved_at) + '）'; }
+      } catch (_) { /* 更新不到大小不影響 */ }
+      return;
+    }
     try {
       const r = await fetch('/tools/office-editor/api/files', { headers: { 'Accept': 'application/json' } });
       const f = r.ok ? ((await r.json()).files || []).find((x) => x.file_id === file.file_id) : null;
@@ -219,8 +286,27 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
         st = await r.json();
       } catch (_) { return; }
       if (cur !== c || c.terminating) return;
-      if (st.state === 'terminating' || st.state === 'terminated') terminated(c, st);
+      showOthers(st.others || []);
+      if (st.state === 'revoked') revoked(c);
+      else if (st.state === 'terminating' || st.state === 'terminated') terminated(c, st);
     }, 3000);
+  }
+
+  // 一起編輯這份文件的其他人
+  function showOthers(list) {
+    const names = list.map((o) => o.user + (o.mode === 'view' ? tr('（檢視）') : ''));
+    $('oeOthers').hidden = !names.length;
+    $('oeOthersText').textContent = names.length ? tr('一起編輯：') + names.join('、') : '';
+    $('oeOthers').title = $('oeOthersText').textContent;
+  }
+
+  // 分享撤銷、到期或拿掉編輯權：權杖已經失效（之後的修改存不回去），關掉編輯畫面並說明
+  function revoked(c) {
+    c.terminating = true;
+    clearInterval(c.timer);
+    shut(true);
+    showAlert(tr('這份檔案的分享已撤銷、到期，或擁有者拿掉了你的編輯權，編輯畫面已關閉。關閉前沒存到的修改不會存回對方的工作區。'),
+              { title: tr('不能再編輯'), kind: 'warn' });
   }
 
   function terminated(c, st) {
@@ -269,9 +355,11 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
       fetch('/tools/office-editor/api/session/' + encodeURIComponent(c.sid) + '/close', { method: 'POST' }).catch(() => {});
     }
     $('oeStop').hidden = true;
+    showOthers([]);
     $('oeFrame').replaceChildren();
     setMax(false);
     $('oeEditor').hidden = true;
+    showShare();
     showPanels(true);
     cur = null;
     refreshFile();

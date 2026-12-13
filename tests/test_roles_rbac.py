@@ -27,7 +27,9 @@ from app.core.roles import SEED_ROLES, _NON_ADMIN_TOOL_IDS
 def _known_tool_ids() -> set[str]:
     """實際載入的工具 id（與執行中的服務一致，不是另抄一份清單）。"""
     from app import tool_registry
-    return {t.metadata.id for t in tool_registry.discover_tools()}
+    from app.core.roles import FEATURE_PERMISSIONS
+    # 不是工具、但跟工具一樣由角色授權的功能權限（例如「分享工作區檔案」）也算存在
+    return {t.metadata.id for t in tool_registry.discover_tools()} | set(FEATURE_PERMISSIONS)
 
 
 def _by_id():

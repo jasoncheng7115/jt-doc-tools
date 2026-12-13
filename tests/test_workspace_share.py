@@ -1,0 +1,286 @@
+"""工作區檔案分享第一期（v1.17.70；使用者 2026-12-13 規格，決定在 docs-share/workspace-share/spec-draft-v0.md）。
+
+驗：
+- 只有對象看得到（使用者、群組；群組成員即時判斷），別人、擁有者自己經分享連結一律 404
+- 權限各自一組：沒給下載就下載不到；檢視不交出原檔（畫成 PNG）
+- 到期、撤銷、帳號停用、擁有者停用、刪檔當下生效
+- 到期上限、分享給自己、不存在的使用者都拒絕；沒有「分享工作區檔案」權限 403；功能關閉 404
+- 分享中的檔案不被工作區保留期限清掉；撤銷後從撤銷時間重新算
+- 稽核、通知匣、與我共用
+"""
+from __future__ import annotations
+
+import time
+
+import fitz
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main as app_main
+
+
+def _pdf(pages: int = 2, text: str = "shared") -> bytes:
+    doc = fitz.open()
+    for i in range(pages):
+        doc.new_page().insert_text((72, 72), f"{text} {i + 1}")
+    return doc.tobytes()
+
+
+def _session(uid):
+    from app.core import sessions
+    tok, _ = sessions.issue(uid, remember=False, ip="127.0.0.1", ua="pytest")
+    c = TestClient(app_main.app)
+    c.cookies.set(sessions.COOKIE_NAME, tok)
+    return c
+
+
+@pytest.fixture
+def env(admin_session):
+    from app.core import permissions, user_manager, workspace as ws, workspace_share as wsh
+    ws.save_settings({"enabled": True, "retention_hours": 24})
+    wsh.reset_for_tests()
+    wsh.save({"enabled": True, "max_days": 30, "remind_days": 3, "notify_filename": False})
+    c0 = wsh.conn()
+    with wsh.db.tx(c0):                                 # 上一支測試留下的分享不算
+        c0.execute("DELETE FROM share_targets")
+        c0.execute("DELETE FROM shares")
+    a = user_manager.create_local("sh-alice", "Alice", "UserPass1234")
+    b = user_manager.create_local("sh-bob", "Bob", "UserPass1234")
+    c = user_manager.create_local("sh-carol", "Carol", "UserPass1234")
+    for u in (a, b, c):
+        permissions.grant_tool("user", str(u), "workspace-share")
+    meta = ws.save_bytes_for_key(f"u{a}", _pdf(), "報價單.pdf", user_label="sh-alice@local")
+    yield {"wsh": wsh, "ws": ws, "a": a, "b": b, "c": c, "fid": meta["file_id"],
+           "ca": _session(a), "cb": _session(b), "cc": _session(c), "admin": admin_session[0]}
+    wsh.save({"enabled": False})
+    wsh.reset_for_tests()
+
+
+def _share(e, targets, days=7):
+    return e["ca"].put(f"/workspace/api/share/{e['fid']}",
+                       json={"targets": targets, "expires_at": time.time() + days * 86400})
+
+
+def _sid(e, targets=None, days=7):
+    r = _share(e, targets or [{"type": "user", "key": str(e["b"])}], days)
+    assert r.status_code == 200, r.text
+    return r.json()["share"]["id"]
+
+
+def test_only_targets_can_open_and_view_does_not_hand_out_the_file(env):
+    e = env
+    sid = _sid(e)
+    info = e["cb"].get(f"/workspace/shared/{sid}/info")
+    assert info.status_code == 200, info.text
+    d = info.json()
+    assert d["name"] == "報價單.pdf" and d["kind"] == "pages" and d["pages"] == 2 and d["download"] is False
+    png = e["cb"].get(f"/workspace/shared/{sid}/page/0")
+    assert png.status_code == 200 and png.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert e["cb"].get(f"/workspace/shared/{sid}/download").status_code == 404, "沒有下載權限就拿不到原檔"
+    # 不是對象、擁有者本人經分享連結：一律 404
+    for c in (e["cc"], e["ca"]):
+        assert c.get(f"/workspace/shared/{sid}/info").status_code == 404
+        assert c.get(f"/workspace/shared/{sid}/page/0").status_code == 404
+    # 被分享的人不能管理分享，也拿不到擁有者的檔
+    assert e["cb"].get(f"/workspace/api/share/{e['fid']}").status_code == 404
+    assert e["cb"].put(f"/workspace/api/share/{e['fid']}", json={"targets": [], "expires_at": 0}).status_code == 404
+    assert e["cb"].get(f"/workspace/file/{e['fid']}").status_code == 404
+
+
+def test_download_permission(env):
+    e = env
+    sid = _sid(e, [{"type": "user", "key": str(e["b"]), "download": True}])
+    r = e["cb"].get(f"/workspace/shared/{sid}/download")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF") and "attachment" in r.headers["content-disposition"]
+
+
+def test_group_membership_is_checked_live(env):
+    from app.core import group_manager, permissions
+    e = env
+    gid = group_manager.create_local("sh-team")
+    group_manager.set_members(gid, [e["c"]])
+    permissions.invalidate_cache()
+    sid = _sid(e, [{"type": "group", "key": str(gid)}])
+    assert e["cc"].get(f"/workspace/shared/{sid}/info").status_code == 200
+    group_manager.set_members(gid, [])
+    permissions.invalidate_cache()
+    assert e["cc"].get(f"/workspace/shared/{sid}/info").status_code == 404, "離開群組當下就看不到"
+
+
+def test_revoke_expiry_and_disabled_accounts(env):
+    from app.core import user_manager
+    e = env
+    wsh = e["wsh"]
+    sid = _sid(e)
+    assert e["cb"].get(f"/workspace/shared/{sid}/info").status_code == 200
+    user_manager.update(e["b"], enabled=False)
+    assert wsh.access(e["b"], sid) is None, "被分享的人停用"
+    user_manager.update(e["b"], enabled=True)
+    user_manager.update(e["a"], enabled=False)
+    assert wsh.access(e["b"], sid) is None, "擁有者停用：分享立即失效"
+    user_manager.update(e["a"], enabled=True)
+    e["ca"] = _session(e["a"])                          # 停用會登出，重新登入
+    c = wsh.conn()
+    with wsh.db.tx(c):
+        c.execute("UPDATE shares SET expires_at=? WHERE id=?", (time.time() - 1, sid))
+    assert wsh.access(e["b"], sid) is None, "到期"
+    sid = _sid(e)
+    assert e["ca"].delete(f"/workspace/api/share/{e['fid']}").json()["revoked"] is True
+    assert wsh.access(e["b"], sid) is None, "撤銷"
+
+
+def test_validation(env):
+    e = env
+    assert _share(e, [{"type": "user", "key": str(e["a"])}]).json()["code"] == "SELF_TARGET"
+    assert _share(e, [{"type": "user", "key": "99999"}]).json()["code"] == "UNKNOWN_USER"
+    assert _share(e, [{"type": "role", "key": "admin"}]).json()["code"] == "BAD_TARGET"
+    assert _share(e, [{"type": "user", "key": str(e["b"])}], days=31).json()["code"] == "BAD_EXPIRES"
+    assert _share(e, [{"type": "user", "key": str(e["b"])}], days=-1).json()["code"] == "BAD_EXPIRES"
+    r = e["ca"].put("/workspace/api/share/" + "f" * 32, json={"targets": [], "expires_at": 0})
+    assert r.status_code == 404
+
+
+def test_needs_the_share_permission_and_the_feature(env):
+    from app.core import permissions
+    e = env
+    permissions.revoke_tool("user", str(e["a"]), "workspace-share")
+    permissions.set_subject_roles("user", str(e["a"]), [])    # 預設角色有給分享，拿掉才驗得到
+    permissions.invalidate_cache()
+    assert not permissions.user_can_use_tool(e["a"], "workspace-share")
+    r = _share(e, [{"type": "user", "key": str(e["b"])}])
+    assert r.status_code == 403 and r.json()["code"] == "NO_PERMISSION"
+    permissions.grant_tool("user", str(e["a"]), "workspace-share")
+    permissions.invalidate_cache()
+    sid = _sid(e)
+    e["wsh"].save({"enabled": False})
+    assert e["cb"].get(f"/workspace/shared/{sid}/info").status_code == 404
+    assert e["ca"].get(f"/workspace/api/share/{e['fid']}").status_code == 404
+
+
+def test_shared_files_survive_the_retention_sweep(env):
+    e = env
+    ws, wsh = e["ws"], e["wsh"]
+    sid = _sid(e)
+    d = ws._root() / f"u{e['a']}" / e["fid"]
+    import json
+    m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    m["saved_at"] = time.time() - 3 * 86400            # 早就超過 24 小時
+    (d / "meta.json").write_text(json.dumps(m), encoding="utf-8")
+    ws.sweep_older_than(24 * 3600)
+    assert d.exists(), "分享中不可以被清掉"
+    e["ca"].delete(f"/workspace/api/share/{e['fid']}")
+    ws.sweep_older_than(24 * 3600)
+    assert d.exists(), "剛撤銷：從撤銷時間重新算 24 小時"
+    c = wsh.conn()
+    with wsh.db.tx(c):
+        c.execute("UPDATE shares SET ended_at=? WHERE id=?", (time.time() - 2 * 86400, sid))
+    ws.sweep_older_than(24 * 3600)
+    assert not d.exists(), "撤銷超過保留期限就照常清"
+    assert wsh.get_share(e["a"], e["fid"]) is None
+
+
+def test_deleting_the_file_removes_its_shares(env):
+    e = env
+    sid = _sid(e)
+    assert e["ca"].post("/workspace/delete", data={"file_id": e["fid"]}).status_code == 200
+    assert e["wsh"].access(e["b"], sid) is None
+    assert e["wsh"].conn().execute("SELECT COUNT(*) FROM shares WHERE id=?", (sid,)).fetchone()[0] == 0
+
+
+def test_shared_with_me_counts_and_inbox(env):
+    e = env
+    _sid(e, [{"type": "user", "key": str(e["b"]), "download": True}])
+    mine = e["cb"].get("/workspace/api/shared-with-me").json()["files"]
+    assert [x["name"] for x in mine] == ["報價單.pdf"] and mine[0]["download"] is True
+    assert e["cc"].get("/workspace/api/shared-with-me").json()["files"] == []
+    assert e["ca"].get("/workspace/api/share-counts").json()["counts"] == {e["fid"]: 1}
+    items = e["wsh"].inbox_items(e["b"], seen_at=0)
+    assert len(items) == 1 and items[0]["unread"] and items[0]["filename"] == "報價單.pdf"
+    assert e["wsh"].inbox_items(e["b"], seen_at=time.time() + 1)[0]["unread"] is False
+    assert e["wsh"].inbox_items(e["c"], seen_at=0) == []
+    d = e["cb"].get("/api/my/inbox").json()
+    assert any(it.get("kind") == "share" and it["link"].startswith("/workspace/shared/") for it in d["items"])
+    assert d["unread"] >= 1
+
+
+def test_subject_search_needs_a_query(env):
+    e = env
+    assert e["ca"].get("/workspace/api/share-subjects").json()["users"] == []
+    r = e["ca"].get("/workspace/api/share-subjects", params={"q": "sh-bo"}).json()
+    assert [u["key"] for u in r["users"]] == [str(e["b"])]
+
+
+def test_audit_events(env):
+    from app.core import audit_db
+    e = env
+    sid = _sid(e, [{"type": "user", "key": str(e["b"]), "download": True}])
+    e["cb"].get(f"/workspace/shared/{sid}/download")
+    want = {"workspace_share_set", "workspace_share_download"}
+    for _ in range(50):
+        got = {r["event_type"] for r in audit_db.conn().execute(
+            "SELECT event_type FROM audit_events WHERE event_type LIKE 'workspace_share_%'")}
+        if want <= got:
+            break
+        time.sleep(0.1)
+    assert want <= got, got
+
+
+def test_admin_settings_list_and_revoke(env):
+    e = env
+    admin = e["admin"]
+    sid = _sid(e)
+    s = admin.get("/admin/workspace-share/api/settings").json()
+    assert s["enabled"] is True and s["active"] is True and s["max_days"] == 30
+    lst = admin.get("/admin/workspace-share/api/shares").json()["shares"]
+    assert [x["id"] for x in lst] == [sid] and lst[0]["name"] == "報價單.pdf" and lst[0]["targets"] == 1
+    assert admin.delete(f"/admin/workspace-share/api/shares/{sid}").status_code == 200
+    assert e["wsh"].access(e["b"], sid) is None
+    assert admin.delete(f"/admin/workspace-share/api/shares/{sid}").status_code == 404
+    r = admin.put("/admin/workspace-share/api/settings", json={"max_days": 0})
+    assert r.status_code == 400
+    assert admin.put("/admin/workspace-share/api/settings", json={"max_days": 5}).json()["max_days"] == 5
+    assert _share(e, [{"type": "user", "key": str(e["b"])}], days=6).json()["code"] == "BAD_EXPIRES"
+    # 一般使用者打不到管理端
+    assert e["cb"].get("/admin/workspace-share/api/shares").status_code in (302, 303, 401, 403)
+    assert admin.get("/admin/workspace-share").status_code == 200
+
+
+def test_enabling_needs_login(env, monkeypatch):
+    wsh = env["wsh"]
+    monkeypatch.setattr(wsh, "_auth_enabled", lambda: False)
+    with pytest.raises(wsh.ShareError) as ei:
+        wsh.save({"enabled": True})
+    assert ei.value.code == "AUTH_REQUIRED"
+    assert wsh.is_enabled() is False
+
+
+def test_expiry_reminder_once(env, monkeypatch):
+    e = env
+    wsh = e["wsh"]
+    sent = []
+    monkeypatch.setattr("app.core.notify_channels.broadcast", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr("app.core.notify_settings.resolve_for_user", lambda key: (["email"], {}))
+    _sid(e, days=1)
+    assert wsh.remind_owners() == 1
+    assert wsh.remind_owners() == 0, "同一筆只提醒一次"
+
+
+def test_shared_page_renders(env):
+    e = env
+    sid = _sid(e)
+    r = e["cb"].get(f"/workspace/shared/{sid}")
+    assert r.status_code == 200 and "shName" in r.text
+    assert e["cc"].get(f"/workspace/shared/{sid}").status_code == 404
+    page = e["ca"].get("/workspace")
+    assert page.status_code == 200 and "wssDlg" in page.text
+
+
+def test_owner_info_tells_same_names_apart(env):
+    """分享者名字移過去彈出卡片（使用者 2026-12-13：接了多種認證、同名的人分不出來）：各處都帶帳號與認證來源，不帶 email。"""
+    e = env
+    sid = _sid(e)
+    want = {"name": "Alice", "account": "sh-alice@local", "source": "local"}
+    assert e["cb"].get(f"/workspace/shared/{sid}/info").json()["owner_info"] == want
+    assert e["cb"].get("/workspace/api/shared-with-me").json()["files"][0]["owner_info"] == want
+    assert e["wsh"].inbox_items(e["b"], seen_at=0)[0]["owner_info"] == want
+    assert "email" not in want and all("@" not in v for k, v in want.items() if k != "account")

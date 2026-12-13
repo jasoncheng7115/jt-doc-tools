@@ -32,6 +32,7 @@
 .mf-add .jt-select-trigger { padding:0 10px; font-size:14px; border-color:#cbd5e1; border-radius:6px; }
 .mf-add input, .mf-add .jt-select-trigger, .mf-add .btn { height:36px; box-sizing:border-box; }
 .mf-hint { font-size:12.5px; color:#64748b; margin-top:8px; line-height:1.6; }
+.mf-scan-rotate-hint { margin:2px 0 10px; }
 .mf-spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.5); border-top-color:#fff;
   border-radius:50%; display:inline-block; animation:mf-spin .8s linear infinite; }
 @keyframes mf-spin { to { transform:rotate(360deg); } }
@@ -487,8 +488,10 @@
     <div><label for="mfScanRes">{{ tr('解析度') }}</label><select id="mfScanRes" class="jt-select"></select></div>
     <div><label for="mfScanPaper">{{ tr('紙張') }}</label><select id="mfScanPaper" class="jt-select"></select></div>
     <div><label for="mfScanFormat">{{ tr('存成') }}</label><select id="mfScanFormat" class="jt-select"></select></div>
+    <div><label for="mfScanRotate">{{ tr('轉向') }}</label><select id="mfScanRotate" class="jt-select"></select></div>
     <div><label for="mfScanName">{{ tr('檔名（選填）') }}</label><input id="mfScanName" maxlength="100" placeholder="{{ tr('例如 合約掃描') }}"></div>
   </div>
+  <p class="mf-hint mf-scan-rotate-hint">{{ tr('A3 機種的平台玻璃以長邊為寬，A4 直放掃出來會有一半空白：把 A4 橫放、轉向選「向右 90°」，就是直式滿版。轉向會記住，下次掃這台照樣套用。') }}</p>
   <div class="mf-actions">
     <button type="button" class="btn btn-primary" id="mfScanStart">{{ icon('printer', size=14) }} <span>{{ tr('開始掃描') }}</span></button>
   </div>
@@ -1284,6 +1287,8 @@
   const SOURCE_NAMES = { platen: tr('平台玻璃'), adf: tr('自動送紙器（單面）'), adf_duplex: tr('自動送紙器（雙面）') };
   const COLOR_NAMES = { color: tr('彩色'), gray: tr('灰階'), bw: tr('黑白') };
   const PAPER_NAMES = { a4: 'A4', letter: 'Letter', max: tr('最大範圍') };
+  // 掃描後轉向（順時針度數，v1.17.69）
+  const ROTATE_NAMES = { 0: tr('不轉'), 90: tr('向右 90°'), 180: '180°', 270: tr('向左 90°') };
   const PHASE_NAMES = { queued: tr('排隊中'), checking: tr('檢查事務機狀態'), scanning: tr('掃描中'),
                         merging: tr('合成 PDF'), saving: tr('存進工作區'), downloading: tr('取件中'),
                         deleting: tr('刪除事務機上的原件') };
@@ -1322,6 +1327,13 @@
     const srcKeys = Object.keys(c.scan.sources || {});
     fillSelect('mfScanSource', srcKeys, SOURCE_NAMES, srcKeys[0]);
     fillSelect('mfScanPaper', ['a4', 'letter', 'max'], PAPER_NAMES, 'a4');
+    fillSelect('mfScanRotate', [0, 90, 180, 270], ROTATE_NAMES, 0);
+    // 這台上次用的轉向（存在伺服器、跟著帳號走）
+    api('GET', '/connections/' + c.id + '/prefs?kind=scan').then((r) => {
+      if (scanConn === c && r.ok && r.prefs && r.prefs.rotate !== undefined) {
+        fillSelect('mfScanRotate', [0, 90, 180, 270], ROTATE_NAMES, r.prefs.rotate);
+      }
+    });
     syncScanOptions();
     document.getElementById('mfTrayState').hidden = true;
     loadTray(c);
@@ -1347,6 +1359,7 @@
         resolution: Number(document.getElementById('mfScanRes').value),
         paper: document.getElementById('mfScanPaper').value,
         format: document.getElementById('mfScanFormat').value || 'pdf',
+        rotate: Number(document.getElementById('mfScanRotate').value) || 0,
         // 存成 PDF：先暫存在下方預覽，最後再合併（使用者 2026-11-03）
         hold: (document.getElementById('mfScanFormat').value || 'pdf') === 'pdf',
         // 沒填檔名就用**瀏覽器這邊**的時間（伺服器可能是 UTC：正式機上實際差了 8 小時）

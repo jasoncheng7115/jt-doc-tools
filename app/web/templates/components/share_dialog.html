@@ -1,0 +1,42 @@
+{#- 工作區檔案分享對話框（「我的工作區」與辦公文件編輯器共用；程式在 static/js/share_dialog.js）。
+    開：`window.ShareDialog.open(file_id, 檔名, { onChange })`；只有擁有者能開（API 只找呼叫者自己的工作區）。
+    `.wss-dialog` / `.wss-card` / `.wss-hint` / `.wss-file` / `.wss-acts` 這幾個外框樣式「我的工作區」的版本對話框也共用。 -#}
+{% from "components/icons.html" import icon %}
+<div class="wss-dialog" id="wssDlg" hidden role="dialog" aria-modal="true" aria-labelledby="wssDlgT">
+  <div class="wss-card">
+    <h3 id="wssDlgT">{{ icon('share', size=18) }}<span>{{ tr('分享檔案') }}</span></h3>
+    <div class="wss-file" id="wssFile"></div>
+    <p class="muted wss-hint">{{ tr('檔案仍在你的工作區，不會複製給對方。對方要登入、而且在分享對象裡才打得開；預設只能在網頁上檢視（轉成圖片，防君子），勾「可下載」才拿得到原檔。分享期間這個檔案不會被自動清除。') }}</p>
+    <div class="wss-add">
+      <input class="field" id="wssSearch" autocomplete="off" placeholder="{{ tr('搜尋使用者、群組或組織單位（按 Enter 加入第一筆）') }}">
+    </div>
+    <div class="wss-pick" id="wssPick" hidden></div>
+    <h4 class="wss-mem-h">{{ tr('分享對象') }}（<span id="wssCount">0</span>）</h4>
+    <p class="muted wss-mem-empty" id="wssEmpty">{{ tr('還沒有分享對象，在上面搜尋後點一下就會加入。') }}</p>
+    <ul class="wss-members" id="wssMembers"></ul>
+    <p class="muted wss-hint wss-coedit-hint" id="wssCoeditHint" hidden>{{ tr('勾「可編輯」的對象可以用辦公文件編輯器跟你同時編輯這一份，存檔會直接改寫你工作區裡的檔案（算在你的容量）。') }}</p>
+    <div class="wss-exp">
+      <label for="wssExp">{{ tr('分享到期日') }}</label>
+      <input class="field" type="date" id="wssExp">
+      <span class="muted" id="wssExpHint"></span>
+    </div>
+    <div class="wss-link" id="wssLinkRow" hidden>
+      <input class="field" id="wssLink" readonly aria-label="{{ tr('分享連結') }}">
+      <button type="button" class="btn btn-small" id="wssCopy">{{ icon('copy', size=14) }}<span>{{ tr('複製連結') }}</span></button>
+    </div>
+    <div class="wss-acts">
+      <button type="button" class="btn wss-revoke" id="wssRevoke" hidden>{{ icon('trash', size=15) }}<span>{{ tr('撤銷分享') }}</span></button>
+      <span class="wss-sp"></span>
+      <button type="button" class="btn" id="wssCancel">{{ icon('close', size=15) }}<span>{{ tr('關閉') }}</span></button>
+      <button type="button" class="btn btn-primary" id="wssSave">{{ icon('save', size=15) }}<span>{{ tr('儲存分享') }}</span></button>
+    </div>
+  </div>
+</div>
+
+<template id="wssIcons">
+  <span data-icon="x">{{ icon('close', size=13) }}</span>
+  <span data-icon="plus">{{ icon('plus', size=12) }}</span>
+</template>
+
+<link rel="stylesheet" href="/static/css/share_dialog.css" />
+<script src="/static/js/share_dialog.js"></script>

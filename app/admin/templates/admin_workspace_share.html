@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('工作區檔案分享') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ icon('share', size=22) }} {{ tr('工作區檔案分享') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<p class="muted">{{ tr('讓使用者把自己工作區裡的檔案分享給其他使用者、群組或組織單位（OU）。檔案仍在擁有者的工作區，不會複製給對方；對方要登入、而且在分享對象裡才打得開。') }}</p>
+
+<div class="panel">
+  <div class="wsa-notes">
+    <div class="wsa-note"><span class="wsa-ic">{{ icon('shield', size=18) }}</span><div><b>{{ tr('誰可以分享') }}</b><p>{{ tr('要有「分享工作區檔案」權限（預設給一般使用者，可在角色管理或權限矩陣拿掉）。被分享的人不能再分享出去。') }}</p></div></div>
+    <div class="wsa-note"><span class="wsa-ic">{{ icon('eye', size=18) }}</span><div><b>{{ tr('檢視與下載') }}</b><p>{{ tr('預設只能在網頁上檢視（轉成圖片，原檔不送到對方電腦，但擋不住截圖）；擁有者另外勾「可下載」對方才拿得到原檔。') }}</p></div></div>
+    <div class="wsa-note"><span class="wsa-ic">{{ icon('clock', size=18) }}</span><div><b>{{ tr('保留期限') }}</b><p>{{ tr('分享中的檔案不會被工作區保留期限清掉；分享到期或撤銷後，從那時起重新計算。帳號停用或刪除、檔案刪除，分享立即失效。') }}</p></div></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('gear', size=18) }} {{ tr('設定') }}</h2>
+  <p class="wsa-warn" id="wsaNeedAuth" hidden>{{ icon('warn', size=15) }}<span>{{ tr('要先啟用登入，分享才有意義（未啟用登入時所有人共用同一個工作區）。') }}</span></p>
+  <p class="wsa-warn" id="wsaNeedWs" hidden>{{ icon('warn', size=15) }}<span>{{ tr('工作區目前停用，分享功能不會作用。') }}</span></p>
+  <div class="form-row">
+    <label for="wsaEnabled">{{ tr('啟用分享') }}</label>
+    <label class="wsa-check"><input type="checkbox" id="wsaEnabled"> {{ tr('開啟此功能') }}</label>
+  </div>
+  <div class="form-row">
+    <label for="wsaMaxDays">{{ tr('分享到期上限') }}</label>
+    <input class="field field-num" type="number" id="wsaMaxDays" min="1" max="3650"> <span class="field-unit">{{ tr('天') }}</span>
+  </div>
+  <div class="form-row">
+    <label for="wsaRemind">{{ tr('到期前提醒擁有者') }}</label>
+    <input class="field field-num" type="number" id="wsaRemind" min="0" max="30"> <span class="field-unit">{{ tr('天前（0 = 不提醒）') }}</span>
+  </div>
+  <div class="form-row">
+    <label for="wsaCoedit">{{ tr('多人共編') }}</label>
+    <label class="wsa-check"><input type="checkbox" id="wsaCoedit"> {{ tr('擁有者可以給辦公文件「可編輯」，對方用辦公文件編輯器一起編輯（關掉時既有的編輯權一律不作用）') }}</label>
+  </div>
+  <p class="wsa-warn" id="wsaNeedOe" hidden>{{ icon('warn', size=15) }}<span>{{ tr('辦公文件編輯器還沒設定好，多人共編暫時用不到：請到「設定 → 辦公文件編輯器設定」設定網頁 Office 伺服器並啟用。') }}</span></p>
+  <div class="form-row">
+    <label for="wsaFname">{{ tr('通知寫出檔名') }}</label>
+    <label class="wsa-check"><input type="checkbox" id="wsaFname"> {{ tr('Email / 通訊軟體的分享通知寫出檔名（預設不寫，只寫分享人與連結）') }}</label>
+  </div>
+  <p>
+    <button class="btn btn-primary" id="wsaSave" type="button">{{ icon('save', size=14) }}<span>{{ tr('儲存設定') }}</span></button>
+    <span id="wsaStatus" class="muted"></span>
+  </p>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('share', size=18) }} {{ tr('分享中的檔案') }}<span class="wsa-n" id="wsaN"></span></h2>
+  <p class="muted wsa-small">{{ tr('管理員看得到誰分享了哪個檔名、給幾個對象，看不到檔案內容。撤銷後所有對象立刻打不開。') }}</p>
+  <p class="muted" id="wsaEmpty" hidden>{{ tr('目前沒有分享中的檔案。') }}</p>
+  <div class="wsa-table-wrap"><table class="wsa-table" id="wsaTable" hidden>
+    <thead><tr><th>{{ tr('擁有者') }}</th><th>{{ tr('檔名') }}</th><th>{{ tr('對象數') }}</th><th>{{ tr('分享時間') }}</th><th>{{ tr('分享到期') }}</th><th></th></tr></thead>
+    <tbody id="wsaBody"></tbody>
+  </table></div>
+</div>
+
+<template id="wsaIcons"><span data-icon="trash">{{ icon('trash', size=13) }}</span></template>
+
+<style nonce="{{ request.state.csp_nonce }}">
+.wsa-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.wsa-note { display: flex; gap: 10px; align-items: flex-start; }
+.wsa-note b { display: block; margin-bottom: 2px; }
+.wsa-note p { margin: 0; font-size: 13px; color: #475569; line-height: 1.55; }
+.wsa-ic { color: var(--primary); margin-top: 2px; }
+.wsa-warn { display: flex; align-items: center; gap: 6px; color: #b91c1c; font-size: 13.5px; margin: 0 0 10px; }
+.wsa-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; }
+.wsa-small { font-size: 12.5px; }
+.wsa-n { margin-left: 10px; font-size: 12px; font-weight: 600; color: #475569; background: #e2e8f0; border-radius: 11px; padding: 1px 9px; vertical-align: middle; }
+.wsa-n:empty { display: none; }
+.wsa-table-wrap { overflow-x: auto; }
+.wsa-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wsa-table th, .wsa-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.wsa-table th { color: #6b7280; font-size: 12px; white-space: nowrap; }
+.wsa-table td.acts { text-align: right; white-space: nowrap; }
+.wsa-table .btn { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 760px) { .wsa-notes { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  const API = '/admin/workspace-share/api';
+  const $ = id => document.getElementById(id);
+  const trashIc = () => $('wsaIcons').content.querySelector('[data-icon="trash"]').firstElementChild.cloneNode(true);
+
+  function fill(s) {
+    $('wsaEnabled').checked = !!s.enabled;
+    $('wsaMaxDays').value = s.max_days;
+    $('wsaRemind').value = s.remind_days;
+    $('wsaFname').checked = !!s.notify_filename;
+    $('wsaCoedit').checked = !!s.coedit;
+    $('wsaNeedOe').hidden = !s.coedit || !!s.office_editor_ready;
+    $('wsaNeedAuth').hidden = !!s.auth_enabled;
+    $('wsaNeedWs').hidden = !!s.workspace_enabled;
+  }
+  async function loadSettings() {
+    const r = await fetch(API + '/settings');
+    if (r.ok) fill(await r.json());
+  }
+  async function loadShares() {
+    const r = await fetch(API + '/shares');
+    if (!r.ok) return;
+    const list = (await r.json()).shares || [];
+    $('wsaN').textContent = list.length ? list.length : '';
+    $('wsaEmpty').hidden = list.length > 0;
+    $('wsaTable').hidden = list.length === 0;
+    const tb = $('wsaBody');
+    tb.textContent = '';
+    list.forEach(s => {
+      const tr_ = document.createElement('tr');
+      [s.owner, s.name || '—', String(s.targets), jtTime.dt(s.created_at), jtTime.dt(s.expires_at)].forEach(t => {
+        const td = document.createElement('td'); td.textContent = t; tr_.appendChild(td);
+      });
+      const td = document.createElement('td'); td.className = 'acts';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-small';
+      b.appendChild(trashIc()); b.appendChild(document.createTextNode(tr('撤銷')));
+      b.addEventListener('click', async () => {
+        if (!(await window.showConfirm(tr('撤銷「{0}」的分享？所有對象立刻打不開。').replace('{0}', s.name || s.id), { title: tr('撤銷分享'), kind: 'danger', okText: tr('撤銷') }))) return;
+        const rr = await fetch(API + '/shares/' + encodeURIComponent(s.id), { method: 'DELETE' });
+        if (!rr.ok) return alert(await window.friendlyServerError(rr, tr('撤銷分享失敗')));
+        loadShares();
+      });
+      td.appendChild(b); tr_.appendChild(td);
+      tb.appendChild(tr_);
+    });
+  }
+  $('wsaSave').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    const st = $('wsaStatus');
+    try {
+      const r = await fetch(API + '/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: $('wsaEnabled').checked, max_days: parseInt($('wsaMaxDays').value, 10),
+                               remind_days: parseInt($('wsaRemind').value, 10), notify_filename: $('wsaFname').checked,
+                               coedit: $('wsaCoedit').checked }),
+      });
+      if (r.ok) { fill(await r.json()); st.textContent = tr('已儲存'); st.className = 'muted'; }
+      else { st.textContent = await window.friendlyServerError(r, tr('儲存失敗')); st.className = 'wsa-warn'; }
+    } finally { btn.disabled = false; }
+  });
+  loadSettings();
+  loadShares();
+})();
+</script>
+{% endblock %}

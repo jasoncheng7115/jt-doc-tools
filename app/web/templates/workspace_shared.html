@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('與我共用的檔案') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ icon('share', size=22) }} <span id="shName">{{ tr('與我共用的檔案') }}</span></h1>
+
+<div class="panel">
+  <div class="sh-head">
+    <div class="sh-meta" id="shMeta">{{ tr('載入中…') }}</div>
+    <div class="sh-actions">
+      <a class="btn btn-primary" id="shCoedit" hidden>{{ icon('office-edit') }}<span>{{ tr('一起編輯') }}</span></a>
+      <a class="btn btn-primary" id="shDownload" hidden>{{ icon('download') }}<span>{{ tr('下載') }}</span></a>
+      <a class="btn" href="/workspace#shared">{{ icon('archive') }}<span>{{ tr('與我共用') }}</span></a>
+    </div>
+  </div>
+  <p class="muted sh-note" id="shViewOnly" hidden>{{ tr('這份檔案只開放檢視：畫面上是轉成圖片的內容，原檔不會傳到你的電腦。') }}</p>
+</div>
+
+<div class="panel">
+  <div id="shBody" class="sh-body"></div>
+</div>
+
+<style nonce="{{ request.state.csp_nonce }}">
+.sh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sh-meta { font-size: 13px; color: #475569; line-height: 1.6; }
+.sh-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sh-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.sh-note { margin: 10px 0 0; }
+.sh-body { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.sh-page { max-width: 100%; background: #fff; box-shadow: 0 1px 6px rgba(15,23,42,.18); border-radius: 2px; }
+.sh-page-no { font-size: 12px; color: #94a3b8; margin-top: -10px; }
+.sh-text { width: 100%; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.6; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 14px; max-height: 75vh; overflow: auto; margin: 0; }
+.sh-empty { color: #64748b; font-size: 14px; padding: 30px 0; text-align: center; }
+</style>
+
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  const SID = {{ share_id|tojson }};
+  const base = '/workspace/shared/' + SID;
+  const esc = (s) => { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; };
+  const fmtBytes = (n) => { if (!n) return '0 B'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; let v = n; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return (i === 0 ? v : v.toFixed(1)) + ' ' + u[i]; };
+  const body = document.getElementById('shBody');
+  const empty = (msg) => { body.innerHTML = '<div class="sh-empty">' + esc(msg) + '</div>'; };
+
+  async function load() {
+    let d;
+    try {
+      const r = await fetch(base + '/info');
+      if (!r.ok) throw new Error(await window.friendlyServerError(r, tr('這份分享已經無法存取')));
+      d = await r.json();
+    } catch (e) { document.getElementById('shMeta').textContent = e.message; empty(tr('這份分享已經無法存取（可能已撤銷、到期，或你已不在分享對象裡）。')); return; }
+    document.getElementById('shName').textContent = d.name;
+    document.title = d.name + ' · ' + document.title.split(' · ').slice(-1)[0];
+    document.getElementById('shMeta').innerHTML =
+      esc(tr('分享人：')) + '<b id="shOwner">' + esc(d.owner) + '</b> · ' + esc(fmtBytes(d.size)) + '<br>' +
+      esc(tr('分享到期：')) + esc(jtTime.dt(d.expires_at));
+    if (window.UserCard && d.owner_info) window.UserCard.attach(document.getElementById('shOwner'), d.owner_info);
+    const dl = document.getElementById('shDownload');
+    if (d.coedit) { const ce = document.getElementById('shCoedit'); ce.href = '/tools/office-editor/?share=' + encodeURIComponent(SID); ce.hidden = false; }
+    if (d.download) { dl.href = base + '/download'; dl.hidden = false; }
+    else document.getElementById('shViewOnly').hidden = false;
+
+    if (d.kind === 'pages') {
+      if (d.error || !d.pages) return empty(tr('這份檔案無法產生預覽。') + (d.download ? tr('請下載後開啟。') : ''));
+      const parts = [];
+      for (let i = 0; i < d.pages; i++) {
+        parts.push('<img class="sh-page" loading="lazy" alt="" src="' + base + '/page/' + i + '"><div class="sh-page-no">' + (i + 1) + ' / ' + d.pages + '</div>');
+      }
+      body.innerHTML = parts.join('');
+    } else if (d.kind === 'image') {
+      body.innerHTML = '<img class="sh-page" alt="" src="' + base + '/image">';
+    } else if (d.kind === 'text') {
+      const r = await fetch(base + '/text');
+      if (!r.ok) return empty(tr('這份檔案無法產生預覽。'));
+      const pre = document.createElement('pre');
+      pre.className = 'sh-text';
+      pre.textContent = (await r.json()).text || '';
+      body.innerHTML = '';
+      body.appendChild(pre);
+    } else {
+      empty(tr('這種格式無法在網頁上預覽。') + (d.download ? tr('請下載後開啟。') : ''));
+    }
+  }
+  load();
+})();
+</script>
+{% endblock %}

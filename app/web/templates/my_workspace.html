@@ -5,7 +5,12 @@
 <h1>{{ icon('archive', size=22) }} {{ tr('我的工作區') }}</h1>
 <p class="muted">{{ tr('這裡存放你從各工具按「存至工作區」保留的檔案（PDF、圖片、辦公文件、純文字、錄音 / 錄影檔），只有你的帳號看得到。在任何工具的上傳區可按「從工作區載入」取回使用。') }}</p>
 
-<div class="panel">
+<div class="ws-tabs" id="wsTabs" role="tablist" hidden>
+  <button type="button" class="ws-tab on" data-tab="mine" role="tab">{{ icon('archive', size=15) }}<span>{{ tr('我的檔案') }}</span></button>
+  <button type="button" class="ws-tab" data-tab="shared" role="tab">{{ icon('share', size=15) }}<span>{{ tr('與我共用') }}</span><span class="ws-tab-n" id="wsSharedN"></span></button>
+</div>
+
+<div class="panel ws-mine">
   <h2 data-s="s53896af7">{{ tr('容量') }}</h2>
   <div id="ws-usage-wrap">
     <div class="ws-usage-bar"><div class="ws-usage-fill" id="ws-usage-fill"></div></div>
@@ -16,7 +21,7 @@
   </div>
 </div>
 
-<div class="panel">
+<div class="panel ws-mine">
   <h2 data-s="s53896af7">{{ tr('上傳到工作區') }}</h2>
   <p class="muted" data-s="se2907ccc">{{ tr('直接把 PDF、圖片、辦公文件、純文字或錄音 / 錄影檔拖進來，或點選挑選，存到自己的工作區。') }}</p>
   <div class="file-upload" id="wsUpload" data-accept="{{ workspace_accept() }}">
@@ -31,7 +36,7 @@
   </div>
 </div>
 
-<div class="panel">
+<div class="panel ws-mine">
   <h2 data-s="s53896af7">{{ tr('檔案') }}<span id="ws-count" class="ws-count"></span></h2>
   <div id="ws-bulk" class="ws-bulk" hidden>
     <label class="ws-bulk-all"><input type="checkbox" id="ws-select-all"> {{ tr('全選') }}</label>
@@ -40,6 +45,48 @@
   <div id="ws-empty" class="muted" hidden data-s="s892883c7">{{ tr('目前沒有檔案。到任何工具產生檔案後，按「存至工作區」即可保留在這裡。') }}</div>
   <div id="ws-grid" class="ws-grid"></div>
 </div>
+
+<div class="panel" id="wsShared" hidden>
+  <h2>{{ tr('與我共用') }}</h2>
+  <p class="muted wss-hint">{{ tr('別人分享給你的檔案。檔案仍在對方的工作區，對方撤銷、分享到期或你不在分享對象裡時就看不到。') }}</p>
+  <div id="wsSharedEmpty" class="muted" hidden>{{ tr('目前沒有別人分享給你的檔案。') }}</div>
+  <div class="wss-table-wrap"><table class="wss-table" id="wsSharedTable" hidden>
+    <thead><tr><th>{{ tr('檔名') }}</th><th>{{ tr('分享人') }}</th><th>{{ tr('權限') }}</th><th>{{ tr('分享到期') }}</th><th></th></tr></thead>
+    <tbody id="wsSharedBody"></tbody>
+  </table></div>
+</div>
+
+{% include "components/share_dialog.html" %}
+
+<div class="wss-dialog" id="wshDlg" hidden role="dialog" aria-modal="true" aria-labelledby="wshDlgT">
+  <div class="wss-card">
+    <h3 id="wshDlgT">{{ icon('next', size=18) }}<span>{{ tr('交給工具') }}</span></h3>
+    <div class="wss-file" id="wshFile"></div>
+    <p class="muted wss-hint">{{ tr('選一個工具，這個檔案會直接帶過去，不用下載再上傳。只列出你能用、而且收得了這種檔案的工具。') }}</p>
+    <div id="wshList"></div>
+    <div class="wss-acts"><span class="wss-sp"></span>
+      <button type="button" class="btn" id="wshClose">{{ icon('close', size=15) }}<span>{{ tr('關閉') }}</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="wss-dialog" id="wsvDlg" hidden role="dialog" aria-modal="true" aria-labelledby="wsvDlgT">
+  <div class="wss-card">
+    <h3 id="wsvDlgT">{{ icon('history', size=18) }}<span>{{ tr('版本歷史') }}</span></h3>
+    <div class="wss-file" id="wsvFile"></div>
+    <p class="muted wss-hint" id="wsvRule"></p>
+    <p class="wsv-editing" id="wsvEditing" hidden>{{ icon('warn', size=15) }}<span>{{ tr('這份文件正在辦公文件編輯器裡編輯中：要還原請所有人先關閉編輯畫面。') }}</span></p>
+    <div class="wss-table-wrap"><table class="wss-table" id="wsvTable">
+      <thead><tr><th>{{ tr('內容時間') }}</th><th>{{ tr('留存原因') }}</th><th>{{ tr('存檔的人') }}</th><th>{{ tr('大小') }}</th><th></th></tr></thead>
+      <tbody id="wsvBody"></tbody>
+    </table></div>
+    <p class="muted" id="wsvEmpty" hidden>{{ tr('還沒有舊版本。') }}</p>
+    <div class="wss-acts"><span class="wss-sp"></span>
+      <button type="button" class="btn" id="wsvClose">{{ icon('close', size=15) }}<span>{{ tr('關閉') }}</span></button>
+    </div>
+  </div>
+</div>
+
 
 <div id="ws-lightbox" class="ws-lightbox" hidden>
   <button class="ws-lb-close" type="button" aria-label="{{ tr('關閉') }}">
@@ -84,9 +131,46 @@
 .ws-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .ws-name { font-size: 13px; font-weight: 600; color: #1e293b; word-break: break-all; line-height: 1.35; }
 .ws-meta { font-size: 11.5px; color: #94a3b8; }
-.ws-actions { display: flex; gap: 6px; padding: 0 12px 12px; flex-wrap: nowrap; }
+.ws-actions { display: flex; gap: 6px; padding: 0 12px 12px; flex-wrap: wrap; }
 .ws-actions .btn { padding: 4px 8px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .ws-actions .btn svg { flex: none; }
+.ws-tabs { display: flex; gap: 6px; margin: 4px 0 14px; border-bottom: 1px solid var(--border); }
+.ws-tab { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 8px 14px; font: inherit; font-size: 14px; color: #475569; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ws-tab.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.ws-tab-n { font-size: 11.5px; font-weight: 600; background: #e2e8f0; color: #475569; border-radius: 10px; padding: 0 7px; }
+.ws-tab-n:empty { display: none; }
+.ws-shared-tag { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #fff; background: #0d9488; border-radius: 10px; padding: 2px 8px; }
+.wss-table-wrap { overflow-x: auto; }
+.wss-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.wss-table th, .wss-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.wss-table th { color: #475569; font-weight: 600; white-space: nowrap; }
+.wss-table td.acts { white-space: nowrap; text-align: right; }
+.wss-table .btn { display: inline-flex; align-items: center; gap: 4px; }
+.wss-perm { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 8px; background: #eff6ff; color: #1d4ed8; margin-right: 4px; }
+.wss-perm.dl { background: #ecfdf5; color: #047857; }
+.wss-perm.ed { background: #fff7ed; color: #c2410c; }
+.wss-table td.acts .btn + .btn { margin-left: 6px; }
+@media (max-width: 600px) { .wss-table th:nth-child(4), .wss-table td:nth-child(4) { display: none; } }
+.ws-editing { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; align-self: flex-start; font-size: 12px; font-weight: 600;
+  color: #9a3412; background: #fff7ed; border: 1px solid #fdba74; border-radius: 999px; padding: 2px 9px; overflow: hidden; white-space: nowrap; }
+.ws-editing[hidden] { display: none; }
+.ws-editing .ws-ed-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #f97316; animation: wsEdPulse 1.6s ease-in-out infinite; }
+.ws-editing .ws-ed-names { overflow: hidden; text-overflow: ellipsis; }
+@keyframes wsEdPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .ws-editing .ws-ed-dot { animation: none; } }
+.wsh-group { font-size: 12px; font-weight: 600; color: #64748b; margin: 10px 0 6px; }
+.wsh-group:first-child { margin-top: 0; }
+.wsh-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.wsh-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 7px 10px;
+  font: inherit; font-size: 13px; color: #1e293b; cursor: pointer; text-align: left; }
+.wsh-item:hover, .wsh-item:focus-visible { border-color: var(--primary); background: #eff6ff; }
+.wsh-item .jt-tile { flex: none; }
+#wshDlg .wss-card { max-width: 720px; }
+#wsvDlg .wss-card { max-width: 760px; }
+#wsvTable td { white-space: nowrap; }
+#wsvTable td:nth-child(3) { white-space: normal; word-break: break-all; }
+#wsvTable td.acts .btn + .btn { margin-left: 6px; }
+.wsv-editing { display: flex; align-items: center; gap: 6px; color: #b91c1c; font-size: 13px; margin: 0 0 10px; }
 </style>
 
 <script src="/static/js/friendly_error.js"></script>
@@ -118,10 +202,52 @@ const _svg = (p) => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 WS.IC = {
   dl: _svg('<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
   rename: _svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  next: _svg('<path d="M14 6l6 6-6 6"/><path d="M20 12H4"/>'),
+  history: _svg('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>'),
+  edit: _svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  share: _svg('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4"/><path d="M8.2 13.2l7.6 4.4"/>'),
   del: _svg('<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
 };
 
+// 分享功能（v1.17.70）：功能沒開 / 沒啟用登入時 enabled=false，畫面維持原樣
+const SH = { enabled: false, can_share: false, counts: {} };
+// 「編輯中：誰」每 15 秒更新一次（使用者 2026-12-13：編輯中要看得到狀態與誰在編輯）
+function wsShowEditing() {
+  document.querySelectorAll('.ws-editing[data-ed]').forEach(el => {
+    const who = (SH.editing || {})[el.dataset.ed] || [];
+    el.hidden = !who.length;
+    el.textContent = '';
+    if (!who.length) return;
+    const dot = document.createElement('span'); dot.className = 'ws-ed-dot';
+    const tx = document.createElement('span'); tx.className = 'ws-ed-names';
+    tx.textContent = tr('編輯中：') + who.join('、');
+    el.title = tx.textContent;
+    el.append(dot, tx);
+  });
+}
+async function wsRefreshEditing() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch('/workspace/api/share-counts');
+    if (!r.ok) return;
+    const d = await r.json();
+    SH.editing = d.editing || {};
+    wsShowEditing();
+  } catch (_e) { /* 下一輪再試 */ }
+}
+setInterval(wsRefreshEditing, 15000);
+
+async function shLoadCounts() {
+  try {
+    const r = await fetch('/workspace/api/share-counts');
+    if (r.ok) Object.assign(SH, await r.json());
+  } catch (_e) { /* 讀不到就當沒開 */ }
+  SH.counts = SH.counts || {};
+  document.getElementById('wsTabs').hidden = !SH.enabled;
+}
+
 async function wsLoad() {
+  await shLoadCounts();
   let j;
   try {
     const r = await fetch('/workspace/api/list');
@@ -180,22 +306,28 @@ async function wsLoad() {
       : `<img src="/workspace/thumb/${f.file_id}" alt="" loading="lazy">`;
     return `<div class="ws-card" data-id="${f.file_id}">
       <input type="checkbox" class="ws-check" data-id="${f.file_id}" aria-label="${tr('選取')}">
+      ${SH.counts[f.file_id] ? `<span class="ws-shared-tag" title="${tr('分享中')}">${WS.IC.share}${SH.counts[f.file_id]}</span>` : ''}
       <div class="ws-thumb${noPrev ? ' no-preview' : ''}" data-id="${f.file_id}" data-ext="${ext}">${thumb}</div>
       <div class="ws-body">
         <div class="ws-name">${WS.esc(f.name)}</div>
         <div class="ws-meta">${WS.fmtBytes(f.size)} · ${WS.esc(tr(f.source_tool_name || f.source_tool || '—'))}</div>
         <div class="ws-meta">${WS.fmtTime(f.saved_at)}</div>
+        <div class="ws-editing" data-ed="${f.file_id}" hidden></div>
       </div>
       <div class="ws-actions">
         <a class="btn btn-small" href="/workspace/file/${f.file_id}?dl=1">${WS.IC.dl}${tr('下載')}</a>
         <button class="btn btn-small" type="button" data-act="rename">${WS.IC.rename}${tr('重新命名')}</button>
         <button class="btn btn-small" type="button" data-act="delete">${WS.IC.del}${tr('刪除')}</button>
+        ${SH.can_share ? `<button class="btn btn-small" type="button" data-act="share">${WS.IC.share}${tr('分享')}</button>` : ''}
+        ${f.versions ? `<button class="btn btn-small" type="button" data-act="versions" title="${tr('版本歷史')}">${WS.IC.history}${tr('版本')} ${f.versions}</button>` : ''}
+        <button class="btn btn-small" type="button" data-act="handoff">${WS.IC.next}${tr('交給工具')}</button>
       </div>
     </div>`;
   }).join('');
   const selAll = document.getElementById('ws-select-all');
   if (selAll) selAll.checked = false;
   if (typeof _wsUpdateBulk === 'function') _wsUpdateBulk();
+  wsShowEditing();
   _wsRetryBlankThumbs();
 }
 
@@ -289,6 +421,12 @@ document.getElementById('ws-grid').addEventListener('click', async (e) => {
     const r = await fetch('/workspace/delete', { method: 'POST', body: fd });
     if (!r.ok) return alert(await window.friendlyServerError(r, tr('刪除失敗')));
     wsLoad();
+  } else if (act === 'handoff') {
+    wshOpen(id, card.querySelector('.ws-name').textContent);
+  } else if (act === 'versions') {
+    wsvOpen(id, card.querySelector('.ws-name').textContent);
+  } else if (act === 'share') {
+    window.ShareDialog.open(id, card.querySelector('.ws-name').textContent, { onChange: wsLoad });
   } else if (act === 'rename') {
     const cur = card.querySelector('.ws-name').textContent;
     const name = await window.showPrompt(tr('新檔名：'), { title: tr('重新命名'), defaultValue: cur });
@@ -321,9 +459,162 @@ if (window.FileUpload) {
   });
 }
 
+// ---------------------------------------------------------------- 交給工具（使用者 2026-12-13）
+// 列出這個人能用、設定完整、收得了這個格式的工具（伺服器端 `/workspace/api/handoff-tools` 過濾），
+// 選了就帶著檔案打開那個工具頁（`?from_ws=`，工具頁自己接收；收不了的格式工具頁會再說明）。
+async function wshOpen(fileId, name) {
+  const dlg = document.getElementById('wshDlg');
+  document.getElementById('wshFile').textContent = name;
+  const box = document.getElementById('wshList');
+  box.textContent = tr('載入中…');
+  dlg.hidden = false;
+  const r = await fetch('/workspace/api/handoff-tools?file_id=' + encodeURIComponent(fileId));
+  if (!r.ok) { box.textContent = await window.friendlyServerError(r, tr('讀取工具清單失敗')); return; }
+  const tools = (await r.json()).tools || [];
+  box.textContent = '';
+  if (!tools.length) { box.textContent = tr('沒有可以處理這種檔案的工具。'); return; }
+  let group = null, list = null;
+  tools.forEach(t => {
+    if (t.group !== group) {
+      group = t.group;
+      const h = document.createElement('div'); h.className = 'wsh-group'; h.textContent = tr(group);
+      list = document.createElement('div'); list.className = 'wsh-list';
+      box.append(h, list);
+    }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'wsh-item'; b.dataset.tool = t.id;
+    const src = document.querySelector('#toolIconSprite [data-tool="' + String(t.id).replace(/"/g, '') + '"]');
+    if (src) {
+      const tile = document.createElement('span'); tile.className = 'jt-tile tile-color-' + (src.dataset.color || '0');
+      const svg = src.querySelector('svg'); if (svg) tile.appendChild(svg.cloneNode(true));
+      b.appendChild(tile);
+    }
+    const nm = document.createElement('span'); nm.textContent = tr(t.name); b.appendChild(nm);
+    b.addEventListener('click', () => {
+      const qs = new URLSearchParams({ from_ws: fileId, from_name: name });
+      location.href = t.url + '?' + qs.toString();
+    });
+    list.appendChild(b);
+  });
+}
+document.getElementById('wshClose').addEventListener('click', () => { document.getElementById('wshDlg').hidden = true; });
+document.getElementById('wshDlg').addEventListener('click', (e) => { if (e.target.id === 'wshDlg') e.currentTarget.hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('wshDlg').hidden = true; });
+
+// ---------------------------------------------------------------- 版本歷史（擁有者）
+const WSV_REASON = { edit: tr('編輯前'), restore: tr('還原前') };
+let wsvFileId = null;
+async function wsvOpen(fileId, name) {
+  wsvFileId = fileId;
+  document.getElementById('wsvFile').textContent = name;
+  document.getElementById('wsvDlg').hidden = false;
+  await wsvLoad();
+}
+async function wsvLoad() {
+  const r = await fetch('/workspace/api/versions/' + encodeURIComponent(wsvFileId));
+  if (!r.ok) { alert(await window.friendlyServerError(r, tr('讀取版本失敗'))); return; }
+  const d = await r.json();
+  document.getElementById('wsvRule').textContent = d.keep
+    ? tr('用辦公文件編輯器存檔時，每一輪編輯的第一次存檔前會先留下舊內容；每個檔案最多留 {0} 個、{1} 天，算在你的工作區容量。').replace('{0}', d.keep).replace('{1}', d.days || '∞')
+    : tr('管理員沒有開啟版本保留，之後不會再留新的版本。');
+  document.getElementById('wsvEditing').hidden = !d.editing;
+  const tb = document.getElementById('wsvBody');
+  tb.textContent = '';
+  (d.versions || []).forEach(v => {
+    const row = document.createElement('tr');
+    const cells = [jtTime.dt(v.saved_at || v.archived_at), WSV_REASON[v.reason] || v.reason, v.by || '—', WS.fmtBytes(v.size)];
+    cells.forEach(t => { const td = document.createElement('td'); td.textContent = t; row.appendChild(td); });
+    const td = document.createElement('td'); td.className = 'acts';
+    const base = '/workspace/api/versions/' + encodeURIComponent(wsvFileId) + '/' + encodeURIComponent(v.id);
+    const dl = document.createElement('a'); dl.className = 'btn btn-small'; dl.href = base;
+    dl.innerHTML = WS.IC.dl; dl.appendChild(document.createTextNode(tr('下載')));
+    const rs = document.createElement('button'); rs.type = 'button'; rs.className = 'btn btn-small btn-primary'; rs.disabled = !!d.editing;
+    rs.innerHTML = WS.IC.history; rs.appendChild(document.createTextNode(tr('還原')));
+    rs.addEventListener('click', async () => {
+      if (!(await window.showConfirm(tr('把檔案還原成這一版？目前的內容會先存成一個版本，之後還可以再換回來。'), { title: tr('還原版本'), okText: tr('還原') }))) return;
+      rs.disabled = true;
+      const rr = await fetch(base + '/restore', { method: 'POST' });
+      if (!rr.ok) { rs.disabled = false; alert(await window.friendlyServerError(rr, tr('還原失敗'))); return; }
+      if (window.showToast) window.showToast(tr('已還原'), 'ok');
+      await wsvLoad(); wsLoad();
+    });
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn btn-small';
+    rm.innerHTML = WS.IC.del; rm.appendChild(document.createTextNode(tr('刪除')));
+    rm.addEventListener('click', async () => {
+      if (!(await window.showConfirm(tr('刪除這個版本？此動作無法復原。'), { title: tr('刪除版本'), kind: 'danger', okText: tr('刪除') }))) return;
+      const rr = await fetch(base, { method: 'DELETE' });
+      if (!rr.ok) { alert(await window.friendlyServerError(rr, tr('刪除失敗'))); return; }
+      await wsvLoad(); wsLoad();
+    });
+    td.append(dl, rs, rm); row.appendChild(td);
+    tb.appendChild(row);
+  });
+  const none = !(d.versions || []).length;
+  document.getElementById('wsvEmpty').hidden = !none;
+  document.getElementById('wsvTable').hidden = none;
+}
+document.getElementById('wsvClose').addEventListener('click', () => { document.getElementById('wsvDlg').hidden = true; });
+document.getElementById('wsvDlg').addEventListener('click', (e) => { if (e.target.id === 'wsvDlg') e.currentTarget.hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('wsvDlg').hidden = true; });
+
+// ---------------------------------------------------------------- 與我共用
+async function wsLoadShared() {
+  const r = await fetch('/workspace/api/shared-with-me');
+  if (!r.ok) return;
+  const files = (await r.json()).files || [];
+  document.getElementById('wsSharedN').textContent = files.length ? files.length : '';
+  document.getElementById('wsSharedEmpty').hidden = files.length > 0;
+  document.getElementById('wsSharedTable').hidden = files.length === 0;
+  const tb = document.getElementById('wsSharedBody');
+  tb.textContent = '';
+  files.forEach(f => {
+    const tr_ = document.createElement('tr');
+    const c1 = document.createElement('td'); c1.textContent = f.name;
+    const c2 = document.createElement('td');
+    if (window.UserCard && f.owner_info) c2.appendChild(window.UserCard.make(f.owner_info)); else c2.textContent = f.owner || '';
+    const c3 = document.createElement('td');
+    const p1 = document.createElement('span'); p1.className = 'wss-perm'; p1.textContent = tr('檢視'); c3.appendChild(p1);
+    if (f.download) { const p2 = document.createElement('span'); p2.className = 'wss-perm dl'; p2.textContent = tr('下載'); c3.appendChild(p2); }
+    if (f.edit) { const p3 = document.createElement('span'); p3.className = 'wss-perm ed'; p3.textContent = tr('編輯'); c3.appendChild(p3); }
+    if ((f.editing || []).length) { const p4 = document.createElement('div'); p4.className = 'ws-editing'; p4.textContent = tr('編輯中：') + f.editing.join('、'); c1.appendChild(p4); }
+    const c4 = document.createElement('td'); c4.textContent = jtTime.dt(f.expires_at);
+    const c5 = document.createElement('td'); c5.className = 'acts';
+    const a = document.createElement('a'); a.className = 'btn btn-small'; a.href = '/workspace/shared/' + encodeURIComponent(f.share_id);
+    a.innerHTML = WS.IC.share; a.appendChild(document.createTextNode(tr('開啟')));
+    c5.appendChild(a);
+    if (f.coedit) {
+      const e2 = document.createElement('a'); e2.className = 'btn btn-small btn-primary wss-coedit';
+      e2.href = '/tools/office-editor/?share=' + encodeURIComponent(f.share_id);
+      e2.innerHTML = WS.IC.edit; e2.appendChild(document.createTextNode(tr('一起編輯')));
+      c5.appendChild(e2);
+    }
+    tr_.append(c1, c2, c3, c4, c5);
+    tb.appendChild(tr_);
+  });
+}
+function wsTab(name) {
+  document.querySelectorAll('.ws-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.ws-mine').forEach(el => { el.hidden = name !== 'mine'; });
+  document.getElementById('wsShared').hidden = name !== 'shared';
+  if (name === 'shared') wsLoadShared();
+}
+document.getElementById('wsTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.ws-tab');
+  if (!b) return;
+  history.replaceState(null, '', b.dataset.tab === 'shared' ? '#shared' : location.pathname);
+  wsTab(b.dataset.tab);
+});
+// 已經在工作區時點到「…/workspace#shared」的連結：頁面不會重新載入，要自己切頁籤
+window.addEventListener('hashchange', () => { if (SH.enabled) wsTab(location.hash === '#shared' ? 'shared' : 'mine'); });
+async function wsBoot() {
+  await wsLoad();
+  if (!SH.enabled) return;
+  wsLoadShared();
+  if (location.hash === '#shared') wsTab('shared');
+}
+
 // **等整頁的 script 都跑完再畫清單**：這段在 content 區塊裡，比 base.html 底下載入的
 // `workspace_picker.js`（沒有預覽圖時畫的圖示在那裡）早執行。
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wsLoad);
-else wsLoad();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wsBoot);
+else wsBoot();
 </script>
 {% endblock %}

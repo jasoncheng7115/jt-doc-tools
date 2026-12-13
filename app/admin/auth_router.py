@@ -35,8 +35,10 @@ def _roles_for_display(request, rows):
 
 
 def _all_tool_ids() -> list[str]:
+    """角色可以勾的項目：所有工具＋功能權限（`roles.FEATURE_PERMISSIONS`，列在最後）。"""
+    from ..core.roles import FEATURE_PERMISSIONS
     from ..tool_registry import discover_tools
-    return [t.metadata.id for t in discover_tools()]
+    return [t.metadata.id for t in discover_tools()] + list(FEATURE_PERMISSIONS)
 
 logger = logging.getLogger(__name__)
 
@@ -2541,6 +2543,9 @@ def build_auth_router(templates) -> APIRouter:
 
 def _tool_name(tool_id: str) -> str:
     """Look up the friendly name for a tool id from the registry."""
+    from ..core.roles import FEATURE_PERMISSIONS
+    if tool_id in FEATURE_PERMISSIONS:
+        return FEATURE_PERMISSIONS[tool_id]
     from ..tool_registry import discover_tools
     for t in discover_tools():
         if t.metadata.id == tool_id:

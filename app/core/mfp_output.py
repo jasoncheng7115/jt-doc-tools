@@ -129,3 +129,53 @@ def to_pdf(files: list[tuple[Path, str]], out: Path, resolution: int = 0) -> int
         raise OutputError("PDF_FAILED", {"error": e.__class__.__name__}) from None
     finally:
         doc.close()
+
+
+# --------------------------------------------------------------------------- 轉向（v1.17.69）
+
+#: 掃描後轉向（**順時針**度數）：0 不轉、90 向右、180、270 向左。
+#: A3 機種的平台玻璃以長邊為「寬」，A4 直放掃出來半邊空白；A4 橫放＋向右 90° 就是直式滿版
+#: （客戶 RICOH IM C2500，2026-12-11）。
+ROTATIONS = (0, 90, 180, 270)
+
+
+def rotate(path: Path, kind: str, degrees: int) -> None:
+    """把掃描檔轉向（順時針）。PDF 重新排版但不重新編碼（`show_pdf_page`，頁面的 /Rotate 維持 0 ——
+    用印、OCR 等工具對 /Rotate 處理不一，直接轉好比較穩）；JPEG 轉像素（品質 95，解析度照原本）。"""
+    deg = int(degrees) % 360
+    if deg not in ROTATIONS:
+        raise OutputError("ROTATE_INVALID", {"degrees": degrees})
+    if deg == 0:
+        return
+    tmp = path.with_name(path.name + ".rot")
+    try:
+        if kind == "pdf":
+            import fitz
+            # PyMuPDF 的 show_pdf_page(rotate=) 是逆時針：順時針 deg ＝ 逆時針 360-deg（實測）
+            ccw = (360 - deg) % 360
+            with fitz.open(str(path), filetype="pdf") as src, fitz.open() as out:
+                for i in range(src.page_count):
+                    r = src[i].rect
+                    w, h = (r.height, r.width) if deg in (90, 270) else (r.width, r.height)
+                    pg = out.new_page(width=w, height=h)
+                    pg.show_pdf_page(pg.rect, src, i, rotate=ccw)
+                out.save(str(tmp), garbage=3, deflate=True)
+        elif kind == "jpeg":
+            from PIL import Image
+            op = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[deg]
+            with Image.open(path) as im:
+                dpi = im.info.get("dpi")
+                rot = im.transpose(op)
+                kw = {"quality": 95}
+                if dpi and len(dpi) == 2:
+                    kw["dpi"] = (dpi[1], dpi[0]) if deg in (90, 270) else dpi
+                rot.save(tmp, "JPEG", **kw)
+        else:
+            raise OutputError("ROTATE_INVALID", {"kind": kind})
+        tmp.replace(path)
+    except OutputError:
+        raise
+    except Exception as e:  # noqa: BLE001 —— PyMuPDF / Pillow 的各種例外
+        raise OutputError("ROTATE_FAILED", {"error": e.__class__.__name__}) from None
+    finally:
+        tmp.unlink(missing_ok=True)

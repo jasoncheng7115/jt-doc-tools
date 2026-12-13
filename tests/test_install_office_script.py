@@ -121,3 +121,44 @@ def test_oxool_refuses_a_host_with_the_oxoffice_desktop_suite(tmp_path, desk, co
     r = subprocess.run(["bash", str(SCRIPT), "--kind", "cool", "--jtdt", "https://doc.example.com", "--dry-run"],
                        capture_output=True, text=True, timeout=60, env=env)
     assert "OxOffice desktop suite" not in r.stderr
+
+
+def _theme_block(tmp_path) -> Path:
+    """把「jtdt 佈景主題」那一段抽出來，主題目錄換到暫存目錄再跑。"""
+    text = SCRIPT.read_text(encoding="utf-8")
+    start = text.index("THEME_DIR=/usr/share/oxool/browser/dist/jtdt")
+    end = text.index("\nfi\n", start) + 4
+    blk = text[start:end].replace("THEME_DIR=/usr/share/oxool/browser/dist/jtdt", f"THEME_DIR={tmp_path}/jtdt", 1)
+    p = tmp_path / "blk.sh"
+    p.write_text(blk, encoding="utf-8")
+    return p
+
+
+@pytest.mark.parametrize("kind", ["oxool", "cool"])
+def test_oxool_gets_the_jtdt_theme(tmp_path, kind):
+    """OxOOL 共編時別人的名字標籤 3 秒就收起、字只有 9px（使用者 2026-12-13）：一行安裝放一個 jtdt 佈景主題，
+    jtdt 開編輯器時送 theme=jtdt 才會用到。每個檔先匯入預設那一份，desktop / tablet 再加名字標籤的規則；
+    少了 branding.css 那一份，伺服器會去主題目錄找、404，預設的配色就不見了（office-test1 實測抓到）。"""
+    blk = _theme_block(tmp_path)
+    r = subprocess.run(["bash", "-c", f"set -euo pipefail; KIND={kind}; DRY=0; info(){{ :; }}; . {blk}"],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    d = tmp_path / "jtdt"
+    if kind != "oxool":
+        assert not d.exists(), "只有 OxOOL 放主題"
+        return
+    files = {p.name: p.read_text(encoding="utf-8") for p in d.glob("*.css")}
+    assert set(files) == {"branding.css", "branding-desktop.css", "branding-tablet.css", "branding-mobile.css"}
+    for name, body in files.items():
+        assert f'@import url("../{name}");' in body, f"{name} 要先匯入預設那一份"
+    rule = ".leaflet-cursor-header{visibility:visible !important"
+    assert rule in files["branding-desktop.css"] and rule in files["branding-tablet.css"]
+    assert rule not in files["branding-mobile.css"] and rule not in files["branding.css"], "手機畫面太小，不常駐"
+    assert "font-size:13px !important" in files["branding-desktop.css"]
+
+
+def test_oxool_hint_mentions_the_theme():
+    # 不跑模擬安裝：裝了 OxOffice 桌面版的機器（例如開發機）會被「不可同一台」那道擋下，這是正確的
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert "[dry-run] write ${THEME_DIR}/branding.css" in text
+    assert "Theme (optional): jtdt" in text and "${THEME_HINT}" in text

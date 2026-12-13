@@ -249,6 +249,13 @@ def build_settings(caps: dict, opts: dict) -> tuple[bytes, dict]:
     output = str(opts.get("format") or "pdf")
     if output not in OUTPUTS:
         raise ScanError("SCAN_OPTION_INVALID", {"field": "format"})
+    # 掃描後轉向（順時針度數，v1.17.69）：不送給設備，掃完在存檔前轉
+    try:
+        rotate = int(opts.get("rotate") or 0)
+    except (TypeError, ValueError):
+        raise ScanError("SCAN_OPTION_INVALID", {"field": "rotate"}) from None
+    if isinstance(opts.get("rotate"), bool) or rotate not in mfp_output.ROTATIONS:
+        raise ScanError("SCAN_OPTION_INVALID", {"field": "rotate"})
     if output == "pdf":
         # 存 PDF：設備能出 PDF 就要 PDF；只能出 JPEG 就要 JPEG、之後合成
         fmt_key = "pdf" if FORMATS["pdf"] in c.get("formats", []) else "jpeg"
@@ -286,7 +293,7 @@ def build_settings(caps: dict, opts: dict) -> tuple[bytes, dict]:
         f'<scan:DocumentFormatExt>{mime}</scan:DocumentFormatExt>'
         '</scan:ScanSettings>')
     eff = {"source": src_key, "color": color_key, "resolution": res, "paper": paper,
-           "format": fmt_key, "output": output, "width": w, "height": h, "intent": intent}
+           "format": fmt_key, "output": output, "width": w, "height": h, "intent": intent, "rotate": rotate}
     return xml.encode("utf-8"), eff
 
 
@@ -459,6 +466,17 @@ def _sniff(path: Path) -> Optional[str]:
     return mfp_output.sniff(path)
 
 
+def _rotate_or_fail(path: Path, kind: str, degrees: int) -> None:
+    """存檔前照設定轉向（v1.17.69）。轉失敗當成壞檔，不留半套。"""
+    if not degrees:
+        return
+    try:
+        mfp_output.rotate(path, kind, degrees)
+    except mfp_output.OutputError:
+        path.unlink(missing_ok=True)
+        raise ScanError("SCAN_BAD_DOCUMENT", {"reason": "rotate"}) from None
+
+
 def scan(host: str, ip: str, scheme: str, port: int, caps: dict, opts: dict, workdir: Path,
          on_progress: Optional[Callable[[dict], None]] = None,
          is_cancelled: Optional[Callable[[], bool]] = None) -> dict:
@@ -549,6 +567,7 @@ def scan(host: str, ip: str, scheme: str, port: int, caps: dict, opts: dict, wor
                 raise ScanError("SCAN_BAD_DOCUMENT", {"reason": "jpeg"}) from None
             final = workdir / f"page{i:04d}.jpg"
             p.rename(final)
+            _rotate_or_fail(final, "jpeg", eff.get("rotate") or 0)
             outs.append({"path": final, "kind": "jpeg", "pages": 1})
         return {"files": outs, "pages": len(outs), "bytes": total, "settings": eff,
                 "tls_verified": dev.tls_verified, "documents": len(files)}
@@ -558,6 +577,7 @@ def scan(host: str, ip: str, scheme: str, port: int, caps: dict, opts: dict, wor
     for p, _k in files:
         if p != out:
             p.unlink(missing_ok=True)
+    _rotate_or_fail(out, "pdf", eff.get("rotate") or 0)
     return {"path": out, "files": [{"path": out, "kind": "pdf", "pages": pages}], "pages": pages,
             "bytes": out.stat().st_size, "settings": eff, "tls_verified": dev.tls_verified,
             "documents": len(files)}

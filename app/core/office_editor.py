@@ -110,6 +110,7 @@ MESSAGES = {
     "NOT_FOUND": "檔案不存在。",
     "BAD_MODE": "模式只能是 edit 或 view。",
     "BAD_MAX_DOCS": "同時開檔上限要在 1 到 10000 之間。",
+    "BAD_THEME": "佈景主題只能用英文字母、數字、底線、連字號（最多 32 個字）。",
     "BAD_STRATEGY": "策略只能是優先順序、平均分配、依格式或固定。",
     "NO_AVAILABLE_SERVER": "目前沒有可用的網頁 Office 伺服器（都沒開、連不上、已滿或不支援這種格式），請稍後再試或通知管理員。",
     "BOUND_SERVER_DOWN": "這份文件正在另一台網頁 Office 伺服器上編輯，那一台目前連不上；請稍後再試。",
@@ -164,6 +165,7 @@ def _upgrade_server(x: dict, old_ips=None) -> dict:
     y.setdefault("max_docs", DEFAULT_MAX_DOCS)
     y.setdefault("use", True)
     y.setdefault("formats", list(EDIT_EXTS))
+    y.setdefault("theme", "")
     return y
 
 
@@ -212,7 +214,13 @@ def clean_server(item: dict) -> dict:
         raise OfficeEditorError("BAD_MAX_DOCS")
     formats = [f for f in (item.get("formats") if isinstance(item.get("formats"), list) else EDIT_EXTS)
                if f in EDIT_EXTS]
-    return {"id": sid, "name": name, "kind": kind, "url": url,
+    # 佈景主題（選填，COOL / OxOOL）：開編輯器時多送表單欄位 `theme`，伺服器開著 use_integration_theme 時
+    # 改載入 browser/dist/<主題>/branding-*.css（例如讓共編的名字標籤一直顯示、字放大）。
+    # 主題目錄不存在時編輯器會載不到樣式 → 一定是選填、預設空白；只收英數、底線、連字號
+    theme = str(item.get("theme") or "").strip()
+    if theme and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", theme):
+        raise OfficeEditorError("BAD_THEME")
+    return {"id": sid, "name": name, "kind": kind, "url": url, "theme": theme,
             "enabled": bool(item.get("enabled", True)),
             "allowed_ips": clean_ips(item.get("allowed_ips") or []),
             "max_docs": max_docs, "use": bool(item.get("use", True)),
@@ -381,16 +389,20 @@ class Grant:
     exp: int
     label: str = ""
     sid: str = ""      # 編輯工作階段（管理員可以強制中止）
+    share: str = ""    # 經工作區分享開的（共編）：分享編號；每次 WOPI 都重新檢查這個人還有沒有編輯權
 
 
 def issue_token(user_id: int, key: str, mode: str, server_id: str, base: str,
-                origin: str, label: str = "", sid: str = "") -> tuple[str, int]:
-    """回（權杖, 到期的毫秒時間戳）。"""
+                origin: str, label: str = "", sid: str = "", share: str = "") -> tuple[str, int]:
+    """回（權杖, 到期的毫秒時間戳）。`user_id` 是**操作者**；`key` 是檔案（擁有者的工作區）。
+    兩者不同的只能是經工作區分享開的（`share` 必填，WOPI 每次都重新確認分享還有效、這個人還有編輯權）。"""
     if mode not in ("edit", "view"):
         raise OfficeEditorError("BAD_MODE")
     exp = int(time.time()) + int(get()["token_hours"]) * 3600
     payload = {"u": int(user_id), "k": key, "m": mode, "s": server_id, "b": base,
                "o": origin, "e": exp, "l": label[:120], "n": secrets.token_hex(4), "i": sid}
+    if share:
+        payload["h"] = share
     body = _b64(json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
     sig = _b64(hmac.new(_secret(), body.encode("ascii"), hashlib.sha256).digest())
     return f"{body}.{sig}", exp * 1000
@@ -410,7 +422,7 @@ def check_token(token: str) -> Optional[Grant]:
         p = json.loads(_unb64(body))
         g = Grant(user_id=int(p["u"]), key=str(p["k"]), mode=str(p["m"]), server_id=str(p["s"]),
                   base=str(p["b"]), origin=str(p["o"]), exp=int(p["e"]), label=str(p.get("l") or ""),
-                  sid=str(p.get("i") or ""))
+                  sid=str(p.get("i") or ""), share=str(p.get("h") or ""))
     except Exception:                               # noqa: BLE001
         return None
     if g.exp < time.time() or g.mode not in ("edit", "view") or not FILE_KEY_RE.match(g.key):
@@ -806,13 +818,24 @@ def _fresh_bindings() -> dict[str, dict]:
         return {k: dict(b) for k, b in _bindings.items()}
 
 
+#: 沒有人開著、也沒有鎖的文件，最後一次讀寫之後還綁在那台多久：只是讓伺服器把關閉後的最後一次存檔送回來
+#: （NCODS 最後一人關閉後才存，實測約一分鐘內）。原本一律綁 20 分鐘，管理員改了優先順序、
+#: 沒人在編輯的文件還一直開在舊的那台（使用者 2026-12-13）。
+RELEASE_GRACE = 120.0
+
+
 def bound_server(key: str) -> str:
-    """這份文件現在綁在哪一台：鎖住它的那台優先，其次是最近有讀寫的那台。"""
+    """這份文件現在綁在哪一台：鎖住它的那台優先；其次是**有人開著**時最近有讀寫的那台；
+    都關了之後只再留 `RELEASE_GRACE`，之後就照策略重新挑。"""
     ls = lock_server(key)
     if ls:
         return ls
     b = _fresh_bindings().get(key)
-    return b["server"] if b else ""
+    if not b:
+        return ""
+    if participants(key) or time.time() - b["seen"] <= RELEASE_GRACE:
+        return b["server"]
+    return ""
 
 
 def bind(key: str, sid: str, uid: int) -> None:
@@ -971,8 +994,57 @@ def _revoke(sid: str, exp: int, at: Optional[float] = None) -> None:
 EXIT_SAVE_GRACE = 120.0
 
 
+#: 編輯工作階段也寫進資料目錄（v1.17.70）：服務重啟後「誰正在編輯」不會不見、頁面的輪詢也接得上
+#: （原本只在記憶體，重新部署後頁面每 3 秒問一次都 404，卡片上看不到有人在編輯）。
+#: 「頁面還開著」（page_seen）每 3 秒更新、不寫檔；讀回來時當作剛看到，頁面下一次輪詢就接上，關掉的 30 秒後自然消失。
+_sess_loaded = False
+
+
+def _sessions_path() -> Path:
+    from ..config import settings
+    return settings.data_dir / "office_editor_sessions.json"
+
+
+def _ensure_sessions() -> None:
+    global _sess_loaded
+    if _sess_loaded:
+        return
+    with _sess_guard:
+        if _sess_loaded:
+            return
+        _sess_loaded = True
+        p = _sessions_path()
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        except Exception:                           # noqa: BLE001 —— 讀不出來就當沒有（頁面重新開檔就有）
+            log.warning("office_editor_sessions.json 讀不出來", exc_info=True)
+            raw = {}
+        now = time.time()
+        for sid, v in (raw.items() if isinstance(raw, dict) else []):
+            if not SID_RE.match(str(sid)) or not isinstance(v, dict) or float(v.get("exp") or 0) < now:
+                continue
+            try:
+                v = {**v, "page_seen": now}
+                v["user_id"] = int(v["user_id"])
+                str(v["key"]), str(v["state"]), float(v["opened_at"])
+            except Exception:                       # noqa: BLE001 —— 欄位不齊的那一筆略過
+                continue
+            _sessions.setdefault(str(sid), v)
+
+
+def _persist_sessions() -> None:
+    with _sess_guard:
+        snap = {k: {kk: vv for kk, vv in v.items() if kk != "page_seen"}
+                for k, v in _sessions.items() if v.get("state") != "closed"}
+    try:
+        atomic_json.write_json(_sessions_path(), snap)
+    except Exception:                               # noqa: BLE001 —— 寫不進去不影響編輯（只是重啟後看不到誰在編輯）
+        log.warning("office_editor_sessions.json 寫不進去", exc_info=True)
+
+
 def new_session(user_id: int, label: str, key: str, file_name: str, srv: dict, mode: str, exp_ms: int,
-                save_on_close: bool = False) -> str:
+                save_on_close: bool = False, share: str = "") -> str:
+    _ensure_sessions()
     sid = secrets.token_hex(12)
     now = time.time()
     with _sess_guard:
@@ -980,11 +1052,91 @@ def new_session(user_id: int, label: str, key: str, file_name: str, srv: dict, m
                           "server_id": srv["id"], "server": srv["name"], "kind": srv["kind"], "mode": mode,
                           "opened_at": now, "last_wopi": 0.0, "page_seen": now, "state": "active",
                           "deadline": 0.0, "by": "", "saved": None, "exp": int(exp_ms // 1000),
-                          "save_on_close": bool(save_on_close)}
+                          "save_on_close": bool(save_on_close), "share": share}
         # 不讓它無限長大：權杖到期的、關掉很久的丟掉
         for k in [k for k, v in _sessions.items() if v["exp"] < now or v["state"] in ("closed",) and now - v["page_seen"] > 3600]:
             _sessions.pop(k, None)
+    _persist_sessions()
     return sid
+
+
+def session_info(sid: str) -> Optional[dict]:
+    """這個工作階段的檔案代號、分享編號、操作者（給工具頁判斷分享還有效沒、列出一起編輯的人）。"""
+    _ensure_sessions()
+    with _sess_guard:
+        v = _sessions.get(sid)
+        return {k: v[k] for k in ("key", "share", "user_id", "state")} if v else None
+
+
+def revoke_now(sid: str, by: str) -> bool:
+    """分享被撤銷 / 到期 / 拿掉編輯權：這個人的權杖立刻無效（不給寬限期，之後的讀寫一律 401），
+    頁面下一次輪詢收到 `revoked` 就關掉編輯畫面。WOPI 那邊本來就每次重新檢查分享，這裡是讓頁面知道。"""
+    _ensure_sessions()
+    now = time.time()
+    with _sess_guard:
+        v = _sessions.get(sid)
+        if v is None or v["state"] == "revoked":
+            return False
+        v["state"] = "revoked"
+        v["by"] = by[:120]
+        v["deadline"] = now
+        exp = v["exp"]
+    _revoke(sid, exp, at=now)
+    _persist_sessions()
+    return True
+
+
+def participants(key: str, exclude_sid: str = "") -> list[dict]:
+    """這份文件現在有誰開著（編輯畫面還在輪詢、權杖沒到期、沒被中止）。給畫面顯示「一起編輯的人」。"""
+    _ensure_sessions()
+    now = time.time()
+    seen: dict[int, dict] = {}
+    with _sess_guard:
+        for v in _sessions.values():
+            if v["key"] != key or v["sid"] == exclude_sid or v["exp"] < now or v["state"] != "active":
+                continue
+            if now - v["page_seen"] > PAGE_GONE_AFTER:
+                continue
+            cur = seen.get(v["user_id"])
+            if cur is None or (v["mode"] == "edit" and cur["mode"] != "edit"):
+                seen[v["user_id"]] = {"user": v["user"], "mode": v["mode"], "since": v["opened_at"]}
+    return sorted(seen.values(), key=lambda x: x["since"])
+
+
+def editing_for_owner(owner_uid: int) -> dict[str, list[dict]]:
+    """這個人工作區裡哪些檔案現在有人開著（file_id → 開著的人）。給「我的工作區」標「編輯中」。"""
+    _ensure_sessions()
+    prefix = f"u{int(owner_uid)}-"
+    with _sess_guard:
+        keys = {v["key"] for v in _sessions.values() if v["key"].startswith(prefix)}
+    out = {}
+    for k in keys:
+        who = participants(k)
+        if who:
+            out[k[len(prefix):]] = who
+    return out
+
+
+#: 頭像顏色跟「我的帳號」那個圓圈一樣依帳號來源（static/css/generated-inline.css 的 av-*）
+_AVATAR_COLORS = {"ldap": "#1e40af", "ad": "#7c3aed", "local": "#16a34a"}
+
+
+def avatar_data_uri(user_id: int) -> str:
+    """編輯器右上角使用者清單的頭像（WOPI `UserExtraInfo.avatar`）：jtdt 沒有存照片，
+    跟「我的帳號」一樣畫縮寫圓圈（顯示名稱去掉空白取前兩個字、轉大寫，顏色依帳號來源）。
+    用 data: 網址直接帶圖（COOL / OxOOL 的 CSP 都允許 data: 圖片），不另開端點、網址也不帶帳號資訊。"""
+    import base64
+    import html as _html
+    from . import user_manager
+    u = user_manager.get_by_id(int(user_id)) or {}
+    name = str(u.get("display_name") or u.get("username") or "?")
+    ini = ("".join(name.split())[:2] or "?").upper()
+    color = _AVATAR_COLORS.get(str(u.get("source") or ""), "#64748b")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+           f'<circle cx="32" cy="32" r="32" fill="{color}"/>'
+           '<text x="32" y="32" dy=".35em" text-anchor="middle" font-family="sans-serif" font-size="24" '
+           f'font-weight="700" fill="#fff">{_html.escape(ini)}</text></svg>')
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
 def _state(v: dict, now: float) -> str:
@@ -995,6 +1147,7 @@ def _state(v: dict, now: float) -> str:
 
 def session_revoked(sid: str) -> bool:
     """WOPI 每一次都問：這個權杖的工作階段被中止了沒（中止中的寬限期內還算有效，讓使用者那頁先存檔）。"""
+    _ensure_sessions()
     global _revoked
     if not sid:
         return False
@@ -1010,6 +1163,7 @@ def session_revoked(sid: str) -> bool:
 
 
 def touch_session(sid: str) -> None:
+    _ensure_sessions()
     with _sess_guard:
         v = _sessions.get(sid)
         if v is not None:
@@ -1018,6 +1172,7 @@ def touch_session(sid: str) -> None:
 
 def page_poll(sid: str, user_id: int) -> Optional[dict]:
     """使用者那頁每 3 秒來問一次：回狀態（不是這個人的 → None）。順便記「頁面還開著」。"""
+    _ensure_sessions()
     now = time.time()
     with _sess_guard:
         v = _sessions.get(sid)
@@ -1033,11 +1188,13 @@ def page_poll(sid: str, user_id: int) -> Optional[dict]:
         out = {"state": st, "by": v["by"], "server": v["server"]}
     if done:
         _revoke(sid, v["exp"], at=now + (EXIT_SAVE_GRACE if v["save_on_close"] else 0.0))
+        _persist_sessions()
     return out
 
 
 def page_ack(sid: str, user_id: int, saved: bool) -> bool:
     """使用者那頁收到中止通知、存好檔（或存不了）之後回報：立刻收回權杖。"""
+    _ensure_sessions()
     with _sess_guard:
         v = _sessions.get(sid)
         if v is None or v["user_id"] != int(user_id) or v["state"] not in ("terminating", "terminated"):
@@ -1048,11 +1205,13 @@ def page_ack(sid: str, user_id: int, saved: bool) -> bool:
         # 關閉後才存的伺服器：編輯畫面剛關，存檔還在路上 —— 多留一段時間給那一次存檔
         later = EXIT_SAVE_GRACE if v["save_on_close"] else 0.0
     _revoke(sid, exp, at=time.time() + later)
+    _persist_sessions()
     return True
 
 
 def page_close(sid: str, user_id: int) -> bool:
     """使用者自己關掉編輯畫面。"""
+    _ensure_sessions()
     with _sess_guard:
         v = _sessions.get(sid)
         if v is None or v["user_id"] != int(user_id):
@@ -1060,11 +1219,13 @@ def page_close(sid: str, user_id: int) -> bool:
         if v["state"] == "active":
             v["state"] = "closed"
         v["page_seen"] = time.time()
-        return True
+    _persist_sessions()
+    return True
 
 
 def terminate(sid: str, by: str) -> Optional[dict]:
     """管理員強制中止：先標「中止中」，使用者那頁 3 秒內收到、先存檔再關；寬限期過了權杖一律無效。"""
+    _ensure_sessions()
     now = time.time()
     with _sess_guard:
         v = _sessions.get(sid)
@@ -1076,10 +1237,12 @@ def terminate(sid: str, by: str) -> Optional[dict]:
         out = dict(v)
     # 先寫進檔案：寬限期一到，就算服務重啟、沒人回報也無效（關閉後才存的伺服器再多留存檔的時間）
     _revoke(sid, out["exp"], at=out["deadline"] + (EXIT_SAVE_GRACE if out["save_on_close"] else 0.0))
+    _persist_sessions()
     return out
 
 
 def terminate_server(server_id: str, by: str) -> list[dict]:
+    _ensure_sessions()
     with _sess_guard:
         sids = [k for k, v in _sessions.items() if v["server_id"] == server_id and v["state"] == "active"]
     return [x for x in (terminate(k, by) for k in sids) if x]
@@ -1087,6 +1250,7 @@ def terminate_server(server_id: str, by: str) -> list[dict]:
 
 def list_sessions() -> list[dict]:
     """管理頁「正在編輯」：還沒關、權杖還沒到期的（頁面離開超過 PAGE_GONE_AFTER 的標「已離開」）。"""
+    _ensure_sessions()
     now = time.time()
     out = []
     with _sess_guard:
@@ -1094,10 +1258,11 @@ def list_sessions() -> list[dict]:
             st = _state(v, now)
             if v["exp"] < now or st == "closed":
                 continue
-            if st == "terminated" and now - max(v["deadline"], v["page_seen"]) > 600:
+            if st in ("terminated", "revoked") and now - max(v["deadline"], v["page_seen"]) > 600:
                 continue
             row = {k: v[k] for k in ("sid", "user", "file", "server", "kind", "mode", "opened_at", "last_wopi", "by", "saved",
                                      "save_on_close")}
+            row["shared"] = bool(v.get("share"))     # 經工作區分享開的（共編）
             row["state"] = st
             row["page_open"] = now - v["page_seen"] <= PAGE_GONE_AFTER
             row["locked"] = bool(get_lock(v["key"])) and lock_server(v["key"]) == v["server_id"]
@@ -1123,10 +1288,15 @@ def reset_for_tests() -> None:
         _health.clear()
         _bindings.clear()
         _file_locks.clear()
-    global _revoked
+    global _revoked, _sess_loaded
     with _sess_guard:
         _sessions.clear()
         _revoked = None
+        _sess_loaded = False
+    try:
+        _sessions_path().unlink(missing_ok=True)
+    except Exception:                               # noqa: BLE001
+        pass
 
 
 def frame_origins() -> list[str]:

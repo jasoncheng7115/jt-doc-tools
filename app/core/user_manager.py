@@ -418,6 +418,16 @@ def delete(user_id: int) -> None:
         from .log_safe import safe_log
         logger.warning(
             "刪除帳號後清理事務機連線失敗 user_id=%s", safe_log(str(user_id)))
+    # 工作區分享：他分享出去的全部刪掉；別人分享給「他這個帳號」的對象也拿掉
+    try:
+        from . import workspace_share
+        if workspace_share.db_path().exists():
+            workspace_share.forget_owner(int(user_id))
+            workspace_share.forget_user_target(int(user_id))
+    except Exception:  # noqa: BLE001 — 同上
+        from .log_safe import safe_log
+        logger.warning(
+            "刪除帳號後清理工作區分享失敗 user_id=%s", safe_log(str(user_id)))
     # 名片辨識：他的辨識批次（原圖、裁圖、聯絡人）
     try:
         from ..tools.business_card_reader import store as bc_store

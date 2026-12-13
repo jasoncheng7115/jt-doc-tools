@@ -12,6 +12,7 @@
   <link rel="icon" type="image/png" href="{{ brand_logo('icon') }}" />
   <link rel="apple-touch-icon" href="{{ brand_logo('icon') }}" />
   <link rel="stylesheet" href="/static/css/platform.css" />
+  <link rel="stylesheet" href="/static/css/user_card.css" />
   {% block head %}{% endblock %}
   <style nonce="{{ request.state.csp_nonce }}">
     /* ---- 站內通知（側欄帳號列）---- */
@@ -187,6 +188,7 @@
             <div class="sb-inbox-list" id="sbInboxList"></div>
             <a class="sb-inbox-all" href="/my-jobs">{{ tr('查看我的作業 →') }}</a>
           </div>
+          <template id="sbShareIcon">{{ icon('share', size=18) }}</template>
         </div>
         {# 帳號功能表：語言 / 我的帳號 / 登出。位置用 position:fixed 算出來 ——
            側欄本身會裁切溢出內容（它要捲動），選單放在裡面會被切掉一半，
@@ -799,6 +801,7 @@
   <script src="/static/js/modal.js"></script>
   <script src="/static/js/error_format.js"></script>
   <script src="/static/js/friendly_error.js"></script>
+  <script src="/static/js/user_card.js"></script>
   <!-- 有開啟密碼的 PDF：上傳前問密碼或指去「PDF 密碼解除」（共用上傳元件會自動呼叫）-->
   <script src="/static/js/pdf_unlock.js"></script>
   {% if workspace_enabled(request) %}<script src="/static/js/workspace_picker.js"></script>{% endif %}
@@ -970,6 +973,19 @@
           }
           d.items.forEach((it) => {
             const a = el('a', 'sb-inbox-item' + (it.unread ? ' is-unread' : ''));
+            if (it.kind === 'share') {
+              // 工作區檔案分享：別人分享給我的檔案（連結是站內路徑，伺服器給的）
+              a.href = String(it.link || '').startsWith('/workspace/shared/') ? it.link : '/workspace#shared';
+              const ic = document.getElementById('sbShareIcon');
+              if (ic) { const tile = el('span', 'jt-tile tile-color-3'); tile.appendChild(ic.content.firstElementChild.cloneNode(true)); a.appendChild(tile); }
+              const sb = el('div', 'sb-inbox-body');
+              sb.appendChild(el('div', 'sb-inbox-t', tr('{0} 分享了檔案給你').replace('{0}', it.owner || '')));
+              if (it.filename) sb.appendChild(el('div', 'sb-inbox-f', it.filename));
+              sb.appendChild(el('div', 'sb-inbox-m', ago(it.finished_at)));
+              a.appendChild(sb);
+              list.appendChild(a);
+              return;
+            }
             a.href = '/my-jobs';
             // 圖示一欄、文字一欄的 flex 結構。原本是「圖示與工具名同一行，
             // 檔名與時間各自用 padding-left:34px 推進去」—— 那個縮排只是猜出來

@@ -499,6 +499,19 @@ def sweep_all() -> dict[str, Any]:
             ws_hours * 3600 if ws_hours > 0 else 0)
     except Exception:
         logger.exception("workspace sweep failed")
+    # 工作區檔案的舊版本：照目前的保留數與天數丟掉過期的
+    try:
+        from . import file_versions as _fv
+        report["file_versions_pruned"] = _fv.prune_all()
+    except Exception:
+        logger.exception("file version prune failed")
+    # 工作區檔案分享：快到期的提醒擁有者（每筆只提醒一次；功能沒開時直接回 0）
+    try:
+        from . import workspace_share as _wsh
+        if _wsh.db_path().exists():
+            report["workspace_share_reminded"] = _wsh.remind_owners(_wsh.site_base_url())
+    except Exception:
+        logger.exception("workspace share reminder failed")
     report["transit_proof"] = _sweep_transit_proof(s["transit_proof_days"])
     # AI 用印：24 小時沒確認的作廢、刪檔（查詢時也會跑；這裡保證沒人看也會清）
     try:

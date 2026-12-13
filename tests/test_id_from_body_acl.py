@@ -50,6 +50,11 @@ ACL_PATTERNS = (
     r"\b_case_for\(", r"\b_case_action\(",
     # 用印文件的上傳 / 下載 / 預覽共用這三個，裡面第一件事就是 `_case_for`（v1.17.35 一件申請多份文件）
     r"\b_upload_document\(", r"\b_send_document\(", r"\b_send_page\(",
+    # 工作區檔案分享（v1.17.70）：擁有者端點的 file_id 只在呼叫者自己的工作區找（`_owner_file`），
+    # 被分享者端點每次都經 `_access` → `workspace_share.access()`（test_workspace_share 驗跨帳號 404）
+    r"\b_owner_file\(", r"\b_access\(request, share_id",
+    # 版本歷史（v1.17.70）：`_owned` 只在呼叫者自己的工作區找檔案（別人的、分享對象一律 404；test_file_versions 驗）
+    r"\b_owned\(request, file_id\)",
     r"\brequire_admin\b", r"\b_require_admin\b",
     r"\b_require_tool\(",
     r"Depends\(require_login\)",   # router 參數層級的登入閘
@@ -65,6 +70,9 @@ SKIP_DIRS = (
 
 #: 例外清單。**每一項都要寫明為什麼安全**，不可以只是「先讓測試綠燈」。
 EXEMPT: dict[tuple[str, str], str] = {
+    ("app/main.py", "api_workspace_handoff_tools"):
+        "file_id 只在呼叫者自己的工作區找（`workspace.find_for_key(workspace.user_key(request), file_id)`），"
+        "別人的一律 404；回的只有工具清單、不含檔案內容（tests/test_tool_inputs.py::test_handoff_menu_only_for_own_files）",
     ("app/tools/office_editor/router.py", "api_open"):
         "file_id 交給 `workspace.get_file(request, file_id)`，只在呼叫者自己的工作區目錄底下找（u<id>/<file_id>），"
         "別人的檔案一律 NotFound → 404；權杖也綁這個人與這份檔（tests/test_office_editor.py::test_cannot_open_someone_elses_file）",

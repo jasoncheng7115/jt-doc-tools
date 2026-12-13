@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.68"
+VERSION = "1.17.70"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -738,6 +738,9 @@ templates.env.globals["nav_settings"] = [
     {"icon": "archive", "name": "工作區設定", "description": "啟用/停用使用者工作區、每人容量額度、保留時數",
      "url": "/admin/workspace",
      "keywords": "workspace quota storage user files save load disk 工作區 容量 額度 儲存 空間 啟用 停用 保留"},
+    {"icon": "share", "name": "工作區檔案分享", "description": "把工作區的檔案分享給使用者、群組或組織單位；到期上限、通知、分享中的清單",
+     "url": "/admin/workspace-share", "requires_auth": True, "beta": True,
+     "keywords": "workspace share sharing shared with me collaborate permission expire 工作區 分享 共用 與我共用 共享 權限 到期 撤銷"},
     # History pages are admin-only and only meaningful when auth is on
     # (per spec: when auth off the pages don't appear at all).
     {"icon": "page", "name": "表單填寫歷史", "description": "已填表的歷史記錄",
@@ -766,7 +769,7 @@ NAV_SETTINGS_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                   "/admin/knowledge", "/admin/vat-db", "/admin/mfp", "/admin/business-cards")),
     ("帳號與權限", ("/admin/auth-settings", "/admin/sso", "/admin/users", "/admin/groups", "/admin/roles",
                     "/admin/permissions", "/admin/directory")),
-    ("通知與檔案", ("/admin/notify", "/admin/workspace", "/admin/retention")),
+    ("通知與檔案", ("/admin/notify", "/admin/workspace", "/admin/workspace-share", "/admin/retention")),
     ("稽核", ("/admin/audit", "/admin/log-forward", "/admin/uploads", "/admin/history/fill",
               "/admin/history/stamp", "/admin/history/watermark")),
 )
@@ -1028,6 +1031,16 @@ app.include_router(_build_web_router(templates, tools, settings.app_name, VERSIO
 from .web.workspace_routes import build_router as _build_workspace_router  # noqa: E402
 
 app.include_router(_build_workspace_router(templates))
+
+# 工作區檔案分享（v1.17.70 起）：分享給使用者 / 群組 / OU；功能預設不啟用（`workspace_share`）
+from .web.workspace_share_routes import build_router as _build_workspace_share_router  # noqa: E402
+
+app.include_router(_build_workspace_share_router(templates))
+
+# 工作區檔案的版本歷史（v1.17.70 起）：辦公文件編輯器存回來之前留的舊版本，只給擁有者
+from .web.file_version_routes import build_router as _build_file_version_router  # noqa: E402
+
+app.include_router(_build_file_version_router())
 
 # 用印申請（v1.17.29 起）：申請、審核；功能預設不啟用（`seal_policy`）
 from .web.seal_request_routes import build_router as _build_seal_request_router  # noqa: E402
@@ -2064,6 +2077,34 @@ async def api_update_notice_dismiss(request: Request):
     return {"ok": True}
 
 
+@app.get("/workspace/api/handoff-tools")
+async def api_workspace_handoff_tools(request: Request, file_id: str = ""):
+    """「我的工作區」每個檔案的「交給工具」選單（v1.17.70）：這個人能用、設定完整、收得了這個檔案格式的工具。
+
+    只看呼叫者自己工作區的檔（別人的 / 不存在 404）。工具清單跟側欄同一套判斷（`_nav_tool_groups_visible`：
+    權限、介面語言、外部服務設定完整度），反灰的不列；格式照 `tool_inputs`（只列會接收 `?from_ws=` 的工具）。"""
+    import re as _re
+    from fastapi import HTTPException
+    from .core import tool_inputs as _ti, workspace as _ws
+    if not _ws.is_enabled() or not _re.fullmatch(r"[0-9a-f]{32}", file_id or ""):
+        raise HTTPException(404, "not found")
+    try:
+        meta = _ws.find_for_key(_ws.user_key(request), file_id)
+    except _ws.WorkspaceError:
+        meta = None
+    if not meta:
+        raise HTTPException(404, "not found")
+    ext = (meta.get("ext") or "").lower()
+    out = []
+    for g in _nav_tool_groups_visible(request):
+        for t in g["tools"]:
+            if t.get("locked") or not _ti.accepts(t["id"], ext):
+                continue
+            out.append({"id": t["id"], "name": t["name"], "group": g["title"], "color": t.get("color", 0),
+                        "url": f"/tools/{t['id']}/"})
+    return JSONResponse({"ok": True, "ext": ext, "tools": out}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/my/inbox")
 async def api_my_inbox(request: Request, limit: int = 10):
     """站內通知：我最近完成的作業 + 未讀數。
@@ -2105,6 +2146,18 @@ async def api_my_inbox(request: Request, limit: int = 10):
             "has_result": bool(r["result_path"]
                                and Path(r["result_path"]).exists()),
         })
+    # 工作區檔案分享（v1.17.70）：別人分享給我的也進通知匣，同樣由分享資料推導、不另存
+    if scope["mode"] == "user" and scope["owner_id"]:
+        from .core import workspace_share as _wsh
+        try:
+            shared = await _asyncio.to_thread(_wsh.inbox_items, int(scope["owner_id"]), seen)
+        except Exception:                           # noqa: BLE001 —— 分享資料讀不到不影響作業通知
+            logger.warning("通知匣讀不到分享資料", exc_info=True)
+            shared = []
+        for it in shared:
+            unread += 1 if it["unread"] else 0
+            items.append({**it, "finished_at": it["at"]})
+        items.sort(key=lambda x: -float(x.get("finished_at") or 0))
     return {"unread": unread, "items": items}
 
 

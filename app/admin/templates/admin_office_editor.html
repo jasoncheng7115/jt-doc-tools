@@ -139,6 +139,9 @@
       <label>{{ tr('同時開檔上限') }}</label>
       <div><span class="oe-inline"><input class="field oe-num oe-f-max" type="number" min="1" max="10000"><span class="muted">{{ tr('份') }}</span></span>
         <p class="muted oe-hint">{{ tr('這台同時開著的文件上限；一個帳號最多佔四分之一（最多 10 份）。滿了就換下一台。') }}</p></div>
+      <label>{{ tr('佈景主題（選填）') }}</label>
+      <div><input class="field oe-f-theme" maxlength="32" placeholder="jtdt">
+        <p class="muted oe-hint">{{ tr('COOL / OxOOL 用：開編輯器時多送這個主題名稱，伺服器改載入 browser/dist/<主題>/ 底下的樣式（一行安裝的 OxOOL 已放好 jtdt 主題：共編時別人的名字標籤一直顯示、字放大）。伺服器上沒有這個主題目錄時編輯器會跑版，不確定就留空。') }}</p></div>
       <span class="oe-k oe-only-fixed">{{ tr('固定使用') }}</span>
       <div class="oe-only-fixed"><label class="oe-check"><input type="checkbox" class="oe-f-use"> <span>{{ tr('「固定」策略時使用這台') }}</span></label></div>
       <span class="oe-k oe-only-format">{{ tr('負責的格式') }}</span>
@@ -241,6 +244,7 @@
       url: card.querySelector('.oe-f-url').value.trim(),
       allowed_ips: card.querySelector('.oe-f-ips').value.split(/\n+/).map((x) => x.trim()).filter(Boolean),
       max_docs: Number(card.querySelector('.oe-f-max').value) || 50,
+      theme: card.querySelector('.oe-f-theme').value.trim(),
       use: card.querySelector('.oe-f-use').checked,
       formats: [...card.querySelectorAll('.oe-f-fmt:checked')].map((x) => x.value),
     };
@@ -272,6 +276,7 @@
       card.querySelector('.oe-f-url').value = r.url || '';
       card.querySelector('.oe-f-ips').value = (r.allowed_ips || []).join('\n');
       card.querySelector('.oe-f-max').value = r.max_docs || 50;
+      card.querySelector('.oe-f-theme').value = r.theme || '';
       card.querySelector('.oe-f-use').checked = r.use !== false;
       const fmts = card.querySelector('.oe-fmts');
       ((st && st.formats) || []).forEach((f) => {

@@ -86,6 +86,9 @@ _DEFAULTS: dict[str, Any] = {
     # 錄音檔只讀檔頭判斷格式、串流寫入，不會整份進記憶體，所以可以比一般型別大。
     "max_audio_mb": 500,       # 0/-1 = unlimited
     "retention_hours": 24,     # -1 = keep forever
+    # 辦公文件編輯器存回來之前留的版本（`file_versions`）：每個檔案最多幾個、最多幾天；保留數 0 ＝不留版本
+    "versions_keep": 10,
+    "versions_days": 30,
     "updated_at": 0.0,
 }
 
@@ -1008,6 +1011,10 @@ def list_files(request: Request) -> list[dict[str, Any]]:
             ext = meta.get("ext", "")
             meta["preview"] = has_preview(ext)
             meta["kind"] = kind_of(ext)
+            # 有沒有舊版本（辦公文件編輯器存回來之前留的，`file_versions`）
+            if (d / "versions" / "index.json").is_file():
+                from . import file_versions
+                meta["versions"] = file_versions.count(base.name, d.name)
             out.append(meta)
     out.sort(key=lambda m: m.get("saved_at", 0), reverse=True)
     return out
@@ -1235,7 +1242,32 @@ def delete_file(request: Request, file_id: str) -> bool:
         raise WorkspaceDisabled("工作區功能未啟用")
     d = _entry_dir(request, file_id)
     shutil.rmtree(d, ignore_errors=True)
+    _forget_shares(user_key(request), file_id)
     return True
+
+
+def _forget_shares(key: str, file_id: str) -> None:
+    """檔案刪掉了：它的分享一併刪除（`workspace_share`）。分享功能沒用過（沒有資料庫）就不動。"""
+    if not key.startswith("u") or not key[1:].isdigit():
+        return
+    try:
+        from . import workspace_share
+        if workspace_share.db_path().exists():
+            workspace_share.forget_file(int(key[1:]), file_id)
+    except Exception:  # noqa: BLE001 —— 檔案已經刪了；分享留著也只會「找不到檔案」
+        logger.warning("刪檔後清理分享失敗", exc_info=True)
+
+
+def _share_marks() -> dict:
+    """清檔用：分享中的檔案不清、分享結束的從結束時間重新算（`workspace_share.retention_marks`）。"""
+    try:
+        from . import workspace_share
+        if workspace_share.db_path().exists():
+            return workspace_share.retention_marks()
+    except Exception:  # noqa: BLE001 —— 讀不到就當全部受保護？不：讀不到就不清任何有分享紀錄的檔（下面處理）
+        logger.warning("讀取分享紀錄失敗，這一輪不清工作區", exc_info=True)
+        return {"__error__": True}
+    return {}
 
 
 #: 原位換內容時，同一個檔一次只讓一個寫入者進來（辦公文件編輯器自動存檔＋手動存檔可能同時到）
@@ -1307,6 +1339,9 @@ def sweep_older_than(seconds: int) -> int:
     if not root.exists():
         return 0
     cutoff = time.time() - seconds
+    marks = _share_marks()
+    if marks.get("__error__"):
+        return 0                                    # 分享紀錄讀不到：寧可這一輪不清，也不要清掉正在分享的檔
     removed = 0
     for udir in root.iterdir():
         if not udir.is_dir():
@@ -1322,8 +1357,11 @@ def sweep_older_than(seconds: int) -> int:
                     ts = d.stat().st_mtime
                 except OSError:
                     continue
+            # 分享中＝無限大（不清）；分享結束的從結束時間重新算保留期限
+            ts = max(ts, marks.get((udir.name, d.name), 0.0))
             if ts < cutoff:
                 shutil.rmtree(d, ignore_errors=True)
+                _forget_shares(udir.name, d.name)
                 removed += 1
     return removed
 

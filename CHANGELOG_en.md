@@ -5,11 +5,33 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (997 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (999 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.70] - 2026-12-13
+
+### Added
+
+- Workspace file sharing (Beta, off by default, needs sign-in enabled): share one file from "My workspace" with users, groups or organizational units (OU). The file stays in your workspace and is not copied. Each person or group gets its own download permission; without it they can only view the file on the web page (PDF and office documents rendered as images, which stops casual copying but not screenshots). Shares have an expiry date (maximum set by the administrator, 30 days by default) and can be changed or revoked at any time. Recipients must sign in and be among those the file is shared with; group changes, revoking, expiry, disabled accounts and deleted files take effect immediately. Shared files are not removed by the workspace retention period; after a share ends the period starts again. New recipients are notified through their own notification settings (email / chat messages omit the file name by default) and in the in-app inbox; owners are reminded before a share expires. The workspace has a new "Shared with me" tab, Settings has a new "Workspace file sharing" page (switch, maximum duration, reminders, list of shared files with revoke; no access to contents), and roles have a new "Share workspace files" permission (given to regular users by default). Changes, views and downloads are audited; sharing data is in the daily database backup and the settings in the settings backup. API: `API.md` §14b.
+- Workspace file sharing, phase 2: co-editing (Beta). When sharing an office document you can tick "Can edit" per recipient; they press "Edit together" under "Shared with me" and edit the same document with the owner in the office editor (same web Office server, same editing session). Saves change the copy in the owner's workspace and count against the owner's quota. Every read and write re-checks the share: revoking, expiry, removing edit permission, a disabled account or leaving a group blocks the next read or write, and the recipient's editor closes with an explanation. Without download permission the editor hides export and print. "My workspace" and "Shared with me" show who is editing, and the editor shows who else has the document open; the office editor also has a "Share" button for your own file (before and while editing). Administrators can turn co-editing off under Settings → Workspace file sharing (existing edit permissions then stop working).
+- Version history for workspace files: when the office editor saves (the owner or a co-editing recipient), the old content is kept as a version before the first save of each editing round (a new round starts after 30 minutes without a save; continuous editing keeps one every 2 hours), noting who saved. Owners can download, restore and delete versions from the file's "Versions" button in My workspace; restoring first keeps the current content as a version, and is blocked while the document is open in the editor. Versions count against the owner's quota; when there is no room the oldest are dropped and the save itself goes ahead. How many and for how long are set under Workspace settings (10 versions, 30 days by default). Recipients cannot see versions.
+- Each file in My workspace has a "Send to tool" button: it lists, by category, the tools you can use that accept that kind of file (tools you have no permission for or whose external service is not set up are left out), and picking one opens that tool with the file already loaded, no download and re-upload. The versions button now reads "Versions N".
+- Editing status is easier to see: file cards show "Being edited by: …" as an orange label, refreshed every 15 seconds and shown even with sharing turned off. Who is editing is now kept in the data folder, so it survives a service restart (after a redeploy nobody appeared to be editing).
+- The user list at the top right of the office editor uses this site's avatar: the initials circle coloured by account source, as in My account.
+- Hovering over (or tabbing to) the sharer's name shows a card with the account and its sign-in source (local, LDAP, Active Directory, SSO), so people with the same name on different directories can be told apart.
+- Fixed: after an administrator stopped someone's editing (or the share was revoked), the document's edit lock was never released, so for about 30 minutes everyone could only open it read-only ("cannot lock, opening read-only"). A revoked token may now only unlock; every other read and write is still refused.
+- Fixed: a document stayed tied to the same server for 20 minutes whether or not anyone had it open, so after changing the server priority a recently edited document kept opening on the old server. It is now tied only while someone has it open or holds the lock, plus 2 minutes after everyone closes it.
+- Other people's name labels while co-editing: COOL and OxOOL show them for 3 seconds when the cursor moves, in very small type. Servers have a new optional "Theme" setting that is sent to the server only when filled in; the one-line OxOOL install (`install-office.sh --kind oxool`) adds a `jtdt` theme, and with `jtdt` filled in the labels stay visible and larger. The theme folder is not part of the oxool package, so upgrades leave it alone; COOL gets no such theme.
+
+## [1.17.69] - 2026-12-13
+
+### Added
+
+- MFP scan & fetch: eSCL scans have a new "Rotate" option (none / 90° right / 180° / 90° left). The PDF or JPEG is rotated before it is saved; held scans are each rotated on their own and keep their orientation when merged. The choice is remembered per device (per account; on a shared device each member has their own). On A3 devices the platen's long side is the width, so an upright A4 fills only half the page: place it sideways and choose 90° right to get a full portrait page. The public scan API accepts `rotate`.
+- `OPS.md`: the section on not exposing the service to the public internet now has a checklist for when it must be exposed: five must-haves, WAF and reverse-proxy rules by path (`/admin/*`, `/mcp`, `/wopi/files/*`, `/healthz`, `/readyz`, requests carrying an API token, rate limits for sign-in and uploads, upload size and timeouts), the protections already built in, and recommended extras, all as tick boxes. The compliance page has a matching section.
 
 ## [1.17.68] - 2026-12-12
 

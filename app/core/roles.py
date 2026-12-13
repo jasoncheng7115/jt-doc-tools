@@ -49,7 +49,16 @@ _NON_ADMIN_TOOL_IDS = [
     # 事務機掃描取件：基本工具，所有內建角色都有（v1.17.1 起；
     # 原本只給文管）。伺服器只連內網位址與網頁埠，管理員另外可以關掉「使用者自行新增事務機」。
     "mfp-fetch",
+    # 功能權限（不是工具）：分享自己工作區的檔案（v1.17.70；使用者 2026-12-13：預設給一般使用者，管理員可關）
+    "workspace-share",
 ]
+
+
+#: 功能權限：不是工具，但跟工具一樣在角色裡勾選（權限解析同一套 `permissions.user_can_use_tool`）。
+#: id → 顯示名稱。角色管理頁列在工具後面。
+FEATURE_PERMISSIONS: dict[str, str] = {
+    "workspace-share": "分享工作區檔案",
+}
 
 
 #: 刻意不放進任何內建角色、只有管理員能用（由管理員在權限設定個別開放）的工具。一定要寫理由。
@@ -91,6 +100,7 @@ SEED_ROLES: list[dict] = [
             "image-to-pdf", "scan-merge", "pdf-to-office", "pdf-to-slides",
             # 事務機掃描取件：所有內建角色都有（見上面 _NON_ADMIN_TOOL_IDS 的註解）
             "mfp-fetch",
+            "workspace-share",
         ],
     },
     {
@@ -136,6 +146,7 @@ SEED_ROLES: list[dict] = [
             "pdf-extract-text", "pdf-extract-images", "pdf-attachments",
             "pdf-merge", "pdf-split", "pdf-pages", "pdf-to-image",
             "mfp-fetch",
+            "workspace-share",
         ],
     },
     {

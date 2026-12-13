@@ -603,7 +603,7 @@ def _remove_result_files(paths: list) -> None:
 
 #: 可以存的欄位與檢查方式。`trust`＝信任的憑證指紋；`http` / `plain`＝同意以未加密方式傳送；其餘是上次用的值。
 #: **密碼一律不存。**
-PREF_KINDS = ("box", "share")
+PREF_KINDS = ("box", "share", "scan")
 _PREF_RULES: dict[str, Any] = {
     "trust": lambda v: isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) is not None,
     "http": lambda v: isinstance(v, bool),
@@ -613,6 +613,8 @@ _PREF_RULES: dict[str, Any] = {
     "target": lambda v: isinstance(v, str) and re.fullmatch(r"(https?):\d{1,5}", v) is not None,
     "route": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z_]{2,40}", v) is not None,
     "mode": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z_]{2,20}", v) is not None,
+    # 掃描後轉向（順時針度數，v1.17.69）：每個人各記各的（共用事務機也是）
+    "rotate": lambda v: not isinstance(v, bool) and str(v) in ("0", "90", "180", "270"),
 }
 #: 共用事務機：這幾個由管理員決定、成員沿用（管理員確認過的憑證，成員不用、也不能自己改信任別的）
 SHARED_FIELDS = ("trust", "http", "plain")
@@ -630,7 +632,7 @@ def clean_prefs(patch: Any) -> dict:
         if v is None or v == "":
             out[k] = None
         elif rule(v):
-            out[k] = str(v) if k == "box" else v
+            out[k] = str(v) if k == "box" else int(v) if k == "rotate" else v
     return out
 
 
