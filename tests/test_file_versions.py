@@ -112,7 +112,8 @@ def test_quota_full_skips_the_version_but_still_saves(ve):
     left = q - ws.usage_for_key(f"u{e['a']}")["used_bytes"]
     # 剩 300 位元組：放得下新內容（只多幾個位元組），放不下一份舊版本（約 570）
     ws.replace_content_for_key(f"u{e['a']}", filler["file_id"], b"x" * (big + left - 300))
-    assert q - ws.usage_for_key(f"u{e['a']}")["used_bytes"] == 300
+    # meta.json 記的大小位數會跟著變（剩 300 或 301）：只要「放得下新內容、放不下一份舊版本」就好
+    assert 150 <= q - ws.usage_for_key(f"u{e['a']}")["used_bytes"] <= 450
     _put(e, tok, src, "still-saved")
     path = fv._entry(f"u{e['a']}", e["fid"]) / "file.docx"
     assert b"still-saved" in _text(path.read_bytes())
