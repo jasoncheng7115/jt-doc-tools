@@ -356,14 +356,18 @@ else
   python3 -c "${PYEDIT}" "${CONF}" "${WOPI_HOST}" "${KIND}"
 fi
 
-# Admin console: replace the default / empty password with a random one (printed once below).
+# Admin console: replace the default / empty password with a random one (printed below and also kept in a
+# root-only file -- printing it only once at the end of a long install log was too easy to miss).
 ADMIN_PW=""
+ADMIN_OK=0
+ADMIN_FILE="/root/${KIND}-admin-password.txt"
 if [ "${DRY}" = 0 ]; then
   ADMIN_PW="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
   if printf 'admin\n%s\n%s\n' "${ADMIN_PW}" "${ADMIN_PW}" | "${CFGTOOL}" set-admin-password >/dev/null 2>&1; then
+    ADMIN_OK=1
     # set-admin-password only writes the hashed secure_password; OxOOL ships a plaintext default
     # (admin / admin) in admin_console/password that keeps working until it is cleared.
-    python3 - "${CONF}" <<'PY' || ADMIN_PW="(set, but the old plaintext password could not be cleared: check admin_console in ${CONF})"
+    python3 - "${CONF}" <<'PY' || { ADMIN_OK=0; ADMIN_PW="(set, but the old plaintext password could not be cleared: check admin_console in ${CONF})"; }
 import sys, xml.etree.ElementTree as ET
 conf = sys.argv[1]
 tree = ET.parse(conf, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
@@ -378,6 +382,17 @@ tree.write(conf, encoding="UTF-8", xml_declaration=True)
 PY
   else
     ADMIN_PW="(could not set; run: sudo ${CFGTOOL} set-admin-password)"
+  fi
+  if [ "${ADMIN_OK}" = 1 ]; then
+    # 0600 root:root from the start (umask in a subshell), never world-readable even for a moment
+    if ( umask 077 && printf '%s admin console\nuser: admin\npassword: %s\n\nreset: sudo %s set-admin-password && sudo systemctl restart %s\n' \
+          "${KIND}" "${ADMIN_PW}" "${CFGTOOL}" "${SVC}" > "${ADMIN_FILE}" ); then
+      chmod 600 "${ADMIN_FILE}" 2>/dev/null || true
+    else
+      ADMIN_FILE=""
+    fi
+  else
+    ADMIN_FILE=""
   fi
 fi
 
@@ -433,7 +448,9 @@ cat <<EOF
 ========================================================================
  ${KIND} is installed and listening on http://<this host>:9980
  Only ${WOPI_HOST} may serve documents to it.
- Admin console password (user "admin"): ${ADMIN_PW:-n/a}
+ Admin console password (user "admin"): ${ADMIN_PW:-n/a}${ADMIN_FILE:+
+   (also saved in ${ADMIN_FILE}, readable by root only; delete it once recorded)}
+ Forgot it later? sudo ${CFGTOOL} set-admin-password && sudo systemctl restart ${SVC}
 
  Next steps
  1. Reverse proxy (HTTPS) in front of this host, e.g. nginx:

@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1001 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1002 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.73] - 2026-12-14
+
+### Changed
+
+- One-line web Office server install (`install-office.sh`): besides showing the random admin console password of COOL / OxOffice Online at the end of the install, it is now also saved in `/root/cool-admin-password.txt` or `/root/oxool-admin-password.txt` (readable by root only from the moment it is created; not written if setting the password failed), and the summary prints the command to reset a forgotten password. It used to be shown only once in a long install log, which was easy to miss and left the admin console unreachable. NCODS keeps its admin panel off and is not affected.
 
 ## [1.17.72] - 2026-12-14
 

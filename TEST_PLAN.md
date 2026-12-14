@@ -6673,6 +6673,10 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.180 v1.17.73 — 網頁 Office 一行安裝：管理密碼另存 root 專用檔（**每次發版必過**）
+
+- [ ] COOL / OxOOL 安裝後管理後台隨機密碼存在 `/root/<kind>-admin-password.txt`：建立時就是 0600 root（umask，不是先建再改）、內容有帳號 / 密碼 / 重設指令；密碼沒設成功不寫檔；結尾印出檔案位置與忘記時的重設指令；NCODS 不開管理後台（客戶回報 admin 進不去＝漏看只印一次的密碼；`tests/test_install_office_script.py::test_admin_password_is_also_kept_in_a_root_only_file`，另用假的 `oxoolconfig` 實跑那一段：成功 0600、失敗不寫檔）
+
 ### 6.179 v1.17.72 — 原始碼掃描（Fortify）處置：SMTP 憑證驗證、明文帳密同意、密碼表單 POST（**每次發版必過**）
 
 - [ ] 通知信 SMTP（外部帳號、內部轉送）：STARTTLS 與 SSL 預設帶驗證用的 `ssl` context（`CERT_REQUIRED`＋`check_hostname`）；勾「不驗證憑證」（`smtp_insecure_tls`）才 `CERT_NONE`；直接投遞維持機會性 TLS（`tests/test_notify_smtp_tls.py`，變異驗證：拿掉 context）

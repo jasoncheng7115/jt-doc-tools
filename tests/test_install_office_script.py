@@ -66,6 +66,18 @@ def test_plaintext_default_admin_password_is_cleared():
     assert src.index("set-admin-password") < src.index('pw.text = ""'), "先寫好雜湊密碼才清明文"
 
 
+def test_admin_password_is_also_kept_in_a_root_only_file():
+    """管理後台的隨機密碼只在安裝結束印一次，客戶漏看就進不去（2026-12-14 客戶回報「admin 帳號進不去」）：
+    另外寫進只有 root 能讀的檔案（一建立就是 0600，用 umask，不是先建再改權限）、結尾提示檔案位置與重設指令；
+    密碼沒設成功時不寫檔。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert 'ADMIN_FILE="/root/${KIND}-admin-password.txt"' in src
+    i = src.index('> "${ADMIN_FILE}"')
+    assert "umask 077" in src[src.rindex("(", 0, i) - 40:i], "檔案建立時就要是 0600"
+    assert src.index("ADMIN_OK=1") < i and 'if [ "${ADMIN_OK}" = 1 ]' in src, "只有密碼真的設好才寫檔"
+    assert "readable by root only" in src and "set-admin-password && sudo systemctl restart" in src
+
+
 def test_ncods_runs_a_pinned_image_that_only_trusts_this_site():
     """NCODS（v1.17.65）：Docker 映像用 digest 固定（新版可能改掉這裡依賴的 WOPI 行為）、WOPI 開、JWT 開、
     管理面板與範例頁關（範例頁沒有存取控制）、私有位址過濾不放寬；ipfilter 只放本站、最後一條全部拒絕。"""

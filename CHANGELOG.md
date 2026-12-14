@@ -6,6 +6,12 @@
 
 ---
 
+## [1.17.73] - 2026-12-14
+
+### 變更
+
+- 網頁 Office 伺服器一行安裝（`install-office.sh`）：COOL / OxOffice Online 的管理後台隨機密碼除了在安裝結束時顯示，另外存進 `/root/cool-admin-password.txt` 或 `/root/oxool-admin-password.txt`（一建立就只有 root 能讀；密碼沒設成功時不寫檔），結尾也印出忘記密碼時的重設指令。原本只顯示一次，混在很長的安裝輸出裡容易漏看，之後就登不進管理後台。NCODS 不開管理後台，不受影響。
+
 ## [1.17.72] - 2026-12-14
 
 ### 安全性
