@@ -372,4 +372,7 @@ def test_batch_handoff_to_a_custom_upload_tool(site):
         ev("JSON.stringify({n: typeof pages !== 'undefined' && pages.length, errs: window.__errs})")
     names = ev("pages.map(p => p.filename).sort()")
     assert names == sorted(["紅.png", "藍.png"]), names
+    # 編號不是 32 位十六進位就不送請求（CodeQL #239：網址帶進來的值不可以改寫請求路徑）
+    bad = ev("window.workspaceFileAsFile('../../admin/x').then(() => 'fetched', e => 'rejected')")
+    assert bad == "rejected", bad
     assert ev("window.__errs") == []

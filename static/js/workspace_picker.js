@@ -74,7 +74,10 @@
   }
 
   async function workspaceFileAsFile(fileId, meta) {
-    const r = await fetch('/workspace/file/' + fileId);
+    // 編號只收 32 位十六進位並編碼：可能來自網址（`?from_ws=`），不可以讓它改寫成別的路徑
+    const id = String(fileId == null ? '' : fileId);
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error(tr('讀取工作區檔案失敗'));
+    const r = await fetch('/workspace/file/' + encodeURIComponent(id));
     if (!r.ok) throw new Error(tr('讀取工作區檔案失敗'));
     const blob = await r.blob();
     const name = (meta && meta.name) || ('workspace' + ((meta && meta.ext) || ''));
@@ -322,7 +325,8 @@
         if (!r.ok) throw new Error();
         const byId = {};
         ((await r.json()).files || []).forEach((f) => { byId[f.file_id] = f; });
-        let picks = ids.filter((id) => byId[id]).map((id) => ({ id, meta: byId[id] }))
+        // 編號用伺服器清單回來的那一份（網址上的只拿來比對），不把網址的值直接接進請求
+        let picks = ids.filter((id) => byId[id]).map((id) => ({ id: byId[id].file_id, meta: byId[id] }))
           .filter((p) => exts.includes(String(p.meta.ext || '').replace('.', '').toLowerCase()));
         if (!multiple) picks = picks.slice(0, 1);
         const skipped = (multiple ? ids.length : 1) - picks.length;

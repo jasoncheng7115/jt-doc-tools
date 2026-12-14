@@ -82,7 +82,7 @@
           .then(async (d) => {
             const byId = {};
             (d.files || []).forEach(f => { byId[f.file_id] = f; });
-            const picks = wsIds.filter(id => byId[id]).map(id => ({ id, meta: byId[id] }));
+            const picks = wsIds.filter(id => byId[id]).map(id => ({ id: byId[id].file_id, meta: byId[id] }));
             const files = await window.workspaceFilesAsFiles(picks);
             this._setProgress(null);
             const okFiles = files.filter(f => this._acceptsFile(f));
