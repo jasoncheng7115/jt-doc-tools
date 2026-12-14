@@ -1,7 +1,7 @@
 """設定 → 工作區檔案分享：啟用、到期上限、通知寫不寫檔名、到期前提醒；目前分享中的清單與撤銷。
 
 掛在管理員的 router 底下（整個 router 已經要求管理員）。規則見 `app/core/workspace_share.py`。
-管理員看得到誰分享了哪個檔名給幾個對象，看不到檔案內容；撤銷記稽核 `workspace_share_revoke`，
+管理員看得到誰分享了哪個檔名給幾個對象，看不到檔案內容；撤銷記稽核 `workspace_share_revoke`、設成 / 取消長期分享記 `workspace_share_permanent`，
 設定變更記 `workspace_share_settings`。
 """
 from __future__ import annotations
@@ -70,6 +70,29 @@ def register(router, templates) -> None:
     @router.get("/workspace-share/api/shares")
     async def workspace_share_list(request: Request):
         return JSONResponse({"ok": True, "shares": await asyncio.to_thread(wsh.list_all)}, headers=_NS)
+
+    @router.put("/workspace-share/api/shares/{share_id}/permanent")
+    async def workspace_share_permanent(request: Request, share_id: str):
+        """長期分享：管理員把常態共用的檔案設成不到期（檔案不被保留期限清掉），或改回一般分享
+        （到期日＝現在起算「分享到期上限」天）。JSON `{permanent: true|false}`。"""
+        from ..core.sessions import user_label
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001
+            body = None
+        if not isinstance(body, dict) or not isinstance(body.get("permanent"), bool):
+            return JSONResponse({"ok": False, "message": "需要 JSON：{permanent: true|false}"}, status_code=400, headers=_NS)
+        if not wsh.SHARE_ID_RE.match(share_id or ""):
+            return JSONResponse({"ok": False, "message": "找不到這個分享"}, status_code=404, headers=_NS)
+        on = body["permanent"]
+        row = await asyncio.to_thread(wsh.set_permanent, share_id, on, user_label(getattr(request.state, "user", None)))
+        if not row:
+            return JSONResponse({"ok": False, "message": "找不到這個分享（可能已撤銷或到期）"}, status_code=404, headers=_NS)
+        meta = await asyncio.to_thread(wsh._file_meta, int(row["owner_uid"]), row["file_id"]) or {}   # noqa: SLF001
+        _audit(request, "workspace_share_permanent", meta.get("name", "") or share_id,
+               {"share_id": share_id, "owner_uid": row.get("owner_uid"), "permanent": on,
+                "was_permanent": bool(row.get("permanent"))})
+        return JSONResponse({"ok": True, "permanent": on}, headers=_NS)
 
     @router.delete("/workspace-share/api/shares/{share_id}")
     async def workspace_share_revoke(request: Request, share_id: str):

@@ -124,5 +124,6 @@
  "<b>怎麼辦</b>　用瀏覽器打得開就代表更新成功，不需要處理。\n      v1.16.11 已修，但<b>更新到 v1.16.11 的那一次仍會看到這段訊息</b>\n      （跑檢查的是更新前那一版的程式），下一次起就正常。\n      日誌實際的位置：Windows 在 <code>C:\\ProgramData\\jt-doc-tools\\Logs\\</code>\n      （<code>jtdt-svc.err.log</code> 與 <code>jtdt-svc.out.log</code>）、\n      macOS 在 <code>~/Library/Logs/</code>（<code>jt-doc-tools.err</code> 與\n      <code>jt-doc-tools.log</code>）、Linux 用 <code>journalctl -u jt-doc-tools</code>。": "<b>What to do</b>　If the page opens in a browser, the update succeeded and nothing needs fixing. Fixed in v1.16.11, but <b>the update to v1.16.11 itself still prints this message once</b> (the check is run by the version you are updating from); from the next update on it is gone. Where the logs actually are: Windows <code>C:\\ProgramData\\jt-doc-tools\\Logs\\</code> (<code>jtdt-svc.err.log</code> and <code>jtdt-svc.out.log</code>), macOS <code>~/Library/Logs/</code> (<code>jt-doc-tools.err</code> and <code>jt-doc-tools.log</code>), Linux <code>journalctl -u jt-doc-tools</code>.",
  "資料保護與合規": "Data protection and compliance",
  "合規": "Compliance",
- "事務機掃描取件使用說明": "MFP Scan & Fetch guide"
+ "事務機掃描取件使用說明": "MFP Scan & Fetch guide",
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies."
 }

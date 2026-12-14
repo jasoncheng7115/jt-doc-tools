@@ -701,6 +701,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
   - [ ] **`_m2_books`**（v1.17.41）：新增名片簿、成員、人、名片紀錄、互動五張表，`bc_contacts` 加 `merged`（ADD COLUMN）；
         第 1 版的批次與聯絡人升上來都還在（`tests/test_business_card_books.py::test_upgrade_from_v1_keeps_batches`）
   - [ ] **`_m3_card_langs`**（v1.17.50）：`bc_cards` 加 `langs`（ADD COLUMN，空白＝跟著批次）；第 2 版的卡升上來狀態不變（`tests/test_business_card_japanese.py::test_migration_adds_card_langs_without_touching_existing_rows`）
+  - [ ] **`_m2_permanent`**（v1.17.71，`workspace_share`）：`shares` 加 `permanent`（ADD COLUMN，預設 0）；第 1 版的分享升上來照讀、不是長期（`tests/test_workspace_share.py::test_permanent_column_migration_keeps_existing_shares`）
   - [ ] **`_m4_canon_ou_members`**（v1.17.52）：`bc_book_members` 的組織單位鍵改成登入時算出來的寫法；同一本裡正規化後撞在一起的兩列留權限高的那一列，其他成員不動（`tests/test_ou_member_keys_canonical.py::test_book_migration_canonicalises_existing_ou_members`）
 
 ### 1.99 全部自動化測試一覽 🆕 v1.14.95
@@ -716,7 +717,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **609 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **612 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -797,9 +798,12 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_business_card_page_browser.py` | 名片辨識畫面（真瀏覽器）：之前的批次、確認範圍（框、新增範圍）、校對（點欄位框出原文＋放大、儲存並確認）、 |
 | `test_business_card_phase2.py` | 名片辨識第 2 版：同一批合併（正反面 / 同一人）與解除、辨識走「我的作業」、跟手上的名片清單整合、AI 協助（選用） |
 | `test_business_card_roster.py` | 名片辨識：「名片總表」版面的匯出與匯入（客戶 2026-11-24 給了範例檔，要能照這個格式匯出、也能匯入） |
+| `test_business_card_self_managed_books.py` | 使用者自己建立、自己管理的共用名片簿（v1.17.71） |
+| `test_business_card_self_managed_browser.py` | 使用者自建自管的共用名片簿（v1.17.71）：真瀏覽器走一次 |
 | `test_business_card_site_features.py` | 名片辨識跟站內其他工具一樣該有的東西：保留期限（管理員設定）、刪除帳號一併清、存到工作區、 |
 | `test_business_card_url_ids.py` | 名片辨識頁：網址列 `#batch=` 帶進來的批次編號，先驗格式、再編碼，才接進 API 路徑 |
 | `test_business_card_vertical.py` | 名片辨識：直書（縦書き）的日文名片（2026-11-21） |
+| `test_busy_guard_browser.py` | 處理中的按鈕（static/js/busy_guard.js，v1.17.71）：真瀏覽器驗證 |
 | `test_button_icons_are_consistent.py` | 按鈕圖示的兩條檢查 |
 | `test_cancel_actually_stops_the_work.py` | 按下取消要**真的把工作停掉**，不是只把狀態改成「已停止」 |
 | `test_changelog_does_not_quote_people.py` | 公開的更新記錄裡不可以引述使用者 / 客戶說的話 |
@@ -2231,7 +2235,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] **掃描存成 JPEG**（v1.16.89）：掃描面板「存成」可選 PDF / JPEG（設備不能出 JPEG 時只有 PDF）；JPEG 每頁一個檔，結果逐一列出開啟 / 下載；工作區停用時下載是 ZIP
 - [ ] **RICOH 不用票證的登入（只列 `basic.startSession` 的機型）**（v1.17.0，客戶 IM C3500）：先在面板用「掃描至資料夾 → 儲存檔案」存一份到文件伺服器；取件面板「登入方式」選「不需登入」按一次列出檔案，協定紀錄要看到 `login_mode` 為 `none`、`startSession` 只送一次；文件在「共用資料夾」時看 `deep_search` 有沒有找到；下載走 `getDocContentUrl2`，存成 PDF 頁數對（`tests/test_mfp_soap.py`、`tests/test_mfp_soap_page_browser.py`）
 - [ ] **有密碼的信箱、帶認證類型的 realm（`<信箱>:00030040@<設備>`）**（v1.17.0，客戶實機回報）：輸入已知正確的信箱密碼按一次列出文件；協定紀錄要看到 `realm_types` 為 `0003`、`0040`、只送一次帳密、沒有 Authorization 或密碼；成功列出文件就記下狀態碼與列檔結果。錯的密碼只送一次就停（`tests/test_mfp_box.py` 的 typed realm 測試）
-- [ ] **實機驗證信箱取件（拿到設備後）**：同一台用原廠 NSU3 對照；把協定紀錄與 `docs-share/mfp-fetch/codex-handoff-20261014/` 的待確認清單逐條核對（信箱路徑、realm 對應、Depth、頁檔兩個數字的意思、取件後原件是否保留），通過才拿掉「實驗功能」
+- [ ] **實機驗證信箱取件（拿到設備後）**：同一台用原廠軟體對照；把協定紀錄與 `docs-share/mfp-fetch/codex-handoff-20261014/` 的待確認清單逐條核對（信箱路徑、realm 對應、Depth、頁檔兩個數字的意思、取件後原件是否保留），通過才拿掉「實驗功能」
 - [ ] **使用設定**（v1.16.89）：設定 → 共用事務機最上面「允許使用者自行新增事務機」預設勾著；取消勾選 → 一般使用者的工具頁不再有「新增事務機」、改成說明只能用共用事務機；自己以前新增的標「已暫停」，只剩詳細、改名、移除；直接打 API 回 403（`USER_DEVICES_DISABLED`）；共用事務機照常；管理員不受影響；重新勾回去就恢復；稽核有 `mfp_settings_update`；設定備份的「事務機掃描取件」分類包含它（`tests/test_mfp_settings.py`）
 - [ ] **改名**（v1.16.89）：工具名稱、側欄、搜尋（打「事務機取件」也找得到）、英日文都是新名稱；網址與權限不變
 - [ ] **檔案分享取件**（v1.16.90，實驗功能）：Canon（有網頁就有 WebDAV 與 SMB 兩種，預設 WebDAV）、Konica、SHARP 的列上有「取件」，其他廠牌沒有。
@@ -2251,7 +2255,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] **取件並刪除**（v1.17.0，使用者 2026-10-19；FUJIFILM 實機取件已成功）：「取件並刪除」是第一顆按鈕、下面有「存好之後才刪」的說明，按下去先確認；
       每份檔案存好（工作區或暫存區）才送 WebDAV DELETE（有資料夾刪資料夾，否則刪檔案），刪完再列一次信箱：不見了＝`SOURCE_DELETED`，還在＝`DELETE_NOT_DONE`（含設備狀態碼）；沒存好＝不刪；
       「取件」不送 DELETE；DELETE 只對 FUJIFILM 連線、只放行那一個路徑那一次（`tests/test_mfp_box.py`、`tests/test_mfp_box_jobs.py`、`tests/test_mfp_box_page_browser.py`）。**實機待驗**：用可丟棄的測試文件試一次刪除
-- [ ] **FUJIFILM 信箱請求格式**（v1.16.99，依原廠工具分析；客戶實機 allprop 在 HTTPS / HTTP 都回 406）：協定紀錄看得到 stage（probe → list）、profile（modern / legacy）、singlepage（probe 是 On、list 是 omitted）、auth_sent；
+- [ ] **FUJIFILM 信箱請求格式**（v1.16.99，依相容性研究；客戶實機 allprop 在 HTTPS / HTTP 都回 406）：協定紀錄看得到 stage（probe → list）、profile（modern / legacy）、singlepage（probe 是 On、list 是 omitted）、auth_sent；
       新格式 406 才換舊格式、只換一次、都不帶帳密；兩套都 406 → 錯誤「設備不接受這次的取件請求（HTTP 406）」並寫是哪個階段；列文件 406 就停；帳密只送同一組
       （`tests/test_mfp_box.py`）。**實機待驗**：客戶 Apeos C5571 信箱 44 重試，結果與協定紀錄存 docs-share/mfp-fetch/field-reports/
 - [ ] **信箱取件的連線方式**（v1.16.98，客戶 Apeos C5571 實機 HTTPS 443 對 PROPFIND 回 406）：連線測試兩組都通 → 面板有「連線方式」選單（預設上次成功的那組，沒有就 HTTPS）；
@@ -2261,7 +2265,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       首頁是 `location.href = …` 的小轉址頁時會跟過去，詳細資料有「腳本轉址」與「頁面原始內容（節錄）」；一般頁面上的 JavaScript 網址、登出網址不跟
       （`tests/test_mfp_profiles.py`、`tests/test_mfp_client.py`）
 - [ ] **KYOCERA / RICOH 直接取件**（v1.16.95，實驗功能）：KYOCERA 的列上一定有「取件」（連接埠固定，不靠連線測試），連線方式有 HTTPS 9091（預設）與 HTTP 9090；
-      RICOH 要連線測試連得上網頁才有。面板說明改成「依原廠工具的分析寫成，不是原廠公開的介面」，多一欄「文件匣密碼」（KYOCERA）/「文件密碼」（RICOH）。
+      RICOH 要連線測試連得上網頁才有。面板說明改成「相容性實作，不是原廠公開的介面」，多一欄「文件匣密碼」（KYOCERA）/「文件密碼」（RICOH）。
       KYOCERA：位置是文件匣（「1 會計（共享）」「2 個人」），有密碼的文件匣先顯示「文件匣密碼不對」、填了再列；RICOH：位置是「文件伺服器」、有密碼的文件標「有密碼」。
       清單與存檔都用設備上的名稱（不是 `~` 開頭的識別碼，斜線換成空白）；一份分成幾個部分時 PDF 合成一份、原始格式加頁序；取完 KYOCERA 會登出、RICOH 結束工作階段。
       協定紀錄沒有密碼、權杖、票證、工作階段代碼、下載網址的查詢字串；RICOH 的認證網址或下載網址不在同一台設備就不連（密碼一個字都不送）。
@@ -3388,6 +3392,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/workspace-share/api/settings`：GET 讀（`auth_enabled`、`workspace_enabled`、`active`）、PUT 存；`max_days` 1～3650、`remind_days` 0～30，超出 400；沒開登入不能啟用 409 `AUTH_REQUIRED`；有變更才寫稽核 `workspace_share_settings`
 - [ ] `/admin/workspace-share/api/shares`：GET 分享中的檔案（擁有者、檔名、對象數、時間），看不到內容；一般使用者 401 / 403
 - [ ] `/admin/workspace-share/api/shares/{share_id}`：DELETE 撤銷，對象立刻打不開；已撤銷 / 不存在 404；寫稽核 `workspace_share_revoke`（`by_admin`）
+- [ ] `/admin/workspace-share/api/shares/{share_id}/permanent`：PUT `{permanent: true|false}` 設成 / 取消長期分享；不是布林 400、已撤銷 / 到期 / 不存在 404、一般使用者打不到；寫稽核 `workspace_share_permanent`
 
 #### 工作區「交給工具」（session，v1.17.70）
 
@@ -6664,6 +6669,21 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.178 v1.17.71 — 處理中的按鈕不可連按、卡片與通知排版（**每次發版必過**）
+
+- [ ] 全站處理按鈕（`static/js/busy_guard.js`，base.html 在頁面程式之前載入）：按下送出 POST / PUT / PATCH / DELETE（fetch 或 XHR）時按鈕 disabled、再按不會多送，請求回來 0.4 秒後恢復；交給 JobProgress 的等作業完成 / 失敗 / 停止才恢復（使用者：連按會觸發多次轉檔；`tests/test_busy_guard_browser.py`，請求用 CDP Fetch 攔住，四處變異驗證：不接手請求、不等作業、不認頁面自己管的按鈕、不擋連按）
+- [ ] 不擋的：GET、`data-no-busy`、頁面自己先設 disabled 的按鈕（不可提早放開）；確認對話框按確定後送的請求算原本那顆按鈕；主要按鈕 0.8 秒內第二下擋掉；實際工具頁（辦公文件轉 PDF）送出到作業結束都不能按
+- [ ] 全站真瀏覽器測試（`tests/*browser*.py`、`*e2e*.py`）全過：機制是全站共用，壞掉會在別的頁面出現
+- [ ] 「我的工作區」卡片按鈕三欄等寬、上下對齊（`test_workspace_share_browser.py::test_owner_shares_and_recipient_opens`，改回 flex 會紅）；「我的作業」完成通知每種管道第二欄同一個位置（`test_my_notify_zulip_browser.py`，改回 flex 會紅）
+- [ ] 辦公文件編輯器、工作區檔案分享不標 Beta（工具頁、設定頁、設定選單、README 三語、介紹站）
+- [ ] 保留期限旁「分享中的檔案不受此限，分享結束後再保留 N 天」、有分享的卡片兩行「分享到…」「預計…清除」（使用者：保留 1 天、分享到 12/20，到底留多久？；`test_workspace_share.py::test_share_counts_say_until_when_each_file_is_shared`（已撤銷不算，變異驗證）＋`test_workspace_share_browser.py`）
+- [ ] 長期分享（客戶：常態共用的檔案由管理員設成不刪除，一般資料照 30 天清）：只有管理員在「設定 → 工作區檔案分享」設 / 取消；長期分享不到期、檔案不被保留期限清掉、不寄到期提醒；擁有者改對象不變回有期限、仍可撤銷；改回一般＝現在起算上限天數；對外 `expires_at: null`＋`permanent: true`（不露出 9999 年）；擁有者對話框、卡片、與我共用、分享連結頁都寫「長期分享」；稽核 `workspace_share_permanent`（`test_workspace_share.py::test_admin_can_make_a_share_permanent`）
+- [ ] 交給工具：自己寫上傳框、掛「從工作區載入」的工具也收 `?from_ws=`（使用者：選圖片時圖片轉 PDF 不在清單上）；勾多個檔有「批次交給工具」，只列收多個檔、每種格式都收得了的工具（`tool_inputs.MULTI`，跟頁面上傳框 `multiple` 比對），`?from_ws=a,b`；別人的檔 / 重複 / 超過 50 個 404（`test_tool_inputs.py`、`test_workspace_share_browser.py::test_batch_handoff_to_a_custom_upload_tool`，拿掉接收變異驗證）
+- [ ] 名片簿使用者自建自管（客戶：秘書的共用名片簿不要讓管理員把自己加進來就看得到）：使用者建立共用名片簿＝管理人；成員 view / edit / manage、至少留一位管理人；不是管理人 403、不是成員 404 而且列表看不到；有管理人的名片簿管理員改成員 / 名稱 / 保留期限 409、看不到成員名單、刪除整本會通知管理人；管理人都停用才可重新指定；舊版無管理人照舊；`users_can_create` 可關（`tests/test_business_card_self_managed_books.py`，變異驗證兩處：管理員改有管理人的、非管理人改設定）
+- [ ] `/tools/business-card-reader/api/books`（POST）、`/tools/business-card-reader/api/books/{book_id}`（PATCH 共用 / DELETE）、`/tools/business-card-reader/api/books/{book_id}/members`（GET / PUT）、`/tools/business-card-reader/api/subjects`：只有管理人；`/admin/business-cards/api/settings` 收 `users_can_create`
+- [ ] 事務機掃描取件的公開說明寫「相容性實作」、不描述實作依據；工具頁、README 三語、介紹站各頁頁尾有商標聲明
+- [ ] README_{lang} 連介紹站的頁面有該語言版就連該語言版；介紹站每頁每語言一個 hreflang 區塊（canonical 指自己、各語言＋x-default）、`docs/sitemap.xml` 列全部（外部檢視：日文 README 連到中文首頁、搜尋找不到日文版；`test_docs_english_pages.py` 兩支，變異驗證：不換掉舊區塊會帶著別頁網址）
 
 ### 6.177 v1.17.70 — 放不掉的鎖、綁定只在有人開著時、分享者卡片（**每次發版必過**）
 

@@ -27,7 +27,7 @@ FIRST_BATCH: frozenset[tuple[str, str]] = frozenset({
 })
 
 #: 有取件方式（實驗功能）的其他廠牌 —— 跟 `mfp_share.VENDOR_ROUTES` 一致（測試釘住）。
-#: Canon / Konica Minolta / SHARP 是檔案分享（原廠手冊）；KYOCERA / RICOH 是直接取件（原廠工具的分析，v1.16.95）。
+#: Canon / Konica Minolta / SHARP 是檔案分享（原廠手冊）；KYOCERA / RICOH 是直接取件（相容性實作，v1.16.95）。
 EXPERIMENTAL_VENDORS: frozenset[str] = frozenset({"Canon", "Konica Minolta", "Sharp", "Kyocera", "Ricoh"})
 
 #: 已在實機上通過取件測試的（系列, 型號）。**目前是空的。**
@@ -95,7 +95,7 @@ STATUS_MESSAGES: dict[str, str] = {
     "supported_same_series": "已支援（同系列，以 Apeos C5571 實機驗證）",
     "first_batch_unverified": "首批規劃的型號，尚未完成實機驗證",
     "same_vendor_unverified": "同廠牌，尚未驗證是否支援",
-    "experimental_vendor": "實驗功能：這個廠牌的取件依原廠手冊或原廠工具的分析寫成，尚未在實機上驗證",
+    "experimental_vendor": "實驗功能：這個廠牌的取件依原廠手冊或相容性實作寫成，尚未在實機上驗證",
     "unsupported_vendor": "不支援取件：這個廠牌目前沒有取件方式（支援 eSCL 的話仍可以從本站掃描）",
     #: 畫面用：廠牌沒有取件方式、但這台有 eSCL 能掃描（原本一律顯示紅色「不支援取件」，像整台不能用）
     "scan_only": "可以從本站掃描（eSCL）；這個廠牌目前沒有取件方式",
@@ -111,7 +111,7 @@ STATUS_LABELS: dict[str, tuple[str, str]] = {
     "supported_same_series": ("已支援", "同系列，以 Apeos C5571 實機驗證"),
     "first_batch_unverified": ("尚未驗證", "首批規劃的型號，尚未完成實機驗證"),
     "same_vendor_unverified": ("尚未驗證", "同廠牌，尚未驗證是否支援"),
-    "experimental_vendor": ("實驗功能", "取件依原廠手冊或原廠工具的分析寫成，尚未實機驗證"),
+    "experimental_vendor": ("實驗功能", "取件依原廠手冊或相容性實作寫成，尚未實機驗證"),
     "unsupported_vendor": ("不支援取件", "這個廠牌目前沒有取件方式；支援 eSCL 的話仍可以從本站掃描"),
     "scan_only": ("可掃描", "可以從本站掃描（eSCL）；這個廠牌沒有取件方式"),
     "login_required": ("需要登入", "登入後才能辨識型號"),

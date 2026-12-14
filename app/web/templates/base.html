@@ -113,6 +113,8 @@
      字典只在非預設語言時才載，繁體中文底下連一個位元組都不會多送。 #}
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/jt_time.js"></script>
+  {# 處理中的按鈕：送出請求就變成不可按、處理完才恢復（全站，要在頁面程式之前載入） #}
+  <script src="/static/js/busy_guard.js"></script>
   {% if ui_locale(request) != 'zh-Hant' %}<script src="/i18n/{{ ui_locale(request) }}.js"></script>{% endif %}
 </head>
 <body>

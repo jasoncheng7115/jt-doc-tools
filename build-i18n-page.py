@@ -290,6 +290,7 @@ def build(src: Path, cat_path: Path, dst: Path, lang: str = "en") -> int:
     out = _translate_install_command(out, lang)
     out = _drop_hidden_tool_shots(out, lang)
     out = _localised_screenshots(out, dst.parent, lang)
+    out = _seo().apply(out, src.stem, lang)
     dst.write_text(out, encoding="utf-8")
     print(f"{dst.name}: 產生完成（{len(missing)} 條還沒翻，暫時保留中文）")
     import os as _os
@@ -360,6 +361,16 @@ def _locales() -> "list[str]":
     return [c for c in SUPPORTED if c != DEFAULT_LOCALE]
 
 
+
+def _seo():
+    """介紹站每一頁的語言對照（`site_seo.py`，跟這支同一個資料夾）。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("site_seo", Path(__file__).resolve().parent / "site_seo.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--extract", action="store_true")
@@ -381,6 +392,18 @@ def main() -> int:
                 rc |= 1 if extract(s, cat) else 0
             else:
                 rc |= 1 if build(s, cat, dst, lang=lang) else 0
+    if not (a.extract or a.check or a.lang):
+        # 中文頁（預設語言）也要列出各語言版本；api / compliance / mfp-fetch 是別支產生的，
+        # 那幾支產生時就放好了，這裡再套一次結果一樣。另寫 sitemap.xml 給搜尋引擎。
+        seo = _seo()
+        pages = [n for n in _SITE_PAGES if (DOCS / f"{n}.html").exists()]
+        for name in pages:
+            p = DOCS / f"{name}.html"
+            old = p.read_text(encoding="utf-8")
+            new = seo.apply(old, name, "zh-Hant")
+            if new != old:
+                p.write_text(new, encoding="utf-8")
+        (DOCS / "sitemap.xml").write_text(seo.sitemap(pages), encoding="utf-8")
     return rc
 
 

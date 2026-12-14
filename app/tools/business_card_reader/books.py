@@ -1,9 +1,13 @@
 """名片簿：存進 jtdt 長期保留、可以查詢的聯絡人（第 2 版）。
 
 * **個人名片簿**：每個人一本（第一次用到時建立），只有本人看得到；未啟用登入時是這台電腦上共用的那一本。
-* **共用名片簿**：管理員建立，成員用使用者 / 群組 / 組織單位指定（跟權限系統同一套，`permissions.subjects_for_user`），
-  分「可查詢」（view：查、看、匯出）與「可編修」（edit：另外可以存進來、修改、合併、刪除、記互動）。
-  管理員只管名片簿與成員，**不會因為是管理員就看得到內容**（要看就把自己加進成員）。
+* **共用名片簿**：成員用使用者 / 群組 / 組織單位指定（跟權限系統同一套，`permissions.subjects_for_user`），
+  分「可查詢」（view：查、看、匯出）、「可編修」（edit：另外可以存進來、修改、合併、刪除、記互動）與
+  「管理人」（manage：可編修，另外管名稱、保留期限、成員，可以刪除整本）。
+  v1.17.71 起一般使用者可以在名片辨識裡**自己建立**共用名片簿，建立者就是管理人（客戶：秘書管的名片簿不要讓
+  管理員把自己加進來就看得到）。**有管理人的名片簿管理員改不了成員、名稱與保留期限**，只能看名稱、聯絡人數、
+  管理人，並且可以刪除整本。沒有管理人的（舊版由管理員建立的、或管理人帳號都停用了）照舊由管理員管理成員，
+  管理員可以指定管理人交出去。管理員**不會因為是管理員就看得到內容**。
 * 一個人（`bc_people`）底下保留每一張存進來的名片（`bc_person_cards`：當時的公司、職稱、名片圖），換工作、升職都看得到；
   互動紀錄（`bc_interactions`）；最後更新時間。
 * **保留期限每本各自設**（N 天或永久），依「最後更新」起算；個人名片簿由管理員定上限，使用者在上限內自己選。
@@ -24,7 +28,8 @@ from ...core import db
 from . import store
 from .store import NotFound, _check_id, _j, _l, conn, new_id
 
-ROLES = ("view", "edit")
+ROLES = ("view", "edit", "manage")
+_RANK = {"view": 1, "edit": 2, "manage": 3}
 MEMBER_TYPES = ("user", "group", "ou")
 MAX_MEMBERS = 500
 MAX_PEOPLE = 20000
@@ -40,6 +45,14 @@ class Forbidden(Exception):
 
 class BookError(ValueError):
     pass
+
+
+class NotManager(Forbidden):
+    """看得到這本、但不是管理人（改名稱、保留期限、成員，刪除整本只有管理人能做）。"""
+
+
+class Managed(Exception):
+    """這本有管理人：成員、名稱、保留期限由管理人管，管理員不能改。"""
 
 
 @dataclass
@@ -122,21 +135,58 @@ def ensure_personal(v: Viewer) -> dict:
     return _book(c.execute("SELECT * FROM bc_books WHERE kind='personal' AND owner=?", (v.owner,)).fetchone())
 
 
-def role_of(v: Viewer, book: dict) -> Optional[str]:
-    """這位使用者在這本的角色：owner / edit / view / None（看不到）。"""
-    if book["kind"] == "personal":
-        return "owner" if book["owner"] == v.owner else None
-    if not v.auth:
-        return "edit"                                  # 沒有帳號的單機環境：大家都是同一個人
+def _member_roles(v: Viewer, book: dict) -> set:
     if not v.subjects:
-        return None
+        return set()
     cond = " OR ".join(["(subject_type=? AND subject_key=?)"] * len(v.subjects))
     args = [book["id"]]
     for st, sk in v.subjects:
         args += [str(st), str(sk)]
-    roles = {r["role"] for r in conn().execute(
+    return {r["role"] for r in conn().execute(
         f"SELECT role FROM bc_book_members WHERE book_id=? AND ({cond})", args).fetchall()}
-    return "edit" if "edit" in roles else ("view" if "view" in roles else None)
+
+
+def role_of(v: Viewer, book: dict) -> Optional[str]:
+    """這位使用者在這本的角色：owner / edit / view / None（看不到）。管理人對內容來說是 edit。"""
+    if book["kind"] == "personal":
+        return "owner" if book["owner"] == v.owner else None
+    if not v.auth:
+        return "edit"                                  # 沒有帳號的單機環境：大家都是同一個人
+    roles = _member_roles(v, book)
+    return "edit" if roles & {"edit", "manage"} else ("view" if "view" in roles else None)
+
+
+def can_manage(v: Viewer, book: dict) -> bool:
+    """這位使用者是不是這本共用名片簿的管理人（改名稱、保留期限、成員，刪除整本）。"""
+    if book["kind"] != "shared":
+        return False
+    if not v.auth:
+        return True
+    return "manage" in _member_roles(v, book)
+
+
+def has_active_manager(book_id: str) -> bool:
+    """有沒有還能用的管理人：群組 / 組織單位當作有；使用者要帳號在而且啟用。"""
+    from ...core import user_manager
+    for r in conn().execute("SELECT subject_type, subject_key FROM bc_book_members WHERE book_id=? AND role='manage'",
+                            (book_id,)).fetchall():
+        if r["subject_type"] != "user":
+            return True
+        try:
+            u = user_manager.get_by_id(int(r["subject_key"]))
+        except (TypeError, ValueError):
+            u = None
+        if u and u.get("enabled"):
+            return True
+    return False
+
+
+def manage_book(v: Viewer, book_id: str) -> dict:
+    """管理人用：拿到這本（看不到＝不存在；看得到但不是管理人＝Forbidden）。"""
+    book, _role = get_book(v, book_id)
+    if not can_manage(v, book):
+        raise NotManager()
+    return book
 
 
 def get_book(v: Viewer, book_id: str, need: str = "view") -> tuple[dict, str]:
@@ -164,7 +214,8 @@ def list_books(v: Viewer) -> list[dict]:
             continue
         n = c.execute("SELECT COUNT(*) AS n FROM bc_people WHERE book_id=?", (b["id"],)).fetchone()["n"]
         out.append({**b, "role": role, "people": n, "effective_keep_days": effective_keep_days(b),
-                    "personal_max_days": personal_max_days() if b["kind"] == "personal" else None})
+                    "personal_max_days": personal_max_days() if b["kind"] == "personal" else None,
+                    "can_manage": can_manage(v, b)})
     return out
 
 
@@ -204,7 +255,17 @@ def _check_unique_name(name: str, exclude_id: str = "") -> None:
             raise BookError("已經有同名的共用名片簿，請換一個名稱")
 
 
-def create_shared(name: str, keep_days, by: str) -> dict:
+def users_can_create() -> bool:
+    """一般使用者可以自己建立共用名片簿（管理員可以關掉；預設開）。"""
+    return get_setting("users_can_create", "1") != "0"
+
+
+def set_users_can_create(on: bool) -> None:
+    set_setting("users_can_create", "1" if on else "0")
+
+
+def create_shared(name: str, keep_days, by: str, manager_uid: Optional[int] = None) -> dict:
+    """建立共用名片簿。`manager_uid`：使用者自己建立時，建立者就是管理人。"""
     name = _name(name)
     days = _days(keep_days)
     _check_unique_name(name)
@@ -213,6 +274,9 @@ def create_shared(name: str, keep_days, by: str) -> dict:
     with db.tx(c):
         c.execute("INSERT INTO bc_books(id, kind, owner, name, keep_days, created_by, created_at, updated_at)"
                   " VALUES (?,?,?,?,?,?,?,?)", (bid, "shared", "", name, days, by[:120], now, now))
+        if manager_uid is not None:
+            c.execute("INSERT INTO bc_book_members(book_id, subject_type, subject_key, role) VALUES (?,?,?,?)",
+                      (bid, "user", str(int(manager_uid)), "manage"))
     return _book(c.execute("SELECT * FROM bc_books WHERE id=?", (bid,)).fetchone())
 
 
@@ -231,8 +295,10 @@ def _shared(book_id: str) -> dict:
     return _book(r)
 
 
-def update_shared(book_id: str, name=None, keep_days=None) -> dict:
+def update_shared(book_id: str, name=None, keep_days=None, *, by_admin: bool = False) -> dict:
     _shared(book_id)
+    if by_admin and has_active_manager(book_id):
+        raise Managed()
     cols = {}
     if name is not None:
         cols["name"] = _name(name)
@@ -267,8 +333,11 @@ def get_members(book_id: str) -> list[dict]:
         "SELECT * FROM bc_book_members WHERE book_id=? ORDER BY subject_type, subject_key", (book_id,)).fetchall()]
 
 
-def set_members(book_id: str, members: Iterable) -> list[dict]:
+def set_members(book_id: str, members: Iterable, *, by_admin: bool = False, by_manager: bool = False) -> list[dict]:
+    """整份換掉成員。管理員（`by_admin`）只能改沒有管理人的；管理人（`by_manager`）改的時候至少要留一個管理人。"""
     _shared(book_id)
+    if by_admin and has_active_manager(book_id):
+        raise Managed()
     clean: dict[tuple[str, str], str] = {}
     for m in members:
         if not isinstance(m, dict):
@@ -282,10 +351,12 @@ def set_members(book_id: str, members: Iterable) -> list[dict]:
         # 原樣存的話照畫面範例手打 `OU=Sales,DC=…` 的人會無聲地看不到這本
         from ...core import permissions
         sk = permissions.canon_subject_key(st, sk)
-        if clean.get((st, sk)) != "edit":
+        if _RANK[role] > _RANK.get(clean.get((st, sk), ""), 0):
             clean[(st, sk)] = role
     if len(clean) > MAX_MEMBERS:
         raise BookError(f"成員最多 {MAX_MEMBERS} 個")
+    if by_manager and not any(r == "manage" for r in clean.values()):
+        raise BookError("至少要留一位管理人")
     c = conn()
     with db.tx(c):
         c.execute("DELETE FROM bc_book_members WHERE book_id=?", (book_id,))

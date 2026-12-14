@@ -37,6 +37,48 @@ def _norm(accept: str) -> set[str]:
     return out
 
 
+_INPUT = re.compile(r"<input\b[^>]*>", re.S)
+
+
+def _inputs(html: str) -> dict[str, dict]:
+    """頁面上每個 `<input type="file">`：id → accept、multiple。"""
+    out = {}
+    for tag in _INPUT.findall(html):
+        if 'type="file"' not in tag:
+            continue
+        mid = re.search(r'\bid="([^"]+)"', tag)
+        acc = re.search(r'\baccept="([^"]*)"', tag)
+        if mid:
+            out[mid.group(1)] = {"accept": acc.group(1) if acc else "", "multiple": bool(re.search(r"\smultiple\b", tag))}
+    return out
+
+
+def _receiver(html: str):
+    """接收 `?from_ws=` 的上傳框：共用上傳元件的第一個，或掛「從工作區載入」按鈕
+    （`attachWorkspaceLoadButton(按鈕, 輸入框)`）的那個輸入框。回 (種類, accept, multiple) 或 None。"""
+    ins = _inputs(html)
+    if "new FileUpload(" in html:
+        m = re.search(r'<div class="file-upload" id="([^"]+)"[^>]*data-accept="([^"]*)"', html)
+        if m:
+            inp = ins.get(f"{m.group(1)}-input", {})
+            return "fileupload", m.group(2), inp.get("multiple", False)
+    m = re.search(r"attachWorkspaceLoadButton\((.*)", html)
+    if not m:
+        return None
+    arg = m.group(1).split(",", 1)[1].strip() if "," in m.group(1) else ""
+    arg = re.sub(r"\)\s*;?\s*$", "", arg).strip()
+    idm = re.search(r"""(?:\$|getElementById)\(\s*['"]([^'"]+)['"]\s*\)""", arg)
+    if idm:
+        iid = idm.group(1)
+    else:                                            # 變數：找 const fi = document.getElementById('x')
+        v = re.search(r"(?:\b|,\s*)" + re.escape(arg) + r"""\s*=\s*(?:\$|document\.getElementById)\(\s*['"]([^'"]+)['"]""", html)
+        if not v:
+            return None
+        iid = v.group(1)
+    inp = ins.get(iid)
+    return ("attach", inp["accept"], inp["multiple"]) if inp else None
+
+
 @pytest.fixture(scope="module")
 def pages():
     c = TestClient(app_main.app)
@@ -47,17 +89,34 @@ def pages():
         r = c.get(f"/tools/{t.metadata.id}/")
         if r.status_code != 200:
             continue
-        m = re.search(r'<div class="file-upload"[^>]*data-accept="([^"]*)"', r.text)
-        out[t.metadata.id] = {"accept": m.group(1) if m else None, "fileupload": "new FileUpload(" in r.text}
+        rec = _receiver(r.text)
+        out[t.metadata.id] = {"accept": rec[1] if rec else None, "fileupload": bool(rec), "kind": rec and rec[0],
+                              "multiple": bool(rec and rec[2])}
     return out
+
+
+#: LLM 沒設定時整頁不畫上傳框的工具：渲染比對不到，改比對樣板原始碼
+_NEEDS_LLM = {"translate-doc": "app/tools/translate_doc/templates/translate_doc.html"}
+
+
+def test_llm_tools_table_matches_the_template_source():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for tid, rel in _NEEDS_LLM.items():
+        rec = _receiver((root / rel).read_text(encoding="utf-8"))
+        assert rec and rec[0] == "attach", tid
+        assert _norm(rec[1]) == set(tool_inputs.TOOL_INPUTS[tid]), (tid, rec)
+        assert (tid in tool_inputs.MULTI) == rec[2], tid
 
 
 def test_the_table_matches_each_tools_upload_box(pages):
     wrong = []
     for tid, exts in tool_inputs.TOOL_INPUTS.items():
+        if tid in _NEEDS_LLM and not pages.get(tid, {}).get("fileupload"):
+            continue
         p = pages.get(tid)
         assert p is not None, f"表上的 {tid} 不是一支開著的工具"
-        assert p["fileupload"], f"{tid} 沒有用共用上傳元件，收不到 ?from_ws=，不該在表上"
+        assert p["fileupload"], f"{tid} 沒有共用上傳元件、也沒有掛「從工作區載入」，收不到 ?from_ws=，不該在表上"
         if _norm(p["accept"]) != set(exts):
             wrong.append(f"{tid}: 頁面 {sorted(_norm(p['accept']))} / 表 {sorted(exts)}")
     assert not wrong, "交給工具的格式表跟工具頁的上傳框不一致：\n  " + "\n  ".join(wrong)
@@ -67,7 +126,22 @@ def test_every_shared_upload_tool_is_listed_or_explained(pages):
     dyn = set(tool_inputs.all_tools())
     missing = [tid for tid, p in pages.items()
                if p["fileupload"] and p["accept"] and tid not in dyn and tid not in _NOT_LISTED]
-    assert not missing, f"這些工具用共用上傳元件（收得到 ?from_ws=）卻沒列在 tool_inputs：{missing}"
+    assert not missing, f"這些工具收得到 ?from_ws=（共用上傳元件或「從工作區載入」）卻沒列在 tool_inputs：{missing}"
+
+
+def test_batch_handoff_only_lists_upload_boxes_that_take_several_files(pages):
+    """「批次交給工具」只列收多個檔的上傳框（v1.17.71）。`MULTI` 要跟頁面上接收檔案的上傳框 `multiple` 一致。"""
+    page_multi = {tid for tid, p in pages.items() if p["fileupload"] and p["multiple"]}
+    want = {t for t in page_multi if t in tool_inputs.all_tools()}
+    assert set(tool_inputs.MULTI) == want, (sorted(set(tool_inputs.MULTI) - want), sorted(want - set(tool_inputs.MULTI)))
+
+
+def test_custom_upload_tools_are_offered(pages):
+    """使用者 2026-12-14：選圖片時「圖片轉 PDF」不在清單上 —— 自己寫上傳框的工具也要收（`attachWorkspaceLoadButton`）。"""
+    for tid in ("image-to-pdf", "scan-merge", "einvoice-scan", "transit-proof", "business-card-reader"):
+        assert pages[tid]["kind"] == "attach", (tid, pages.get(tid))
+        assert tid in tool_inputs.all_tools(), tid
+    assert tool_inputs.accepts("image-to-pdf", ".png") and tool_inputs.accepts("image-to-pdf", ".jpg")
 
 
 def test_dynamic_tools_use_their_own_constants():
@@ -116,3 +190,28 @@ def test_handoff_menu_only_for_own_files(env):
     assert e["cb"].get(f"/workspace/api/handoff-tools?file_id={e['pdf']}").status_code == 404
     assert e["ca"].get("/workspace/api/handoff-tools?file_id=" + "0" * 32).status_code == 404
     assert e["ca"].get("/workspace/api/handoff-tools?file_id=../x").status_code == 404
+
+
+
+def test_batch_menu_needs_every_format_and_a_multi_file_tool(env):
+    import fitz
+    from app.core import workspace as ws
+    e = env
+    doc = fitz.open(); doc.new_page()
+    pdf2 = ws.save_bytes_for_key(f"u{e['a']}", doc.tobytes(), "附件.pdf", user_label="ti-alice@local")["file_id"]
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 8, 8), False)
+    png = ws.save_bytes_for_key(f"u{e['a']}", pix.tobytes("png"), "圖.png", user_label="ti-alice@local")["file_id"]
+    r = e["ca"].get(f"/workspace/api/handoff-tools?file_ids={e['pdf']},{pdf2}")
+    assert r.status_code == 200, r.text
+    ids = [t["id"] for t in r.json()["tools"]]
+    assert "pdf-merge" in ids and "pdf-compress" not in ids, "批次只列收多個檔的工具"
+    assert all(t in tool_inputs.MULTI for t in ids)
+    ids = [t["id"] for t in e["ca"].get(f"/workspace/api/handoff-tools?file_ids={e['pdf']},{png}").json()["tools"]]
+    assert "scan-merge" in ids and "pdf-merge" not in ids and "image-to-pdf" not in ids, ids
+    ids = [t["id"] for t in e["ca"].get(f"/workspace/api/handoff-tools?file_id={png}").json()["tools"]]
+    assert "image-to-pdf" in ids, "選圖片時要有圖片轉 PDF"
+    # 別人的檔、重複、超過 50 個、格式不對 → 404
+    assert e["cb"].get(f"/workspace/api/handoff-tools?file_ids={e['pdf']},{pdf2}").status_code == 404
+    assert e["ca"].get(f"/workspace/api/handoff-tools?file_ids={e['pdf']},{e['pdf']}").status_code == 404
+    assert e["ca"].get("/workspace/api/handoff-tools?file_ids=" + ",".join(["a" * 32] * 51)).status_code == 404
+    assert e["ca"].get(f"/workspace/api/handoff-tools?file_ids={e['pdf']},../x").status_code == 404

@@ -1,7 +1,7 @@
 """事務機掃描取件：KYOCERA / RICOH 直接取件（SOAP，**實驗功能**，尚未在實機上驗證）。
 
 依據：使用者 2026-10-15 交來的研究（內部文件 `docs-share/mfp-fetch/ricoh-kyocera-direct-protocol-20261015/`），
-分析原廠工具元件找到的直接文件服務 —— **不是原廠公開承諾的 API，也沒有實機回應樣本**。所以：
+設備的直接文件服務 —— **不是原廠公開承諾的 API，也沒有實機回應樣本**。所以：
 
 * 方法、欄位、端點照研究文件與請求範本；文件標「實機待驗證」的（KYOCERA 多頁回應、range 單位；
   RICOH v1 / User Code / FTP）照最保守的寫：有上限、不支援的明講，**不猜**。
@@ -89,7 +89,7 @@ RICOH_MAX_DOCS = 300
 #: SOAP 回應的大小上限：控制訊息 / 帶 Base64 檔案的回應
 MAX_SOAP = 4 * 1024 * 1024
 MAX_SOAP_DATA = 96 * 1024 * 1024
-RICOH_TIME_LIMIT = 1800         # 原廠 wrapper 的值（研究文件；單位未確認）
+RICOH_TIME_LIMIT = 1800         # 研究文件的值（單位未確認）
 #: RICOH 登入方式（使用者選；`auto` 只在資訊足夠選出唯一一種時才決定，不輪流試）
 RICOH_AUTH_MODES = ("auto", "none", "account", "user_code", "user_code_ext")
 #: `stringIn` 的 SCHEME 值（Base64 的 `BASIC` / `RGWUCD` / `RGWEXTUCD`）
@@ -495,7 +495,7 @@ class KyoceraSession(Session):
             for _ in range(MAX_ROUNDS):
                 resp, result = self._call("box", get, [("enumeration", enum)])
                 if result == "PREPARING_NOW":
-                    # 設備還在準備清單：原廠元件等 300 ms 再讀同一個列舉（研究文件 2026-10-20 第 3 節）；
+                    # 設備還在準備清單：等 300 ms 再讀同一個列舉（研究文件 2026-10-20 第 3 節）；
                     # 有上限，到了就說「準備中」，不當成空清單
                     if waited >= KYO_PREPARE_LIMIT:
                         raise ShareError("SOAP_BUSY", {"call": get, "waited_s": int(waited)})
@@ -741,7 +741,7 @@ class RicohSession(Session):
         self.folder_error: Optional[str] = None
         self._sid = ""
         self._names: dict[str, str] = {}
-        # 原廠元件的初始流程先查協定版本（研究文件第 2 節）。沒有這個方法的機型照樣往下走；整個服務不在就停
+        # 初始流程先查協定版本（研究文件第 2 節）。沒有這個方法的機型照樣往下走；整個服務不在就停
         try:
             ver, _o = self._repo("getProtocolVersion", [])
             self.protocol_version = str(ver or "").strip()[:20]
@@ -1111,7 +1111,7 @@ class RicohSession(Session):
         return sorted(entries, key=lambda x: (-(x["modified"] or 0), x["label"].lower()))
 
     def _batch_dates(self, ids: list[str]) -> dict[str, dict]:
-        """`getObjectsProps` 一次拿日期（研究文件第 6 節：原廠清單有 createdDate、modifiedDate；依 identifier 對回去，
+        """`getObjectsProps` 一次拿日期（研究文件第 6 節：清單有 createdDate、modifiedDate；依 identifier 對回去，
         缺識別碼的不亂配）。設備沒有這項功能或拒絕就算了 —— 日期只是顯示用。"""
         if not ids or "basic.getObjectsProps" not in self.classes:
             return {}

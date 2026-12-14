@@ -641,6 +641,7 @@ __SECTIONS__
   <div class="footer-bottom">
     <div class="container">
       © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。</div>
     </div>
   </div>
 </footer>
@@ -773,6 +774,16 @@ def build_sections(blocks: list[str]) -> tuple[str, str]:
     return "\n".join(nav_rows), "\n".join(sec_rows)
 
 
+
+def _seo():
+    """介紹站每一頁的語言對照（`site_seo.py`，跟這支同一個資料夾）。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("site_seo", Path(__file__).resolve().parent / "site_seo.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def main() -> None:
     md = SRC.read_text(encoding="utf-8")
     blocks, _headings = md_to_html(md)
@@ -782,6 +793,7 @@ def main() -> None:
         .replace("__SECTIONS__", sections_html)
         .replace("__LANG_SWITCH__", _lang_switch())
     )
+    page = _seo().apply(page, "api", "zh-Hant")
     OUT.write_text(page, encoding="utf-8")
     n_sec = sections_html.count('<section class="doc-section"')
     print(f"wrote {OUT} ({len(page)} bytes), {n_sec} chapters")

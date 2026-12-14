@@ -40,7 +40,8 @@
   <h2 data-s="s53896af7">{{ tr('檔案') }}<span id="ws-count" class="ws-count"></span></h2>
   <div id="ws-bulk" class="ws-bulk" hidden>
     <label class="ws-bulk-all"><input type="checkbox" id="ws-select-all"> {{ tr('全選') }}</label>
-    <button class="btn btn-small" id="ws-del-selected" type="button" disabled>{{ tr('刪除選取') }} <span id="ws-sel-count">0</span></button>
+    <button class="btn btn-small" id="ws-del-selected" type="button" disabled>{{ icon('trash', size=13) }}<span>{{ tr('刪除選取') }}</span> <span id="ws-sel-count">0</span></button>
+    <button class="btn btn-small" id="ws-handoff-selected" type="button" disabled>{{ icon('next', size=13) }}<span>{{ tr('批次交給工具') }}</span> <span id="ws-sel-count2">0</span></button>
   </div>
   <div id="ws-empty" class="muted" hidden data-s="s892883c7">{{ tr('目前沒有檔案。到任何工具產生檔案後，按「存至工作區」即可保留在這裡。') }}</div>
   <div id="ws-grid" class="ws-grid"></div>
@@ -62,7 +63,7 @@
   <div class="wss-card">
     <h3 id="wshDlgT">{{ icon('next', size=18) }}<span>{{ tr('交給工具') }}</span></h3>
     <div class="wss-file" id="wshFile"></div>
-    <p class="muted wss-hint">{{ tr('選一個工具，這個檔案會直接帶過去，不用下載再上傳。只列出你能用、而且收得了這種檔案的工具。') }}</p>
+    <p class="muted wss-hint" id="wshHint">{{ tr('選一個工具，這個檔案會直接帶過去，不用下載再上傳。只列出你能用、而且收得了這種檔案的工具。') }}</p>
     <div id="wshList"></div>
     <div class="wss-acts"><span class="wss-sp"></span>
       <button type="button" class="btn" id="wshClose">{{ icon('close', size=15) }}<span>{{ tr('關閉') }}</span></button>
@@ -107,6 +108,9 @@
 .ws-retention svg { flex: none; }
 /* 有保留時數（檔案會被自動清除）→ 琥珀色警示，讓使用者一眼看到 */
 .ws-retention.warn { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+.ws-retention-note { font-weight: 500; opacity: .85; }
+.ws-retention-note::before { content: '·'; margin: 0 6px 0 2px; }
+.ws-share-until { font-size: 11.5px; color: #0f766e; font-weight: 600; }
 .ws-retention.warn svg { color: #d97706; }
 .ws-count { display: none; margin-left: 10px; font-size: 12px; font-weight: 600; color: #475569; background: #e2e8f0; border-radius: 11px; padding: 1px 9px; vertical-align: middle; }
 .ws-count.show { display: inline-block; }
@@ -114,6 +118,7 @@
 .ws-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
 .ws-bulk { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; font-size: 13px; color: #475569; }
 .ws-bulk-all { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.ws-bulk .btn { display: inline-flex; align-items: center; gap: 4px; }
 .ws-card { position: relative; }
 .ws-check { position: absolute; top: 8px; left: 8px; z-index: 2; width: 18px; height: 18px; cursor: pointer; }
 .ws-card.selected { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -131,8 +136,9 @@
 .ws-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .ws-name { font-size: 13px; font-weight: 600; color: #1e293b; word-break: break-all; line-height: 1.35; }
 .ws-meta { font-size: 11.5px; color: #94a3b8; }
-.ws-actions { display: flex; gap: 6px; padding: 0 12px 12px; flex-wrap: wrap; }
-.ws-actions .btn { padding: 4px 8px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* 按鈕排成三欄等寬格線：每張卡片按鈕數不同（分享 / 版本看情況出現），用格線才會上下對齊 */
+.ws-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 12px 12px; }
+.ws-actions .btn { padding: 4px 6px; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ws-actions .btn svg { flex: none; }
 .ws-tabs { display: flex; gap: 6px; margin: 4px 0 14px; border-bottom: 1px solid var(--border); }
 .ws-tab { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 8px 14px; font: inherit; font-size: 14px; color: #475569; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -237,12 +243,21 @@ async function wsRefreshEditing() {
 }
 setInterval(wsRefreshEditing, 15000);
 
+/** 有分享的檔案：分享到什麼時候、預計什麼時候清除（分享結束後再保留一個保留期限；永久保留就不寫清除）。 */
+function wsShareUntil(end, rh) {
+  if (end === null) return '<div>' + WS.esc(tr('長期分享（管理員設定）')) + '</div><div>' + WS.esc(tr('不會自動清除')) + '</div>';
+  const lines = [tr('分享到 {0}').replace('{0}', WS.fmtTime(end))];
+  if (!(rh === -1 || rh === null || rh === undefined)) lines.push(tr('預計 {0} 清除').replace('{0}', WS.fmtTime(end + rh * 3600)));
+  return lines.map(t => '<div>' + WS.esc(t) + '</div>').join('');
+}
+
 async function shLoadCounts() {
   try {
     const r = await fetch('/workspace/api/share-counts');
     if (r.ok) Object.assign(SH, await r.json());
   } catch (_e) { /* 讀不到就當沒開 */ }
   SH.counts = SH.counts || {};
+  SH.ends = SH.ends || {};
   document.getElementById('wsTabs').hidden = !SH.enabled;
 }
 
@@ -283,7 +298,13 @@ async function wsLoad() {
   } else {
     rtext = tr('檔案存放超過 {0} 小時會自動清除').replace('{0}', String(rh));
   }
-  ret.innerHTML = clock + '<span>' + tr('保留期限：') + rtext + '</span>';
+  // 分享中的檔案不清，分享結束後保留期限才從結束時間重新算（core/workspace.py 清檔、workspace_share.retention_marks）
+  const keepNote = (SH.enabled && rtext && !(rh === -1 || rh === null || rh === undefined))
+    ? '<span class="ws-retention-note">' + (rh % 24 === 0 && rh >= 24
+        ? tr('分享中的檔案不受此限，分享結束後再保留 {0} 天').replace('{0}', String(rh / 24))
+        : tr('分享中的檔案不受此限，分享結束後再保留 {0} 小時').replace('{0}', String(rh))) + '</span>'
+    : '';
+  ret.innerHTML = clock + '<span>' + tr('保留期限：') + rtext + '</span>' + keepNote;
   // 有 TTL（會自動清除）→ 醒目琥珀警示；永久保留 → 中性
   ret.classList.toggle('warn', rh !== -1 && rh !== null && rh !== undefined);
 
@@ -312,6 +333,7 @@ async function wsLoad() {
         <div class="ws-name">${WS.esc(f.name)}</div>
         <div class="ws-meta">${WS.fmtBytes(f.size)} · ${WS.esc(tr(f.source_tool_name || f.source_tool || '—'))}</div>
         <div class="ws-meta">${WS.fmtTime(f.saved_at)}</div>
+        ${(f.file_id in SH.ends) ? `<div class="ws-share-until">${wsShareUntil(SH.ends[f.file_id], rh)}</div>` : ''}
         <div class="ws-editing" data-ed="${f.file_id}" hidden></div>
       </div>
       <div class="ws-actions">
@@ -388,6 +410,8 @@ function _wsUpdateBulk() {
   const sel = _wsSelected();
   document.getElementById('ws-sel-count').textContent = sel.length;
   document.getElementById('ws-del-selected').disabled = sel.length === 0;
+  document.getElementById('ws-sel-count2').textContent = sel.length;
+  document.getElementById('ws-handoff-selected').disabled = sel.length === 0;
   document.querySelectorAll('.ws-check').forEach(c => c.closest('.ws-card').classList.toggle('selected', c.checked));
 }
 document.getElementById('ws-grid').addEventListener('change', (e) => {
@@ -396,6 +420,16 @@ document.getElementById('ws-grid').addEventListener('change', (e) => {
 document.getElementById('ws-select-all').addEventListener('change', (e) => {
   document.querySelectorAll('.ws-check').forEach(c => { c.checked = e.target.checked; });
   _wsUpdateBulk();
+});
+// 批次交給工具（使用者 2026-12-14）：選了好幾個檔，一次帶到同一個工具（只列收多個檔、每種格式都收得了的工具）
+document.getElementById('ws-handoff-selected').addEventListener('click', () => {
+  const sel = _wsSelected();
+  if (!sel.length) return;
+  if (sel.length === 1) {
+    const card = document.querySelector('.ws-card[data-id="' + sel[0] + '"]');
+    return wshOpen([sel[0]], card ? card.querySelector('.ws-name').textContent : '');
+  }
+  wshOpen(sel, tr('已選取 {0} 個檔案').replace('{0}', sel.length));
 });
 document.getElementById('ws-del-selected').addEventListener('click', async () => {
   const sel = _wsSelected();
@@ -422,7 +456,7 @@ document.getElementById('ws-grid').addEventListener('click', async (e) => {
     if (!r.ok) return alert(await window.friendlyServerError(r, tr('刪除失敗')));
     wsLoad();
   } else if (act === 'handoff') {
-    wshOpen(id, card.querySelector('.ws-name').textContent);
+    wshOpen([id], card.querySelector('.ws-name').textContent);
   } else if (act === 'versions') {
     wsvOpen(id, card.querySelector('.ws-name').textContent);
   } else if (act === 'share') {
@@ -462,17 +496,23 @@ if (window.FileUpload) {
 // ---------------------------------------------------------------- 交給工具（使用者 2026-12-13）
 // 列出這個人能用、設定完整、收得了這個格式的工具（伺服器端 `/workspace/api/handoff-tools` 過濾），
 // 選了就帶著檔案打開那個工具頁（`?from_ws=`，工具頁自己接收；收不了的格式工具頁會再說明）。
-async function wshOpen(fileId, name) {
+async function wshOpen(ids, name) {
   const dlg = document.getElementById('wshDlg');
   document.getElementById('wshFile').textContent = name;
   const box = document.getElementById('wshList');
   box.textContent = tr('載入中…');
   dlg.hidden = false;
-  const r = await fetch('/workspace/api/handoff-tools?file_id=' + encodeURIComponent(fileId));
+  const multi = ids.length > 1;
+  document.getElementById('wshHint').textContent = multi
+    ? tr('選一個工具，選取的檔案會一起帶過去。只列出你能用、可以一次收多個檔案、而且收得了這些格式的工具。')
+    : tr('選一個工具，這個檔案會直接帶過去，不用下載再上傳。只列出你能用、而且收得了這種檔案的工具。');
+  const r = await fetch('/workspace/api/handoff-tools?' + (multi
+    ? 'file_ids=' + encodeURIComponent(ids.join(','))
+    : 'file_id=' + encodeURIComponent(ids[0])));
   if (!r.ok) { box.textContent = await window.friendlyServerError(r, tr('讀取工具清單失敗')); return; }
   const tools = (await r.json()).tools || [];
   box.textContent = '';
-  if (!tools.length) { box.textContent = tr('沒有可以處理這種檔案的工具。'); return; }
+  if (!tools.length) { box.textContent = multi ? tr('沒有可以一次處理這些檔案的工具。') : tr('沒有可以處理這種檔案的工具。'); return; }
   let group = null, list = null;
   tools.forEach(t => {
     if (t.group !== group) {
@@ -490,7 +530,7 @@ async function wshOpen(fileId, name) {
     }
     const nm = document.createElement('span'); nm.textContent = tr(t.name); b.appendChild(nm);
     b.addEventListener('click', () => {
-      const qs = new URLSearchParams({ from_ws: fileId, from_name: name });
+      const qs = new URLSearchParams(multi ? { from_ws: ids.join(',') } : { from_ws: ids[0], from_name: name });
       location.href = t.url + '?' + qs.toString();
     });
     list.appendChild(b);
@@ -576,7 +616,7 @@ async function wsLoadShared() {
     if (f.download) { const p2 = document.createElement('span'); p2.className = 'wss-perm dl'; p2.textContent = tr('下載'); c3.appendChild(p2); }
     if (f.edit) { const p3 = document.createElement('span'); p3.className = 'wss-perm ed'; p3.textContent = tr('編輯'); c3.appendChild(p3); }
     if ((f.editing || []).length) { const p4 = document.createElement('div'); p4.className = 'ws-editing'; p4.textContent = tr('編輯中：') + f.editing.join('、'); c1.appendChild(p4); }
-    const c4 = document.createElement('td'); c4.textContent = jtTime.dt(f.expires_at);
+    const c4 = document.createElement('td'); c4.textContent = f.permanent ? tr('長期分享') : jtTime.dt(f.expires_at);
     const c5 = document.createElement('td'); c5.className = 'acts';
     const a = document.createElement('a'); a.className = 'btn btn-small'; a.href = '/workspace/shared/' + encodeURIComponent(f.share_id);
     a.innerHTML = WS.IC.share; a.appendChild(document.createTextNode(tr('開啟')));

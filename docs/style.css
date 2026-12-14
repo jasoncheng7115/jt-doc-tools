@@ -689,11 +689,13 @@ code {
   color: var(--text-2);
 }
 .ent-card b { color: var(--text); font-weight: 700; }
+/* 工作區：四張卡片排成 2 × 2，不要第四張自己落在下一列 */
+.ent-grid.ent-grid-2x2 { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 1024px) {
   .ent-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
-  .ent-grid { grid-template-columns: 1fr; }
+  .ent-grid, .ent-grid.ent-grid-2x2 { grid-template-columns: 1fr; }
 }
 
 /* ===== Separation of duties (v1.5.0) ===== */
@@ -2206,3 +2208,6 @@ html[lang="en"] .cp-en { display: none; }        /* 英文頁的中文譯名欄�
   background: linear-gradient(135deg, #818cf8, #6366f1); color: #fff;
   box-shadow: 0 8px 22px rgba(99,102,241,0.55); transform: translateY(-1px);
 }
+
+/* 頁尾商標聲明（各頁共用） */
+.footer-tm { margin-top: 6px; font-size: 12px; opacity: .85; }

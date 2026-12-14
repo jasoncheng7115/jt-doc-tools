@@ -174,6 +174,8 @@ def _wrap(fn):
         raise HTTPException(429, str(e))
     except pipeline.InputError as e:
         raise HTTPException(400, str(e))
+    except books.NotManager:
+        raise HTTPException(403, "只有這本名片簿的管理人可以修改名稱、保留期限與成員")
     except books.Forbidden:
         raise HTTPException(403, "這本名片簿你只能查詢，不能修改")
     except books.BookError as e:
@@ -786,20 +788,113 @@ def viewer_of(request: Request) -> books.Viewer:
 
 @router.get("/api/books")
 async def list_books(request: Request):
-    """我看得到的名片簿（個人那本第一次用到時建立）與我在每本的角色（owner / edit / view）。"""
+    """我看得到的名片簿（個人那本第一次用到時建立）與我在每本的角色（owner / edit / view）、是不是管理人
+    （`can_manage`）；`can_create`＝可以自己建立共用名片簿（要啟用登入、管理員沒關掉）。"""
     v = viewer_of(request)
     return {"items": await asyncio.to_thread(lambda: _wrap(lambda: books.list_books(v))),
-            "personal_max_days": books.personal_max_days()}
+            "personal_max_days": books.personal_max_days(),
+            "can_create": bool(v.auth and v.user_id and books.users_can_create())}
+
+
+@router.post("/api/books")
+async def create_book(request: Request):
+    """自己建立共用名片簿（v1.17.71，客戶：秘書管的名片簿不要讓管理員把自己加進來就看得到）。建立者就是管理人。
+    JSON `{name, keep_days}`。要啟用登入、管理員沒關掉「使用者可以建立」。"""
+    v = viewer_of(request)
+    if not (v.auth and v.user_id):
+        raise HTTPException(403, "要先啟用登入才能建立共用名片簿")
+    if not books.users_can_create():
+        raise HTTPException(403, "管理員沒有開放自行建立共用名片簿")
+    body = await _json(request)
+    b = await asyncio.to_thread(lambda: _wrap(lambda: books.create_shared(
+        body.get("name"), body.get("keep_days", 0), v.label, manager_uid=v.user_id)))
+    _audit(request, "business_card_book_create", b["id"], name=b["name"], keep_days=b["keep_days"])
+    return {"ok": True, "book": b}
 
 
 @router.patch("/api/books/{book_id}")
 async def update_book(request: Request, book_id: str):
-    """個人名片簿的保留天數（0 ＝永久；不可以超過管理員的上限）。共用名片簿由管理員設定。"""
+    """個人名片簿：保留天數（0 ＝永久；不可以超過管理員的上限）。共用名片簿：管理人改名稱、保留天數。"""
     v = viewer_of(request)
     body = await _json(request)
-    out = await asyncio.to_thread(lambda: _wrap(lambda: books.set_personal_keep(v, book_id, body.get("keep_days"))))
-    _audit(request, "business_card_book_keep", book_id, keep_days=out["keep_days"])
+
+    def work():
+        book, _role = books.get_book(v, book_id)
+        if book["kind"] == "personal":
+            return books.set_personal_keep(v, book_id, body.get("keep_days"))
+        books.manage_book(v, book_id)
+        return books.update_shared(book_id, body.get("name"), body.get("keep_days"))
+    out = await asyncio.to_thread(lambda: _wrap(work))
+    _audit(request, "business_card_book_keep" if out["kind"] == "personal" else "business_card_book_update",
+           book_id, keep_days=out["keep_days"])
     return out
+
+
+def _describe_members(members: list[dict]) -> list[dict]:
+    from ...admin.seal_request_admin import _describe, _subject_names
+    users, groups = _subject_names()
+    out = []
+    for m in members:
+        d = _describe([m], users, groups)[0]
+        out.append({**m, "name": d.get("name") or m["key"], "exists": d.get("exists", True)})
+    return out
+
+
+@router.get("/api/books/{book_id}/members")
+async def book_members(request: Request, book_id: str):
+    """管理人看成員（名稱、權限）。不是管理人 403、看不到 404。"""
+    v = viewer_of(request)
+
+    def work():
+        b = books.manage_book(v, book_id)
+        return {"book": {"id": b["id"], "name": b["name"], "keep_days": b["keep_days"]},
+                "members": _describe_members(books.get_members(book_id)), "me": str(v.user_id or "")}
+    return await asyncio.to_thread(lambda: _wrap(work))
+
+
+@router.put("/api/books/{book_id}/members")
+async def book_set_members(request: Request, book_id: str):
+    """管理人整份換掉成員 `{members: [{type, key, role: view|edit|manage}]}`；至少要留一位管理人。"""
+    v = viewer_of(request)
+    body = await _json(request)
+    members = body.get("members")
+    if not isinstance(members, list):
+        raise HTTPException(400, "members 要是陣列")
+
+    def work():
+        books.manage_book(v, book_id)
+        return books.set_members(book_id, members, by_manager=True)
+    out = await asyncio.to_thread(lambda: _wrap(work))
+    _audit(request, "business_card_book_members", book_id, members=len(out),
+           edit=sum(1 for m in out if m["role"] == "edit"), manage=sum(1 for m in out if m["role"] == "manage"))
+    return {"ok": True, "members": await asyncio.to_thread(_describe_members, out)}
+
+
+@router.delete("/api/books/{book_id}")
+async def book_delete(request: Request, book_id: str):
+    """管理人刪除整本共用名片簿（連同人、名片圖、互動）。要帶 `{"confirm": 名片簿名稱}`。"""
+    v = viewer_of(request)
+    body = await _json(request)
+
+    def work():
+        b = books.manage_book(v, book_id)
+        if body.get("confirm") != b["name"]:
+            raise books.BookError("請輸入名片簿的名稱確認刪除")
+        return b, books.delete_book(book_id)
+    b, n = await asyncio.to_thread(lambda: _wrap(work))
+    _audit(request, "business_card_book_delete", book_id, name=b["name"], people=n)
+    return {"ok": True, "people": n}
+
+
+@router.get("/api/subjects")
+async def subjects(request: Request, q: str = ""):
+    """管理人挑成員：使用者 / 群組 / 組織單位。一定要帶關鍵字、每類最多 20 筆（`core.subject_search`）。"""
+    from ...core import subject_search
+    v = viewer_of(request)
+    if not (v.auth and v.user_id):
+        raise HTTPException(403, "要先啟用登入")
+    users, groups, ous = await asyncio.to_thread(subject_search.find, q, v.user_id)
+    return {"users": users, "groups": groups, "ous": ous}
 
 
 @router.get("/api/books/{book_id}/people")

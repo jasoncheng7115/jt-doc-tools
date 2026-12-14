@@ -4,7 +4,7 @@
 - `GET    /workspace/api/share/{file_id}`        這個檔案目前的分享
 - `PUT    /workspace/api/share/{file_id}`        設定分享（JSON `{targets:[{type,key,download,edit}], expires_at}`；targets 空＝撤銷）
 - `DELETE /workspace/api/share/{file_id}`        撤銷
-- `GET    /workspace/api/share-counts`           我哪些檔案正在分享、分享給幾個對象
+- `GET    /workspace/api/share-counts`           我哪些檔案正在分享、分享給幾個對象、分享到什麼時候
 - `GET    /workspace/api/share-subjects?q=`      挑對象：使用者、群組、組織單位（一定要帶關鍵字，最多 20 筆）
 
 被分享的人：
@@ -190,7 +190,8 @@ def build_router(templates) -> APIRouter:
                                 headers=_NS)
         uid = _uid(request)
         return JSONResponse({"ok": True, "enabled": True, "can_share": wsh.can_share(uid),
-                             "counts": await asyncio.to_thread(wsh.share_counts, uid), "editing": editing}, headers=_NS)
+                             "counts": await asyncio.to_thread(wsh.share_counts, uid),
+                             "ends": await asyncio.to_thread(wsh.share_ends, uid), "editing": editing}, headers=_NS)
 
     @router.get("/workspace/api/share-subjects")
     async def api_share_subjects(request: Request, q: str = ""):
@@ -199,27 +200,10 @@ def build_router(templates) -> APIRouter:
         uid = _uid(request)
         if not wsh.can_share(uid):
             return _err(wsh.ShareError("NO_PERMISSION", 403))
-        q = (q or "").strip().lower()
-        if not q or len(q) > 100:
-            return JSONResponse({"ok": True, "users": [], "groups": [], "ous": []}, headers=_NS)
+        from ..core import subject_search
 
         def find():
-            from ..core import group_manager, permissions, user_manager
-            users = []
-            for u in user_manager.list_users():
-                if int(u["id"]) == uid or not u.get("enabled"):
-                    continue
-                hay = " ".join(str(u.get(k) or "") for k in ("username", "display_name", "email")).lower()
-                if q in hay:
-                    users.append({"key": str(u["id"]), "name": u.get("display_name") or u.get("username"),
-                                  "detail": f"{u.get('username', '')}@{u.get('source', '')}"})
-                    if len(users) >= 20:
-                        break
-            groups = [{"key": str(g["id"]), "name": g.get("name"), "detail": g.get("source") or ""}
-                      for g in group_manager.list_groups() if q in str(g.get("name") or "").lower()][:20]
-            ous = [{"key": o.get("key"), "name": o.get("name"), "detail": o.get("key")}
-                   for o in (permissions.known_ous() or []) if q in str(o.get("name") or o.get("key") or "").lower()][:20]
-            return users, groups, ous
+            return subject_search.find(q, exclude_uid=uid)
         users, groups, ous = await asyncio.to_thread(find)
         return JSONResponse({"ok": True, "users": users, "groups": groups, "ous": ous}, headers=_NS)
 
@@ -274,7 +258,7 @@ def build_router(templates) -> APIRouter:
             return {"ok": True, "name": meta.get("name", ""), "ext": meta.get("ext", ""), "size": meta.get("size", 0),
                     "saved_at": meta.get("saved_at", 0), "owner": owner.get("display_name") or user_label(owner),
                     "owner_info": wsh.person(a["owner_uid"]),
-                    "view": a["view"], "download": a["download"], "edit": a["edit"], "expires_at": a["expires_at"],
+                    "view": a["view"], "download": a["download"], "edit": a["edit"], "expires_at": a["expires_at"], "permanent": a.get("permanent", False),
                     "kind": kind, "pages": pages, "error": err, "coedit": wsh.can_coedit(_uid(request), share_id)}
         out = await asyncio.to_thread(build)
         _audit(request, "workspace_share_view", out["name"], {"share_id": share_id})

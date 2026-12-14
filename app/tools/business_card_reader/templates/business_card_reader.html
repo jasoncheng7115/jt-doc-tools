@@ -303,7 +303,9 @@
     <label>{{ tr('標籤') }}<input id="bkTag" class="field" maxlength="60"></label>
   </div>
   <p class="muted bc-small bk-info"><span id="bkRole"></span><span id="bkKeep"></span>
-    <button type="button" class="btn btn-small" id="bkKeepEdit" hidden>{{ icon('clock', size=13) }}<span>{{ tr('變更保留期限') }}</span></button></p>
+    <button type="button" class="btn btn-small" id="bkKeepEdit" hidden>{{ icon('clock', size=13) }}<span>{{ tr('變更保留期限') }}</span></button>
+    <button type="button" class="btn btn-small" id="bkManage" hidden>{{ icon('users', size=13) }}<span>{{ tr('管理名片簿') }}</span></button>
+    <button type="button" class="btn btn-small" id="bkCreate" hidden>{{ icon('plus', size=13) }}<span>{{ tr('建立共用名片簿') }}</span></button></p>
   <div class="bk-tools">
     <button type="button" class="btn btn-small" id="bkImportBtn" hidden>{{ icon('upload', size=13) }}<span>{{ tr('匯入檔案') }}</span></button>
     <button type="button" class="btn btn-small" id="bkDupBtn">{{ icon('merge', size=13) }}<span>{{ tr('檢查重複') }}</span></button>
@@ -423,6 +425,29 @@
   </div>
 </div>
 
+<div class="bc-handoff" id="bkMgrBox" hidden role="dialog" aria-modal="true" aria-labelledby="bkMgrT">
+  <div class="bc-handoff-card bk-mgr-card">
+    <h3 id="bkMgrT">{{ icon('users', size=16) }} <span id="bkMgrTitle">{{ tr('管理名片簿') }}</span></h3>
+    <p class="muted bc-small">{{ tr('你是這本共用名片簿的管理人：名稱、保留期限與成員都由管理人決定，系統管理員看不到內容也改不了成員。成員分「可查詢」「可編修」「管理人」，至少要留一位管理人。') }}</p>
+    <div class="bk-save-opts">
+      <label>{{ tr('名稱') }}<input id="bkMgrName" class="field" maxlength="80"></label>
+      <label>{{ tr('保留天數（0 ＝永久）') }}<input id="bkMgrKeep" class="field" type="number" min="0" max="36500" step="1"></label>
+    </div>
+    <div class="bk-mgr-mem">
+      <div class="bc-subh">{{ tr('成員') }}（<span id="bkMgrCount">0</span>）</div>
+      <ul class="bk-mgr-list" id="bkMgrList"></ul>
+      <input id="bkMgrSearch" class="field" maxlength="100" placeholder="{{ tr('搜尋使用者、群組或組織單位加入') }}">
+      <div class="bk-mgr-pick" id="bkMgrPick" hidden></div>
+    </div>
+    <div class="bk-save-acts">
+      <button type="button" class="btn btn-danger-soft" id="bkMgrDelete">{{ icon('trash', size=15) }}<span>{{ tr('刪除名片簿') }}</span></button>
+      <span class="bk-sp"></span>
+      <button type="button" class="btn" id="bkMgrCancel">{{ icon('close', size=15) }}<span>{{ tr('取消') }}</span></button>
+      <button type="button" class="btn btn-primary" id="bkMgrSave">{{ icon('save', size=15) }}<span>{{ tr('儲存') }}</span></button>
+    </div>
+  </div>
+</div>
+
 <div class="bc-handoff" id="bcHandoffBox" hidden role="dialog" aria-modal="true" aria-labelledby="bcHandoffT">
   <div class="bc-handoff-card">
     <h3 id="bcHandoffT">{{ icon('qr', size=16) }} {{ tr('改用手機拍名片') }}</h3>
@@ -519,6 +544,23 @@
 .bk-ilist li button { border: none; background: none; cursor: pointer; color: var(--text-muted, #64748b); }
 .bk-readonly .bk-edit { display: none !important; }
 .bk-save-card { max-width: 640px; text-align: left; }
+.bc-handoff-card.bk-mgr-card { max-width: 640px; text-align: left; }
+.bk-mgr-card h3 { justify-content: flex-start; }
+.bk-mgr-card .bk-save-opts label { text-align: left; }
+.bk-mgr-mem { margin: 12px 0; }
+.bk-mgr-mem > .field { width: 100%; box-sizing: border-box; }
+.bk-mgr-list { list-style: none; margin: 6px 0 8px; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.bk-mgr-list:empty { display: none; }
+.bk-mgr-list li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.bk-mgr-list li:last-child { border-bottom: none; }
+.bk-mgr-list li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-mgr-list li select { width: auto; padding: 3px 6px; font-size: 12.5px; }
+.bk-mgr-list li button { border: none; background: none; cursor: pointer; color: #64748b; padding: 2px; display: inline-flex; }
+.bk-mgr-pick { border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; max-height: 200px; overflow: auto; }
+.bk-mgr-pick button { display: flex; width: 100%; gap: 8px; align-items: center; text-align: left; border: none; border-bottom: 1px solid var(--border); background: none; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.bk-mgr-pick button:hover { background: #f1f5f9; }
+.bk-mgr-pick .muted { font-size: 12px; }
+.bk-sp { flex: 1; }
 .bk-save-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
 .bk-save-opts label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .bk-save-list { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
@@ -1899,7 +1941,7 @@
 
   // ================================================================== 名片簿
   const B = { books: [], book: null, role: null, items: [], total: 0, person: null, pfields: [], q: '', tag: '' };
-  const ROLE_TEXT = { owner: tr('你的個人名片簿'), edit: tr('你可以編修'), view: tr('你只能查詢') };
+  const ROLE_TEXT = { owner: tr('你的個人名片簿'), edit: tr('你可以編修'), view: tr('你只能查詢'), manage: tr('你是管理人') };
   const IKIND = { meeting: tr('會面'), call: tr('電話'), email: 'Email', visit: tr('拜訪'), other: tr('其他') };
   function showView(v) {
     const books = v === 'books';
@@ -1921,6 +1963,8 @@
     try {
       const r = await (await api('GET', '/books')).json();
       B.books = r.items;
+      B.canCreate = !!r.can_create;
+      $('bkCreate').hidden = !B.canCreate;
       let keep = B.book && B.book.id;
       if (!keep) { try { keep = localStorage.getItem('bc.book') || ''; } catch (_e) {} }
       fillBookSelect($('bkBook'), B.books, keep);
@@ -1931,7 +1975,8 @@
     B.book = B.books.find(b => b.id === id) || B.books[0] || null;
     if (!B.book) return;
     try { localStorage.setItem('bc.book', B.book.id); } catch (_e) {}
-    $('bkRole').textContent = ROLE_TEXT[B.book.role] || '';
+    $('bkRole').textContent = (B.book.can_manage ? ROLE_TEXT.manage : ROLE_TEXT[B.book.role]) || '';
+    $('bkManage').hidden = !B.book.can_manage;
     const d = B.book.effective_keep_days;
     $('bkKeep').textContent = '・' + (d > 0 ? tr('最後更新超過 {0} 天的人會自動刪除').replace('{0}', d) : tr('永久保留'));
     $('bkKeepEdit').hidden = B.book.kind !== 'personal';
@@ -1940,6 +1985,98 @@
     closePerson(); searchPeople(true);
   }
   $('bkBook').addEventListener('change', () => selectBook($('bkBook').value));
+
+  // ------------------------------------------------------------------ 名片簿：使用者自己建立、自己管理的共用名片簿（v1.17.71）
+  // 客戶：秘書管的名片簿，不要讓系統管理員把自己加進成員就看得到。建立者是管理人；成員、名稱、保留期限只有管理人能改。
+  const MGR = { book: null, members: [], me: '' };
+  const MROLE = [['view', tr('可查詢')], ['edit', tr('可編修')], ['manage', tr('管理人')]];
+  const mtype = t => t === 'user' ? tr('使用者') : t === 'group' ? tr('群組') : tr('組織單位');
+  function mgrRender() {
+    $('bkMgrCount').textContent = String(MGR.members.length);
+    $('bkMgrList').replaceChildren(...MGR.members.map((m, i) => {
+      const li = el('li');
+      li.append(el('span', 'muted', mtype(m.type)), el('span', 'nm', m.name || m.key));
+      const sel = el('select', 'field');
+      MROLE.forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sel.append(o); });
+      sel.value = m.role; sel.addEventListener('change', () => { m.role = sel.value; });
+      const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', tr('移除')); x.append(iconOf('x'));
+      x.addEventListener('click', () => { MGR.members.splice(i, 1); mgrRender(); });
+      li.append(sel, x);
+      return li;
+    }));
+  }
+  let mgrTimer = null;
+  $('bkMgrSearch').addEventListener('input', () => {
+    clearTimeout(mgrTimer);
+    mgrTimer = setTimeout(async () => {
+      const q = $('bkMgrSearch').value.trim();
+      const box = $('bkMgrPick');
+      if (!q) { box.hidden = true; return; }
+      try {
+        const r = await (await api('GET', '/subjects?q=' + encodeURIComponent(q))).json();
+        const rows = [].concat(r.users.map(x => ['user', x]), r.groups.map(x => ['group', x]), r.ous.map(x => ['ou', x]))
+          .filter(([t, x]) => !MGR.members.some(m => m.type === t && m.key === x.key));
+        box.replaceChildren(...rows.map(([t, x]) => {
+          const b = el('button'); b.type = 'button';
+          b.append(el('span', 'muted', mtype(t)), el('span', null, x.name || x.key), el('span', 'muted', x.detail || ''));
+          b.addEventListener('click', () => {
+            MGR.members.push({ type: t, key: x.key, role: 'view', name: x.name || x.key });
+            $('bkMgrSearch').value = ''; box.hidden = true; mgrRender();
+          });
+          return b;
+        }));
+        if (!rows.length) box.replaceChildren(el('p', 'muted bc-small', tr('找不到符合的對象')));
+        box.hidden = false;
+      } catch (e) { showAlert(e.message); }
+    }, 250);
+  });
+  async function openMgr() {
+    try {
+      const d = await (await api('GET', '/books/' + B.book.id + '/members')).json();
+      MGR.book = d.book; MGR.me = d.me;
+      MGR.members = d.members.map(m => ({ type: m.type, key: m.key, role: m.role, name: m.name }));
+      $('bkMgrTitle').textContent = tr('管理名片簿');
+      $('bkMgrName').value = d.book.name; $('bkMgrKeep').value = d.book.keep_days || 0;
+      $('bkMgrSearch').value = ''; $('bkMgrPick').hidden = true; $('bkMgrDelete').hidden = false;
+      mgrRender();
+      $('bkMgrBox').hidden = false;
+    } catch (e) { showAlert(e.message); }
+  }
+  $('bkManage').addEventListener('click', openMgr);
+  $('bkMgrCancel').addEventListener('click', () => { $('bkMgrBox').hidden = true; });
+  $('bkMgrSave').addEventListener('click', async () => {
+    if (!MGR.members.some(m => m.role === 'manage')) return showAlert(tr('至少要留一位管理人'));
+    if (MGR.me && !MGR.members.some(m => m.type === 'user' && m.key === MGR.me && m.role === 'manage')
+        && !(await showConfirm(tr('你把自己從管理人移除了，儲存之後就不能再管理這本名片簿。確定嗎？'), { title: tr('管理名片簿'), kind: 'warn' }))) return;
+    try {
+      await api('PATCH', '/books/' + MGR.book.id, { name: $('bkMgrName').value, keep_days: Number($('bkMgrKeep').value || 0) });
+      await api('PUT', '/books/' + MGR.book.id + '/members', { members: MGR.members.map(m => ({ type: m.type, key: m.key, role: m.role })) });
+      $('bkMgrBox').hidden = true;
+      await loadBooks();
+      showToast && showToast(tr('已儲存'), 'ok');
+    } catch (e) { showAlert(e.message); }
+  });
+  $('bkMgrDelete').addEventListener('click', async () => {
+    const name = await showPrompt(tr('刪除「{0}」會一併刪除裡面所有聯絡人、歷史名片與互動紀錄，無法復原。請輸入名片簿名稱確認：').replace('{0}', MGR.book.name),
+                                  { title: tr('刪除名片簿'), okText: tr('刪除') });
+    if (name == null) return;
+    try {
+      await api('DELETE', '/books/' + MGR.book.id, { confirm: name });
+      $('bkMgrBox').hidden = true; B.book = null;
+      await loadBooks();
+      showToast && showToast(tr('已刪除'), 'ok');
+    } catch (e) { showAlert(e.message); }
+  });
+  $('bkCreate').addEventListener('click', async () => {
+    const name = await showPrompt(tr('新的共用名片簿名稱（你會是管理人，建立後可以加成員）：'), { title: tr('建立共用名片簿') });
+    if (name == null || !name.trim()) return;
+    try {
+      const d = await (await api('POST', '/books', { name: name.trim(), keep_days: 0 })).json();
+      B.book = { id: d.book.id };
+      await loadBooks();
+      openMgr();
+    } catch (e) { showAlert(e.message); }
+  });
 
   // ------------------------------------------------------------------ 名片簿：匯入檔案（自動去重）、檢查重複
   const IMP = { token: null, headers: [], sample: [], mapping: {}, targets: [], items: [], decisions: {} };

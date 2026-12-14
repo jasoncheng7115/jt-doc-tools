@@ -11,6 +11,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="lang-switch.js" defer></script>
+<!-- hreflang:start -->
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<!-- hreflang:end -->
 </head>
 <body>
 
@@ -258,7 +265,7 @@
           </li>
           <li>
             <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M13 3v5h5"/><path d="M13 3l5 5"/><path d="M18 8v2"/><path d="M8 12h5"/><path d="M8 16h3"/><path d="M14 21l.8-3.2 5.4-5.4a1.6 1.6 0 0 1 2.3 2.3l-5.4 5.4z"/></svg></span>
-            <div class="fl-text"><span class="fn">オフィス文書エディター</span><span class="fd">ワークスペースの文書・表計算・プレゼンテーションをブラウザーで直接表示・編集し、保存するとワークスペースに戻ります。別途 Web Office サーバー（Collabora Online、OxOOL または NCODS）が必要。Beta、既定はオフ</span></div>
+            <div class="fl-text"><span class="fn">オフィス文書エディター</span><span class="fd">ワークスペースの文書・表計算・プレゼンテーションをブラウザーで直接表示・編集し、保存するとワークスペースに戻ります。別途 Web Office サーバー（Collabora Online、OxOOL または NCODS）が必要。既定はオフ</span></div>
           </li>
         </ul>
       </article>
@@ -464,7 +471,7 @@
     <h2 class="section-title">マイワークスペース：ツール間でのファイルの一時保存と取り出し</h2>
     <p class="section-lead">どのツールで生成した PDF / PNG もワンクリックでサーバーに保存でき、本人のアカウントからだけ見えます。どのツールのアップロード欄からもワンクリックで取り出して再利用できるため、ファイルを探し直したりアップロードし直したりする必要がありません。管理者は機能のオン/オフと、容量・保持期間の一元管理ができます。</p>
 
-    <div class="ent-grid">
+    <div class="ent-grid ent-grid-2x2">
       <div class="ent-card">
         <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
@@ -487,6 +494,14 @@
         </div>
         <h3>管理者による制御</h3>
         <p><b>機能全体のオン/オフ</b>（無効にすると完全に非表示）、<b>1 人あたりの容量</b>、1 ファイルの上限、保持時間を一元的に設定でき、ユーザーの使用分を空にすることもできます。認証が無効のときは、スタンドアロンの共用ワークスペースになります。</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#f0fdfa;color:#0f766e;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        </div>
+        <h3>共有と共同編集</h3>
+        <p>ファイルを<b>ユーザー、グループ、組織単位</b>に共有でき、ファイルはコピーされません。「編集可」にしたオフィス文書は<b>相手と同時に同じファイルを編集</b>でき、保存前に<b>版の履歴</b>が自動で残ります。既定はオフで、先にログインを有効にする必要があります。<a href="#workspace-share">画面を見る</a></p>
       </div>
     </div>
   </div>
@@ -988,7 +1003,7 @@
       <figure class="ss-row" id="office-editor">
         <div class="ss-text">
           <div class="ss-num">17</div>
-          <h3>オフィス文書エディター（Beta）</h3>
+          <h3>オフィス文書エディター</h3>
           <p>ワークスペースの文書・表計算・プレゼンテーションをブラウザーで直接開いて表示・編集でき、<b>保存するとワークスペースに戻ります</b>。ダウンロードして再アップロードする必要はありません。編集画面は別途インストールする Web Office サーバーが提供し、<b>Collabora Online、OxOffice Online、Nextcloud Office Document Server（NCODS）</b>の 3 種類に対応します。複数台を方針に従って振り分け、接続できないときは自動的に次のサーバーへ切り替えます。管理者は誰がどのファイルを編集中か確認でき、必要に応じて強制中止できます。読み書きのたびにサーバーの署名とトークンを検証し、開けるのは自分のファイルだけです。</p>
           <div class="ss-tags">
             <span class="tag">DOCX / XLSX / PPTX / ODF</span>
@@ -1025,6 +1040,45 @@
             <div class="ss-img"><img src="screenshots/ja/office-editor-ncods.png" alt="NCODS でプレゼンテーションを編集" loading="lazy"></div>
             <div class="ss-engine-cap">ウィンドウを最大化</div>
             <div class="ss-img"><img src="screenshots/ja/office-editor-ncods-max.png" alt="NCODS（最大化）" loading="lazy"></div>
+          </div>
+        </div>
+      </div>
+
+      <figure class="ss-row reverse" id="workspace-share">
+        <div class="ss-text">
+          <div class="ss-num">18</div>
+          <h3>ワークスペースのファイル共有と共同編集</h3>
+          <p>ワークスペースのファイルを<b>ユーザー、グループ、組織単位（OU）に直接共有</b>できます。ファイルは自分のワークスペースに置いたままで、相手にコピーは渡りません。共有先ごとに<b>ダウンロード可</b>と<b>編集可</b>を設定します。ダウンロード権限のない人は画像に変換された内容を Web ページ上で表示できるだけで、元ファイルは取得できません。「編集可」にしたオフィス文書は、相手が<b>オフィス文書エディターであなたと同時に同じファイルを編集</b>でき、誰が編集中かも画面に表示されます。共有には有効期限（最長 30 日）があり、いつでも取り消せます。相手には通知が届き、「共有アイテム」タブで見つけられます。機能は既定でオフ、ログインの有効化が必要で、管理者が有効にします。</p>
+          <div class="ss-tags">
+            <span class="tag">ユーザー / グループ / OU</span>
+            <span class="tag">ダウンロード可 / 編集可</span>
+            <span class="tag">元ファイルを渡さず表示</span>
+            <span class="tag">有効期限と取り消し</span>
+            <span class="tag">同時編集</span>
+            <span class="tag">版の履歴</span>
+            <span class="tag">ツールに渡す</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/ja/workspace-coedit.png" alt="共同編集：2 つのアカウントがオフィス文書エディターで同じ文書を同時に編集しているところ。上部に一緒に編集している人が表示され、文書内に相手のカーソルと名前が見えます" loading="lazy">
+        </div>
+      </figure>
+
+      <div class="ss-engines">
+        <h4 class="ss-engines-title">共有、共有アイテム、版の履歴</h4>
+        <p class="ss-engines-lede">オフィス文書エディターで保存すると、編集の各回で最初に保存する前の内容が残ります。保存する数と日数は管理者が設定し、ファイルの所有者はどの版でもダウンロードや復元ができます。ファイルカードの「ツールに渡す」で、そのファイルを処理できるツールへそのまま送れます。</p>
+        <div class="ss-engines-grid">
+          <div class="ss-engine">
+            <div class="ss-engine-name">ファイルを共有</div>
+            <div class="ss-img"><img src="screenshots/ja/workspace-share-dialog.png" alt="ファイルを共有ダイアログ：共有先が 2 件（編集可とダウンロード可）、下に有効期限と共有リンク" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">共有アイテム</div>
+            <div class="ss-img"><img src="screenshots/ja/workspace-shared-with-me.png" alt="共有アイテムタブ：他の人から共有されたファイル、共有者、権限、有効期限。編集中のファイルには編集している人が表示されます" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">版の履歴</div>
+            <div class="ss-img"><img src="screenshots/ja/workspace-versions.png" alt="版の履歴ダイアログ：各版の日時、残した理由、保存した人、サイズ。ダウンロード、復元、削除ができます" loading="lazy"></div>
           </div>
         </div>
       </div>
@@ -1640,6 +1694,7 @@
   <div class="footer-bottom">
     <div class="container">
       © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">本サイトで言及する会社名・製品名・商標はそれぞれの所有者に帰属し、互換性の説明のためにのみ使用しています。本プロジェクトはこれらの企業と提携・後援・承認の関係にありません。</div>
       <div style="margin-top:6px;font-size:12px;opacity:.85;">Free code signing on Windows provided by <span style="white-space:nowrap"><a href="https://signpath.io" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath.io</a>,</span> certificate by <span style="white-space:nowrap"><a href="https://signpath.org" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath Foundation</a>.</span></div>
     </div>
   </div>

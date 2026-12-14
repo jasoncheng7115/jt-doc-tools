@@ -2539,8 +2539,13 @@ curl -X POST http://localhost:8765/tools/business-card-reader/api/business-card-
 #### 名片簿
 
 ```text
-GET    /tools/business-card-reader/api/books                                   # 我看得到的名片簿與角色（owner / edit / view）
-PATCH  /tools/business-card-reader/api/books/{book_id}                         # 個人名片簿的保留天數 {"keep_days"}
+GET    /tools/business-card-reader/api/books                                   # 我看得到的名片簿與角色（owner / edit / view）、can_manage、can_create
+POST   /tools/business-card-reader/api/books                                   # 自己建立共用名片簿 {"name", "keep_days"?}（建立者是管理人）
+PATCH  /tools/business-card-reader/api/books/{book_id}                         # 個人：保留天數 {"keep_days"}；共用（管理人）：{"name"?, "keep_days"?}
+DELETE /tools/business-card-reader/api/books/{book_id}                         # 管理人刪除整本 {"confirm": 名稱}
+GET    /tools/business-card-reader/api/books/{book_id}/members                 # 管理人看成員
+PUT    /tools/business-card-reader/api/books/{book_id}/members                 # 管理人整份換掉成員 {"members": [{"type", "key", "role": view|edit|manage}]}
+GET    /tools/business-card-reader/api/subjects?q=                             # 管理人挑成員：使用者 / 群組 / 組織單位（要帶關鍵字，每類最多 20 筆）
 GET    /tools/business-card-reader/api/books/{book_id}/people?q=&tag=&limit=&offset=
 GET    /tools/business-card-reader/api/books/{book_id}/people/{person_id}      # 目前資料、歷史名片、互動紀錄
 PUT    /tools/business-card-reader/api/books/{book_id}/people/{person_id}      # {"fields"?, "notes"?}
@@ -2566,7 +2571,9 @@ POST   /tools/business-card-reader/api/batches/{batch_id}/save-to-book         #
 找名片簿裡可能是同一人的（`matches[].reason`）；`merge` 讓那個人多一張名片紀錄（含名片圖），目前資料換成新的，舊的留在歷史名片。
 保留期限每本各自設（依最後更新起算，0 ＝永久），個人名片簿受管理員的上限限制。稽核：`business_card_book_query`（不記關鍵字）、
 `business_card_book_view`、`business_card_book_save`、`business_card_book_edit`、`business_card_book_merge`、`business_card_book_delete`、
-`business_card_book_export`、`business_card_interaction`。共用名片簿與成員由管理員在「設定 → 名片簿」管理（`/admin/business-cards/api/…`）。
+`business_card_book_export`、`business_card_interaction`。
+
+**使用者自己建立、自己管理的共用名片簿**（v1.17.71）：要啟用登入、管理員沒關掉 `users_can_create`（`can_create` 會說）。建立者是**管理人**（`manage`，對內容等同 `edit`，另外管名稱、保留期限、成員，可以刪除整本）；成員改的時候至少要留一位管理人（400）。不是管理人改設定或成員回 403，看不到的一律 404。**有管理人的名片簿管理員改不了成員、名稱與保留期限**（`/admin/business-cards/api/…` 回 409），只看得到管理人與成員數，只能刪除整本（通知管理人）；管理人帳號都停用了，管理員才能重新指定。稽核：`business_card_book_create`、`business_card_book_update`、`business_card_book_members`、`business_card_book_delete`。
 
 **匯入檔案到名片簿**（要可編修）：檔案格式同「合併之前匯出的檔案」（XLSX / ODS / CSV / VCF / JSON，上限相同），上傳回 `token`、`kind`、
 `headers`、前 5 列、`mapping`、`targets` 與**自動去重**的比對結果 `items`：每一列 `{"row", "kind", "default", "who", "match", "dup_of"}`，
@@ -2834,7 +2841,7 @@ curl -X POST http://localhost:8765/tools/mfp-fetch/api/scans/merge \
 
 ### 機內信箱取件（FUJIFILM，實驗性）
 
-> **推測實作，尚未在實機上驗證。** 依原廠取件工具的研究，用 WebDAV 讀取 FUJIFILM 事務機的機內信箱
+> **推測實作，尚未在實機上驗證。** 相容性實作，用 WebDAV 讀取 FUJIFILM 事務機的機內信箱
 > （PROPFIND 列文件、GET 下載），只送這兩種請求，不會刪除或修改設備上的文件；但設備或信箱若設定成
 > 「取件後刪除」，刪除是設備自己做的（見下面「取件後刪除」的確認參數）。只有辨識為 FUJIFILM、
 > 連線測試連得上的事務機能用，其他回 400（BOX_NOT_FUJIFILM）。
@@ -2903,7 +2910,7 @@ curl -X POST http://localhost:8765/tools/mfp-fetch/api/connections/3/box/list \
 
 > **實驗功能，尚未在實機上驗證。** 依原廠手冊公開的方式，讀取事務機上的檔案分享：
 > Canon Advanced Box（WebDAV 或 SMB 的共享空間、個人空間）、Konica Minolta 公用信箱（SMB）、SHARP 的 NAS（SMB）。
-> KYOCERA 的機內文件匣與 RICOH 的文件伺服器走設備的文件服務（SOAP），依據是原廠工具的分析，不是原廠公開的介面。
+> KYOCERA 的機內文件匣與 RICOH 的文件伺服器走設備的文件服務（SOAP），為相容性實作，不是原廠公開的介面。
 > 只讀取，不刪除、改名或寫入設備上的檔案。清單上可以用的事務機會標出可用的取件方式，其他廠牌回 400（SHARE_ROUTE_INVALID）。
 
 ```text
@@ -3318,11 +3325,13 @@ POST /admin/office-editor/api/sessions/terminate
 GET    /admin/workspace-share/api/settings
 PUT    /admin/workspace-share/api/settings
 GET    /admin/workspace-share/api/shares
+PUT    /admin/workspace-share/api/shares/{share_id}/permanent
 DELETE /admin/workspace-share/api/shares/{share_id}
 ```
 
 `PUT` 收 JSON：`enabled`、`coedit`（多人共編，預設 `true`；關掉時既有的編輯權一律不作用）、`max_days`（分享到期上限，1～3650 天，預設 30）、`remind_days`（到期前幾天提醒擁有者，0～30，0＝不提醒）、`notify_filename`（Email / 通訊軟體的分享通知要不要寫檔名，預設 `false`）。要先啟用登入才能 `enabled: true`（409 `AUTH_REQUIRED`）。`GET settings` 另外回 `auth_enabled`、`workspace_enabled`、`active`（三個條件都成立才真的作用）。
-`shares` 列出分享中的檔案（`id`、`owner`、`name`、`targets` 對象數、`created_at`、`expires_at`），管理員看不到檔案內容；`DELETE` 撤銷一筆並記稽核 `workspace_share_revoke`（`by_admin: true`）。
+`shares` 列出分享中的檔案（`id`、`owner`、`name`、`targets` 對象數、`created_at`、`expires_at`、`permanent`），管理員看不到檔案內容；`DELETE` 撤銷一筆並記稽核 `workspace_share_revoke`（`by_admin: true`）。
+`permanent` 收 JSON `{permanent: true|false}`：設成**長期分享**（不到期、檔案不被保留期限清掉、不寄到期提醒，直到擁有者或管理員撤銷）或改回一般分享（到期＝現在起算 `max_days` 天）；記稽核 `workspace_share_permanent`。長期分享在各 API 回 `permanent: true`、`expires_at: null`；擁有者改分享對象時送的到期日不影響長期分享。找不到（不存在、已撤銷、已到期）404。
 
 ### 列出資產
 
@@ -3470,12 +3479,12 @@ curl http://localhost:8765/admin/seal-request/api/state \
 
 | 端點 | 方法 | 說明 |
 |---|---|---|
-| `/admin/business-cards/api/state` | GET | 目前設定：`personal_max_days`（個人名片簿保留上限）、`ai`（AI 協助的開關、模式與全站 LLM 狀態）、`shared`（共用名片簿：名稱、人數、保留期限、成員與角色，不含裡面的人）、`personal`（個人名片簿的本數與總人數） |
-| `/admin/business-cards/api/settings` | PUT | 個人名片簿保留上限，內文 `{"personal_max_days": 0}`（0 ＝不限，最多 36500） |
+| `/admin/business-cards/api/state` | GET | 目前設定：`personal_max_days`（個人名片簿保留上限）、`users_can_create`（使用者可以自己建立共用名片簿）、`ai`（AI 協助的開關、模式與全站 LLM 狀態）、`shared`（共用名片簿：名稱、人數、保留期限、`managed`、`managers`、`member_count`；有管理人的 `members` 是空的，不含裡面的人）、`personal`（個人名片簿的本數與總人數） |
+| `/admin/business-cards/api/settings` | PUT | `{"personal_max_days": 0}`（個人名片簿保留上限，0 ＝不限，最多 36500）、`{"users_can_create": true}`（使用者可以自己建立共用名片簿，預設開），可以只帶其中一個 |
 | `/admin/business-cards/api/ai` | PUT | AI 協助，內文 `{"enabled": true, "mode": "text"}`（`mode` 為 `text` / `vision`）；全站 LLM 沒啟用時打開也不會作用 |
 | `/admin/business-cards/api/books` | POST | 新增共用名片簿，內文 `{"name": "…", "keep_days": 0}` |
-| `/admin/business-cards/api/books/{book_id}` | PUT / DELETE | 改名稱與保留期限 `{"name"?, "keep_days"?}`；刪除要帶 `{"confirm": "名片簿名稱"}`（連同裡面的人、名片圖、互動紀錄） |
-| `/admin/business-cards/api/books/{book_id}/members` | PUT | 成員整份替換，內文 `{"members": [{"type", "key", "role"}]}`：`type` 為 `user` / `group` / `ou`，`role` 為 `view`（可查詢）/ `edit`（可編修）；格式錯回 400、原本的成員不變 |
+| `/admin/business-cards/api/books/{book_id}` | PUT / DELETE | 改名稱與保留期限 `{"name"?, "keep_days"?}`（有管理人的 409）；刪除要帶 `{"confirm": "名片簿名稱"}`（連同裡面的人、名片圖、互動紀錄；有管理人的會通知管理人） |
+| `/admin/business-cards/api/books/{book_id}/members` | PUT | 成員整份替換，內文 `{"members": [{"type", "key", "role"}]}`：`type` 為 `user` / `group` / `ou`，`role` 為 `view`（可查詢）/ `edit`（可編修）/ `manage`（管理人，交出去之後管理員就改不了）；有可用管理人的 409；格式錯回 400、原本的成員不變 |
 
 ### 設定匯出清單
 
@@ -3747,7 +3756,7 @@ sudo systemctl start jt-doc-tools
 | `/workspace/thumb/{file_id}` | GET | 縮圖（PDF 首頁渲染 / PNG 原圖）；純文字與錄音檔回 1×1 透明佔位圖（`Cache-Control: no-store`），請照 `preview` 判斷，不要拿它當縮圖 |
 | `/workspace/delete` | POST | 刪除（`file_id`）|
 | `/workspace/rename` | POST | 重新命名（`file_id`、`name`）|
-| `/workspace/api/handoff-tools?file_id=` | GET | 「交給工具」選單：這個人能用（權限、介面語言、外部服務設定完整）、而且收得了這個檔案格式的工具（`id`、`name`、`group`、`url`）；打開 `url?from_ws=<file_id>&from_name=<檔名>` 就把檔案帶過去。只看自己的檔，別人的 404 |
+| `/workspace/api/handoff-tools?file_id=` | GET | 「交給工具」選單：這個人能用（權限、介面語言、外部服務設定完整）、而且收得了這個檔案格式的工具（`id`、`name`、`group`、`url`）；打開 `url?from_ws=<file_id>&from_name=<檔名>` 就把檔案帶過去。改帶 `file_ids=<id>,<id>…`（最多 50 個）是「批次交給工具」：只列每種格式都收得了、而且一次收得了多個檔的工具，打開 `url?from_ws=<id>,<id>…`。只看自己的檔，別人的、重複的 404 |
 | `/tools/meeting-transcribe/from-workspace` | POST | 把自己工作區裡的錄音檔交給轉逐字稿（JSON `{"file_id": "…"}`，不重新上傳），回的內容同 `/tools/meeting-transcribe/upload`；別人的檔案 / 不存在 → 404、不是錄音 → 400、語音服務沒設定 → 503 |
 
 容量額度、單檔上限、錄音檔上限、保留時數、版本保留數與天數（`versions_keep` / `versions_days`）、啟用 / 停用由 admin 在 `/admin/workspace` 設定（全站統一，無個人特例）。
@@ -3761,7 +3770,7 @@ sudo systemctl start jt-doc-tools
 | `/workspace/api/share/{file_id}` | GET | 這個檔案目前的分享（`share`：`id`、`targets`、`expires_at`、`active`）、`can_share`、`max_days` |
 | `/workspace/api/share/{file_id}` | PUT | 設定分享：JSON `{"targets": [{"type": "user", "key": "12", "download": false, "edit": true}], "expires_at": 1767225600}`；`type` 是 `user`、`group` 或 `ou`，每個對象各自一組權限（檢視一定有，`download` 另外給）；`edit`＝可以用辦公文件編輯器一起編輯（只對辦公文件、而且管理員開著多人共編才作用）；`targets` 空＝撤銷；`expires_at`（Unix 秒）要在現在之後、不超過上限天數（400 `BAD_EXPIRES`）；沒有「分享工作區檔案」權限 403 `NO_PERMISSION`；新加的對象照各自的通知設定收到通知 |
 | `/workspace/api/share/{file_id}` | DELETE | 撤銷 |
-| `/workspace/api/share-counts` | GET | 我哪些檔案正在分享、各分享給幾個對象（`counts`），加上 `enabled`、`can_share`；`editing` 是現在有人用辦公文件編輯器開著的檔案（file_id → 開著的人） |
+| `/workspace/api/share-counts` | GET | 我哪些檔案正在分享、各分享給幾個對象（`counts`）、分享到什麼時候（`ends`，file_id → Unix 秒，同一個檔取最晚的；分享中的檔案不被保留期限清掉，結束後才從結束時間重新算），加上 `enabled`、`can_share`；`editing` 是現在有人用辦公文件編輯器開著的檔案（file_id → 開著的人） |
 | `/workspace/api/share-subjects?q=` | GET | 挑分享對象：使用者、群組、組織單位；一定要帶關鍵字，每類最多 20 筆 |
 | `/workspace/api/shared-with-me` | GET | 與我共用：別人分享給我、現在還能開的檔案（`share_id`、`name`、`owner`、`owner_info`＝`{name, account, source}` 分享者的帳號與認證來源、`download`、`edit`、`expires_at`；`coedit`＝現在能用辦公文件編輯器一起編輯、`editing`＝現在開著的人） |
 | `/workspace/shared/{share_id}` | GET | 分享連結頁（要登入、要在分享對象裡） |

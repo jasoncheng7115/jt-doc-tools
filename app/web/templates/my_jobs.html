@@ -74,9 +74,17 @@
   border: 1px solid #fde68a; border-radius: 8px; color: #92400e;
   font-size: 12.5px; line-height: 1.6; }
 .mn-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.mn-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 9px; }
+/* 每種管道排成同一套欄位（名稱 | 位址 | 說明），名稱寬度不同也上下對齊；
+   沒有輸入框的（Email、團隊頻道）說明從第二欄開始，Zulip 綁定列放第二行 */
+.mn-item { display: grid; grid-template-columns: 120px minmax(0, 260px) minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 8px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 9px; }
+.mn-item .mn-pick + .mn-hint { grid-column: 2 / -1; }
+.mn-item .mn-zl { grid-column: 2 / -1; grid-row: 2; }
+@media (max-width: 640px) {
+  .mn-item { grid-template-columns: minmax(0, 1fr); }
+  .mn-item .mn-pick + .mn-hint, .mn-item .mn-zl { grid-column: auto; grid-row: auto; }
+}
 .mn-item label.mn-pick { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: #0f172a; cursor: pointer; }
-.mn-item input[type=text] { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; min-width: 240px; }
+.mn-item input[type=text] { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; width: 100%; box-sizing: border-box; }
 .mn-hint { color: #64748b; font-size: 12px; }
 /* Zulip 私訊 Bot 綁定（v1.17.0） */
 .mn-zl { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #334155; }

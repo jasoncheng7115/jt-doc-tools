@@ -60,7 +60,9 @@
       // return」，後果有兩個：①**連 `from_job` 退路都不試**（工作區被停用時
       // 走的正是那條）②**網址參數沒被清掉**，重新整理照樣走同一條死路，
       // 而且畫面上沒有任何訊息。
-      const wsId = ok(qs.get('from_ws')) ? qs.get('from_ws') : '';
+      // `from_ws` 可以是好幾個（逗號分隔，「批次交給工具」v1.17.71）；上傳框只收一個檔的只取第一個
+      const wsIds = String(qs.get('from_ws') || '').split(',').filter(ok).slice(0, 50);
+      const wsId = wsIds[0] || '';
       const jobId = ok(qs.get('from_job')) ? qs.get('from_job') : '';
       if (!wsId && !jobId) return;
       window.__jtHandoffClaimed = true;
@@ -73,6 +75,28 @@
         ['from_ws', 'from_job', 'from_name'].forEach(k => u.searchParams.delete(k));
         window.history.replaceState({}, '', u.toString());
       } catch (_e) { /* 清不掉不影響功能 */ }
+      if (wsIds.length > 1 && this.multiple && window.workspaceFilesAsFiles) {
+        this._setProgress({indeterminate: true, label: tr('接收上一個工具的檔案…')});
+        fetch('/workspace/api/list')
+          .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+          .then(async (d) => {
+            const byId = {};
+            (d.files || []).forEach(f => { byId[f.file_id] = f; });
+            const picks = wsIds.filter(id => byId[id]).map(id => ({ id, meta: byId[id] }));
+            const files = await window.workspaceFilesAsFiles(picks);
+            this._setProgress(null);
+            const okFiles = files.filter(f => this._acceptsFile(f));
+            if (okFiles.length < wsIds.length && window.showAlert) {
+              window.showAlert(tr('有 {0} 個檔案沒帶過來（已刪除，或這個工具不收那種格式）。').replace('{0}', wsIds.length - okFiles.length));
+            }
+            if (okFiles.length) this.loadFiles(okFiles);
+          })
+          .catch(() => {
+            this._setProgress(null);
+            if (window.showAlert) window.showAlert(tr('上一個工具的檔案取不到了（可能已刪除或過期），請重新上傳。'));
+          });
+        return;
+      }
       const url = wsId
         ? '/workspace/file/' + encodeURIComponent(wsId)
         : '/api/jobs/' + encodeURIComponent(jobId) + '/download';

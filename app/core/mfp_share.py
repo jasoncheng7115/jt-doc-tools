@@ -10,7 +10,7 @@
 | `konica_smb` | Konica Minolta（bizhub i 系列） | SMB，公用信箱的分享（名稱是九位信箱編號＋信箱名稱） | 公用信箱的檔案副本 | ID＝信箱編號（照使用者輸入送一次，不自己補零輪試）、密碼＝信箱密碼 |
 | `sharp_smb` | SHARP（BP 系列） | SMB，NAS 的 `public` / `shared` / `faxreceive`（照設備實際列出的） | `public` 是「給電腦看的 PDF 副本」 | 設備的使用者帳密 |
 
-v1.16.95 加 KYOCERA / RICOH 的直接取件（SOAP，`mfp_soap`）：依據是分析者從原廠工具整理的方法，
+v1.16.95 加 KYOCERA / RICOH 的直接取件（SOAP，`mfp_soap`）：依據是相容性研究整理的方法，
 **不是原廠公開的介面**，也沒有實機樣本；一樣標實驗功能。
 
 | `kyocera_soap` / `kyocera_soap_http` | KYOCERA（TASKalfa / ECOSYS） | KM-WSDL，HTTPS 9091 / HTTP 9090 | 機內文件匣（匯出 TIFF） | 設備的使用者帳密；文件匣密碼另填 |

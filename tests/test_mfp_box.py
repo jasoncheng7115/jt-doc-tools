@@ -311,7 +311,7 @@ def test_an_open_box_lists_its_documents(box):
     assert docs["5"]["format"] == "TIF" and docs["5"]["compression"] == "MMR"
     assert docs["5"]["delete_after_get"] is False
     assert docs["7"]["how"] == "pages"
-    # v1.16.99（客戶實機 406 後依原廠工具分析改）：先探測（只問 resourcetype、X-Singlepage: On），再用指定屬性列文件
+    # v1.16.99（客戶實機 406 後依相容性研究改）：先探測（只問 resourcetype、X-Singlepage: On），再用指定屬性列文件
     probe, listing = box.requests[0], box.requests[1]
     assert probe["method"] == "PROPFIND" and probe["path"] == "/dav/box-1" and probe["headers"]["depth"] == "1"
     assert b"<d:resourcetype/>" in probe["body"] and b"allprop" not in probe["body"]
@@ -384,7 +384,7 @@ def test_a_stale_digest_nonce_is_resent_once_with_the_same_password(box):
 
 
 # ------------------------------------------------- 帶認證類型的 realm（v1.17.0，客戶實機的密碼信箱）
-# 依原廠工具 2.0.60 的流程分析（使用者 2026-10-19 請人分析）：`<信箱>:00030040@<設備>` 走信箱密碼分支，
+# 依相容性研究（2026-10-19）：`<信箱>:00030040@<設備>` 走信箱密碼分支，
 # Basic 帳號固定 `box`、密碼是信箱密碼；realm 的各段都不放進帳密；只送一次。
 
 def test_typed_realm_sends_box_and_the_mailbox_password_once(box):

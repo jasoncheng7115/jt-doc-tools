@@ -1,6 +1,6 @@
 """KYOCERA / RICOH 直接取件 —— 在真的瀏覽器裡跑一次（對本機的假 KYOCERA、假 RICOH，v1.16.95）。
 
-* KYOCERA：連線方式有 HTTPS 9091 / HTTP 9090 兩種；面板多一欄「文件匣密碼」、說明換成「依原廠工具的分析寫成」。
+* KYOCERA：連線方式有 HTTPS 9091 / HTTP 9090 兩種；面板多一欄「文件匣密碼」、說明換成「相容性實作」。
   列出文件匣（標號＋名稱、共享的標出來）→ 選有密碼的文件匣先看到錯誤、填密碼再列 → 取件完成、顯示 SOAP。
 * RICOH：位置顯示「文件伺服器」、有密碼的文件標「有密碼」、欄位叫「文件密碼」；文件名稱顯示設備上的名稱。
 * 整個過程沒有 JavaScript 錯誤（設備端的 422 是預期的）。
@@ -144,7 +144,7 @@ def test_kyocera_and_ricoh_retrieval_flow(live):
         assert not t.js("document.getElementById('mfShareExtraWrap').hidden"), "KYOCERA 要有文件匣密碼欄"
         assert "文件匣密碼" in t.js("document.getElementById('mfShareExtraLabel').innerText")
         assert t.js("document.getElementById('mfShareNoteManual').hidden") \
-            and not t.js("document.getElementById('mfShareNoteDirect').hidden"), "說明要換成「依原廠工具的分析」"
+            and not t.js("document.getElementById('mfShareNoteDirect').hidden"), "說明要換成「相容性實作」"
         assert t.js("document.getElementById('mfShareNoteVerified').hidden"), "沒驗證過的型號不可以顯示「已在實機上驗證」"
         t.js("""(() => { const s = document.getElementById('mfShareRoute'); s.value = 'kyocera_soap_http';
                          s.dispatchEvent(new Event('change')); return true; })()""")

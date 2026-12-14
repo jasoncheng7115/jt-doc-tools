@@ -329,7 +329,7 @@ def _body() -> str:
                                  "出問題時展開「技術細節」，按「複製協定紀錄」附給系統管理員；紀錄不含帳號、密碼與文件內容。"),
                          False))
     secs.append(_section("brands", "各廠牌的取件方式",
-                         "「已支援」是在實機上驗證過取件的型號（FUJIFILM 同系列以 Apeos C5571 驗證）；「實驗功能」依原廠手冊或原廠工具的分析寫成，還沒在實機上驗證。",
+                         "「已支援」是在實機上驗證過取件的型號（FUJIFILM 同系列以 Apeos C5571 驗證）；「實驗功能」依原廠手冊或相容性實作寫成，還沒在實機上驗證。",
                          _brands(), True))
     cards = ['<div class="mg-cards">']
     for ic, t, d in SAFETY:
@@ -478,12 +478,22 @@ def _page(body: str, title: str, desc: str, name: str) -> str:
     return head + '<main class="cp-main mg-main">\n' + body + "\n</main>\n\n" + foot
 
 
+def _seo():
+    """介紹站每一頁的語言對照（`site_seo.py`，跟這支同一個資料夾）。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("site_seo", Path(__file__).resolve().parent / "site_seo.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def build_standalone() -> str:
-    return _page(_standalone_body(), S_TITLE, S_DESC, "mfp-fetch-standalone")
+    return _seo().apply(_page(_standalone_body(), S_TITLE, S_DESC, "mfp-fetch-standalone"),
+                        "mfp-fetch-standalone", "zh-Hant")
 
 
 def build() -> str:
-    return _page(_body(), TITLE, DESC, "mfp-fetch")
+    return _seo().apply(_page(_body(), TITLE, DESC, "mfp-fetch"), "mfp-fetch", "zh-Hant")
 
 
 if __name__ == "__main__":

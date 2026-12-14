@@ -203,6 +203,26 @@ def test_shared_with_me_counts_and_inbox(env):
     assert d["unread"] >= 1
 
 
+def test_share_counts_say_until_when_each_file_is_shared(env):
+    """v1.17.71（使用者：保留期限 1 天、分享到 12/20，檔案到底留多久？）：`ends` 給畫面算預計清除時間。
+    同一個檔取最晚的那筆；撤銷之後就不在裡面（從撤銷時間重新算保留期限）。"""
+    e = env
+    assert e["ca"].get("/workspace/api/share-counts").json()["ends"] == {}
+    sid = _sid(e, days=5)
+    ends = e["ca"].get("/workspace/api/share-counts").json()["ends"]
+    assert set(ends) == {e["fid"]} and abs(ends[e["fid"]] - (time.time() + 5 * 86400)) < 60
+    c = e["wsh"].conn()
+    with e["wsh"].db.tx(c):                             # 另一筆已撤銷、到期更晚的分享：不算
+        c.execute("INSERT INTO shares (id, owner_uid, file_id, created_at, updated_at, expires_at, ended_at, created_by) "
+                  "SELECT 'x' || id, owner_uid, file_id, created_at, updated_at, expires_at + 86400, ?, created_by FROM shares "
+                  "WHERE id=?", (time.time(), sid))
+    ends2 = e["ca"].get("/workspace/api/share-counts").json()["ends"]
+    assert ends2 == ends, "已撤銷的分享不算"
+    assert e["cb"].get("/workspace/api/share-counts").json()["ends"] == {}, "只回自己的檔案"
+    e["ca"].delete(f"/workspace/api/share/{e['fid']}")
+    assert e["ca"].get("/workspace/api/share-counts").json()["ends"] == {}
+
+
 def test_subject_search_needs_a_query(env):
     e = env
     assert e["ca"].get("/workspace/api/share-subjects").json()["users"] == []
@@ -284,3 +304,74 @@ def test_owner_info_tells_same_names_apart(env):
     assert e["cb"].get("/workspace/api/shared-with-me").json()["files"][0]["owner_info"] == want
     assert e["wsh"].inbox_items(e["b"], seen_at=0)[0]["owner_info"] == want
     assert "email" not in want and all("@" not in v for k, v in want.items() if k != "account")
+
+
+def test_admin_can_make_a_share_permanent(env):
+    """v1.17.71（客戶：常態共用的檔案由管理員設成永久不刪除，一般資料維持 30 天清除）：
+    長期分享不到期、檔案不被保留期限清掉；擁有者改對象不會把它變回有期限；改回一般分享＝現在起算上限天數；
+    只有管理員能設；記稽核。"""
+    from app.core import audit_db
+    e = env
+    ws, wsh, admin = e["ws"], e["wsh"], e["admin"]
+    sid = _sid(e)
+    assert e["ca"].put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": True}).status_code \
+        in (302, 303, 401, 403), "一般使用者（擁有者也一樣）不能設長期分享"
+    assert admin.put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": "yes"}).status_code == 400
+    assert admin.put("/admin/workspace-share/api/shares/" + "0" * 32 + "/permanent", json={"permanent": True}).status_code == 404
+    r = admin.put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": True})
+    assert r.status_code == 200, r.text
+    lst = admin.get("/admin/workspace-share/api/shares").json()["shares"]
+    assert lst[0]["permanent"] is True and lst[0]["expires_at"] is None
+    sh = e["ca"].get(f"/workspace/api/share/{e['fid']}").json()["share"]
+    assert sh["permanent"] is True and sh["expires_at"] is None, "對外不露出 9999 年"
+    assert e["ca"].get("/workspace/api/share-counts").json()["ends"] == {e["fid"]: None}
+    mine = e["cb"].get("/workspace/api/shared-with-me").json()["files"]
+    assert mine[0]["permanent"] is True and mine[0]["expires_at"] is None
+    assert wsh.access(e["b"], sid)["permanent"] is True
+    # 擁有者改對象：送什麼到期日都不影響（超過上限、亂寫都一樣），仍是長期
+    r = e["ca"].put(f"/workspace/api/share/{e['fid']}", json={"targets": [{"type": "user", "key": str(e["b"])},
+                                                                         {"type": "user", "key": str(e["c"])}],
+                                                             "expires_at": "x"})
+    assert r.status_code == 200, r.text
+    assert r.json()["share"]["permanent"] is True and len(r.json()["share"]["targets"]) == 2
+    # 放很久也不清
+    d = ws._root() / f"u{e['a']}" / e["fid"]
+    import json
+    m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    m["saved_at"] = time.time() - 400 * 86400
+    (d / "meta.json").write_text(json.dumps(m), encoding="utf-8")
+    ws.sweep_older_than(24 * 3600)
+    assert d.exists(), "長期分享的檔案不可以被清掉"
+    assert wsh.due_reminders() == [], "長期分享不寄到期提醒"
+    # 改回一般分享：到期＝現在起算上限天數
+    assert admin.put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": False}).status_code == 200
+    sh = e["ca"].get(f"/workspace/api/share/{e['fid']}").json()["share"]
+    assert sh["permanent"] is False and abs(sh["expires_at"] - (time.time() + 30 * 86400)) < 60
+    # 擁有者撤銷長期分享也可以（擁有者控制自己的檔案）
+    assert admin.put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": True}).status_code == 200
+    e["ca"].delete(f"/workspace/api/share/{e['fid']}")
+    assert wsh.access(e["b"], sid) is None
+    assert admin.put(f"/admin/workspace-share/api/shares/{sid}/permanent", json={"permanent": True}).status_code == 404
+    for _ in range(50):
+        n = audit_db.conn().execute("SELECT COUNT(*) FROM audit_events WHERE event_type='workspace_share_permanent'").fetchone()[0]
+        if n >= 3:
+            break
+        time.sleep(0.1)
+    assert n >= 3
+
+
+def test_permanent_column_migration_keeps_existing_shares(tmp_path, monkeypatch):
+    """舊版（第 1 版資料表、沒有 permanent 欄）升級：既有分享照讀、預設不是長期。"""
+    import sqlite3
+    from app.core import workspace_share as wsh
+    p = tmp_path / "ws.sqlite"
+    c = sqlite3.connect(p)
+    wsh._m1_initial(c)
+    c.execute("INSERT INTO shares(id, owner_uid, file_id, created_at, updated_at, expires_at) VALUES ('a'||'1',1,'f',1,1,?)",
+              (time.time() + 86400,))
+    c.execute("PRAGMA user_version=1"); c.commit(); c.close()
+    from app.core import db
+    db.migrate(p, wsh._MIGRATIONS)
+    c = sqlite3.connect(p); c.row_factory = sqlite3.Row
+    r = c.execute("SELECT * FROM shares").fetchone()
+    assert r["permanent"] == 0 and r["file_id"] == "f"

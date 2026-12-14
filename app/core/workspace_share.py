@@ -193,7 +193,18 @@ def _m1_initial(conn: sqlite3.Connection) -> None:
     """)
 
 
-_MIGRATIONS = [_m1_initial]
+def _m2_permanent(conn: sqlite3.Connection) -> None:
+    """長期分享（v1.17.71，客戶：常態共用的檔案由管理員設成不到期，其他分享照樣受上限管）。"""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(shares)")}
+    if "permanent" not in cols:
+        conn.execute("ALTER TABLE shares ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0")
+
+
+_MIGRATIONS = [_m1_initial, _m2_permanent]
+
+#: 長期分享的到期時間（9999-12-31）。用一個很遠的時間而不是 NULL：所有「還沒到期」的判斷
+#: （`expires_at > now`）不用改就成立；對外一律回 `expires_at: null`＋`permanent: true`，不露出這個值。
+PERMANENT_AT = 253402300799.0
 _INITED: set[str] = set()
 _INIT_LOCK = threading.Lock()
 
@@ -289,12 +300,24 @@ def _clean_targets(raw: Any, owner_uid: int) -> list[dict]:
     return list(out.values())
 
 
+def _is_permanent(r) -> bool:
+    try:
+        return bool(r["permanent"])
+    except (IndexError, KeyError):
+        return False
+
+
+def _expires_out(r):
+    """對外的到期時間：長期分享回 None（畫面寫「長期」，不顯示 9999 年）。"""
+    return None if _is_permanent(r) else r["expires_at"]
+
+
 def _row_to_share(r: sqlite3.Row, targets: list[dict]) -> dict:
     now = time.time()
     active = r["ended_at"] is None and r["expires_at"] > now and bool(targets)
     return {"id": r["id"], "owner_uid": r["owner_uid"], "file_id": r["file_id"],
-            "created_at": r["created_at"], "updated_at": r["updated_at"], "expires_at": r["expires_at"],
-            "ended_at": r["ended_at"], "active": active, "targets": targets}
+            "created_at": r["created_at"], "updated_at": r["updated_at"], "expires_at": _expires_out(r),
+            "permanent": _is_permanent(r), "ended_at": r["ended_at"], "active": active, "targets": targets}
 
 
 def _targets(c: sqlite3.Connection, share_id: str) -> list[dict]:
@@ -332,13 +355,17 @@ def set_share(owner_uid: int, file_id: str, targets: Any, expires_at: Any, by: s
         revoke(owner_uid, file_id, by=by)
         return {"id": "", "file_id": file_id, "active": False, "targets": []}, []
     now = time.time()
-    try:
-        exp = float(expires_at)
-    except (TypeError, ValueError):
-        raise ShareError("BAD_EXPIRES") from None
-    if not math.isfinite(exp) or exp <= now + 60 or exp > now + get()["max_days"] * 86400 + 60:
-        raise ShareError("BAD_EXPIRES")
     c = conn()
+    cur = _current_row(c, owner_uid, file_id)
+    if cur is not None and _is_permanent(cur) and cur["expires_at"] > now:
+        exp = PERMANENT_AT                          # 管理員設的長期分享：擁有者改對象不改到期（送來的到期日不管）
+    else:
+        try:
+            exp = float(expires_at)
+        except (TypeError, ValueError):
+            raise ShareError("BAD_EXPIRES") from None
+        if not math.isfinite(exp) or exp <= now + 60 or exp > now + get()["max_days"] * 86400 + 60:
+            raise ShareError("BAD_EXPIRES")
     with db.tx(c):
         r = _current_row(c, owner_uid, file_id)
         if r and r["expires_at"] <= now:            # 到期的那筆就當結束，另開新的
@@ -398,6 +425,20 @@ def share_counts(owner_uid: int) -> dict[str, int]:
     return out
 
 
+def share_ends(owner_uid: int) -> dict[str, Optional[float]]:
+    """擁有者的工作區清單用：正在分享的檔案，分享到什麼時候（同一個檔有好幾筆分享取最晚的）。
+
+    畫面拿它算「預計什麼時候清除」：分享中不清，分享結束後保留期限才從結束時間重新算
+    （`retention_marks`）。提早撤銷的話會更早，所以畫面寫「預計」。"""
+    c = conn()
+    now = time.time()
+    out: dict[str, float] = {}
+    for r in c.execute("SELECT file_id, MAX(expires_at) AS e FROM shares WHERE owner_uid=? AND ended_at IS NULL "
+                       "AND expires_at>? GROUP BY file_id", (int(owner_uid), now)):
+        out[r["file_id"]] = None if float(r["e"]) >= PERMANENT_AT else float(r["e"])   # None＝長期分享
+    return out
+
+
 # --------------------------------------------------------------------------- 被分享的人
 
 def access(user_id: Optional[int], share_id: str) -> Optional[dict]:
@@ -429,7 +470,8 @@ def access(user_id: Optional[int], share_id: str) -> Optional[dict]:
     # 可編輯只對辦公文件有意義，而且要管理員開著多人共編（關掉時既有的編輯權一律不作用）
     if perms["edit"] and not (get().get("coedit") and is_editable_ext(meta.get("ext", ""))):
         perms["edit"] = False
-    return {"share_id": share_id, "owner_uid": owner, "file_id": r["file_id"], "expires_at": r["expires_at"], **perms}
+    return {"share_id": share_id, "owner_uid": owner, "file_id": r["file_id"], "expires_at": _expires_out(r),
+            "permanent": _is_permanent(r), **perms}
 
 
 def shared_with_me(user_id: int) -> list[dict]:
@@ -459,7 +501,8 @@ def shared_with_me(user_id: int) -> list[dict]:
         out.append({"share_id": sid, "file_id": a["file_id"], "name": meta.get("name", ""), "ext": meta.get("ext", ""),
                     "size": meta.get("size", 0), "saved_at": meta.get("saved_at", 0),
                     "owner": owner.get("display_name") or user_label(owner) or "", "owner_info": person(a["owner_uid"]),
-                    "view": a["view"], "download": a["download"], "edit": a["edit"], "expires_at": a["expires_at"]})
+                    "view": a["view"], "download": a["download"], "edit": a["edit"], "expires_at": a["expires_at"],
+                    "permanent": a["permanent"]})
     out.sort(key=lambda x: x["saved_at"], reverse=True)
     return out
 
@@ -539,8 +582,30 @@ def list_all(limit: int = 500) -> list[dict]:
         n = c.execute("SELECT COUNT(*) FROM share_targets WHERE share_id=?", (r["id"],)).fetchone()[0]
         out.append({"id": r["id"], "owner": user_label(owner) if owner else str(r["owner_uid"]),
                     "name": meta.get("name", ""), "targets": int(n), "created_at": r["created_at"],
-                    "expires_at": r["expires_at"]})
+                    "expires_at": _expires_out(r), "permanent": _is_permanent(r)})
     return out
+
+
+def set_permanent(share_id: str, on: bool, by: str = "") -> Optional[dict]:
+    """管理員：把一筆正在進行的分享設成長期（不到期、檔案不被保留期限清掉），或改回一般分享。
+
+    改回一般分享時到期日＝現在起算「分享到期上限」天，到期前照常提醒擁有者。
+    回改之前的那筆（給稽核）；找不到（不存在、已撤銷、已到期）回 None。"""
+    if not SHARE_ID_RE.match(share_id or ""):
+        return None
+    c = conn()
+    now = time.time()
+    r = c.execute("SELECT * FROM shares WHERE id=? AND ended_at IS NULL AND expires_at>?", (share_id, now)).fetchone()
+    if not r:
+        return None
+    with db.tx(c):
+        if on:
+            c.execute("UPDATE shares SET permanent=1, expires_at=?, reminded_at=NULL, updated_at=? WHERE id=?",
+                      (PERMANENT_AT, now, share_id))
+        elif _is_permanent(r):
+            c.execute("UPDATE shares SET permanent=0, expires_at=?, reminded_at=NULL, updated_at=? WHERE id=?",
+                      (now + int(get()["max_days"]) * 86400, now, share_id))
+    return dict(r)
 
 
 def due_reminders(now: Optional[float] = None) -> list[dict]:

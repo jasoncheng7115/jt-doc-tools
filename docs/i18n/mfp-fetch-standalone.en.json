@@ -126,5 +126,6 @@
  "這次掃描：頁面先暫存在這裡，可以接著掃、調整順序、刪頁。": "This scan session: pages are held here while you keep scanning, reorder or delete pages.",
  "這次掃描：頁面先暫存在這裡，最後存成一份 PDF。": "This scan session: pages are held here, then saved as one PDF.",
  "選設定、開始掃描": "Choose settings and scan",
- "預覽、接著掃": "Preview and keep scanning"
+ "預覽、接著掃": "Preview and keep scanning",
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies."
 }

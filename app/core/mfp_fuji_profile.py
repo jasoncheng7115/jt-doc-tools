@@ -1,7 +1,7 @@
 """事務機掃描取件：FUJIFILM 機內信箱的 WebDAV 請求格式（v1.16.99，**實驗功能，尚未在實機上驗證**）。
 
-依據：原廠取件工具 Network Scanner Utility 3（2.0.60）的相容性分析（內部文件）。客戶實機 Apeos C5571
-對我們原本的單次 `allprop` 請求，HTTPS 與 HTTP 都回 406；原廠工具的做法是：
+依據：相容性研究（內部文件）。客戶實機 Apeos C5571
+對我們原本的單次 `allprop` 請求，HTTPS 與 HTTP 都回 406；相容的做法是：
 
 * **探測**（`probe`）：只問 `d:resourcetype`、`Depth: 1`、帶 `X-Singlepage: On`、不帶帳密。
 * **列文件**（`list`）：指定屬性、**省略** `X-Singlepage`（不是送 Off）。

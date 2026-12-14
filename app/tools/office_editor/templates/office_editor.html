@@ -2,7 +2,7 @@
 {% from "components/icons.html" import icon %}
 {% block title %}{{ tr('辦公文件編輯器') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<h1>{{ icon('office-edit', size=22) }} {{ tr('辦公文件編輯器') }}</h1>
 <p class="muted">{{ tr('在瀏覽器裡直接開工作區的文書檔、試算表、簡報（DOCX / XLSX / PPTX / ODT / ODS / ODP，以及舊版的 DOC / XLS / PPT）來檢視與編輯，存檔就回到工作區。編輯畫面由網頁 Office 伺服器提供。') }}</p>
 
 {% if not ready %}

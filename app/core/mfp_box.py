@@ -1,22 +1,22 @@
 """事務機掃描取件：FUJIFILM 機內信箱（WebDAV）—— **推測實作，尚未在實機上驗證**。
 
 使用者 2026-10-14：手上暫時沒有 FUJIFILM 實機，「用推測方式撰寫」；取件預設存成 PDF，也可以存原始格式。
-依據是原廠取件工具（Network Scanner Utility 3，2.0.60）的靜態分析（內部文件 `docs-share/mfp-fetch/
-codex-handoff-20261014/`）：它用 SOAP 管理介面加 WebDAV 取信箱文件。**這裡只用 WebDAV**（SOAP 的完整呼叫
+依據是相容性研究（內部文件 `docs-share/mfp-fetch/codex-handoff-20261014/`）：
+設備用 SOAP 管理介面加 WebDAV 提供信箱文件。**這裡只用 WebDAV**（SOAP 的完整呼叫
 格式沒有查出來，不猜）。
 
 ## 推測的部分（實機驗證時逐條核對；協定紀錄會記下每一步，方便對照）
 
-1. 信箱路徑 `/dav/box-<編號>`（原廠程式裡的字串 `dav/box-%u`：編號不補零）。設備回的 href 若補了零
+1. 信箱路徑 `/dav/box-<編號>`（研究查到的格式 `dav/box-%u`：編號不補零）。設備回的 href 若補了零
    （`box-001`），之後就照設備的寫法。
 2. 列文件：`PROPFIND`、`Depth: 1`、`allprop`。子項目的 href 是 `<信箱>/<文件編號>`（資料夾）或
-   `<信箱>/<文件編號>.<副檔名>`（整份檔案）。屬性名稱照原廠程式裡看得到的（`Pages`、`Compression`、
+   `<信箱>/<文件編號>.<副檔名>`（整份檔案）。屬性名稱照研究查到的（`Pages`、`Compression`、
    `deleteAfterGet`…），命名空間限 `DAV:` 與 FUJIFILM / FUJI XEROX 的六個。
 3. 認證：先不帶帳密送一次，看 `WWW-Authenticate` 的 realm：
-   * `box-…` → 帳號 `box`、密碼是信箱密碼（原廠程式的一個分支）
+   * `box-…` → 帳號 `box`、密碼是信箱密碼（其中一種認證分支）
    * `user-…`、`admin…` → 設備的使用者帳號與密碼
    * `<信箱>:<認證類型…>@<設備>`（v1.17.0，客戶實機的密碼信箱回 `96:00030040@…`）：冒號與 `@` 之間每四個字元
-     是一個十六進位的認證類型。依原廠工具 2.0.60 的流程，類型**剛好是 `0003`＋`0040`** 時走信箱密碼分支
+     是一個十六進位的認證類型。依相容性研究，類型**剛好是 `0003`＋`0040`** 時走信箱密碼分支
      （帳號 `box`、密碼是信箱密碼；realm 裡的信箱編號、類型、設備都不放進帳密）。其他類型組合還沒有對應，
      一律不猜；realm 的信箱編號跟選的信箱不同也停；連線目標照既有設定，不用 realm 裡的設備文字。
    * 其他 → 不猜，回「不支援的認證方式」，realm 記在協定紀錄裡
@@ -79,7 +79,7 @@ DOC_TIMEOUT = 15 * 60.0
 MAX_TRACE = 80
 
 NS_DAV = "DAV:"
-#: 原廠程式裡看得到的命名空間（新品牌 FUJIFILM、舊品牌 FUJI XEROX）。只收這些 + `DAV:` 的屬性。
+#: 研究查到的命名空間（新品牌 FUJIFILM、舊品牌 FUJI XEROX）。只收這些 + `DAV:` 的屬性。
 VENDOR_NS = frozenset({
     "http://www.fujifilm.com/fb/2021/04/ssm/storageService",
     "http://www.fujifilm.com/fb/2021/04/boxAccess",
@@ -205,7 +205,7 @@ def parse_challenges(values: list[str]) -> list[dict]:
 
 
 _RE_TYPED_REALM = re.compile(r"^(\d{1,4}):((?:[0-9A-Fa-f]{4}){1,8})@(.{1,255})$")
-#: 已經對應過的認證類型組合 → 帳密怎麼送。依原廠工具 2.0.60 的流程（使用者 2026-10-19 請人分析）：
+#: 已經對應過的認證類型組合 → 帳密怎麼送。依相容性研究（2026-10-19）：
 #: `0003`＋`0040` 是信箱密碼分支（帳號 `box`）。**只認這一組**：其他組合沒有對應，不可以一律當信箱密碼。
 _TYPED_REALM_MODES: dict[frozenset, str] = {frozenset({0x0003, 0x0040}): "box"}
 
@@ -330,7 +330,7 @@ def choose_auth(challenges: list[dict], creds: Creds, box: Optional[int] = None)
         if not creds.box_password:
             raise BoxError("AUTH_REQUIRED_BOX", {"realm": realm[:80], "realm_types": _types_text(realm)})
         if typed and not creds.box_password.isascii():
-            # 原廠工具對非 ASCII 密碼用什麼編碼沒有確認過；送錯一次也算一次失敗，所以不送
+            # 設備對非 ASCII 密碼用什麼編碼沒有確認過；送錯一次也算一次失敗，所以不送
             raise BoxError("AUTH_PASSWORD_ENCODING_UNCONFIRMED", {"realm_types": _types_text(realm)})
         return _Auth(c, "box", creds.box_password)
     if kind == "user":
@@ -773,7 +773,7 @@ def _status_error(r: dict) -> BoxError:
 
 
 class _FujiDav(_Dav):
-    """NSU3 compatibility request profiles for this vendor."""
+    """Compatibility request profiles for this vendor."""
     profile = "modern"
     stage = "probe"
     #: 「取件並刪除」才可能送 DELETE（`delete_doc` 一次放行一個路徑）

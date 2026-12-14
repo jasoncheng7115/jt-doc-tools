@@ -6,6 +6,7 @@
 .mf-beta-note { display:flex; gap:10px; align-items:flex-start; padding:10px 14px; margin:0 0 16px;
   background:#fffbeb; border:1px solid #fde68a; border-radius:8px; color:#92400e; font-size:13.5px; line-height:1.6; }
 .mf-beta-note .ic { flex:0 0 auto; margin-top:3px; }
+.mf-tm { margin-top: 18px; font-size: 12px; }
 /* 「?」說明：按下才出現的本站說明框（樣式比照系統狀態頁的說明），不用瀏覽器原生的 title */
 .mf-help { position:relative; display:inline-block; vertical-align:-2px; margin:0 3px 0 2px; }
 .mf-help-btn { display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; padding:0;
@@ -572,7 +573,7 @@
   </div>
   <div class="mf-beta-note" id="mfShareNoteManual">{{ icon('info', size=16) }}<span>{{ tr('實驗功能：依原廠手冊公開的方式寫成，還沒在實機上驗證過。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的檔案。') }}</span></div>
   <div class="mf-beta-note mf-verified-note" id="mfShareNoteVerified" hidden>{{ icon('check', size=16) }}<span>{{ tr('這個型號已在實機上驗證過取件。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的文件。') }}</span></div>
-  <div class="mf-beta-note" id="mfShareNoteDirect" hidden>{{ icon('info', size=16) }}<span>{{ tr('實驗功能：依原廠工具的分析寫成，不是原廠公開的介面，還沒在實機上驗證過。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的文件。') }}</span></div>
+  <div class="mf-beta-note" id="mfShareNoteDirect" hidden>{{ icon('info', size=16) }}<span>{{ tr('實驗功能：相容性實作，不是原廠公開的介面，還沒在實機上驗證過。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的文件。') }}</span></div>
   <form id="mfShareForm" class="mf-box-form" autocomplete="off">
     <div id="mfShareRouteWrap" hidden>
       <label for="mfShareRoute">{{ tr('連線方式') }}</label>
@@ -669,6 +670,9 @@
     </tbody>
   </table>
 </dialog>
+
+{# 商標聲明：廠牌名稱只用來說明相容性（使用者 2026-12-14 同意加） #}
+<p class="muted mf-tm">{{ tr('各廠牌名稱與商標屬各自的公司所有，僅用於說明相容性；本工具的取件與掃描是獨立的相容性實作，不是原廠提供，也未經原廠認可。') }}</p>
 
 <script src="/static/js/custom_select.js"></script>
 <script nonce="{{ request.state.csp_nonce }}">

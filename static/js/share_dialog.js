@@ -97,10 +97,18 @@
     exp.max = _ymd(new Date(now.getTime() + WSS.maxDays * 86400000));
     exp.value = d.share && d.share.expires_at ? _ymd(new Date(d.share.expires_at * 1000)) : _ymd(new Date(now.getTime() + 7 * 86400000));
     document.getElementById('wssExpHint').textContent = tr('最長 {0} 天').replace('{0}', WSS.maxDays);
+    wssShowPermanent();
     wssRenderMembers();
     wssShowLink();
     document.getElementById('wssDlg').hidden = false;
     document.getElementById('wssSearch').focus();
+  }
+  // 管理員設的長期分享：不顯示到期日（不會到期），擁有者照樣可以改對象或撤銷
+  function wssShowPermanent() {
+    const perm = !!(WSS.share && WSS.share.active && WSS.share.permanent);
+    document.getElementById('wssExp').hidden = perm;
+    document.getElementById('wssExpHint').hidden = perm;
+    document.getElementById('wssPerm').hidden = !perm;
   }
   function wssClose() { document.getElementById('wssDlg').hidden = true; }
   function wssExpiresAt() {
@@ -139,6 +147,7 @@
       if (!r.ok) return alert(await window.friendlyServerError(r, tr('儲存分享失敗')));
       WSS.share = (await r.json()).share;
       wssShowLink();
+      wssShowPermanent();
       if (window.showToast) window.showToast(WSS.members.length ? tr('已儲存分享，對方會收到通知') : tr('已撤銷分享'), 'ok');
       if (WSS.onChange) WSS.onChange(WSS.share);
     } finally { btn.disabled = false; }

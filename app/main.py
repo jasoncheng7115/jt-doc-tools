@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.70"
+VERSION = "1.17.71"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -721,7 +721,7 @@ templates.env.globals["nav_settings"] = [
      "url": "/admin/log-forward", "requires_auth": True,
      "keywords": "syslog cef gelf forward log siem splunk graylog 轉發"},
     {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL / NCODS），在瀏覽器裡編輯工作區的文件",
-     "url": "/admin/office-editor", "beta": True,
+     "url": "/admin/office-editor",
      "keywords": "office editor online wopi collabora cool code oxool web office server 辦公文件編輯器 網頁 office 線上編輯 伺服器 文件編輯"},
     {"icon": "sparkles", "name": "MCP（AI 連接）", "description": "讓 Claude、Codex、OpenCode 呼叫本站工具",
      "url": "/admin/mcp",
@@ -739,7 +739,7 @@ templates.env.globals["nav_settings"] = [
      "url": "/admin/workspace",
      "keywords": "workspace quota storage user files save load disk 工作區 容量 額度 儲存 空間 啟用 停用 保留"},
     {"icon": "share", "name": "工作區檔案分享", "description": "把工作區的檔案分享給使用者、群組或組織單位；到期上限、通知、分享中的清單",
-     "url": "/admin/workspace-share", "requires_auth": True, "beta": True,
+     "url": "/admin/workspace-share", "requires_auth": True,
      "keywords": "workspace share sharing shared with me collaborate permission expire 工作區 分享 共用 與我共用 共享 權限 到期 撤銷"},
     # History pages are admin-only and only meaningful when auth is on
     # (per spec: when auth off the pages don't appear at all).
@@ -2078,27 +2078,36 @@ async def api_update_notice_dismiss(request: Request):
 
 
 @app.get("/workspace/api/handoff-tools")
-async def api_workspace_handoff_tools(request: Request, file_id: str = ""):
-    """「我的工作區」每個檔案的「交給工具」選單（v1.17.70）：這個人能用、設定完整、收得了這個檔案格式的工具。
+async def api_workspace_handoff_tools(request: Request, file_id: str = "", file_ids: str = ""):
+    """「我的工作區」的「交給工具」選單（v1.17.70）：這個人能用、設定完整、收得了這個檔案格式的工具。
 
-    只看呼叫者自己工作區的檔（別人的 / 不存在 404）。工具清單跟側欄同一套判斷（`_nav_tool_groups_visible`：
-    權限、介面語言、外部服務設定完整度），反灰的不列；格式照 `tool_inputs`（只列會接收 `?from_ws=` 的工具）。"""
+    `file_ids`（逗號分隔，最多 50 個；v1.17.71「批次交給工具」）：每個檔的格式都收得了、而且上傳框收多個檔
+    （`tool_inputs.MULTI`）的工具才列。只看呼叫者自己工作區的檔（別人的 / 不存在 404）。工具清單跟側欄同一套判斷
+    （`_nav_tool_groups_visible`：權限、介面語言、外部服務設定完整度），反灰的不列；格式照 `tool_inputs`。"""
     import re as _re
     from fastapi import HTTPException
     from .core import tool_inputs as _ti, workspace as _ws
-    if not _ws.is_enabled() or not _re.fullmatch(r"[0-9a-f]{32}", file_id or ""):
+    ids = [x for x in (file_ids or "").split(",") if x] if file_ids else [file_id]
+    if (not _ws.is_enabled() or not ids or len(ids) > 50 or len(set(ids)) != len(ids)
+            or not all(_re.fullmatch(r"[0-9a-f]{32}", x or "") for x in ids)):
         raise HTTPException(404, "not found")
-    try:
-        meta = _ws.find_for_key(_ws.user_key(request), file_id)
-    except _ws.WorkspaceError:
-        meta = None
-    if not meta:
-        raise HTTPException(404, "not found")
-    ext = (meta.get("ext") or "").lower()
+    exts: set[str] = set()
+    for fid in ids:
+        try:
+            meta = _ws.find_for_key(_ws.user_key(request), fid)
+        except _ws.WorkspaceError:
+            meta = None
+        if not meta:
+            raise HTTPException(404, "not found")
+        exts.add((meta.get("ext") or "").lower())
+    multi = len(ids) > 1
+    ext = next(iter(exts)) if len(exts) == 1 else ""
     out = []
     for g in _nav_tool_groups_visible(request):
         for t in g["tools"]:
-            if t.get("locked") or not _ti.accepts(t["id"], ext):
+            if t.get("locked") or not all(_ti.accepts(t["id"], e) for e in exts):
+                continue
+            if multi and t["id"] not in _ti.MULTI:
                 continue
             out.append({"id": t["id"], "name": t["name"], "group": g["title"], "color": t.get("color", 0),
                         "url": f"/tools/{t['id']}/"})

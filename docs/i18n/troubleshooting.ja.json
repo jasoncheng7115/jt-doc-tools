@@ -124,5 +124,6 @@
  "<b>怎麼辦</b>　用瀏覽器打得開就代表更新成功，不需要處理。\n      v1.16.11 已修，但<b>更新到 v1.16.11 的那一次仍會看到這段訊息</b>\n      （跑檢查的是更新前那一版的程式），下一次起就正常。\n      日誌實際的位置：Windows 在 <code>C:\\ProgramData\\jt-doc-tools\\Logs\\</code>\n      （<code>jtdt-svc.err.log</code> 與 <code>jtdt-svc.out.log</code>）、\n      macOS 在 <code>~/Library/Logs/</code>（<code>jt-doc-tools.err</code> 與\n      <code>jt-doc-tools.log</code>）、Linux 用 <code>journalctl -u jt-doc-tools</code>。": "<b>対処</b>　ブラウザで開ければ更新は成功しています。対応は不要です。v1.16.11 で修正済みですが、<b>v1.16.11 への更新そのものではまだ一度このメッセージが出ます</b>（チェックを実行するのは更新前のバージョンのため）。次回の更新からは出ません。ログの実際の場所：Windows は <code>C:\\ProgramData\\jt-doc-tools\\Logs\\</code>（<code>jtdt-svc.err.log</code> と <code>jtdt-svc.out.log</code>）、macOS は <code>~/Library/Logs/</code>（<code>jt-doc-tools.err</code> と <code>jt-doc-tools.log</code>）、Linux は <code>journalctl -u jt-doc-tools</code>。",
  "資料保護與合規": "データ保護とコンプライアンス",
  "合規": "ISO 対応",
- "事務機掃描取件使用說明": "複合機スキャン・取り込みの使い方"
+ "事務機掃描取件使用說明": "複合機スキャン・取り込みの使い方",
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "本サイトで言及する会社名・製品名・商標はそれぞれの所有者に帰属し、互換性の説明のためにのみ使用しています。本プロジェクトはこれらの企業と提携・後援・承認の関係にありません。"
 }

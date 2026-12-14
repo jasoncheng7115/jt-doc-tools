@@ -1,7 +1,8 @@
 """設定 → 名片簿：共用名片簿（名稱、保留期限、成員與角色）與個人名片簿的保留上限。
 
-掛在管理員的 router 底下（整個 router 已經要求管理員）。**管理員只管名片簿本身，看不到裡面的人**
-（要看就把自己加進成員）。每個動作都有 API、都記稽核。資料與規則在 `app/tools/business_card_reader/books.py`。
+掛在管理員的 router 底下（整個 router 已經要求管理員）。**管理員只管名片簿本身，看不到裡面的人**。
+v1.17.71 起使用者可以自己建立共用名片簿（建立者是管理人）；**有管理人的名片簿管理員只看得到名稱、聯絡人數、
+管理人，不能改成員、名稱與保留期限**（409 `MANAGED`），只能刪除整本（會通知管理人）。每個動作都有 API、都記稽核。資料與規則在 `app/tools/business_card_reader/books.py`。
 """
 from __future__ import annotations
 
@@ -26,13 +27,19 @@ def _state() -> dict:
     for b in books.admin_list():
         d = {k: b[k] for k in ("id", "kind", "name", "keep_days", "people", "created_at", "updated_at")}
         if b["kind"] == "shared":
-            d["members"] = [{**m, **{k: v for k, v in _describe([m], users, groups)[0].items() if k in ("name", "exists")}}
-                            for m in b["members"]]
+            described = [{**m, **{k: v for k, v in _describe([m], users, groups)[0].items() if k in ("name", "exists")}}
+                         for m in b["members"]]
+            d["managed"] = books.has_active_manager(b["id"])
+            d["managers"] = [m for m in described if m["role"] == "manage"]
+            d["member_count"] = len(described)
+            # 有管理人的：成員由管理人管，管理員只看得到管理人是誰與人數
+            d["members"] = [] if d["managed"] else described
         items.append(d)
     shared = [i for i in items if i["kind"] == "shared"]
     personal = [i for i in items if i["kind"] == "personal"]
     from ..tools.business_card_reader import ai
     return {"ok": True, "auth_enabled": auth_settings.is_enabled(), "personal_max_days": books.personal_max_days(),
+            "users_can_create": books.users_can_create(),
             "ai": ai.info(),
             "shared": shared, "personal": {"books": len(personal), "people": sum(i["people"] for i in personal)}}
 
@@ -51,6 +58,8 @@ def _run(fn):
     from ..tools.business_card_reader import books, store
     try:
         return fn()
+    except books.Managed:
+        raise HTTPException(409, "這本名片簿由管理人管理，管理員不能修改成員、名稱與保留期限")
     except books.BookError as e:
         raise HTTPException(400, str(e))
     except store.NotFound:
@@ -72,9 +81,16 @@ def register(router, templates) -> None:
     async def business_cards_settings(request: Request):
         body = await _body(request)
         before = books.personal_max_days()
-        _run(lambda: books.set_personal_max_days(body.get("personal_max_days")))
+        before_create = books.users_can_create()
+        if "personal_max_days" in body:
+            _run(lambda: books.set_personal_max_days(body.get("personal_max_days")))
+        if "users_can_create" in body:
+            if not isinstance(body["users_can_create"], bool):
+                raise HTTPException(400, "users_can_create 要是 true / false")
+            books.set_users_can_create(body["users_can_create"])
         _audit(request, "business_card_admin_settings", "business-cards",
-               {"personal_max_days": [before, books.personal_max_days()]})
+               {"personal_max_days": [before, books.personal_max_days()],
+                "users_can_create": [before_create, books.users_can_create()]})
         return JSONResponse(_state(), headers=NO_STORE)
 
     @router.put("/business-cards/api/ai")
@@ -103,7 +119,7 @@ def register(router, templates) -> None:
     @router.put("/business-cards/api/books/{book_id}")
     async def business_cards_update(request: Request, book_id: str):
         body = await _body(request)
-        b = _run(lambda: books.update_shared(book_id, body.get("name"), body.get("keep_days")))
+        b = _run(lambda: books.update_shared(book_id, body.get("name"), body.get("keep_days"), by_admin=True))
         _audit(request, "business_card_admin_book", b["name"], {"action": "update", "book": book_id,
                                                                  "keep_days": b["keep_days"]})
         return JSONResponse(_state(), headers=NO_STORE)
@@ -114,7 +130,7 @@ def register(router, templates) -> None:
         members = body.get("members")
         if not isinstance(members, list):
             raise HTTPException(400, "members 要是陣列")
-        out = _run(lambda: books.set_members(book_id, members))
+        out = _run(lambda: books.set_members(book_id, members, by_admin=True))
         _audit(request, "business_card_admin_members", book_id, {"members": len(out),
                                                                   "edit": sum(1 for m in out if m["role"] == "edit")})
         return JSONResponse(_state(), headers=NO_STORE)
@@ -126,6 +142,13 @@ def register(router, templates) -> None:
         b = _run(lambda: books._shared(book_id))
         if body.get("confirm") != b["name"]:
             raise HTTPException(400, "請輸入名片簿的名稱確認刪除")
+        managers = [m for m in books.get_members(book_id) if m["role"] == "manage" and m["type"] == "user"]
         n = _run(lambda: books.delete_book(book_id))
-        _audit(request, "business_card_admin_book", b["name"], {"action": "delete", "book": book_id, "people": n})
+        _audit(request, "business_card_admin_book", b["name"], {"action": "delete", "book": book_id, "people": n,
+                                                                 "managers_notified": len(managers)})
+        if managers:
+            from ..core import sessions
+            from ..tools.business_card_reader import notify
+            notify.book_deleted_by_admin(b["name"], [int(m["key"]) for m in managers],
+                                         sessions.user_label(getattr(request.state, "user", None)) or "")
         return JSONResponse(_state(), headers=NO_STORE)

@@ -52,7 +52,11 @@
     </table>
   </div>
   <p class="muted bca-small" id="bcaEmpty" hidden>{{ tr('還沒有共用名片簿。') }}</p>
-  <p class="muted bca-small">{{ tr('「聯絡人數」是這本名片簿裡存了幾位聯絡人，不是成員數。管理員在這裡只看得到名稱、數量與成員，看不到名片內容；要查詢或編修，請把自己加進成員。') }}</p>
+  <div class="bca-row">
+    <label class="bca-check"><input type="checkbox" id="bcaUserCreate"> {{ tr('允許使用者在名片辨識裡自己建立共用名片簿（建立者就是管理人）') }}</label>
+  </div>
+  <p class="muted bca-small">{{ tr('「聯絡人數」是這本名片簿裡存了幾位聯絡人，不是成員數。管理員看不到名片內容。') }}
+    {{ tr('使用者自己建立、或已經指定管理人的名片簿，成員、名稱與保留期限都由管理人管理，管理員只看得到名稱、聯絡人數與管理人，只能刪除整本（會通知管理人）。沒有管理人的，管理員可以在「編輯」裡把成員設成「管理人」交出去。') }}</p>
 </div>
 
 <div class="bca-dialog" id="bcaDlg" hidden role="dialog" aria-modal="true" aria-labelledby="bcaDlgT">
@@ -70,6 +74,7 @@
         <select class="field jt-select" id="bcaRole" aria-label="{{ tr('加入時的權限') }}">
           <option value="view">{{ tr('可查詢') }}</option>
           <option value="edit">{{ tr('可編修') }}</option>
+          <option value="manage">{{ tr('管理人') }}</option>
         </select>
       </div>
       <div class="bca-pick" id="bcaPick"></div>
@@ -123,6 +128,8 @@
 .bca-tag { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 8px; margin: 0 4px 4px 0;
   background: var(--primary-soft, #eff6ff); color: var(--primary, #1d4ed8); }
 .bca-tag.edit { background: #ecfdf5; color: #047857; }
+.bca-tag.manage { background: #ede9fe; color: #5b21b6; font-weight: 600; }
+.bca-managed { display: block; font-size: 12px; margin-top: 2px; }
 .bca-tag.gone { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
 .bca-dialog { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center;
   justify-content: center; z-index: 1000; padding: 16px; }
@@ -185,17 +192,26 @@
   function render() {
     $('bcaAuth').hidden = state.auth_enabled;
     $('bcaMax').value = state.personal_max_days;
+    $('bcaUserCreate').checked = !!state.users_can_create;
     $('bcaPersonalStats').textContent = tr('{0} 本個人名片簿，共 {1} 位聯絡人（只有名片簿的擁有者看得到內容，管理員看不到）。').replace('{0}', state.personal.books).replace('{1}', state.personal.people);
     $('bcaEmpty').hidden = state.shared.length > 0;
     $('bcaBooks').replaceChildren(...state.shared.map(b => {
       const tr_ = el('tr');
       tr_.append(el('td', null, b.name), el('td', null, keepText(b.keep_days)), el('td', null, String(b.people)));
       const mt = el('td');
-      if (!b.members.length) mt.append(el('span', 'muted', tr('沒有成員')));
-      b.members.forEach(m => mt.append(el('span', 'bca-tag' + (m.role === 'edit' ? ' edit' : '') + (m.exists ? '' : ' gone'),
-        (m.name || m.key) + '・' + (m.role === 'edit' ? tr('可編修') : tr('可查詢')))));
+      const ROLE = { view: tr('可查詢'), edit: tr('可編修'), manage: tr('管理人') };
+      if (b.managed) {
+        // 使用者自己管理的名片簿：管理員只看得到管理人是誰與成員數，改不了
+        b.managers.forEach(m => mt.append(el('span', 'bca-tag manage' + (m.exists ? '' : ' gone'), (m.name || m.key) + '・' + ROLE.manage)));
+        mt.append(el('span', 'muted bca-managed', tr('由管理人管理成員（共 {0} 個）').replace('{0}', b.member_count)));
+      } else {
+        if (!b.members.length) mt.append(el('span', 'muted', tr('沒有成員')));
+        b.members.forEach(m => mt.append(el('span', 'bca-tag' + (m.role === 'edit' ? ' edit' : m.role === 'manage' ? ' manage' : '') + (m.exists ? '' : ' gone'),
+          (m.name || m.key) + '・' + (ROLE[m.role] || ROLE.view))));
+      }
       const at = el('td', 'acts');
       const eb = el('button', 'btn btn-small'); eb.type = 'button'; eb.append(iconOf('edit'), el('span', null, tr('編輯')));
+      eb.hidden = !!b.managed;
       eb.addEventListener('click', () => openDlg(b));
       const db = el('button', 'btn btn-small btn-danger-soft'); db.type = 'button'; db.append(iconOf('trash'), el('span', null, tr('刪除')));
       db.addEventListener('click', () => removeBook(b));
@@ -246,7 +262,7 @@
       li.title = m.type === 'ou' ? m.key : '';
       li.append(el('span', 'muted', typeText(m.type)), el('span', 'nm', nameOf(m)));
       const sel = el('select', 'field jt-select');
-      [['view', tr('可查詢')], ['edit', tr('可編修')]].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sel.append(o); });
+      [['view', tr('可查詢')], ['edit', tr('可編修')], ['manage', tr('管理人')]].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sel.append(o); });
       sel.value = m.role; sel.addEventListener('change', () => { m.role = sel.value; });
       const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', tr('移除')); x.append(iconOf('x'));
       x.addEventListener('click', () => { members.splice(i, 1); renderMembers(); renderPick(); });
@@ -339,11 +355,16 @@
     } catch (e) { showAlert(e.message); }
   });
   async function removeBook(b) {
-    const name = await showPrompt(tr('刪除「{0}」會一併刪除裡面 {1} 個人的資料、歷史名片與互動紀錄，無法復原。請輸入名片簿名稱確認：').replace('{0}', b.name).replace('{1}', b.people),
+    const name = await showPrompt(tr('刪除「{0}」會一併刪除裡面 {1} 個人的資料、歷史名片與互動紀錄，無法復原。請輸入名片簿名稱確認：').replace('{0}', b.name).replace('{1}', b.people)
+                                  + (b.managed ? '\n' + tr('這本由管理人管理，刪除後會通知管理人。') : ''),
                                   { title: tr('刪除共用名片簿'), okText: tr('刪除') });
     if (name == null) return;
     try { state = await api('DELETE', '/books/' + b.id, { confirm: name }); render(); } catch (e) { showAlert(e.message); }
   }
+  $('bcaUserCreate').addEventListener('change', async (e) => {
+    try { state = await api('PUT', '/settings', { users_can_create: e.target.checked }); render(); showToast && showToast(tr('已儲存'), 'ok'); }
+    catch (err) { showAlert(err.message); e.target.checked = !e.target.checked; }
+  });
   if (window.enhanceJtSelects) window.enhanceJtSelects(document);
   load().catch(e => showAlert(e.message));
 })();

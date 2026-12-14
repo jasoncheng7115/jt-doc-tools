@@ -71,3 +71,25 @@ def _send(owner: str, done: int, failed: int, elapsed: float, origin: str) -> No
     failed_ch = {c: e for c, e in results.items() if e}
     if failed_ch:
         log.warning("名片辨識完成通知部分失敗：%s", ",".join(failed_ch))
+
+
+def book_deleted_by_admin(name: str, manager_uids: list, by: str) -> None:
+    """管理員刪了使用者自己管理的共用名片簿：通知管理人（背景執行緒，送不出去只記錄）。"""
+    import threading
+
+    def run():
+        from ...core import notify_channels, notify_settings, workspace
+        cfg = notify_settings.get()
+        if not cfg.get("enabled"):
+            return
+        subject = "共用名片簿已被系統管理員刪除"
+        text = f"你管理的共用名片簿「{name}」已被系統管理員（{by or '管理員'}）刪除，裡面的聯絡人與名片圖一併刪除。"
+        for uid in manager_uids:
+            try:
+                key = workspace.key_for_user_id(int(uid))
+                channels, merged = notify_settings.resolve_for_user(key)
+                if channels:
+                    notify_channels.broadcast(merged, channels, subject, text, "", {})
+            except Exception as e:  # noqa: BLE001
+                log.warning("名片簿刪除通知失敗：%s", e.__class__.__name__)
+    threading.Thread(target=run, name="bc-book-deleted-notify", daemon=True).start()

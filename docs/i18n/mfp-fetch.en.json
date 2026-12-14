@@ -93,7 +93,7 @@
  "RICOH 文件伺服器：在「位置」切換共用資料夾與設備資料夾，有密碼的標出來。": "RICOH Document Server: switch between the shared folder and device folders under Position; password-protected ones are marked.",
  "技術細節：協定紀錄與複製協定紀錄按鈕": "Technical details: the protocol log and the Copy protocol log button",
  "各廠牌的取件方式": "Retrieval by brand",
- "「已支援」是在實機上驗證過取件的型號（FUJIFILM 同系列以 Apeos C5571 驗證）；「實驗功能」依原廠手冊或原廠工具的分析寫成，還沒在實機上驗證。": "\"Supported\" means retrieval has been verified on a real device (the FUJIFILM series models are covered by the Apeos C5571 test); \"Experimental\" was built from the vendor manuals or analysis of the vendor tools and has not been verified on a real device yet.",
+ "「已支援」是在實機上驗證過取件的型號（FUJIFILM 同系列以 Apeos C5571 驗證）；「實驗功能」依原廠手冊或相容性實作寫成，還沒在實機上驗證。": "\"Supported\" means retrieval has been verified on a real device (the FUJIFILM series models are covered by the Apeos C5571 test); \"Experimental\" was built from the vendor manuals or as a compatibility implementation and has not been verified on a real device yet.",
  "廠牌": "Brand",
  "方式": "Method",
  "在事務機上怎麼存": "How to store it on the MFP",
@@ -206,5 +206,6 @@
  "這次掃描：頁面先暫存在這裡，可以接著掃、調整順序、刪頁。": "This scan session: pages are held here while you keep scanning, reorder or delete pages.",
  "這次掃描：頁面先暫存在這裡，最後存成一份 PDF。": "This scan session: pages are held here, then saved as one PDF.",
  "選設定、開始掃描": "Choose settings and scan",
- "預覽、接著掃": "Preview and keep scanning"
+ "預覽、接著掃": "Preview and keep scanning",
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies."
 }

@@ -567,6 +567,16 @@ def _body(md: str) -> str:
     return "\n".join(hero + nav + [SEARCH_EMPTY] + secs)
 
 
+
+def _seo():
+    """介紹站每一頁的語言對照（`site_seo.py`，跟這支同一個資料夾）。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("site_seo", Path(__file__).resolve().parent / "site_seo.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def build() -> str:
     lay = LAYOUT.read_text(encoding="utf-8")
     head = lay[:lay.index('<main class="container ts-main">')]
@@ -578,8 +588,9 @@ def build() -> str:
                .replace('value="troubleshooting-en.html"', 'value="compliance-en.html"') \
                .replace('value="troubleshooting-ja.html"', 'value="compliance-ja.html"')
     foot = foot.replace("</body>", '<script src="compliance-search.js" defer></script>\n</body>', 1)
-    return (head + '<main class="cp-main">\n'
-            + _body(SRC.read_text(encoding="utf-8")) + "\n</main>\n\n" + foot)
+    return _seo().apply(head + '<main class="cp-main">\n'
+                        + _body(SRC.read_text(encoding="utf-8")) + "\n</main>\n\n" + foot,
+                        "compliance", "zh-Hant")
 
 
 if __name__ == "__main__":

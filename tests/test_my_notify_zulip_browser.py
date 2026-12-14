@@ -120,6 +120,13 @@ def test_zulip_field_is_prefilled_with_the_account_email(live):
         t.send("Network.setCookie", {"name": "jtdt_session", "value": tok, "url": base})
         _reload(t, base)
         assert _zulip_input(t) == ACCOUNT, "預設就填好帳號的信箱，不是空的"
+        # 每種管道排成同一套欄位（v1.17.71，使用者：每種通知要排整齊）：名稱後面那一欄（輸入框或說明）左緣對齊
+        # （量相對卡片左緣的距離：名稱欄固定寬，所以不管有幾種管道、名稱多長，第二欄都從同一個位置開始）
+        cols = t.js("JSON.stringify([...document.querySelectorAll('.mn-item')].map(it => "
+                    "Math.round(it.querySelector('.mn-pick').nextElementSibling.getBoundingClientRect().left"
+                    " - it.getBoundingClientRect().left)))")
+        cols = json.loads(cols)
+        assert cols and set(cols) == {145}, cols   # 邊框 1 + 內距 12 + 名稱欄 120 + 間距 12
         hint = t.js("document.querySelector('.mn-to[data-field=\"zulip_to\"]').parentElement.innerText")
         assert "預設是帳號的信箱" in hint, hint
         # 改成別的 → 存 → 重新載入是改過的

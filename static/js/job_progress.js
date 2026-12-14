@@ -73,6 +73,8 @@
       this._stop();
     }
     _stop() {
+      // 作業結束（完成 / 失敗 / 停止 / 收起）都會走到這裡：送出這個作業的按鈕這時才恢復可按
+      if (window.jtBusy) window.jtBusy.jobEnd(this);
       if (this._timer) { clearInterval(this._timer); this._timer = null; }
       if (this._elapsedTimer) { clearInterval(this._elapsedTimer); this._elapsedTimer = null; }
     }
@@ -204,6 +206,8 @@
       // 作業已經送到伺服器了 → 這時候講「可以關掉這頁」才是對的時機
       if (this.bgNote) this.bgNote.hidden = false;
       this._stop();
+      // 送出作業的按鈕（busy_guard.js 正在擋著的）等這個作業結束才恢復
+      if (window.jtBusy) window.jtBusy.jobStart(this);
       this._startElapsed();
       const tick = async () => {
         try {

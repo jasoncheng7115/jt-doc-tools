@@ -11,7 +11,6 @@ metadata = ToolMetadata(
     icon="office-edit",
     category="檔案編輯",
     requires_setup="office_editor",
-    beta=True,
 )
 
 tool = ToolModule(

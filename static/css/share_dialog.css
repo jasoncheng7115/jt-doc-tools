@@ -32,3 +32,5 @@
 .wss-acts .wss-sp { flex: 1; }
 .wss-revoke { color: #b91c1c; }
 @media (max-width: 600px) { .wss-members li { flex-wrap: wrap; } }
+.wss-perm { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #0f766e; }
+.wss-perm[hidden] { display: none; }

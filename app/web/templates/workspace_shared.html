@@ -53,7 +53,7 @@
     document.title = d.name + ' · ' + document.title.split(' · ').slice(-1)[0];
     document.getElementById('shMeta').innerHTML =
       esc(tr('分享人：')) + '<b id="shOwner">' + esc(d.owner) + '</b> · ' + esc(fmtBytes(d.size)) + '<br>' +
-      esc(tr('分享到期：')) + esc(jtTime.dt(d.expires_at));
+      (d.permanent ? esc(tr('長期分享（不會到期）')) : esc(tr('分享到期：')) + esc(jtTime.dt(d.expires_at)));
     if (window.UserCard && d.owner_info) window.UserCard.attach(document.getElementById('shOwner'), d.owner_info);
     const dl = document.getElementById('shDownload');
     if (d.coedit) { const ce = document.getElementById('shCoedit'); ce.href = '/tools/office-editor/?share=' + encodeURIComponent(SID); ce.hidden = false; }

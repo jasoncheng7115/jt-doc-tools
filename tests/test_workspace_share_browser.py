@@ -147,6 +147,13 @@ def test_owner_shares_and_recipient_opens(site):
     assert wait("document.querySelectorAll('.ws-card [data-act=share]').length === 2"), \
         ev("JSON.stringify({tabs: document.getElementById('wsTabs') && document.getElementById('wsTabs').hidden, errs: window.__errs})")
     assert ev("!document.getElementById('wsTabs').hidden")
+    # 卡片按鈕排成格線（v1.17.71，使用者：按鈕要排整齊）：每張卡片的按鈕左緣只落在三個位置、同一欄寬度一樣
+    cols = json.loads(ev("JSON.stringify([...document.querySelectorAll('.ws-card')].map(c => "
+                         "[...c.querySelectorAll('.ws-actions > *')].map(b => { const r = b.getBoundingClientRect(),"
+                         " p = c.getBoundingClientRect(); return [Math.round(r.left - p.left), Math.round(r.width)]; })))"))
+    lefts = {x for card in cols for x, _w in card}
+    widths = {w for card in cols for _x, w in card}
+    assert len(lefts) == 3 and len(widths) == 1, cols
     _click(send, ev, _card_btn("季報.pdf"))
     assert wait("!document.getElementById('wssDlg').hidden")
     assert ev("document.getElementById('wssFile').textContent") == "季報.pdf"
@@ -163,6 +170,11 @@ def test_owner_shares_and_recipient_opens(site):
     shot("ws-share-dialog-saved")
     _click(send, ev, "document.getElementById('wssCancel')")
     assert wait("document.querySelectorAll('.ws-card .ws-shared-tag').length === 1 && document.querySelector('.ws-card .ws-shared-tag').textContent.trim() === '1'")
+    # 保留期限旁說明分享中的例外；有分享的卡片寫出分享到什麼時候、預計什麼時候清除（v1.17.71）
+    assert "分享中的檔案不受此限，分享結束後再保留 1 天" in ev("document.getElementById('ws-retention').textContent")
+    until = ev("[...document.querySelectorAll('.ws-card')].map(c => (c.querySelector('.ws-share-until') || {}).textContent || '')")
+    assert sum(1 for t in until if t) == 1 and "分享到 " in "".join(until) and "清除" in "".join(until), until
+    shot("ws-cards-shared")
     assert ev("window.__errs") == []
 
     # ---- 被分享的人：與我共用 → 開啟
@@ -312,4 +324,52 @@ def test_send_a_workspace_file_to_a_tool(site):
     assert wait("document.querySelectorAll('#wshList .wsh-item').length > 0")
     tools = ev("[...document.querySelectorAll('#wshList .wsh-item')].map(b => b.dataset.tool)")
     assert "office-editor" in tools and "office-to-pdf" in tools and "pdf-compress" not in tools, tools
+    assert ev("window.__errs") == []
+
+
+def test_batch_handoff_to_a_custom_upload_tool(site):
+    """v1.17.71（使用者 2026-12-14）：選圖片時「圖片轉 PDF」要在清單上（它自己寫上傳框，原本收不到 `?from_ws=`）；
+    一次勾好幾個檔有「批次交給工具」，只列收多個檔的工具，選了就一起帶過去。"""
+    port, send, login = site
+    ev, wait, shot = _tools(send)
+    login("bob")
+    send("Page.navigate", {"url": "about:blank"})
+    send("Page.navigate", {"url": f"http://127.0.0.1:{port}/workspace"})
+    assert wait("document.readyState === 'complete' && !!document.getElementById('ws-handoff-selected')")
+    made = ev("""(async () => {
+        for (const [name, color] of [['紅.png', '#d33'], ['藍.png', '#33d']]) {
+          const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+          const g = cv.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 40, 30);
+          const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+          const fd = new FormData(); fd.append('file', new File([blob], name, {type: 'image/png'})); fd.append('name', name);
+          const r = await fetch('/workspace/save', {method: 'POST', body: fd});
+          if (!r.ok) return 'save ' + r.status;
+        }
+        return 'ok';
+    })()""")
+    assert made == "ok", made
+    send("Page.navigate", {"url": f"http://127.0.0.1:{port}/workspace"})
+    assert wait("document.querySelectorAll('.ws-card .ws-check').length === 2")
+    # 單選一張：選單上有圖片轉 PDF
+    _click(send, ev, "document.querySelector('.ws-card [data-act=handoff]')")
+    assert wait("document.querySelectorAll('#wshList .wsh-item').length > 0")
+    assert "image-to-pdf" in ev("[...document.querySelectorAll('#wshList .wsh-item')].map(b => b.dataset.tool)")
+    _click(send, ev, "document.getElementById('wshClose')")
+    # 兩張都勾：批次交給工具
+    assert ev("document.getElementById('ws-handoff-selected').disabled")
+    _click(send, ev, "document.getElementById('ws-select-all')")
+    assert wait("!document.getElementById('ws-handoff-selected').disabled "
+                "&& document.getElementById('ws-sel-count2').textContent === '2'")
+    _click(send, ev, "document.getElementById('ws-handoff-selected')")
+    assert wait("!document.getElementById('wshDlg').hidden && document.querySelectorAll('#wshList .wsh-item').length > 0")
+    tools = ev("[...document.querySelectorAll('#wshList .wsh-item')].map(b => b.dataset.tool)")
+    assert "image-to-pdf" in tools and "scan-merge" in tools, tools
+    assert "pdf-ocr" not in tools, "只收一個檔的工具不列在批次選單"
+    shot("ws-handoff-batch")
+    _click(send, ev, "document.querySelector('#wshList .wsh-item[data-tool=image-to-pdf]')")
+    assert wait("location.pathname === '/tools/image-to-pdf/' && !location.search.includes('from_ws')", 20), ev("location.href")
+    assert wait("typeof pages !== 'undefined' && pages.length === 2 && pages.every(p => !p.uploading)", 30), \
+        ev("JSON.stringify({n: typeof pages !== 'undefined' && pages.length, errs: window.__errs})")
+    names = ev("pages.map(p => p.filename).sort()")
+    assert names == sorted(["紅.png", "藍.png"]), names
     assert ev("window.__errs") == []

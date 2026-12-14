@@ -448,3 +448,67 @@ def test_the_brand_lines_are_pinned_to_one_line_each():
         i = css.index(sel + " ")
         block = css[i:css.index("}", i)]
         assert "nowrap" in block, f"{sel} 少了 white-space: nowrap"
+
+
+_SITE_LINK = re.compile(r"https://jasoncheng7115\.github\.io/jt-doc-tools/([A-Za-z0-9_-]*?)(?:\.html)?(?=[)>\s#]|$)")
+
+
+@pytest.mark.parametrize("lang", _locales())
+def test_readme_translated_version_links_to_its_own_language_pages(lang: str):
+    """README_{lang} 連到介紹站的頁面，有那個語言的版本就要連那一版（外部檢視 2026-12-14：
+    日文 README 的「紹介サイト」連到中文首頁）。英文版早就對，日文版漏了首頁與 API 兩處。"""
+    md = (GH / f"README_{lang}.md").read_text(encoding="utf-8")
+    bad = []
+    for m in _SITE_LINK.finditer(md):
+        page = m.group(1) or "index"
+        if page.endswith(f"-{lang}"):
+            continue
+        if (DOCS / f"{page}-{lang}.html").exists():
+            bad.append(m.group(0))
+    assert not bad, f"README_{lang}.md 連到中文版，但有 {lang} 版：{bad}"
+
+
+def _all_locales() -> "list[str]":
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from app.core.ui_locale import SUPPORTED
+    return list(SUPPORTED)
+
+
+def test_every_site_page_lists_all_its_language_versions():
+    """外部檢視 2026-12-14：搜尋找不到日文版介紹站。每一頁每一種語言都要有
+    canonical（指自己）＋ 每種語言一條 hreflang ＋ x-default，sitemap.xml 列出全部。
+    區塊是 `site_seo.py` 放的；compliance / mfp-fetch 的 `<head>` 是從別頁複製來的，
+    沒有整段換掉的話會帶著別頁的網址 —— 所以逐頁驗網址裡的頁名。"""
+    langs = _all_locales()
+    default = langs[0]
+    base = "https://jasoncheng7115.github.io/jt-doc-tools/"
+
+    def url(page, lang):
+        if lang == default:
+            return base if page == "index" else f"{base}{page}.html"
+        return f"{base}{page}-{lang}.html"
+
+    pages = sorted({p.stem for p in DOCS.glob("*.html")
+                    if not any(p.stem.endswith(f"-{c}") for c in langs)
+                    and (DOCS / f"{p.stem}-{langs[-1]}.html").exists()})
+    assert {"index", "api", "compliance", "troubleshooting"} <= set(pages), pages
+    sitemap = (DOCS / "sitemap.xml").read_text(encoding="utf-8")
+    bad = []
+    for page in pages:
+        for lang in langs:
+            f = DOCS / (f"{page}.html" if lang == default else f"{page}-{lang}.html")
+            head = f.read_text(encoding="utf-8").split("</head>", 1)[0]
+            if head.count("<!-- hreflang:start -->") != 1:
+                bad.append(f"{f.name}: 區塊數 {head.count('<!-- hreflang:start -->')}")
+                continue
+            if f'<link rel="canonical" href="{url(page, lang)}">' not in head:
+                bad.append(f"{f.name}: canonical 不是自己")
+            for code in langs:
+                if f'hreflang="{code}" href="{url(page, code)}"' not in head:
+                    bad.append(f"{f.name}: 少 {code}")
+            if f'hreflang="x-default" href="{url(page, default)}"' not in head:
+                bad.append(f"{f.name}: 少 x-default")
+            if f"<loc>{url(page, lang)}</loc>" not in sitemap:
+                bad.append(f"sitemap 少 {url(page, lang)}")
+    assert not bad, bad

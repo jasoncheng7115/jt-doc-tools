@@ -5,11 +5,32 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (999 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1000 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.71] - 2026-12-14
+
+### Added
+
+- **Long-term shares** in workspace file sharing: for files shared on an ongoing basis, an administrator presses "Make long-term share" in the share list under Settings → Workspace file sharing. The share does not expire and the file is not removed by the retention period until the owner or an administrator revokes it; other shares still follow the expiry limit (30 days by default). Owners changing recipients do not turn it back into an expiring share and can still revoke it; administrators can return it to a normal share (expiring the limit's number of days from then). Both actions are audited as `workspace_share_permanent`.
+- **Shared card books can be created and managed by users themselves** in the Business Card Reader: press "Create shared card book" on the card book tab and the creator becomes the manager, adding members (users, groups, organizational units) as View / Edit / Manager, changing the name and retention period, and deleting the whole book; at least one manager must remain. For books with a manager, **system administrators cannot change members, name or retention period**: under Settings → Card books they only see the name, contact count and managers and can only delete the whole book (managers are notified). Only when all manager accounts are disabled can an administrator assign new ones. Books that administrators created earlier and that have no manager are still managed by administrators, who can hand them over by setting a member to "Manager". Administrators can turn off "Allow users to create". People without access still cannot see a shared card book at all.
+- "My workspace" gets "Send selected to a tool" when several files are ticked: it lists only tools that accept every format and take several files at once, and sends the ticked files together.
+- "Send to a tool" now also lists tools with their own upload box (image to PDF, scan merge, e-invoice processing, business card reader, sentence translation, text de-identification, list processing, transit proof). Previously only tools using the shared upload component received files from the workspace, so image to PDF was missing when an image was chosen.
+
+### Changed
+
+- Processing buttons across the site (start conversion, submit, save and so on) now become unclickable as soon as their request goes out and come back when it finishes; buttons that hand off to a background job wait until the job is done, fails or is stopped. Previously only some pages did this, and double-clicking elsewhere started two conversions. One shared script, `static/js/busy_guard.js`, handles it at the request level: buttons a page already manages are left alone, lookups are not blocked, a request sent after confirming a dialog counts for the original button, and a second click on a primary button within 0.8 seconds is ignored.
+- "My workspace" file cards lay their buttons out in three equal columns, so cards with different buttons still line up.
+- Completion notifications on "My jobs": every channel (Email, Telegram, Zulip…) uses the same columns (name, address, note) and lines up; Zulip linking sits on a second line.
+- The Office editor and workspace file sharing are no longer marked Beta (tool, settings page and documentation). Both stay off by default until an administrator enables them.
+- The project site now describes workspace file sharing, co-editing and version history, with screenshots.
+- "My workspace" notes next to the retention period that files being shared are exempt and are kept N more days after sharing ends; shared file cards show until when they are shared and when they are expected to be removed (not removed while shared; the retention period restarts when sharing ends, earlier if revoked). `/workspace/api/share-counts` also returns `ends`.
+- The share dialog no longer describes the image-only view as a casual-copy deterrent.
+- MFP Scan & Fetch descriptions (tool page, README, API manual, project site) now call retrieval a compatibility implementation without describing how it was derived; the tool page, the README in all three languages and every project-site footer now carry a trademark notice: company and product names and trademarks belong to their owners and are used only to describe compatibility, and the project is not affiliated with, sponsored or endorsed by them.
+- The Japanese README now links to the Japanese project site and API page (it pointed to the Chinese home page). Every page of the project site, in every language, now lists the URLs of all its language versions (`hreflang`, `canonical`), and a `sitemap.xml` is generated, so search engines recognise the English and Japanese pages as translations.
 
 ## [1.17.70] - 2026-12-13
 

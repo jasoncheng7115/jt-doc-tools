@@ -295,6 +295,49 @@
         onPickMany: async (picks) => setFiles(await workspaceFilesAsFiles(picks)),
       });
     });
+    takeHandoff(exts, !!inputEl.multiple, setFiles);
+  }
+
+  // 「我的工作區 → 交給工具」帶過來的檔（`?from_ws=<id>[,<id>…]`，v1.17.71）：自己寫上傳框的工具
+  // （圖片轉 PDF、掃描拼合、電子發票、名片辨識…）也接收 —— 原本只有共用上傳元件收，選單上就少了這些工具
+  // （使用者 2026-12-14：選圖片時圖片轉 PDF 不在清單上）。一頁只有第一個接收者拿（`__jtHandoffClaimed`，
+  // 跟共用上傳元件同一個旗標）。網址先清掉（重新整理不再抓一次）；伺服器端 `/workspace/file/` 本來就驗歸屬。
+  function takeHandoff(exts, multiple, setFiles) {
+    if (window.__jtHandoffClaimed) return;
+    let ids;
+    try {
+      const raw = new URLSearchParams(window.location.search).get('from_ws') || '';
+      ids = raw.split(',').filter((v) => /^[A-Za-z0-9_-]{6,64}$/.test(v)).slice(0, 50);
+    } catch (_e) { return; }
+    if (!ids.length) return;
+    window.__jtHandoffClaimed = true;
+    try {
+      const u = new URL(window.location.href);
+      ['from_ws', 'from_job', 'from_name'].forEach((k) => u.searchParams.delete(k));
+      window.history.replaceState({}, '', u.toString());
+    } catch (_e) { /* 清不掉不影響功能 */ }
+    (async () => {
+      try {
+        const r = await fetch('/workspace/api/list');
+        if (!r.ok) throw new Error();
+        const byId = {};
+        ((await r.json()).files || []).forEach((f) => { byId[f.file_id] = f; });
+        let picks = ids.filter((id) => byId[id]).map((id) => ({ id, meta: byId[id] }))
+          .filter((p) => exts.includes(String(p.meta.ext || '').replace('.', '').toLowerCase()));
+        if (!multiple) picks = picks.slice(0, 1);
+        const skipped = (multiple ? ids.length : 1) - picks.length;
+        if (!picks.length) {
+          (window.showAlert || window.alert)(tr('這個工具不接受這種檔案格式，或檔案已經刪除。'));
+          return;
+        }
+        if (skipped > 0 && window.showAlert) {
+          window.showAlert(tr('有 {0} 個檔案沒帶過來（已刪除，或這個工具不收那種格式）。').replace('{0}', skipped));
+        }
+        setFiles(await workspaceFilesAsFiles(picks));
+      } catch (_e) {
+        (window.showAlert || window.alert)(tr('上一個工具的檔案取不到了（可能已刪除或過期），請重新上傳。'));
+      }
+    })();
   }
 
   // 把這個工具的產出送去**另一個工具**繼續處理。

@@ -666,5 +666,6 @@
  "<b>持續更新與備份</b>：定期更新並打開「每天自動檢查新版」；資料目錄備份到另一台主機。": "<b>Keep it updated and backed up</b>: update regularly and turn on the daily check for new versions; back up the data directory to another host.",
  "<b>登入與兩步驟驗證</b>：啟用登入並依職務限縮角色；管理員一定要開兩步驟驗證，建議所有帳號都設成必填。": "<b>Sign-in and two-step verification</b>: turn on sign-in and limit roles by job; administrators must use two-step verification, and we recommend requiring it for every account.",
  "<b>速率限制</b>：登入（<code>/login</code>、<code>/2fa-verify</code>、<code>/auth/*</code>）、上傳與送出、<code>/api/*</code>。": "<b>Rate limits</b>: sign-in (<code>/login</code>, <code>/2fa-verify</code>, <code>/auth/*</code>), uploads and submissions, <code>/api/*</code>.",
- "必須對外開放時": "If it must face the internet"
+ "必須對外開放時": "If it must face the internet",
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies."
 }

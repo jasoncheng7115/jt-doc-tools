@@ -11,6 +11,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="lang-switch.js" defer></script>
+<!-- hreflang:start -->
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<!-- hreflang:end -->
 </head>
 <body>
 
@@ -258,7 +265,7 @@
           </li>
           <li>
             <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M13 3v5h5"/><path d="M13 3l5 5"/><path d="M18 8v2"/><path d="M8 12h5"/><path d="M8 16h3"/><path d="M14 21l.8-3.2 5.4-5.4a1.6 1.6 0 0 1 2.3 2.3l-5.4 5.4z"/></svg></span>
-            <div class="fl-text"><span class="fn">Office Editor</span><span class="fd">View and edit workspace documents, spreadsheets and presentations right in the browser; saving writes back to the workspace. Needs a separately installed web Office server (Collabora Online, OxOOL or NCODS); Beta, off by default</span></div>
+            <div class="fl-text"><span class="fn">Office Editor</span><span class="fd">View and edit workspace documents, spreadsheets and presentations right in the browser; saving writes back to the workspace. Needs a separately installed web Office server (Collabora Online, OxOOL or NCODS); off by default</span></div>
           </li>
         </ul>
       </article>
@@ -464,7 +471,7 @@
     <h2 class="section-title">My workspace: store and reuse files across tools</h2>
     <p class="section-lead">Keep any PDF or PNG a tool produces on the server in one click, visible only to your account; pull it back into any tool's upload area without hunting for the file or uploading it again. Administrators can turn the feature on or off and set quotas and retention centrally.</p>
 
-    <div class="ent-grid">
+    <div class="ent-grid ent-grid-2x2">
       <div class="ent-card">
         <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
@@ -487,6 +494,14 @@
         </div>
         <h3>Administrator control</h3>
         <p>The <b>whole feature can be switched off</b> (disabling hides it completely), and administrators set a <b>per-person quota</b>, a per-file limit and a retention period, and can clear what a user is holding. With authentication off it becomes one shared workspace for the machine.</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#f0fdfa;color:#0f766e;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        </div>
+        <h3>Sharing and co-editing</h3>
+        <p>Share a file with <b>users, groups or organizational units</b> without copying it; Office files marked "Can edit" can be <b>edited together at the same time</b>, and a <b>version history</b> is kept before saves. Off by default; sign-in must be enabled first. <a href="#workspace-share">See it</a></p>
       </div>
     </div>
   </div>
@@ -988,7 +1003,7 @@
       <figure class="ss-row" id="office-editor">
         <div class="ss-text">
           <div class="ss-num">17</div>
-          <h3>Office Editor (Beta)</h3>
+          <h3>Office Editor</h3>
           <p>Open documents, spreadsheets and presentations from your workspace right in the browser to view and edit them; <b>saving writes back to the workspace</b>, with no download and re-upload. The editor comes from a separately installed web Office server: <b>Collabora Online, OxOffice Online and Nextcloud Office Document Server (NCODS)</b> are supported. Several servers can share the load by strategy, with automatic failover when one is unreachable. Administrators can see who is editing which file and force-stop a session when needed. Every read and write checks the server's signature and the access token, and users can only open their own files.</p>
           <div class="ss-tags">
             <span class="tag">DOCX / XLSX / PPTX / ODF</span>
@@ -1025,6 +1040,45 @@
             <div class="ss-img"><img src="screenshots/en/office-editor-ncods.png" alt="Editing a presentation in NCODS" loading="lazy"></div>
             <div class="ss-engine-cap">Maximized</div>
             <div class="ss-img"><img src="screenshots/en/office-editor-ncods-max.png" alt="NCODS, maximized" loading="lazy"></div>
+          </div>
+        </div>
+      </div>
+
+      <figure class="ss-row reverse" id="workspace-share">
+        <div class="ss-text">
+          <div class="ss-num">18</div>
+          <h3>Workspace file sharing and co-editing</h3>
+          <p>Files in your workspace can be <b>shared with users, groups or organizational units (OUs)</b>. The file stays in your own workspace; no copy is handed over. Each recipient gets its own <b>Can download</b> and <b>Can edit</b> settings: without download permission they can only view the content rendered as images on the web page and never get the original file; for Office files marked "Can edit" they use the <b>Office Editor to edit the same file at the same time as you</b>, and the page shows who is editing. Shares have an expiry date (30 days at most) and can be revoked at any time; recipients are notified and find the file on the "Shared with me" tab. The feature is off by default, requires sign-in, and is turned on by an administrator.</p>
+          <div class="ss-tags">
+            <span class="tag">users / groups / OUs</span>
+            <span class="tag">Can download / Can edit</span>
+            <span class="tag">View without handing over the file</span>
+            <span class="tag">Expiry and revocation</span>
+            <span class="tag">Simultaneous editing</span>
+            <span class="tag">Version history</span>
+            <span class="tag">Send to tool</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/en/workspace-coedit.png" alt="Co-editing: two accounts editing the same document at the same time in the Office Editor; the bar at the top names who is editing together, and the other person's cursor and name show in the document" loading="lazy">
+        </div>
+      </figure>
+
+      <div class="ss-engines">
+        <h4 class="ss-engines-title">Sharing, Shared with me, Version history</h4>
+        <p class="ss-engines-lede">When a file is saved from the Office Editor, the previous content is kept before the first save of each editing round; an administrator sets how many versions and for how many days, and the owner can download or restore any version. "Send to tool" on a file card takes the file straight to a tool that can process it.</p>
+        <div class="ss-engines-grid">
+          <div class="ss-engine">
+            <div class="ss-engine-name">Share file</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-share-dialog.png" alt="The Share file dialog: two recipients, one who can edit and one who can download, with the expiry date and share link below" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">Shared with me</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-shared-with-me.png" alt="The Shared with me tab: files others shared with me, who shared them, permissions and expiry; a file being edited shows who is editing it" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">Version history</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-versions.png" alt="The Version history dialog: each version's time, why it was kept, who saved it and its size, with download, restore and delete" loading="lazy"></div>
           </div>
         </div>
       </div>
@@ -1637,6 +1691,7 @@
   <div class="footer-bottom">
     <div class="container">
       © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies.</div>
       <div style="margin-top:6px;font-size:12px;opacity:.85;">Free code signing on Windows provided by <span style="white-space:nowrap"><a href="https://signpath.io" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath.io</a>,</span> certificate by <span style="white-space:nowrap"><a href="https://signpath.org" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath Foundation</a>.</span></div>
     </div>
   </div>

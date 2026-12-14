@@ -812,6 +812,12 @@ input.field:focus, select.field:focus, textarea.field:focus {
 .btn.saved-flash { background: #16a34a !important; border-color: #16a34a !important; color: #fff !important; }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* 處理中的按鈕（static/js/busy_guard.js）：0.3 秒後才出現轉圈，很快就回來的請求不會閃一下 */
+.jt-busy { cursor: progress !important; }
+.jt-busy::after { content: ''; display: inline-block; width: 11px; height: 11px; margin-left: 6px; vertical-align: -1px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: 0;
+  animation: spin .8s linear infinite, jt-busy-show 0s .3s forwards; }
+@keyframes jt-busy-show { to { opacity: 1; } }
 /* Toast container (top-right) */
 #toast-host { position: fixed; top: 16px; right: 16px; z-index: 2000; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .toast { background: #1e293b; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transform: translateX(20px); transition: opacity 0.2s, transform 0.2s; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.2); }

@@ -2,7 +2,7 @@
 {% from "components/icons.html" import icon %}
 {% block title %}{{ tr('工作區檔案分享') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('share', size=22) }} {{ tr('工作區檔案分享') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<h1>{{ icon('share', size=22) }} {{ tr('工作區檔案分享') }}</h1>
 <p class="muted">{{ tr('讓使用者把自己工作區裡的檔案分享給其他使用者、群組或組織單位（OU）。檔案仍在擁有者的工作區，不會複製給對方；對方要登入、而且在分享對象裡才打得開。') }}</p>
 
 <div class="panel">
@@ -46,7 +46,8 @@
 
 <div class="panel">
   <h2>{{ icon('share', size=18) }} {{ tr('分享中的檔案') }}<span class="wsa-n" id="wsaN"></span></h2>
-  <p class="muted wsa-small">{{ tr('管理員看得到誰分享了哪個檔名、給幾個對象，看不到檔案內容。撤銷後所有對象立刻打不開。') }}</p>
+  <p class="muted wsa-small">{{ tr('管理員看得到誰分享了哪個檔名、給幾個對象，看不到檔案內容。撤銷後所有對象立刻打不開。') }}
+    {{ tr('常態共用的檔案可以「設為長期分享」：不會到期，檔案也不會被保留期限清除，直到擁有者或管理員撤銷；其他分享照樣受到期上限管理。') }}</p>
   <p class="muted" id="wsaEmpty" hidden>{{ tr('目前沒有分享中的檔案。') }}</p>
   <div class="wsa-table-wrap"><table class="wsa-table" id="wsaTable" hidden>
     <thead><tr><th>{{ tr('擁有者') }}</th><th>{{ tr('檔名') }}</th><th>{{ tr('對象數') }}</th><th>{{ tr('分享時間') }}</th><th>{{ tr('分享到期') }}</th><th></th></tr></thead>
@@ -54,7 +55,7 @@
   </table></div>
 </div>
 
-<template id="wsaIcons"><span data-icon="trash">{{ icon('trash', size=13) }}</span></template>
+<template id="wsaIcons"><span data-icon="trash">{{ icon('trash', size=13) }}</span><span data-icon="pin">{{ icon('pin', size=13) }}</span></template>
 
 <style nonce="{{ request.state.csp_nonce }}">
 .wsa-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -73,6 +74,8 @@
 .wsa-table th { color: #6b7280; font-size: 12px; white-space: nowrap; }
 .wsa-table td.acts { text-align: right; white-space: nowrap; }
 .wsa-table .btn { display: inline-flex; align-items: center; gap: 4px; }
+.wsa-table td.acts .btn + .btn { margin-left: 6px; }
+.wsa-perm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #0f766e; background: #ccfbf1; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
 @media (max-width: 760px) { .wsa-notes { grid-template-columns: 1fr; } }
 </style>
 {% endblock %}
@@ -83,8 +86,11 @@
   const API = '/admin/workspace-share/api';
   const $ = id => document.getElementById(id);
   const trashIc = () => $('wsaIcons').content.querySelector('[data-icon="trash"]').firstElementChild.cloneNode(true);
+  const pinIc = () => $('wsaIcons').content.querySelector('[data-icon="pin"]').firstElementChild.cloneNode(true);
 
+  let MAXD = 30;
   function fill(s) {
+    MAXD = s.max_days || 30;
     $('wsaEnabled').checked = !!s.enabled;
     $('wsaMaxDays').value = s.max_days;
     $('wsaRemind').value = s.remind_days;
@@ -109,10 +115,30 @@
     tb.textContent = '';
     list.forEach(s => {
       const tr_ = document.createElement('tr');
-      [s.owner, s.name || '—', String(s.targets), jtTime.dt(s.created_at), jtTime.dt(s.expires_at)].forEach(t => {
+      [s.owner, s.name || '—', String(s.targets), jtTime.dt(s.created_at)].forEach(t => {
         const td = document.createElement('td'); td.textContent = t; tr_.appendChild(td);
       });
+      const tdExp = document.createElement('td');
+      if (s.permanent) {
+        const tag = document.createElement('span'); tag.className = 'wsa-perm'; tag.appendChild(pinIc());
+        tag.appendChild(document.createTextNode(tr('長期分享'))); tdExp.appendChild(tag);
+      } else tdExp.textContent = jtTime.dt(s.expires_at);
+      tr_.appendChild(tdExp);
       const td = document.createElement('td'); td.className = 'acts';
+      // 長期分享：常態共用的檔案不到期、不被保留期限清掉；改回一般分享＝現在起算上限天數
+      const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'btn btn-small';
+      pb.appendChild(pinIc()); pb.appendChild(document.createTextNode(s.permanent ? tr('改回一般分享') : tr('設為長期分享')));
+      pb.addEventListener('click', async () => {
+        const msg = s.permanent
+          ? tr('「{0}」改回一般分享？到期日改成從現在起算 {1} 天，分享結束後檔案照保留期限清除。').replace('{0}', s.name || s.id).replace('{1}', String(MAXD))
+          : tr('「{0}」設為長期分享？分享不會到期，檔案也不會被保留期限清除，直到擁有者或管理員撤銷。').replace('{0}', s.name || s.id);
+        if (!(await window.showConfirm(msg, { title: s.permanent ? tr('改回一般分享') : tr('設為長期分享') }))) return;
+        const rr = await fetch(API + '/shares/' + encodeURIComponent(s.id) + '/permanent', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ permanent: !s.permanent }) });
+        if (!rr.ok) return alert(await window.friendlyServerError(rr, tr('設定失敗')));
+        loadShares();
+      });
+      td.appendChild(pb);
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-small';
       b.appendChild(trashIc()); b.appendChild(document.createTextNode(tr('撤銷')));
       b.addEventListener('click', async () => {

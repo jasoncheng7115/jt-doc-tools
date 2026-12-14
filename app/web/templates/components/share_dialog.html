@@ -6,7 +6,7 @@
   <div class="wss-card">
     <h3 id="wssDlgT">{{ icon('share', size=18) }}<span>{{ tr('分享檔案') }}</span></h3>
     <div class="wss-file" id="wssFile"></div>
-    <p class="muted wss-hint">{{ tr('檔案仍在你的工作區，不會複製給對方。對方要登入、而且在分享對象裡才打得開；預設只能在網頁上檢視（轉成圖片，防君子），勾「可下載」才拿得到原檔。分享期間這個檔案不會被自動清除。') }}</p>
+    <p class="muted wss-hint">{{ tr('檔案仍在你的工作區，不會複製給對方。對方要登入、而且在分享對象裡才打得開；預設只能在網頁上檢視（轉成圖片），勾「可下載」才拿得到原檔。分享期間這個檔案不會被自動清除。') }}</p>
     <div class="wss-add">
       <input class="field" id="wssSearch" autocomplete="off" placeholder="{{ tr('搜尋使用者、群組或組織單位（按 Enter 加入第一筆）') }}">
     </div>
@@ -19,6 +19,7 @@
       <label for="wssExp">{{ tr('分享到期日') }}</label>
       <input class="field" type="date" id="wssExp">
       <span class="muted" id="wssExpHint"></span>
+      <span class="wss-perm" id="wssPerm" hidden>{{ icon('pin', size=13) }}<span>{{ tr('長期分享（管理員設定）：不會到期，檔案也不會被自動清除') }}</span></span>
     </div>
     <div class="wss-link" id="wssLinkRow" hidden>
       <input class="field" id="wssLink" readonly aria-label="{{ tr('分享連結') }}">
