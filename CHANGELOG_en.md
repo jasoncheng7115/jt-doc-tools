@@ -5,11 +5,22 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1000 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1001 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.72] - 2026-12-14
+
+### Security
+
+- Fixes based on source code scan results:
+  - When notification mail goes through an SMTP server (external SMTP account or internal relay), STARTTLS and SSL now **verify the mail server certificate by default**; for a server with a self-signed certificate, tick "Do not verify the certificate (for self-signed certificates)" under Settings → Notifications, and the settings page shows a red warning while it is ticked. **Existing mail settings are ticked automatically on upgrade**, so they keep working as before; untick it once the certificate is confirmed valid. Direct delivery (looking up MX) keeps opportunistic encryption.
+  - With encryption set to "None" and an account filled in, settings can only be saved and mail only sent after ticking "I understand the username and password will be sent in plain text"; otherwise the credentials are not sent. Existing settings of this kind are ticked automatically on upgrade, with a red warning on the settings page; internal relays without credentials are unaffected.
+  - Forms containing a password field now always submit with POST (LDAP / AD settings, new user, knowledge-base embedding service, MFP mailbox and file-share retrieval), so pressing Enter before the page script is ready never puts a password into the URL.
+  - Default values and character checks for MFP retrieval credentials were rewritten without changing behaviour.
+- The remaining scan findings were checked one by one and found to be false positives or by design (a disposition report is provided separately).
 
 ## [1.17.71] - 2026-12-14
 

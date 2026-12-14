@@ -88,6 +88,13 @@
         <label class="nt-helo">{{ tr('HELO 名稱') }}<input type="text" data-f="smtp_helo" value="{{ c.smtp_helo or '' }}" placeholder="{{ tr('（留空用主機名稱）') }}">
           <small class="nt-hint">{{ tr('有些轉送主機會依 HELO 名稱決定收不收') }}</small></label>
       </div>
+      {# v1.17.72：預設驗證郵件主機憑證；不加密又要登入時要明確同意（升級時既有設定自動勾上，行為不變） #}
+      <div class="nt-smtp-sec">
+        <label class="nt-check" id="smtpInsecureRow"><input type="checkbox" data-f="smtp_insecure_tls" {% if c.smtp_insecure_tls %}checked{% endif %}> {{ tr('不驗證憑證（自簽憑證用）') }}</label>
+        <p class="nt-danger" id="smtpInsecureWarn" hidden>{{ icon('warn', size=14) }}<span>{{ tr('目前不驗證郵件主機憑證，確認主機憑證有效後請取消勾選。') }}</span></p>
+        <label class="nt-check" id="smtpPlainRow"><input type="checkbox" data-f="smtp_allow_plain_auth" {% if c.smtp_allow_plain_auth %}checked{% endif %}> {{ tr('我了解帳密會以明文傳送') }}</label>
+        <p class="nt-danger" id="smtpPlainWarn" hidden>{{ icon('warn', size=14) }}<span>{{ tr('加密方式是「不加密」：帳號密碼會以明文經過網路，只適合完全隔離的內網；建議改用 STARTTLS 或 SSL。') }}</span></p>
+      </div>
       <div class="nt-test"><input type="email" class="nt-test-to" placeholder="{{ tr('測試收件信箱') }}"><button class="btn btn-small nt-test-btn" type="button">{{ icon('play', size=14) }} {{ tr('傳送測試') }}</button><span class="nt-test-res"></span></div>
       <small class="nt-test-note">{{ tr('測試信跟作業完成時寄出的通知是同一個版面（內容是範例），可以直接看它在讀信軟體裡的樣子。') }}</small>
 
@@ -162,6 +169,10 @@
 .nt-help { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
 .nt-chk { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; font-size: 13.5px; color: #475569; cursor: pointer; }
 .nt-note { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.6; }
+.nt-smtp-sec { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.nt-smtp-sec .nt-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #334155; }
+.nt-danger { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #b91c1c; font-size: 12.5px; font-weight: 600; }
+.nt-danger svg { flex: none; margin-top: 2px; }
 .nt-note svg { flex: none; margin-top: 2px; }
 .nt-ch { border: 1px solid #e5e7eb; border-radius: 9px; margin-bottom: 10px; background: #fff; }
 .nt-ch > summary { display: flex; align-items: center; gap: 9px; padding: 11px 14px; cursor: pointer; list-style: none; }
@@ -211,8 +222,8 @@
       box.querySelectorAll('[data-f]').forEach((el) => {
         // 密碼欄顯示的是遮罩 —— 使用者沒動過就送回哨符，伺服器會沿用原值。
         // 直接把遮罩字串存回去會把憑證洗掉（症狀是「只改了別的欄位，通知就全停了」）。
-        c[el.dataset.f] = (el.type === 'password' && !el.dataset.touched)
-          ? KEPT : el.value;
+        c[el.dataset.f] = el.type === 'checkbox' ? el.checked
+          : (el.type === 'password' && !el.dataset.touched) ? KEPT : el.value;
       });
       channels[ch] = c;
     });
@@ -337,6 +348,7 @@
     show('smtp_password', mode === 'auth');
     show('smtp_helo', mode !== 'auth');
     if (help) help.textContent = HELP[mode] || '';
+    syncSec();
     // 換模式時把預設埠帶成慣例值。
     //
     // ⚠ **載入時絕對不可以動它。** 原本這裡是「`touched` 沒設過就覆寫」，
@@ -351,6 +363,25 @@
       if (CONVENTIONAL.has(cur)) portEl.value = CONVENTION[mode] || 25;
     }
   }
+  // 不驗證憑證：外部帳號與內部轉送才有（直接投遞是機會性 TLS）；勾著就紅字提醒。
+  // 明文帳密同意：外部帳號、加密選「不加密」時才出現；勾著也紅字提醒。
+  function syncSec() {
+    const root = sel.closest('.nt-body') || document;
+    const mode = sel.value;
+    const tlsEl = root.querySelector('[data-f="smtp_tls"]');
+    const insecure = root.querySelector('[data-f="smtp_insecure_tls"]');
+    const plain = root.querySelector('[data-f="smtp_allow_plain_auth"]');
+    const tls = tlsEl ? tlsEl.value : 'starttls';
+    const needPlain = mode === 'auth' && tls === 'none';
+    document.getElementById('smtpInsecureRow').hidden = mode === 'direct';
+    document.getElementById('smtpInsecureWarn').hidden = mode === 'direct' || !(insecure && insecure.checked);
+    document.getElementById('smtpPlainRow').hidden = !needPlain;
+    document.getElementById('smtpPlainWarn').hidden = !needPlain || !(plain && plain.checked);
+  }
+  ['smtp_tls', 'smtp_insecure_tls', 'smtp_allow_plain_auth'].forEach((f) => {
+    const el = (sel.closest('.nt-body') || document).querySelector('[data-f="' + f + '"]');
+    if (el) el.addEventListener('change', syncSec);
+  });
   sel.addEventListener('change', () => apply(false));
   apply(true);
 })();

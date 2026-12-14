@@ -2048,7 +2048,10 @@ def build_auth_router(templates) -> APIRouter:
     async def notify_save(request: Request):
         from ..core import notify_settings as _ns
         body = await request.json()
-        cfg = _ns.save(body)
+        try:
+            cfg = _ns.save(body)
+        except _ns.NotifySettingsError as e:
+            raise HTTPException(400, str(e))
         # 稽核只記「改了哪些管道」，**不記憑證內容**
         audit_db.log_event(
             "settings_change", username=_actor(request), ip=_client_ip(request),

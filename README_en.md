@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.71
+# Jason Tools Document Toolbox v1.17.72
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -239,7 +239,7 @@ Administrators also get these under “Settings → background jobs and concurre
 When a job ends (successfully or not) you are told. The message contains **only the tool name, file name and status; never the file contents**.
 
 - **In-app**; the sidebar's notification button shows the unread count and recently finished jobs; it works with authentication off too.
-- **Email**: an HTML notice carrying the site logo and the tool's icon (images are embedded, so no outbound connection is needed), with a plain-text alternative. The address comes from the account's email field; LDAP / AD / SSO accounts sync it from the source automatically (the attribute is configurable, for example `mail` / `mailPrimaryAddress`), and local accounts can edit it in the account card.
+- **Email**: an HTML notice carrying the site logo and the tool's icon (images are embedded, so no outbound connection is needed), with a plain-text alternative. The address comes from the account's email field; LDAP / AD / SSO accounts sync it from the source automatically (the attribute is configurable, for example `mail` / `mailPrimaryAddress`), and local accounts can edit it in the account card. When sending through an SMTP server, the server certificate is verified by default (tick "Do not verify the certificate" for self-signed certificates; existing mail settings are ticked automatically on upgrade, so behaviour does not change); with encryption set to "None", the username and password are only sent after ticking "I understand the username and password will be sent in plain text".
 - **Chat and webhooks**: Telegram, Slack, Microsoft Teams, Discord, Zulip, Nextcloud Talk, LINE and a generic webhook. **These channels are currently marked as in development**: the payload format has unit tests but has not been verified end to end against the real services; only email has actually been sent and confirmed received.
 - **Each person chooses**; users pick which channels they want; administrators fill in the connection settings (SMTP, bot tokens and so on).
 

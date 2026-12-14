@@ -521,7 +521,7 @@
     <button type="button" class="btn btn-secondary btn-small" id="mfBoxClose">{{ icon('close', size=14) }} <span>{{ tr('收合') }}</span></button>
   </div>
   <div class="mf-beta-note">{{ icon('info', size=16) }}<span>{{ tr('已在 Apeos C5571 實機驗證：列出文件、有密碼的信箱、取件、取件並刪除。「取件」只讀取，不改動事務機。') }}</span></div>
-  <form id="mfBoxForm" class="mf-box-form" autocomplete="off">
+  <form id="mfBoxForm" class="mf-box-form" method="post" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
     <div id="mfBoxTargetWrap" hidden>
       <label for="mfBoxTarget">{{ tr('連線方式') }}</label>
       <select id="mfBoxTarget" class="jt-select"></select>
@@ -574,7 +574,7 @@
   <div class="mf-beta-note" id="mfShareNoteManual">{{ icon('info', size=16) }}<span>{{ tr('實驗功能：依原廠手冊公開的方式寫成，還沒在實機上驗證過。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的檔案。') }}</span></div>
   <div class="mf-beta-note mf-verified-note" id="mfShareNoteVerified" hidden>{{ icon('check', size=16) }}<span>{{ tr('這個型號已在實機上驗證過取件。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的文件。') }}</span></div>
   <div class="mf-beta-note" id="mfShareNoteDirect" hidden>{{ icon('info', size=16) }}<span>{{ tr('實驗功能：相容性實作，不是原廠公開的介面，還沒在實機上驗證過。只會讀取（列出、下載），不會刪除、改名或寫入事務機上的文件。') }}</span></div>
-  <form id="mfShareForm" class="mf-box-form" autocomplete="off">
+  <form id="mfShareForm" class="mf-box-form" method="post" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
     <div id="mfShareRouteWrap" hidden>
       <label for="mfShareRoute">{{ tr('連線方式') }}</label>
       <select id="mfShareRoute" class="jt-select"></select>

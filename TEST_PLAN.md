@@ -717,7 +717,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **612 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **615 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1064,6 +1064,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_notify_link_uses_browser_origin.py` | 通知裡的「我的作業」要是連結 —— 管理員沒填「站台網址」也一樣（v1.16.57） |
 | `test_notify_privacy.py` | 通知送出去的內容不可以外洩多餘的東西 |
 | `test_notify_settings_form.py` | 通知設定頁的兩件事：**存進去的值不可以被自動帶值蓋掉**、欄位要看得到內容 |
+| `test_notify_smtp_tls.py` | 通知信的 SMTP 加密與憑證（v1.17.72，原始碼掃描「Insecure Transport: Mail Transmission」；使用者決定的作法） |
+| `test_notify_smtp_tls_browser.py` | 通知設定頁的郵件安全選項（v1.17.72）：真瀏覽器 |
 | `test_notify_test_sends_real_layout.py` | 通知設定的「傳送測試」：Email 寄的是**跟作業完成通知同一個版面**的範例信 |
 | `test_notify_zulip_api.py` | Zulip 通知對一台假的 Zulip 伺服器實際走 HTTP（v1.17.0，Zulip 維護人員 2026-10-18 的要求） |
 | `test_ocr_avx2_guard.py` | 本機 EasyOCR 在缺 AVX2 的 CPU 上會 SIGILL 打掛整個服務 |
@@ -1134,6 +1136,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_paper_backup_offline_published.py` | 加密紙本備份：放在公開 repo `paper-backup-offline/` 的離線還原程式 |
 | `test_paper_backup_page_browser.py` | 加密紙本備份：真瀏覽器端到端 |
 | `test_paper_backup_tool.py` | 加密紙本備份：伺服器端只有頁面與不含秘密的稽核（建立 / 還原都在瀏覽器裡） |
+| `test_password_forms_use_post.py` | 含密碼欄位的 `<form>` 一律宣告 `method="post"`（v1.17.72，原始碼掃描「Password Management: Insecure Submission」） |
 | `test_passwords.py` | Tests for app.core.passwords (scrypt hashing + policy). |
 | `test_path_traversal_audit.py` | Audit every tool router for unsafe path expressions. |
 | `test_pdf_annotations.py` | Tests for the pdf-annotations tool. |
@@ -6669,6 +6672,17 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.179 v1.17.72 — 原始碼掃描（Fortify）處置：SMTP 憑證驗證、明文帳密同意、密碼表單 POST（**每次發版必過**）
+
+- [ ] 通知信 SMTP（外部帳號、內部轉送）：STARTTLS 與 SSL 預設帶驗證用的 `ssl` context（`CERT_REQUIRED`＋`check_hostname`）；勾「不驗證憑證」（`smtp_insecure_tls`）才 `CERT_NONE`；直接投遞維持機會性 TLS（`tests/test_notify_smtp_tls.py`，變異驗證：拿掉 context）
+- [ ] 「不加密」又填帳號：沒勾「我了解帳密會以明文傳送」（`smtp_allow_plain_auth`）存檔 400、寄信拒絕且**不呼叫 login**；不填帳密的 relay 照寄（兩處變異驗證）
+- [ ] 升級：已填 SMTP 主機而且設定檔沒有新欄位的舊設定自動勾上（行為不變）；沒設定過郵件、或已經有欄位的不動（`test_existing_mail_settings_keep_working_after_upgrade` 等，變異驗證）
+- [ ] 設定頁：勾不驗證 / 明文同意時紅字提醒；直接投遞不出現；勾選送出布林（`tests/test_notify_smtp_tls_browser.py`，送 "on" 的變異會紅）
+- [ ] 含密碼欄位的 `<form>` 一律 `method="post"`（`tests/test_password_forms_use_post.py`，反向對照確認掃描看得到表單）
+- [ ] 事務機取件帳密預設值改 `None`、NUL 檢查改 `_has_nul`，行為不變（`tests/test_mfp_soap.py` NUL / 長度案例，拿掉檢查會紅）
+- [ ] 處置報告 `temp/security-reports/fortify-20261214/`（不進公開樹）逐則列出判定
+- [ ] `method="post"` 的表單都帶隱藏的 `csrf_token` 欄位（補 POST 之後 ZAP 出「Absence of Anti-CSRF Tokens」Medium 5 則；`tests/test_password_forms_use_post.py::test_post_forms_carry_the_csrf_token_field`）
 
 ### 6.178 v1.17.71 — 處理中的按鈕不可連按、卡片與通知排版（**每次發版必過**）
 

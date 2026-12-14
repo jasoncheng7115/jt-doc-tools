@@ -150,7 +150,8 @@ class Creds:
 
     __slots__ = ("box_password", "user", "password")
 
-    def __init__(self, box_password: str = "", user: str = "", password: str = ""):
+    def __init__(self, box_password: Optional[str] = None, user: Optional[str] = None,
+                 password: Optional[str] = None):
         self.box_password = str(box_password or "")[:128]
         self.user = str(user or "")[:128]
         self.password = str(password or "")[:128]

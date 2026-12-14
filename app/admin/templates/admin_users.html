@@ -12,7 +12,7 @@
 
 <details class="panel" {% if not users %}open{% endif %}>
   <summary><b>{{ tr('新增使用者') }}</b></summary>
-  <form id="newUserForm" data-s="s23e0c196">
+  <form id="newUserForm" method="post" data-s="s23e0c196"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
     <div><label>{{ tr('帳號') }}<br><input class="field" name="username" required pattern="[A-Za-z0-9._\-]+" maxlength="64"></label></div>
     <div><label>{{ tr('顯示名稱') }}<br><input class="field" name="display_name" maxlength="64"></label></div>
     <div><label>{{ tr('密碼') }}<br><input class="field" name="password" type="password" minlength="8" maxlength="128" required></label></div>

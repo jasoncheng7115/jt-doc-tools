@@ -680,7 +680,7 @@ def ricoh_gwpwes003(password: str, prefix: Optional[bytes] = None) -> bytes:
     """
     import secrets
     raw = password.encode("utf-8")
-    if "\0" in password or len(raw) > RICOH_PW_MAX:
+    if _has_nul(password) or len(raw) > RICOH_PW_MAX:
         raise ShareError("RICOH_PASSWORD_UNSUPPORTED", {"reason": "length or NUL"})
     if prefix is None:
         prefix = bytes(secrets.choice(_GW_PREFIX) for _ in range(15))
@@ -692,17 +692,24 @@ def ricoh_gwpwes003(password: str, prefix: Optional[bytes] = None) -> bytes:
     return out
 
 
-def ricoh_string_in(mode: str, *, protocol: int, transport: str, user: str = "", password: str = "",
-                    user_code: str = "", _test_prefix: Optional[bytes] = None) -> str:
+def _has_nul(text: str) -> bool:
+    """字串裡有沒有 NUL 字元（設備端用 C 字串，遇到 NUL 會被截斷）。"""
+    return chr(0) in text
+
+
+def ricoh_string_in(mode: str, *, protocol: int, transport: str, user: Optional[str] = None,
+                    password: Optional[str] = None, user_code: str = "",
+                    _test_prefix: Optional[bytes] = None) -> str:
     """`startSession` 的 `stringIn`（分析文件第 2 節）。模式要已經選定；這裡不猜、不重試。"""
+    user, password = user or "", password or ""
     if mode == "none":
         return ""
     if mode == "BASIC":
-        if protocol < 200 or not user or "\0" in user:
+        if protocol < 200 or not user or _has_nul(user):
             raise ShareError("RICOH_AUTH_PROFILE_UNSUPPORTED", {"mode": mode})
         uid = _b64(user.encode("utf-8"))
         if transport == "https":
-            if "\0" in password:
+            if _has_nul(password):
                 raise ShareError("RICOH_PASSWORD_UNSUPPORTED", {"reason": "NUL"})
             pwd, pes = _b64(password.encode("utf-8")), ""
         else:

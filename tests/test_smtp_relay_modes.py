@@ -34,7 +34,7 @@ class _FakeSMTP:
     def has_extn(self, name):
         return False
 
-    def starttls(self):
+    def starttls(self, context=None, **kw):
         self.calls.append("starttls")
 
     def login(self, user, pw):

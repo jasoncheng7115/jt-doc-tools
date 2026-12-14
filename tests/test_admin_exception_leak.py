@@ -44,7 +44,10 @@ OWN_EXCEPTIONS = {"ValueError", "auth_ldap.AuthError", "auth_settings.BootstrapE
                   "gov.GovNotFound", "gov.GovBusy", "gov.GovError", "gov.NeedsConfirm",
                   # 名片簿（v1.17.41）：`BookError` 每一處 raise 都是我們寫的句子（只帶我們自己的上限數字，
                   # 例如「成員最多 200 個」），不帶使用者輸入或名片內容
-                  "books.BookError"}
+                  "books.BookError",
+                  # 通知設定（v1.17.72）：`NotifySettingsError` 只有一處 raise，是固定句子
+                  # （「不加密」又填帳號、沒勾同意明文傳送），不帶設定內容或帳密
+                  "_ns.NotifySettingsError"}
 
 
 def _leaky_handlers(path: Path) -> list[tuple[int, str]]:

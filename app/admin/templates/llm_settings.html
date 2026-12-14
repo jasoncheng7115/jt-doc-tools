@@ -373,7 +373,7 @@
   <p class="muted emb-intro">{{ tr('給「公文知識庫」的向量檢索用（公文撰擬勾「參考公文知識庫」時查資料會用到）。預設沿用上面設定的 LLM 伺服器（公文撰擬指定了專屬伺服器時就用那一台），只要填嵌入用的模型；換聊天用的模型不會動到索引。') }}</p>
   <p class="muted emb-intro">{{ tr('沒有設定時只用關鍵字找。設定好之後按「重建索引」，完成而且驗證過才會切換；失敗的話原本的索引照舊。換模型要重建；換伺服器位址、金鑰不用。') }}</p>
   <div id="kbEmbIndex" class="emb-index muted">{{ tr('讀取中…') }}</div>
-  <form id="kbEmbForm" class="auth-form">
+  <form id="kbEmbForm" class="auth-form" method="post"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
     <fieldset class="auth-section">
       <legend>{{ icon('globe', size=14) }} {{ tr('嵌入服務') }}</legend>
       {# 預設沿用上面那台 LLM 伺服器（2026-10-08 使用者：「預設 繼承上面有設的 llm server設定」）：

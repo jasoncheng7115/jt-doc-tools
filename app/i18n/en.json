@@ -9187,5 +9187,11 @@
   "管理員沒有開放自行建立共用名片簿": "The administrator has not allowed users to create shared card books",
   "要先啟用登入": "Sign-in must be enabled first",
   "要先啟用登入才能建立共用名片簿": "Sign-in must be enabled before you can create a shared card book",
-  "這本名片簿由管理人管理，管理員不能修改成員、名稱與保留期限": "This card book is managed by its managers; administrators cannot change its members, name or retention period"
+  "這本名片簿由管理人管理，管理員不能修改成員、名稱與保留期限": "This card book is managed by its managers; administrators cannot change its members, name or retention period",
+  "不驗證憑證（自簽憑證用）": "Do not verify the certificate (for self-signed certificates)",
+  "目前不驗證郵件主機憑證，確認主機憑證有效後請取消勾選。": "The mail server certificate is currently not verified. Untick this once you have confirmed the server's certificate is valid.",
+  "我了解帳密會以明文傳送": "I understand the username and password will be sent in plain text",
+  "加密方式是「不加密」：帳號密碼會以明文經過網路，只適合完全隔離的內網；建議改用 STARTTLS 或 SSL。": "Encryption is set to \"None\": the username and password cross the network in plain text, which is only acceptable on a fully isolated internal network. Use STARTTLS or SSL instead.",
+  "加密方式選「不加密」又填了帳號：帳號密碼會以明文傳送。請改用 STARTTLS 或 SSL，或勾「我了解帳密會以明文傳送」": "Encryption is set to \"None\" but an account is filled in: the username and password would be sent in plain text. Use STARTTLS or SSL, or tick \"I understand the username and password will be sent in plain text\"",
+  "加密方式是「不加密」：帳號密碼會以明文傳送，沒有送出。請改用 STARTTLS 或 SSL，或在設定裡勾「我了解帳密會以明文傳送」": "Encryption is set to \"None\": the username and password would be sent in plain text, so nothing was sent. Use STARTTLS or SSL, or tick \"I understand the username and password will be sent in plain text\" in the settings"
 }

@@ -97,7 +97,7 @@
     {{ tr('啟用外部目錄後，登入頁的「認證領域」下拉仍會保留') }}<b>{{ tr('本機') }}</b>{{ tr('選項，jtdt-admin 等本機帳號不會被鎖外。') }}
   </p>
 
-  <form id="ldapForm" class="auth-form"{% if not is_enabled %} inert aria-disabled="true"{% endif %}>
+  <form id="ldapForm" class="auth-form" method="post"{% if not is_enabled %} inert aria-disabled="true"{% endif %}><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
 
     <!-- ===== Backend ===== -->
     <fieldset class="auth-section">

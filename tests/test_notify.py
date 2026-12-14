@@ -536,7 +536,7 @@ def test_email_carries_logo_and_tool_icon_as_inline_images(auth_off, monkeypatch
     class FakeSMTP:
         def __init__(self, *a, **k): pass
         def ehlo(self): pass
-        def starttls(self): pass
+        def starttls(self, context=None, **kw): pass
         def login(self, *a): pass
         def send_message(self, msg): sent["msg"] = msg
         def quit(self): pass
@@ -563,7 +563,7 @@ def test_email_without_images_still_sends(auth_off, monkeypatch):
     class FakeSMTP:
         def __init__(self, *a, **k): pass
         def ehlo(self): pass
-        def starttls(self): pass
+        def starttls(self, context=None, **kw): pass
         def login(self, *a): pass
         def send_message(self, msg): sent["msg"] = msg
         def quit(self): pass

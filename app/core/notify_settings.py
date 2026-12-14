@@ -66,7 +66,12 @@ _CHANNEL_DEFAULTS: dict[str, dict] = {
     "email": {"enabled": False, "smtp_mode": "auth",
               "smtp_host": "", "smtp_port": 587,
               "smtp_tls": "starttls", "smtp_username": "",
-              "smtp_password": "", "smtp_from": "", "smtp_helo": ""},
+              "smtp_password": "", "smtp_from": "", "smtp_helo": "",
+              # v1.17.72：STARTTLS / SSL 預設驗證郵件主機憑證；勾了才不驗證（自簽憑證用）。
+              # 升級時既有的郵件設定自動勾上（見 `_load`），行為不變。
+              "smtp_insecure_tls": False,
+              # v1.17.72：「不加密」又填了帳號時，要明確同意帳密以明文傳送才存得了、寄得出。
+              "smtp_allow_plain_auth": False},
     "telegram": {"enabled": False, "telegram_token": ""},
     "slack": {"enabled": False, "slack_webhook": ""},
     "teams": {"enabled": False, "teams_webhook": ""},
@@ -147,6 +152,32 @@ def decrypt_secret(ciphertext: str) -> str:
 
 # ---------- 讀寫 ----------
 
+class NotifySettingsError(ValueError):
+    """設定內容不被接受（管理頁回 400，訊息直接給管理員看）。"""
+
+
+def _plain_auth_unconfirmed(c: dict) -> bool:
+    """郵件設定是「不加密」又填了帳號，但沒同意帳密以明文傳送。直接投遞不登入，不算。"""
+    mode = (c.get("smtp_mode") or "auth").lower()
+    tls = (c.get("smtp_tls") or "starttls").lower()
+    return (mode != "direct" and tls not in ("starttls", "ssl") and bool(c.get("smtp_username"))
+            and not c.get("smtp_allow_plain_auth"))
+
+
+def _legacy_email(got: dict) -> dict:
+    """升級：v1.17.72 之前存的郵件設定（已經填了 SMTP 主機、設定檔裡沒有新欄位）自動勾上，
+    行為跟升級前一樣（原本不驗證憑證、不加密也照送帳密），不會突然寄不出。新設定照預設。"""
+    out: dict = {}
+    if not got.get("smtp_host"):
+        return out
+    if "smtp_insecure_tls" not in got:
+        out["smtp_insecure_tls"] = True
+    if ("smtp_allow_plain_auth" not in got and (got.get("smtp_tls") or "starttls").lower() not in ("starttls", "ssl")
+            and got.get("smtp_username")):
+        out["smtp_allow_plain_auth"] = True
+    return out
+
+
 def _blank() -> dict:
     cfg = json.loads(json.dumps(_DEFAULTS))
     cfg["channels"] = {k: dict(v) for k, v in _CHANNEL_DEFAULTS.items()}
@@ -169,6 +200,8 @@ def _load() -> dict:
             got = (raw.get("channels") or {}).get(ch) or {}
             cfg["channels"][ch] = {**defaults,
                                    **{k: got[k] for k in got if k in defaults}}
+            if ch == "email":
+                cfg["channels"][ch].update(_legacy_email(got))
     return cfg
 
 
@@ -219,8 +252,8 @@ def save(new: dict) -> dict:
                     if val in (SECRET_KEPT, _MASK, None):
                         continue
                     tgt[field] = encrypt_secret(str(val)) if val else ""
-                elif field == "enabled":
-                    tgt[field] = bool(val)
+                elif field in ("enabled", "smtp_insecure_tls", "smtp_allow_plain_auth"):
+                    tgt[field] = bool(val) if not isinstance(val, str) else val.lower() in ("1", "true", "on", "yes")
                 elif field == "smtp_port":
                     tgt[field] = max(1, min(int(val or 587), 65535))
                 elif field == "smtp_mode":
@@ -234,6 +267,9 @@ def save(new: dict) -> dict:
                     tgt[field] = _strip_ctrl(str(val or "")).replace(" ", "")[:255]
                 else:
                     tgt[field] = str(val or "")
+        if _plain_auth_unconfirmed(cfg["channels"].get("email") or {}):
+            raise NotifySettingsError("加密方式選「不加密」又填了帳號：帳號密碼會以明文傳送。"
+                                      "請改用 STARTTLS 或 SSL，或勾「我了解帳密會以明文傳送」")
         cfg["updated_at"] = time.time()
         atomic_json.write_json(_path(), cfg, mode=0o600)   # 內含憑證
         _CACHE = cfg

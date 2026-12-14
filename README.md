@@ -1,6 +1,6 @@
 **繁體中文** ｜ [English](README_en.md) ｜ [日本語](README_ja.md)
 
-# Jason Tools 文件工具箱 v1.17.71
+# Jason Tools 文件工具箱 v1.17.72
 
 > ### ⚠ 2026-09-13 之前用 git 安裝的，這一版升級前要先跑一行
 >
@@ -239,7 +239,7 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 作業結束（成功或失敗）時主動通知，訊息只包含**工具名稱、檔名與狀態，不含檔案內容**。
 
 - **站內通知** — 側欄的通知按鈕顯示未讀數與最近完成的作業，認證關閉時一樣可用。
-- **Email** — HTML 版通知信，含站台 logo 與工具圖示（圖片隨信內嵌，不必對外連線），並附純文字版。收件地址取自帳號的信箱欄位；LDAP / AD / SSO 帳號自動由來源同步（可指定屬性，例如 `mail` / `mailPrimaryAddress`），本機帳號可自行在個人卡片修改。
+- **Email** — HTML 版通知信，含站台 logo 與工具圖示（圖片隨信內嵌，不必對外連線），並附純文字版。收件地址取自帳號的信箱欄位；LDAP / AD / SSO 帳號自動由來源同步（可指定屬性，例如 `mail` / `mailPrimaryAddress`），本機帳號可自行在個人卡片修改。寄到 SMTP 主機時預設驗證主機憑證（自簽憑證可以勾「不驗證憑證」，升級時既有的郵件設定自動勾上、行為不變）；加密選「不加密」又要登入時，要勾「我了解帳密會以明文傳送」才會送出帳密。
 - **通訊軟體 / Webhook** — Telegram、Slack、Microsoft Teams、Discord、Zulip、Nextcloud Talk、LINE、通用 Webhook。**這些管道目前標示為開發階段**：載荷格式有單元測試，但尚未接上真實服務端到端驗證過；只有 Email 是實機寄送、收件者確認收過的。
 - **每人自選** — 使用者自己決定要開哪些管道；管理員負責填連線設定（SMTP、Bot token 等）。
 

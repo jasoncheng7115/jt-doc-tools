@@ -408,7 +408,8 @@ def _smtp_direct_send(msg, to: str, cfg: dict) -> None:
                 try:
                     client.ehlo()
                     # 對方支援就順手加密（機會性 TLS）—— 失敗不算錯，
-                    # 直接投遞的對象是誰事先不知道，不能硬性要求。
+                    # 直接投遞的對象是誰事先不知道，不能硬性要求；也不驗證憑證
+                    # （收件方的 MX 很多是自簽或名稱不符，驗證會讓信寄不出；這裡不送帳密）。
                     try:
                         if client.has_extn("starttls"):
                             client.starttls()
@@ -441,18 +442,29 @@ def _smtp_deliver(msg, host: str, port: int, mode: str, cfg: dict) -> None:
     要做的是讓介面講清楚、預設埠給 25、以及可以指定 HELO 名稱。
     """
     import smtplib
+    import ssl
 
+    user, pw = cfg.get("smtp_username"), cfg.get("smtp_password")
+    # 不加密又要登入：帳號密碼會以明文經過網路，要管理員明確同意（v1.17.72）。先擋再連線，一個位元組都不送。
+    if user and mode not in ("starttls", "ssl") and not cfg.get("smtp_allow_plain_auth"):
+        raise RuntimeError("加密方式是「不加密」：帳號密碼會以明文傳送，沒有送出。請改用 STARTTLS 或 SSL，"
+                           "或在設定裡勾「我了解帳密會以明文傳送」")
+    # 預設驗證郵件主機憑證（v1.17.72；作業系統信任庫，`net_ssl` 已接上 truststore）。
+    # 勾了「不驗證憑證」才不驗證（自簽憑證的內部郵件主機）。
+    ctx = ssl.create_default_context()
+    if cfg.get("smtp_insecure_tls"):
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     helo = (cfg.get("smtp_helo") or "").strip() or None
     if mode == "ssl":
-        client = smtplib.SMTP_SSL(host, port, timeout=_TIMEOUT, local_hostname=helo)
+        client = smtplib.SMTP_SSL(host, port, timeout=_TIMEOUT, local_hostname=helo, context=ctx)
     else:
         client = smtplib.SMTP(host, port, timeout=_TIMEOUT, local_hostname=helo)
     try:
         client.ehlo()
         if mode == "starttls":
-            client.starttls()
+            client.starttls(context=ctx)
             client.ehlo()
-        user, pw = cfg.get("smtp_username"), cfg.get("smtp_password")
         if user:
             client.login(user, pw or "")
         client.send_message(msg)
