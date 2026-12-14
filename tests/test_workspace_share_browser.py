@@ -132,6 +132,18 @@ def site():
         shutil.rmtree(data, ignore_errors=True)
 
 
+def _state(ev):
+    """等不到的時候把畫面狀態帶出來（CI 只印一行摘要，沒有這個看不出卡在哪一步）。"""
+    try:
+        return str(ev("JSON.stringify({u: location.pathname + location.hash, dlg: !document.getElementById('wssDlg')?.hidden,"
+                      " pick: document.querySelectorAll('#wssPick button').length, cnt: document.getElementById('wssCount')?.textContent,"
+                      " tags: [...document.querySelectorAll('.ws-card .ws-shared-tag')].map(t => t.textContent.trim()),"
+                      " n: document.getElementById('wsSharedN')?.textContent, rows: document.querySelectorAll('#wsSharedBody tr').length,"
+                      " pages: document.querySelectorAll('img.sh-page').length, errs: window.__errs})"))[:600]
+    except Exception as e:  # noqa: BLE001
+        return f"(讀不到畫面狀態：{e})"
+
+
 def _card_btn(name):
     return ("[...document.querySelectorAll('.ws-card')].find(c => c.querySelector('.ws-name').textContent === "
             + json.dumps(name) + ").querySelector('[data-act=share]')")
@@ -155,21 +167,21 @@ def test_owner_shares_and_recipient_opens(site):
     widths = {w for card in cols for _x, w in card}
     assert len(lefts) == 3 and len(widths) == 1, cols
     _click(send, ev, _card_btn("季報.pdf"))
-    assert wait("!document.getElementById('wssDlg').hidden")
+    assert wait("!document.getElementById('wssDlg').hidden"), "分享對話框沒打開：" + _state(ev)
     assert ev("document.getElementById('wssFile').textContent") == "季報.pdf"
     assert ev("document.getElementById('wssLinkRow').hidden"), "還沒分享不顯示連結"
     ev("document.getElementById('wssSearch').value = 'bob'; document.getElementById('wssSearch').dispatchEvent(new Event('input'))")
-    assert wait("document.querySelectorAll('#wssPick button').length === 1")
+    assert wait("document.querySelectorAll('#wssPick button').length === 1"), "搜尋 bob 沒有結果：" + _state(ev)
     shot("ws-share-dialog-search")
     _click(send, ev, "document.querySelector('#wssPick button')")
-    assert wait("document.getElementById('wssCount').textContent === '1'")
+    assert wait("document.getElementById('wssCount').textContent === '1'"), "點了搜尋結果沒加進分享對象：" + _state(ev)
     _click(send, ev, "document.getElementById('wssSave')")
     assert wait("!document.getElementById('wssLinkRow').hidden", 15), ev("JSON.stringify(window.__errs)")
     link = ev("document.getElementById('wssLink').value")
     assert "/workspace/shared/" in link
     shot("ws-share-dialog-saved")
     _click(send, ev, "document.getElementById('wssCancel')")
-    assert wait("document.querySelectorAll('.ws-card .ws-shared-tag').length === 1 && document.querySelector('.ws-card .ws-shared-tag').textContent.trim() === '1'")
+    assert wait("document.querySelectorAll('.ws-card .ws-shared-tag').length === 1 && document.querySelector('.ws-card .ws-shared-tag').textContent.trim() === '1'"), "卡片沒標出分享人數 1：" + _state(ev)
     # 保留期限旁說明分享中的例外；有分享的卡片寫出分享到什麼時候、預計什麼時候清除（v1.17.71）
     assert "分享中的檔案不受此限，分享結束後再保留 1 天" in ev("document.getElementById('ws-retention').textContent")
     until = ev("[...document.querySelectorAll('.ws-card')].map(c => (c.querySelector('.ws-share-until') || {}).textContent || '')")
@@ -180,13 +192,13 @@ def test_owner_shares_and_recipient_opens(site):
     # ---- 被分享的人：與我共用 → 開啟
     login("bob")
     send("Page.navigate", {"url": f"http://127.0.0.1:{port}/workspace"})
-    assert wait("document.getElementById('wsSharedN') && document.getElementById('wsSharedN').textContent === '1'")
+    assert wait("document.getElementById('wsSharedN') && document.getElementById('wsSharedN').textContent === '1'"), "bob 的「與我共用」數字不是 1：" + _state(ev)
     _click(send, ev, "document.querySelector('.ws-tab[data-tab=shared]')")
-    assert wait("!document.getElementById('wsShared').hidden && document.querySelectorAll('#wsSharedBody tr').length === 1")
+    assert wait("!document.getElementById('wsShared').hidden && document.querySelectorAll('#wsSharedBody tr').length === 1"), "「與我共用」分頁沒列出那一個檔：" + _state(ev)
     assert ev("document.querySelector('#wsSharedBody tr').textContent.includes('季報.pdf')")
     shot("ws-shared-with-me")
     _click(send, ev, "document.querySelector('#wsSharedBody a')")
-    assert wait("location.pathname.startsWith('/workspace/shared/') && document.querySelectorAll('img.sh-page').length === 2")
+    assert wait("location.pathname.startsWith('/workspace/shared/') && document.querySelectorAll('img.sh-page').length === 2"), "分享連結頁沒畫出兩頁：" + _state(ev)
     assert wait("[...document.querySelectorAll('img.sh-page')].every(i => i.complete && i.naturalWidth > 100)", 20), "頁面圖片要真的載入"
     assert ev("document.getElementById('shName').textContent") == "季報.pdf"
     assert ev("document.getElementById('shDownload').hidden"), "沒給下載不顯示下載"
