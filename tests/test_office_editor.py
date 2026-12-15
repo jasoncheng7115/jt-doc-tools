@@ -915,3 +915,11 @@ def test_binding_is_released_once_nobody_has_the_document_open(oe_env):
     oe.set_lock(key, "L1", first)
     assert oe.bound_server(key) == first
     oe.clear_lock(key)
+
+
+def test_settings_page_points_to_the_offline_install(oe_env):
+    """設定頁的簡易 SOP 要講伺服器連不到外網時怎麼裝（v1.17.75 離線包），並連到 OFFLINE.md 那一節。"""
+    html = oe_env["admin"].get("/admin/office-editor").text
+    assert "<code>--make-bundle &lt;資料夾&gt;</code>" in html and "<code>--bundle &lt;資料夾&gt;</code>" in html
+    assert 'href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md#c-' in html
+    assert "離線安裝步驟" in html

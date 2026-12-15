@@ -9193,5 +9193,7 @@
   "我了解帳密會以明文傳送": "I understand the username and password will be sent in plain text",
   "加密方式是「不加密」：帳號密碼會以明文經過網路，只適合完全隔離的內網；建議改用 STARTTLS 或 SSL。": "Encryption is set to \"None\": the username and password cross the network in plain text, which is only acceptable on a fully isolated internal network. Use STARTTLS or SSL instead.",
   "加密方式選「不加密」又填了帳號：帳號密碼會以明文傳送。請改用 STARTTLS 或 SSL，或勾「我了解帳密會以明文傳送」": "Encryption is set to \"None\" but an account is filled in: the username and password would be sent in plain text. Use STARTTLS or SSL, or tick \"I understand the username and password will be sent in plain text\"",
-  "加密方式是「不加密」：帳號密碼會以明文傳送，沒有送出。請改用 STARTTLS 或 SSL，或在設定裡勾「我了解帳密會以明文傳送」": "Encryption is set to \"None\": the username and password would be sent in plain text, so nothing was sent. Use STARTTLS or SSL, or tick \"I understand the username and password will be sent in plain text\" in the settings"
+  "加密方式是「不加密」：帳號密碼會以明文傳送，沒有送出。請改用 STARTTLS 或 SSL，或在設定裡勾「我了解帳密會以明文傳送」": "Encryption is set to \"None\": the username and password would be sent in plain text, so nothing was sent. Use STARTTLS or SSL, or tick \"I understand the username and password will be sent in plain text\" in the settings",
+  "離線安裝步驟": "Offline install steps",
+  "伺服器連不到外網時可以離線安裝：先在一台有網路、同一個發行版的機器把上面那一行的 `--jtdt …` 換成 `--make-bundle <資料夾>` 做離線包，整個資料夾帶進內網後，用資料夾裡的 `install-office.sh` 照原本的參數再加 `--bundle <資料夾>` 安裝。": "Without internet access on the server, install offline: on a machine with internet access running the same release, replace `--jtdt …` in the command above with `--make-bundle <dir>` to make a bundle, carry the whole directory into the internal network, and install with the `install-office.sh` inside it, using the same options plus `--bundle <dir>`."
 }

@@ -54,7 +54,8 @@ def test_known_traps_are_handled():
     """jt-ipam 實裝時踩過的兩個雷：Collabora 文件寫的金鑰網址會 500、OSSII 的網址要跟隨轉址。"""
     src = SCRIPT.read_text(encoding="utf-8")
     assert "https://pkgs.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg" in src
-    assert "curl -fsSL -o /etc/apt/keyrings/OSSII.asc https://www.oxoffice.com.tw/deb/OSSII.key" in src
+    assert "VENDOR_KEY_URL=https://www.oxoffice.com.tw/deb/OSSII.key" in src
+    assert 'KEY=/etc/apt/keyrings/OSSII.asc' in src and 'run curl -fsSL -o "${KEY}" "${VENDOR_KEY_URL}"' in src
     assert 'ag.set("mode", "groups")' in src, "只放本站（mode=first 重啟後會鎖到第一個連進來的主機）"
 
 
@@ -176,7 +177,7 @@ def _theme_block(tmp_path) -> Path:
 def test_oxool_gets_the_jtdt_theme(tmp_path, kind):
     """OxOOL 共編時別人的名字標籤 3 秒就收起、字只有 9px（使用者 2026-12-13）：一行安裝放一個 jtdt 佈景主題，
     jtdt 開編輯器時送 theme=jtdt 才會用到。每個檔先匯入預設那一份，desktop / tablet 再加名字標籤的規則；
-    少了 branding.css 那一份，伺服器會去主題目錄找、404，預設的配色就不見了（office-test1 實測抓到）。"""
+    少了 branding.css 那一份，伺服器會去主題目錄找、404，預設的配色就不見了（測試機實測抓到）。"""
     blk = _theme_block(tmp_path)
     r = subprocess.run(["bash", "-c", f"set -euo pipefail; KIND={kind}; DRY=0; info(){{ :; }}; . {blk}"],
                        capture_output=True, text=True, timeout=30)
@@ -208,7 +209,81 @@ def test_package_installs_go_to_a_log_not_the_screen():
     import re
     src = SCRIPT.read_text(encoding="utf-8")
     assert not re.search(r"^\s*run apt-get ", src, re.M), "apt-get 一律走 quiet"
-    assert len(re.findall(r"^\s*quiet apt-get ", src, re.M)) >= 6
+    # 線上與離線共用 apt_update / apt_install（都走 quiet）；直接呼叫 apt-get 的只剩做離線包那兩行，也走 quiet
+    assert 'apt_update()  { quiet apt-get "${APT_OPTS[@]}" update -q; }' in src
+    assert 'apt_install() { quiet apt-get "${APT_OPTS[@]}" install -y -q "$@"; }' in src
+    bare = [l for l in src.splitlines() if re.match(r"^\s*apt-get ", l)]
+    assert not bare, bare
+    assert len(re.findall(r"^\s*apt_(update|install)\b", src, re.M)) >= 5
     q = src[src.index("quiet() {"):src.index("\n}\n", src.index("quiet() {"))]
     assert '>> "${LOG}" 2>&1' in q and 'tail -n 40 "${LOG}"' in q and "exit 1" in q
     assert "LOG=/var/log/jtdt-install-office.log" in src
+
+
+# ---------------------------------------------------------------------------------------------
+# 離線安裝（v1.17.75；使用者 2026-12-15「請做」：辦公文件編輯器的網頁 Office 伺服器要能離線部署）
+# 實裝驗證在 TEST_PLAN §0.35（測試機擋掉對外連線後只用離線包安裝），這裡守寫法。
+# ---------------------------------------------------------------------------------------------
+
+def _block(src: str, start: str, end: str) -> str:
+    i = src.index(start)
+    return src[i:src.index(end, i)]
+
+
+def test_offline_options_are_documented_and_exclusive():
+    import subprocess
+    src = SCRIPT.read_text(encoding="utf-8")
+    head = src[:src.index("set -euo pipefail")]
+    assert "--make-bundle DIR" in head and "--bundle DIR" in head
+    r = subprocess.run(["bash", str(SCRIPT), "--kind", "cool", "--make-bundle", "a", "--bundle", "b"],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "not both" in r.stderr
+    r = subprocess.run(["bash", str(SCRIPT), "--kind", "cool", "--bundle", "b"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "--jtdt" in r.stderr, "離線安裝一樣要 --jtdt"
+    r = subprocess.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True, timeout=30)
+    assert "--make-bundle" in r.stdout and "set -euo" not in r.stdout
+
+
+def test_bundle_install_reads_only_the_bundle():
+    """離線安裝：先核對 SHA256SUMS、種類與發行版；apt 只讀離線包（自己的來源清單與清單目錄，不動這台的
+    套件來源）；不做網路檢查、不加原廠套件庫。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    b = _block(src, 'if [ -n "${BUNDLE}" ]; then\n  [ -d "${BUNDLE}" ]', "apt_update()")
+    assert "sha256sum -c --quiet SHA256SUMS" in b and "checksum mismatch" in b
+    assert '[ "${b_kind}" = "${KIND}" ]' in b and '[ "${b_os}" = "${OS}" ]' in b
+    assert 'echo "deb [trusted=yes] file:${BUNDLE}/debs ./"' in b
+    for opt in ("Dir::Etc::SourceList=", "Dir::Etc::SourceParts=", "Dir::State::Lists="):
+        assert opt in b, opt
+    assert b.index("sha256sum -c") < b.index("trusted=yes"), "先核對才用"
+    assert 'if [ -z "${BUNDLE}" ]; then\ninfo "checking network"' in src
+    cool_oxool = src[src.index('VENDOR_NAME="OxOffice Online (OSSII)"'):]
+    assert 'if [ -z "${BUNDLE}" ]; then\n  apt_install curl ca-certificates python3' in cool_oxool, "原廠套件庫只在線上安裝時加"
+
+
+def test_make_bundle_leaves_that_host_unchanged_and_resolves_everything():
+    """做包：空的 dpkg 狀態（所有相依都下載）、暫存的來源 / 清單 / 快取，不寫 /etc/apt；
+    SHA256SUMS 寫在包外再搬進去（寫在包裡會把寫到一半的自己列進清單，2026-12-15 實裝抓到）。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    m = _block(src, 'if [ -n "${MAKE_BUNDLE}" ]; then\n  OUT=', "\n  exit 0\nfi\n")
+    assert ': > "${MT}/status"' in m and '"Dir::State::status=${MT}/status"' in m
+    for opt in ("Dir::Etc::SourceList=${MT}", "Dir::Etc::SourceParts=${MT}", "Dir::State::Lists=${MT}",
+                "Dir::Cache::archives=${MT}"):
+        assert opt in m, opt
+    assert "--download-only" in m
+    assert "/etc/apt/sources.list.d/${" not in m and "/etc/apt/keyrings" not in m, "做包不可以改這台的套件來源"
+    assert '> "${MT}/SHA256SUMS"' in m and '"${OUT}/SHA256SUMS.tmp"' not in m
+    assert "apt-ftparchive packages ." in m
+    assert 'cp "$0" "${OUT}/install-office.sh"' in m, "腳本本身要一起帶走"
+
+
+def test_ncods_offline_image_is_the_pinned_one():
+    """NCODS 離線：docker load 之後核對映像是鎖定的那一版（containerd 儲存回報 amd64 manifest、舊式儲存回報設定檔、
+    剛 pull 的回報索引，三個摘要是同一個映像，2026-12-15 對過 ghcr.io）；compose 不 pull。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    pinned = src.split("documentserver:v9.3.8@", 1)[1].split("}", 1)[0]
+    ids = src.split('NCODS_IMAGE_IDS="${NCODS_IMAGE_IDS:-', 1)[1].split("}", 1)[0].split()
+    assert pinned in ids and len(ids) == 3 and all(i.startswith("sha256:") and len(i) == 71 for i in ids)
+    load = _block(src, 'info "loading the NCODS image from the bundle', "\n  fi\n")
+    assert "docker load" in load and "ncods_image_ok ||" in load
+    assert 'if [ -n "${BUNDLE}" ]; then echo "    pull_policy: never"; fi' in src
+    assert "docker run --rm --pull never" in src

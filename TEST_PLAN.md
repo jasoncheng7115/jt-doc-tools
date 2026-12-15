@@ -182,6 +182,7 @@ JTDT_DATA_DIR=$(mktemp -d) JTDT_CSRF_DISABLE=1 \
 - [ ] 判準不只結束碼：**完整輸出不可以有錯誤字眼**（Failed / curl: / error / cannot / denied / Traceback…），預期中的要列進允許清單並寫理由
 - [ ] 從客戶角度驗收：外面打得到 `/hosting/discovery`；COOL / OxOOL 用輸出印的密碼登得進管理後台、出廠 admin / admin 與錯的密碼登不進去、密碼檔 0600 且內容跟輸出一致；NCODS 管理後台是關的
 - [ ] 工具：`docs-share/web-office/install-test/run_install_test.py`（內部檔，含測試機位址）—— 每種 kind 先還原 `clean` 快照、測完還原到測前快照（自己先做好、名字傳 `--restore`）
+- [ ] **離線安裝（v1.17.75 起）也要三種都裝一次**：`run_install_test.py --offline` —— 先在乾淨、連得到外網的機器 `--make-bundle`（做包機不可以多出套件來源），拿回來；再還原乾淨、擋掉對外連線（只留本機與私有網段），放進離線包用 `--bundle` 安裝，做上面同樣的檢查，另外確認裝完時對外仍是擋住的、沒有加套件來源。NCODS 做包機要先裝 Docker（工具會先載入映像，免得從 ghcr.io 慢慢抓）
 
 ## 0.4 每一頁都要在真的瀏覽器裡「活著」 🆕 v1.15.36（使用者要求）
 
@@ -6683,6 +6684,15 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.182 v1.17.75 — 網頁 Office 伺服器離線安裝（`--make-bundle` / `--bundle`）（**每次發版必過**）
+
+- [ ] `--make-bundle DIR`：用空的 dpkg 狀態解析（全部相依都下載）、暫存的來源 / 清單 / 快取，不寫 `/etc/apt`；`apt-ftparchive` 建索引；NCODS 先 pull 鎖定摘要、核對、`docker save`；腳本本身、`MANIFEST`、`SHA256SUMS` 一起放進去；`SHA256SUMS` 寫在包外再搬進去（寫在包裡會把寫到一半的自己列進清單，實裝抓到；`tests/test_install_office_script.py::test_make_bundle_leaves_that_host_unchanged_and_resolves_everything`，變異驗證）
+- [ ] `--bundle DIR`：先 `sha256sum -c`、種類與發行版要相符、套件要齊（`--no-cjk-fonts` 不一致會講）；apt 只讀離線包（`deb [trusted=yes] file:…`＋自己的來源清單與清單目錄）；不做網路檢查、不加原廠套件庫（`test_bundle_install_reads_only_the_bundle`，變異驗證：拿掉 SHA-256 核對）
+- [ ] NCODS 離線：`docker load` 後映像 ID 要是鎖定版本的三個摘要之一（索引 / amd64 manifest / 設定檔，2026-12-15 對過 ghcr.io；Docker 29 的 containerd 儲存回報 manifest）；compose `pull_policy: never`、取出初始內容的 `docker run --pull never`（`test_ncods_offline_image_is_the_pinned_one`，變異驗證：拿掉 pull_policy）
+- [ ] 兩個選項不能同時用、`--bundle` 一樣要 `--jtdt`、`--help` 印到標頭結束（`test_offline_options_are_documented_and_exclusive`）
+- [ ] 設定 → 辦公文件編輯器設定的簡易 SOP 有離線安裝那一句（`--make-bundle` / `--bundle`）並連到 `OFFLINE.md` 的 C 節；README、`OFFLINE.md`、介紹站（中英日）都寫到（`tests/test_office_editor.py::test_settings_page_points_to_the_offline_install`）
+- [ ] §0.35 離線實裝三種全過
+
 ### 6.181 v1.17.74 — 網頁 Office 一行安裝：等待服務時不印連線錯誤（**每次發版必過**）
 
 - [ ] COOL / OxOOL / NCODS 重啟後的等待迴圈：curl 失敗不印（`2>/dev/null`）、先印「waiting for … to answer」、等不到照樣中止並提示 journalctl / docker logs（客戶把頭幾次探測的「Failed to connect … port 9980」當成安裝失敗；`tests/test_install_office_script.py::test_waiting_for_the_service_does_not_print_connection_errors`，變異驗證）
@@ -6723,7 +6733,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 ### 6.177 v1.17.70 — 放不掉的鎖、綁定只在有人開著時、分享者卡片（**每次發版必過**）
 
 - [ ] 強制中止 / 撤銷分享之後，那張權杖仍可 **UNLOCK**（其他讀寫一律 401；鎖的值不對照樣 409），之後別人開檔拿得到鎖、不會變唯讀（正式機實際發生：中止被分享者的編輯 → UNLOCK 401 → 後面每次開啟 LOCK 409「無法鎖定，以唯讀開啟」；`tests/test_office_editor_coedit.py::test_a_revoked_token_can_still_release_its_lock`，變異驗證兩處）
-- [ ] 同一份文件綁同一台只在有人開著或還有鎖時；都關了只再留 2 分鐘（`RELEASE_GRACE`），之後照新的優先順序挑（使用者改第一優先為 NCODS 後還一直開在 oxool1；`tests/test_office_editor.py::test_binding_is_released_once_nobody_has_the_document_open`，變異驗證）
+- [ ] 同一份文件綁同一台只在有人開著或還有鎖時；都關了只再留 2 分鐘（`RELEASE_GRACE`），之後照新的優先順序挑（使用者改第一優先為 NCODS 後還一直開在原本那台；`tests/test_office_editor.py::test_binding_is_released_once_nobody_has_the_document_open`，變異驗證）
 - [ ] 分享者名字移過去 / 鍵盤移過去彈出卡片（顯示名稱、帳號@來源、認證來源，縮寫圓圈依來源配色，不帶 email）：辦公文件編輯器「○○ 分享給你的檔案」、與我共用、分享連結頁；API 各處帶 `owner_info`（`tests/test_workspace_share.py::test_owner_info_tells_same_names_apart`）
 
 ### 6.176 v1.17.70 — 交給工具、編輯中狀態、頭像、名字標籤佈景主題（**每次發版必過**）
@@ -6732,7 +6742,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 版本按鈕有文字「版本 N」；「編輯中：誰」改成醒目的標籤、每 15 秒更新、沒開分享功能也顯示
 - [ ] 編輯工作階段寫進資料目錄（`office_editor_sessions.json`）：服務重啟後「誰正在編輯」與頁面的輪詢接得上；關掉的不讀回來（`tests/test_office_editor_coedit.py::test_sessions_survive_a_restart`）
 - [ ] 編輯器右上角使用者清單的頭像：jtdt 的縮寫圓圈（顯示名稱前兩個字、依帳號來源配色、名字有跳脫；`UserExtraInfo.avatar` data: SVG）
-- [ ] 伺服器設定「佈景主題（選填）」：只收英數、底線、連字號；有填才送 `theme`、NCODS 不送；一行安裝 `--kind oxool` 放 `browser/dist/jtdt/` 四個檔（每個先匯入預設那一份，desktop / tablet 加名字標籤一直顯示、13px）。**office-test1 實測**：兩個帳號同時編輯，不送主題時對方標籤 9px、3 秒後隱藏；送 `jtdt` 時 10 秒後仍顯示、13px（`docs-share/web-office/screenshot-tools/oe_coedit_label.py`）。少了主題目錄的 `branding.css` 會 404、預設配色不見（實測抓到）
+- [ ] 伺服器設定「佈景主題（選填）」：只收英數、底線、連字號；有填才送 `theme`、NCODS 不送；一行安裝 `--kind oxool` 放 `browser/dist/jtdt/` 四個檔（每個先匯入預設那一份，desktop / tablet 加名字標籤一直顯示、13px）。**測試機實測**：兩個帳號同時編輯，不送主題時對方標籤 9px、3 秒後隱藏；送 `jtdt` 時 10 秒後仍顯示、13px（`docs-share/web-office/screenshot-tools/oe_coedit_label.py`）。少了主題目錄的 `branding.css` 會 404、預設配色不見（實測抓到）
 
 ### 6.175 v1.17.70 — 工作區檔案分享第三期：版本歷史與還原（**每次發版必過**）
 

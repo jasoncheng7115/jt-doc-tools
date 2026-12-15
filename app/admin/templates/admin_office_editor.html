@@ -82,7 +82,8 @@
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdOxool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
       <div class="oe-cmd"><span class="oe-cmd-k">Nextcloud Office Document Server (NCODS)</span><pre class="oe-snippet" id="oeCmdNcods"></pre>
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdNcods">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
-      <p class="muted oe-hint">{{ tr('本站用內部 CA 簽的憑證時，加上 --ca /路徑/內部CA.pem。先看一遍會做什麼：加上 --dry-run。') }}</p></li>
+      <p class="muted oe-hint">{{ tr('本站用內部 CA 簽的憑證時，加上 --ca /路徑/內部CA.pem。先看一遍會做什麼：加上 --dry-run。') }}</p>
+      <p class="muted oe-hint">{{ tr('伺服器連不到外網時可以離線安裝：先在一台有網路、同一個發行版的機器把上面那一行的 `--jtdt …` 換成 `--make-bundle <資料夾>` 做離線包，整個資料夾帶進內網後，用資料夾裡的 `install-office.sh` 照原本的參數再加 `--bundle <資料夾>` 安裝。')|marks }} <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md#c-網頁-office-伺服器的離線包" target="_blank" rel="noopener">{{ tr('離線安裝步驟') }}</a></p></li>
     <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>：{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放（NCODS 的轉檔不需要權杖，一定要擋）。') }}</li>
     <li><b>{{ tr('回到這一頁新增伺服器') }}</b>：{{ tr('填反向代理的網址與允許的來源 IP（本站看到這台伺服器的位址），按「測試連線」確認，再「儲存設定」。') }}</li>
   </ol>

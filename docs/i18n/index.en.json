@@ -647,5 +647,11 @@
  "與我共用": "Shared with me",
  "與我共用分頁：別人分享給我的檔案、分享人、權限與到期日，正在編輯的檔案標出編輯中的人": "The Shared with me tab: files others shared with me, who shared them, permissions and expiry; a file being edited shows who is editing it",
  "版本歷史對話框：每一版的時間、留存原因、存檔的人與大小，可以下載、還原或刪除": "The Version history dialog: each version's time, why it was kept, who saved it and its size, with download, restore and delete",
- "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies."
+ "文中提到的公司、產品名稱與商標屬各自的公司所有，僅用於說明相容性；本專案與這些公司沒有附屬、贊助或背書關係。": "Company names, product names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility; this project is not affiliated with, sponsored or endorsed by those companies.",
+ "伺服器可離線安裝": "Server can be installed offline",
+ "辦公文件編輯器要用的": "The ",
+ "網頁 Office 伺服器": "web Office server",
+ "也能離線安裝：在有網路的機器用一行安裝腳本加": " for the Office Editor can be installed offline too: on a machine with internet access, run the one-line installer with",
+ "做離線包，帶進內網加": "to make a bundle, carry it into the internal network and install with",
+ "安裝。": "."
 }

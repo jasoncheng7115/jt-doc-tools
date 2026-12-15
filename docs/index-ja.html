@@ -1012,6 +1012,7 @@
             <span class="tag">複数サーバーとフェイルオーバー</span>
             <span class="tag">編集中の一覧と強制中止</span>
             <span class="tag">サーバーの 1 行インストール</span>
+            <span class="tag">サーバーはオフラインでもインストール可</span>
           </div>
         </div>
         <div class="ss-img">
@@ -1600,6 +1601,7 @@
       <code>docker load</code> で実行できます。②<b>社内の PyPI プロキシ</b>がある場合はそのまま通常どおりインストールでき、
       をプロキシに向けるだけです（そのあとも通常どおり <code>jtdt update</code>）。
       手順は次をご覧ください <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md" target="_blank" rel="noopener">OFFLINE.md</a>。
+      <br>オフィス文書エディターで使う<b>Web Office サーバー</b>もオフラインでインストールできます：インターネットに接続できるマシンで 1 行インストールのスクリプトに <code>--make-bundle</code> を付けてオフラインパッケージを作り、社内ネットワークに持ち込んで <code>--bundle</code>を付けてインストールします。
     </div>
 
     <div class="install-meta">

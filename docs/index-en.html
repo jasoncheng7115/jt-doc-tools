@@ -1012,6 +1012,7 @@
             <span class="tag">Multiple servers and failover</span>
             <span class="tag">Who is editing, forced stop</span>
             <span class="tag">One-line server install</span>
+            <span class="tag">Server can be installed offline</span>
           </div>
         </div>
         <div class="ss-img">
@@ -1596,6 +1597,7 @@
       Either route works: ① on a machine with internet access, build a <b>Docker image</b>，
       <code>docker save</code> into a single file (about 940 MB) and carry it into the network
       <code>docker load</code> and it runs; ② with a <b>a company PyPI proxy</b> install as usual and point it at the proxy (updates work the same way afterwards <code>jtdt update</code>). The steps are in <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md" target="_blank" rel="noopener">OFFLINE.md</a>。
+      <br>The <b>web Office server</b> for the Office Editor can be installed offline too: on a machine with internet access, run the one-line installer with <code>--make-bundle</code> to make a bundle, carry it into the internal network and install with <code>--bundle</code>.
     </div>
 
     <div class="install-meta">

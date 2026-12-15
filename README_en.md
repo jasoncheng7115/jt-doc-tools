@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.74
+# Jason Tools Document Toolbox v1.17.75
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -197,6 +197,7 @@ Open documents, spreadsheets and presentations (DOCX / XLSX / PPTX / ODT / ODS /
 - **Who is editing, and forced stop**: the settings page lists who is editing which file, on which server and for how long; an administrator can force-stop one document or every document on a server. The user's screen shows a red notice within 3 seconds, saves and closes, and the document's token stops working afterwards.
 - **Setup**: an administrator enters the server URL under Settings → Office Editor settings and enables it (sign-in must be enabled first). "Test connection" shows the server version, the formats it can edit, and the line to add to the server's configuration.
 - **One-line web Office server install**: on a separate Ubuntu 24.04 host, run as root `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` (use `--kind oxool` for OxOffice Online, `--kind ncods` for NCODS, which runs in Docker). It adds the official repository, installs, allows only this site to serve documents, turns on certificate verification, and finally prints a reverse-proxy example and the next steps; the settings page has the full quick SOP. OxOffice Online must not share a host with this site or the OxOffice desktop suite (they share the core packages, and spreadsheets then crash); the installer stops when it detects this. The admin console password of COOL / OxOffice Online is replaced with a random one, shown at the end of the install and also saved in `/root/cool-admin-password.txt` or `/root/oxool-admin-password.txt` (readable by root only; delete it once recorded; reset it with `coolconfig` / `oxoolconfig set-admin-password` if forgotten); NCODS keeps its admin panel off.
+- **Offline web Office server install**: when the server cannot reach the internet, first make a bundle on a machine with internet access running the same release: `sudo bash install-office.sh --kind cool --make-bundle /tmp/office-bundle` (the packages with all their dependencies, plus the image for NCODS; it only downloads and leaves that machine unchanged). Carry the whole directory into the internal network (for example to the same path) and install with `sudo bash /tmp/office-bundle/install-office.sh --kind cool --jtdt https://<jt-doc-tools> --bundle /tmp/office-bundle`; packages come only from the bundle, and its SHA-256 checksums are verified first. Steps in [OFFLINE.md](OFFLINE.md), section "C".
 - **Access**: users can only open files in their own workspace. Every read and write checks the server's signature and the access token (bound to the user, that one file and the read/write mode), and the server's source IP can also be restricted. Saving checks that the format is unchanged and that the workspace quota allows it; opening and saving are both audited.
 
 ## Encrypted Paper Backup (Beta)
@@ -338,7 +339,7 @@ Leave it unset and nothing changes: **the other 50 tools are entirely unaffected
 | **[COMPLIANCE.md](COMPLIANCE.md)** ([web version](https://jasoncheng7115.github.io/jt-doc-tools/compliance-en.html)) | Data protection and compliance: where documents stay, when the tool connects to the outside, the controls it provides and what your organization does, plus mappings to Taiwan's Personal Data Protection Act, GDPR, ISO/IEC 27001:2022 and ISO/IEC 42001:2023 |
 | **[CHANGELOG.md](CHANGELOG.md)** | Full change log |
 | **[TEST_PLAN.md](TEST_PLAN.md)** | Test checklist and pre-release checks |
-| **[OFFLINE.md](OFFLINE.md)** | Air-gapped / offline installation (moving a Docker image, using a company PyPI proxy) |
+| **[OFFLINE.md](OFFLINE.md)** | Air-gapped / offline installation (moving a Docker image, using a company PyPI proxy, offline bundles for the web Office server) |
 | **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)** | Third-party licence notices |
 
 ---

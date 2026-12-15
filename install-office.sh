@@ -15,6 +15,15 @@
 #   --ca FILE                extra CA certificate (PEM) to trust, when jt-doc-tools uses an internal CA
 #   --no-cjk-fonts           do not install Noto CJK fonts (COOL only; OxOOL bundles its own)
 #   --dry-run                print what would be done, change nothing
+#   --make-bundle DIR        offline install, step 1: on a machine WITH internet access running the same
+#                            release as the target, download everything --kind needs into DIR (packages
+#                            with all their dependencies, the NCODS image). Installs and changes nothing.
+#   --bundle DIR             offline install, step 2: on the target, install from DIR (no internet needed)
+#
+# Offline (the target cannot reach the internet):
+#   sudo bash install-office.sh --kind cool --make-bundle /tmp/office-bundle        # machine with internet
+#   # copy /tmp/office-bundle to the target, then on the target:
+#   sudo bash office-bundle/install-office.sh --kind cool --jtdt https://doc.example.com --bundle office-bundle
 #
 # Supported: Ubuntu 24.04 (all three), Ubuntu 22.04 / Debian 12 (COOL only). OSSII publishes OxOOL v5
 # only for Ubuntu 24.04 (and EL8 rpm, not handled here).
@@ -29,6 +38,8 @@ SERVER_NAME=""
 CA_FILE=""
 CJK=1
 DRY=0
+MAKE_BUNDLE=""
+BUNDLE=""
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
@@ -55,12 +66,16 @@ while [ $# -gt 0 ]; do
     --ca) CA_FILE="${2:-}"; shift 2 ;;
     --no-cjk-fonts) CJK=0; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0 ;;
+    --make-bundle) MAKE_BUNDLE="${2:-}"; shift 2 ;;
+    --bundle) BUNDLE="${2:-}"; shift 2 ;;
+    -h|--help) awk 'NR > 1 && /^set -euo pipefail/ { exit } NR > 1' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
 
 case "${KIND}" in cool|oxool|ncods) ;; *) die "--kind must be cool, oxool or ncods" ;; esac
+if [ -n "${MAKE_BUNDLE}" ] && [ -n "${BUNDLE}" ]; then die "use --make-bundle (machine with internet) or --bundle (target), not both"; fi
+if [ -z "${MAKE_BUNDLE}" ]; then
 [ -n "${JTDT}" ] || die "--jtdt https://<your jt-doc-tools address> is required"
 
 # --jtdt: scheme://host[:port] only, no credentials / path / spaces (it goes into the server config)
@@ -84,13 +99,14 @@ if [ -n "${CA_FILE}" ]; then
   [ -r "${CA_FILE}" ] || die "--ca file not readable: ${CA_FILE}"
   grep -q 'BEGIN CERTIFICATE' "${CA_FILE}" || die "--ca must be a PEM certificate"
 fi
+fi
 
 [ "$(id -u)" = 0 ] || [ "${DRY}" = 1 ] || die "run as root (sudo)"
 # OxOOL shares the oxofficelib-* / oxoffice-ure packages with the OxOffice desktop suite (which
 # jt-doc-tools' own installer puts on its host). The desktop suite upgrades that shared core to a
 # version OxOOL v5 was not built for, and OxOOL then crashes on every spreadsheet while text
 # documents still open fine. So OxOOL needs a host without the desktop suite.
-if [ "${KIND}" = oxool ]; then
+if [ "${KIND}" = oxool ] && [ -z "${MAKE_BUNDLE}" ]; then
   desk="$(dpkg-query -W -f='${Package} ${Status}\n' 'oxoffice-writer' 'oxoffice-calc' 'oxoffice-impress' 2>/dev/null \
           | awk '/install ok installed/ {print $1}' | tr '\n' ' ' || true)"
   core="$(dpkg-query -W -f='${Version}' oxofficelib-core 2>/dev/null || true)"
@@ -108,6 +124,62 @@ case "${KIND}:${OS}" in
 esac
 [ "$(dpkg --print-architecture 2>/dev/null || echo unknown)" = amd64 ] || die "only amd64 (x86_64) is supported"
 
+# NCODS image: the tag the compose file uses, and the three content digests one and the same image can
+# show up under after `docker load` (Docker's containerd image store reports the amd64 manifest, the
+# classic store the config; a fresh pull the index). Checked after loading an offline bundle.
+NCODS_IMAGE="${NCODS_IMAGE:-ghcr.io/euro-office/documentserver:v9.3.8@sha256:0f19cb676d48f85b826e199ac9e773ea12130f7d32bfc9a45e86aea320441b8a}"
+NCODS_IMAGE_IDS="${NCODS_IMAGE_IDS:-sha256:0f19cb676d48f85b826e199ac9e773ea12130f7d32bfc9a45e86aea320441b8a sha256:532e89eda4c69c6eb72b6645102a4b7c7858686661c63e4741a4232d9349bc7b sha256:3e8209c42be13966e8a2b0a856c7472d2ee83ba517f7512cfaa16f5ab5bae535}"
+NCODS_TAG="${NCODS_IMAGE%%@*}"
+ncods_image_ok() {
+  local id
+  id="$(docker image inspect -f '{{.Id}}' "${NCODS_TAG}" 2>/dev/null || true)"
+  case " ${NCODS_IMAGE_IDS} " in *" ${id} "*) [ -n "${id}" ] ;; *) return 1 ;; esac
+}
+
+# Packages each kind installs (the offline bundle carries exactly these, with all dependencies).
+case "${KIND}" in
+  ncods) PKGS="curl ca-certificates python3 docker.io docker-compose-v2" ;;
+  cool)  PKGS="curl ca-certificates python3 coolwsd code-brand"
+         # CODE bundles no Chinese / Japanese fonts; documents would show empty boxes without them.
+         if [ "${CJK}" = 1 ]; then PKGS="${PKGS} fonts-noto-cjk"; fi ;;
+  oxool) PKGS="curl ca-certificates python3 oxool" ;;
+esac
+
+# Offline install: apt reads only the bundle (a local repository) through its own lists directory, so
+# the host's sources and package lists are neither used nor changed. The bundle has no signature of its
+# own (the packages were checked against the vendors' signed repositories when it was made); SHA256SUMS
+# catches a damaged or incomplete copy.
+APT_OPTS=()
+if [ -n "${BUNDLE}" ]; then
+  [ -d "${BUNDLE}" ] || die "--bundle ${BUNDLE} is not a directory"
+  BUNDLE="$(cd "${BUNDLE}" && pwd)"
+  [ -f "${BUNDLE}/MANIFEST" ] && [ -f "${BUNDLE}/SHA256SUMS" ] && [ -f "${BUNDLE}/debs/Packages" ] \
+    || die "${BUNDLE} is not a bundle made with --make-bundle (MANIFEST, SHA256SUMS or debs/Packages missing)"
+  b_kind="$(sed -n 's/^kind=//p' "${BUNDLE}/MANIFEST")"
+  b_os="$(sed -n 's/^os=//p' "${BUNDLE}/MANIFEST")"
+  b_pkgs=" $(sed -n 's/^packages=//p' "${BUNDLE}/MANIFEST") "
+  [ "${b_kind}" = "${KIND}" ] || die "this bundle is for --kind ${b_kind}, not ${KIND}"
+  [ "${b_os}" = "${OS}" ] || die "this bundle was made on ${b_os}; this host is ${OS} (make it on the same release)"
+  for pk in ${PKGS}; do
+    case "${b_pkgs}" in *" ${pk} "*) ;; *) die "the bundle does not contain ${pk} (it was made with different options, e.g. --no-cjk-fonts)" ;; esac
+  done
+  info "checking the bundle ${BUNDLE}"
+  if [ "${DRY}" = 0 ]; then
+    ( cd "${BUNDLE}" && sha256sum -c --quiet SHA256SUMS ) >> "${LOG}" 2>&1 \
+      || die "the bundle is damaged or incomplete (checksum mismatch, see ${LOG}); copy it again"
+    BTMP="$(mktemp -d)"
+    trap 'rm -rf "${BTMP}"' EXIT
+    mkdir -p "${BTMP}/parts" "${BTMP}/lists/partial"
+    echo "deb [trusted=yes] file:${BUNDLE}/debs ./" > "${BTMP}/sources.list"
+  fi
+  APT_OPTS=(-o "Dir::Etc::SourceList=${BTMP:-/nonexistent}/sources.list" -o "Dir::Etc::SourceParts=${BTMP:-/nonexistent}/parts"
+            -o "Dir::State::Lists=${BTMP:-/nonexistent}/lists" -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
+            -o APT::Sandbox::User=root)
+fi
+apt_update()  { quiet apt-get "${APT_OPTS[@]}" update -q; }
+apt_install() { quiet apt-get "${APT_OPTS[@]}" install -y -q "$@"; }
+
+if [ -z "${BUNDLE}" ]; then
 info "checking network"
 for u in https://pkgs.collaboraoffice.com https://www.oxoffice.com.tw https://ghcr.io; do
   if [ "${KIND}" = cool ] && [ "${u}" != https://pkgs.collaboraoffice.com ]; then continue; fi
@@ -116,10 +188,126 @@ for u in https://pkgs.collaboraoffice.com https://www.oxoffice.com.tw https://gh
   # any HTTP answer (even 403) means the host is reachable; 000 = no connection. Quiet on purpose:
   # a "curl: (22) ... 403" line here made the install look broken.
   code=$(curl -sL -o /dev/null --max-time 15 -w '%{http_code}' "${u}/" 2>/dev/null || true)
-  case "${code}" in [2345]??) ;; *) die "cannot reach ${u} (check the network / proxy)";; esac
+  case "${code}" in [2345]??) ;; *) die "cannot reach ${u} (check the network / proxy; without internet see --make-bundle)";; esac
 done
+fi
 
 export DEBIAN_FRONTEND=noninteractive
+
+# Vendor repository for cool / oxool: KEYRING + SOURCE_LINE (deb822 or one-line), written by
+# add_vendor_repo into the given apt directories.
+vendor_repo() {   # $1 = keyring path
+  if [ "${KIND}" = cool ]; then
+    # The key URL in Collabora's docs redirects to a page that answers 500; pkgs.collaboraoffice.com is the real one.
+    VENDOR_KEY_URL=https://pkgs.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg
+    VENDOR_SOURCE_NAME=collaboraonline.sources
+    VENDOR_SOURCE="Types: deb
+URIs: https://pkgs.collaboraoffice.com/repos/CollaboraOnline/CODE-deb
+Suites: ./
+Signed-By: $1"
+  else
+    # -L is required: the site redirects http to https, and without it the redirect page is saved instead.
+    VENDOR_KEY_URL=https://www.oxoffice.com.tw/deb/OSSII.key
+    VENDOR_SOURCE_NAME=oxool-community-v5-noble.list
+    VENDOR_SOURCE="deb [arch=amd64 signed-by=$1] https://www.oxoffice.com.tw/deb/ubuntu/noble/oxool-community-v5/ noble main"
+  fi
+}
+check_vendor_key() {   # $1 = downloaded key
+  if [ "${KIND}" = cool ]; then [ -s "$1" ] || die "the Collabora signing key download is empty"
+  else grep -q 'BEGIN PGP PUBLIC KEY' "$1" || die "the OSSII signing key download is not a key"; fi
+}
+
+# ---------------------------------------------------------------------------------------------
+# --make-bundle: resolve the packages as if nothing were installed (an empty dpkg status), so the
+# bundle holds every dependency down to libc and installs on a freshly installed target. Uses its own
+# copy of the apt sources, lists and cache under a temporary directory: this host is left as it was.
+# ---------------------------------------------------------------------------------------------
+if [ -n "${MAKE_BUNDLE}" ]; then
+  OUT="${MAKE_BUNDLE%/}"
+  if [ -e "${OUT}" ] && [ -n "$(ls -A "${OUT}" 2>/dev/null)" ]; then die "${OUT} is not empty"; fi
+  command -v apt-ftparchive >/dev/null 2>&1 || die "apt-ftparchive is needed here to index the bundle: apt-get install apt-utils"
+  if [ "${KIND}" = ncods ]; then
+    command -v docker >/dev/null 2>&1 || die "Docker is needed on this machine to download the NCODS image: apt-get install docker.io"
+  fi
+  if [ "${DRY}" = 1 ]; then
+    echo "[dry-run] download ${PKGS} with all dependencies into ${OUT}/debs${KIND:+ (${KIND})}"
+    [ "${KIND}" = ncods ] && echo "[dry-run] docker pull ${NCODS_IMAGE}; docker save > ${OUT}/ncods-image.tar.gz"
+    exit 0
+  fi
+  mkdir -p "${OUT}/debs"
+  OUT="$(cd "${OUT}" && pwd)"
+  MT="$(mktemp -d)"
+  trap 'rm -rf "${MT}"' EXIT
+  mkdir -p "${MT}/parts" "${MT}/lists/partial" "${MT}/archives/partial" "${MT}/keys"
+  : > "${MT}/status"
+  if [ -f /etc/apt/sources.list ]; then cp /etc/apt/sources.list "${MT}/sources.list"; else : > "${MT}/sources.list"; fi
+  for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    [ -f "${f}" ] || continue
+    case "$(basename "${f}")" in collaboraonline.sources|oxool-community-v5-noble.list) continue ;; esac  # added below
+    cp "${f}" "${MT}/parts/"
+  done
+  if [ "${KIND}" != ncods ]; then
+    vendor_repo "${MT}/keys/vendor-key"
+    info "downloading the ${KIND} repository key"
+    quiet curl -fsSL -o "${MT}/keys/vendor-key" "${VENDOR_KEY_URL}"
+    check_vendor_key "${MT}/keys/vendor-key"
+    printf '%s\n' "${VENDOR_SOURCE}" > "${MT}/parts/${VENDOR_SOURCE_NAME}"
+  fi
+  MOPTS=(-o "Dir::Etc::SourceList=${MT}/sources.list" -o "Dir::Etc::SourceParts=${MT}/parts"
+         -o "Dir::State::Lists=${MT}/lists" -o "Dir::State::status=${MT}/status"
+         -o "Dir::State::extended_states=${MT}/extended_states" -o "Dir::Cache::archives=${MT}/archives"
+         -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o APT::Sandbox::User=root)
+  info "reading the package lists (details: ${LOG})"
+  quiet apt-get "${MOPTS[@]}" update -q
+  info "downloading ${PKGS} and all their dependencies (a few minutes)"
+  # shellcheck disable=SC2086
+  quiet apt-get "${MOPTS[@]}" install -y -q --download-only ${PKGS}
+  mv "${MT}"/archives/*.deb "${OUT}/debs/"
+  ( cd "${OUT}/debs" && apt-ftparchive packages . > Packages ) 2>> "${LOG}" || die "could not index the packages (see ${LOG})"
+  if [ "${KIND}" = ncods ]; then
+    info "pulling ${NCODS_TAG} (several GB, can take a while)"
+    quiet docker pull "${NCODS_IMAGE}"
+    quiet docker tag "${NCODS_TAG%:*}@${NCODS_IMAGE#*@}" "${NCODS_TAG}"
+    ncods_image_ok || die "the pulled NCODS image is not the pinned one"
+    info "saving the image into the bundle (a few minutes)"
+    docker save "${NCODS_TAG}" | gzip -c > "${OUT}/ncods-image.tar.gz"
+  fi
+  # the script itself goes along, so the target needs nothing else
+  if [ -f "$0" ] && grep -q 'make-bundle' "$0" 2>/dev/null; then
+    cp "$0" "${OUT}/install-office.sh"
+  else
+    quiet curl -fsSL -o "${OUT}/install-office.sh" https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh
+  fi
+  chmod 755 "${OUT}/install-office.sh"
+  {
+    echo "kind=${KIND}"
+    echo "os=${OS}"
+    echo "arch=amd64"
+    echo "packages=${PKGS}"
+    if [ "${KIND}" = ncods ]; then echo "image=${NCODS_IMAGE}"; fi
+    echo "created=$(date '+%F %T %z')"
+  } > "${OUT}/MANIFEST"
+  # written outside the bundle first: a half-written list inside it would end up in its own list
+  ( cd "${OUT}" && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum -- ) > "${MT}/SHA256SUMS"
+  mv "${MT}/SHA256SUMS" "${OUT}/SHA256SUMS"
+  chmod -R a+rX "${OUT}"
+  NDEBS="$(find "${OUT}/debs" -name '*.deb' | wc -l)"
+  SIZE="$(du -sh "${OUT}" | cut -f1)"
+  cat <<EOF
+
+========================================================================
+ Offline bundle for ${KIND} is ready: ${OUT} (${SIZE}, ${NDEBS} packages)
+ Made on ${OS}; install it on a host with the same release.
+
+ Next steps
+ 1. Copy the whole directory to the target host (USB drive, internal file share...).
+ 2. On the target, as root:
+      sudo bash <dir>/install-office.sh --kind ${KIND} --jtdt https://<your jt-doc-tools address> --bundle <dir>
+    (the other options -- --server-name, --ca -- work the same as online)
+========================================================================
+EOF
+  exit 0
+fi
 
 # ---------------------------------------------------------------------------------------------
 # NCODS (Euro-Office DocumentServer) in Docker. Layout under /opt/ncods (root only):
@@ -127,14 +315,18 @@ export DEBIAN_FRONTEND=noninteractive
 #   local.json, which the entrypoint rewrites on every start), data/ (generated secrets and the
 #   WOPI proof keys), lib/, logs/, and a named volume for the bundled PostgreSQL.
 # ---------------------------------------------------------------------------------------------
-# Pinned by digest, never "latest": a new image can change the WOPI behaviour this relies on.
-NCODS_IMAGE="${NCODS_IMAGE:-ghcr.io/euro-office/documentserver:v9.3.8@sha256:0f19cb676d48f85b826e199ac9e773ea12130f7d32bfc9a45e86aea320441b8a}"
+# The image is pinned by digest (NCODS_IMAGE above), never "latest": a new image can change the WOPI
+# behaviour this relies on. Offline, the compose file names the tag and never pulls; the loaded image
+# was checked against the pinned digests first.
 if [ "${KIND}" = ncods ]; then
   D=/opt/ncods
+  NCODS_REF="${NCODS_IMAGE}"
+  if [ -n "${BUNDLE}" ]; then NCODS_REF="${NCODS_TAG}"; fi
   info "updating the package lists (details: ${LOG})"
-  quiet apt-get update -q
-  info "installing Docker (Ubuntu packages)"
-  quiet apt-get install -y -q curl ca-certificates python3 docker.io docker-compose-v2
+  apt_update
+  info "installing Docker (Ubuntu packages${BUNDLE:+, from the bundle})"
+  # shellcheck disable=SC2086
+  apt_install ${PKGS}
   run systemctl enable --now docker
   run install -d -m 0750 "${D}" "${D}/config" "${D}/data" "${D}/lib" "${D}/logs"
   JTDT_NAME="${HOSTPORT%%:*}"
@@ -160,7 +352,7 @@ PY
   fi
   if [ "${DRY}" = 1 ]; then
     echo "[dry-run] write ${D}/config/local-production-linux.json: ipfilter allows only ${JTDT_NAME}${SERVER_NAME:+, wopi.host https://${SERVER_NAME}}"
-    echo "[dry-run] write ${D}/compose.yaml: ${NCODS_IMAGE}, port 9980 -> 80"
+    echo "[dry-run] write ${D}/compose.yaml: ${NCODS_REF}, port 9980 -> 80"
   else
     if [ -f "${D}/compose.yaml" ]; then cp -p "${D}/compose.yaml" "${D}/compose.yaml.bak-$(date +%Y%m%d-%H%M%S)"; fi
     python3 -c "${NCODS_CFG}" "${JTDT_NAME}" "${SERVER_NAME}" > "${D}/config/local-production-linux.json"
@@ -168,7 +360,8 @@ PY
       echo "name: ncods"
       echo "services:"
       echo "  ncods:"
-      echo "    image: ${NCODS_IMAGE}"
+      echo "    image: ${NCODS_REF}"
+      if [ -n "${BUNDLE}" ]; then echo "    pull_policy: never"; fi
       echo "    container_name: ncods"
       echo "    restart: unless-stopped"
       echo "    ports:"
@@ -201,15 +394,21 @@ PY
     chmod 0640 "${D}/compose.yaml"
     chmod 0644 "${D}/config/local-production-linux.json"
   fi
-  info "pulling ${NCODS_IMAGE%%@*} (several GB, can take a while)"
-  run docker compose -f "${D}/compose.yaml" pull -q
+  if [ -n "${BUNDLE}" ]; then
+    info "loading the NCODS image from the bundle (a few minutes)"
+    quiet sh -c "gunzip -c '${BUNDLE}/ncods-image.tar.gz' | docker load"
+    if [ "${DRY}" = 0 ]; then ncods_image_ok || die "the NCODS image in the bundle is not the pinned one"; fi
+  else
+    info "pulling ${NCODS_TAG} (several GB, can take a while)"
+    run docker compose -f "${D}/compose.yaml" pull -q
+  fi
   # logs/ and lib/ are mounted over directories that already have content in the image (log
   # subdirectories that supervisord needs, App_Data): copy it out the first time, or the services
   # do not start ("directory ... adminpanel/out.log does not exist").
   for pair in "logs:/var/log/euro-office/documentserver" "lib:/var/lib/euro-office/documentserver"; do
     sub="${pair%%:*}"; src="${pair#*:}"
     if [ -z "$(ls -A "${D}/${sub}" 2>/dev/null)" ]; then
-      run docker run --rm --entrypoint sh -v "${D}/${sub}:/seed" "${NCODS_IMAGE}" -c "cp -a ${src}/. /seed/"
+      run docker run --rm --pull never --entrypoint sh -v "${D}/${sub}:/seed" "${NCODS_REF}" -c "cp -a ${src}/. /seed/"
     fi
   done
   info "starting NCODS (the first start takes about 3 minutes)"
@@ -261,47 +460,34 @@ SUMMARY
   exit 0
 fi
 
-info "updating the package lists (details: ${LOG})"
-quiet apt-get update -q
-quiet apt-get install -y -q curl ca-certificates python3
-run install -d -m 0755 /etc/apt/keyrings
-
 if [ "${KIND}" = cool ]; then
-  SVC=coolwsd; CONF=/etc/coolwsd/coolwsd.xml; CFGTOOL=coolconfig
-  info "adding the Collabora Online (CODE) repository"
-  # The key URL in Collabora's docs redirects to a page that answers 500; pkgs.collaboraoffice.com is the real one.
-  run curl -fsSL -o /etc/apt/keyrings/collaboraonline-release-keyring.gpg \
-      https://pkgs.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg
-  if [ "${DRY}" = 0 ]; then
-    [ -s /etc/apt/keyrings/collaboraonline-release-keyring.gpg ] || die "the Collabora signing key download is empty"
-    cat > /etc/apt/sources.list.d/collaboraonline.sources <<'EOF'
-Types: deb
-URIs: https://pkgs.collaboraoffice.com/repos/CollaboraOnline/CODE-deb
-Suites: ./
-Signed-By: /etc/apt/keyrings/collaboraonline-release-keyring.gpg
-EOF
-  fi
-  quiet apt-get update -q
-  PKGS="coolwsd code-brand"
-  # CODE bundles no Chinese / Japanese fonts; documents would show empty boxes without them.
-  if [ "${CJK}" = 1 ]; then PKGS="${PKGS} fonts-noto-cjk"; fi
-  info "installing ${PKGS}"
-  # shellcheck disable=SC2086
-  quiet apt-get install -y -q ${PKGS}
+  SVC=coolwsd; CONF=/etc/coolwsd/coolwsd.xml; CFGTOOL=coolconfig; KEY=/etc/apt/keyrings/collaboraonline-release-keyring.gpg
+  VENDOR_NAME="Collabora Online (CODE)"
 else
-  SVC=oxool; CONF=/etc/oxool/oxoolwsd.xml; CFGTOOL=oxoolconfig
-  info "adding the OxOffice Online (OSSII) repository"
-  # -L is required: the site redirects http to https, and without it the redirect page is saved instead.
-  run curl -fsSL -o /etc/apt/keyrings/OSSII.asc https://www.oxoffice.com.tw/deb/OSSII.key
-  if [ "${DRY}" = 0 ]; then
-    grep -q 'BEGIN PGP PUBLIC KEY' /etc/apt/keyrings/OSSII.asc || die "the OSSII signing key download is not a key"
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/OSSII.asc] https://www.oxoffice.com.tw/deb/ubuntu/noble/oxool-community-v5/ noble main" \
-      > /etc/apt/sources.list.d/oxool-community-v5-noble.list
-  fi
-  quiet apt-get update -q
-  info "installing oxool (pulls in OxOffice; a few minutes)"
-  quiet apt-get install -y -q oxool
+  SVC=oxool; CONF=/etc/oxool/oxoolwsd.xml; CFGTOOL=oxoolconfig; KEY=/etc/apt/keyrings/OSSII.asc
+  VENDOR_NAME="OxOffice Online (OSSII)"
 fi
+info "updating the package lists (details: ${LOG})"
+apt_update
+if [ -z "${BUNDLE}" ]; then
+  apt_install curl ca-certificates python3
+  run install -d -m 0755 /etc/apt/keyrings
+  info "adding the ${VENDOR_NAME} repository"
+  vendor_repo "${KEY}"
+  run curl -fsSL -o "${KEY}" "${VENDOR_KEY_URL}"
+  if [ "${DRY}" = 0 ]; then
+    check_vendor_key "${KEY}"
+    printf '%s\n' "${VENDOR_SOURCE}" > "/etc/apt/sources.list.d/${VENDOR_SOURCE_NAME}"
+  fi
+  apt_update
+fi
+if [ "${KIND}" = cool ]; then
+  info "installing ${PKGS#curl ca-certificates python3 }${BUNDLE:+ (from the bundle)}"
+else
+  info "installing oxool (pulls in OxOffice; a few minutes${BUNDLE:+; from the bundle})"
+fi
+# shellcheck disable=SC2086
+apt_install ${PKGS}
 
 if [ -n "${CA_FILE}" ]; then
   info "trusting the extra CA ${CA_FILE}"

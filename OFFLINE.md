@@ -7,8 +7,9 @@
 |---|---|
 | 目標機器完全不能連外，但你有另一台可以連外的機器 | **A. 用 Docker 映像檔帶進內網** |
 | 公司有 PyPI 代理 / 內部鏡像，GitHub 可間接取得 | **B. 走代理直接安裝**（不必做映像檔） |
+| 辦公文件編輯器要用的網頁 Office 伺服器連不到外網 | **C. 網頁 Office 伺服器的離線包** |
 
-兩條都不需要改程式，也不需要我們提供特製版本。
+都不需要改程式，也不需要我們提供特製版本。
 
 > **本專案不提供預先建置的容器映像 —— 這是刻意的授權風險控制，不是缺漏。**
 >
@@ -137,6 +138,71 @@ export JTDT_REPO_URL="https://<內部git>/jt-doc-tools.git"   # 指向內部鏡�
 export UV_INDEX_URL="https://<公司代理>/simple"
 sudo -E jtdt update                                        # -E 保留環境變數
 ```
+
+---
+
+## C. 網頁 Office 伺服器的離線包
+
+辦公文件編輯器的編輯畫面由另一台**網頁 Office 伺服器**提供（Collabora Online、
+OxOffice Online 或 NCODS）。一行安裝腳本 `install-office.sh` 平常要連官方套件庫
+（NCODS 要連 ghcr.io 抓映像）；那台伺服器連不到外網時，分兩步做：
+
+### C-1. 在**有網路**的機器做離線包
+
+```bash
+curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh -o install-office.sh
+sudo bash install-office.sh --kind cool --make-bundle /tmp/office-bundle
+```
+
+OxOffice Online 改 `--kind oxool`，NCODS 改 `--kind ncods`。
+
+- **這台要跟目標主機是同一個發行版**（Ubuntu 24.04 amd64；COOL 也支援 Ubuntu 22.04、
+  Debian 12，兩邊一樣就好）。最穩的是一台剛裝好的同版本機器或 VM。
+- **只下載、不安裝**，也不會改這台的套件來源：用暫存的套件清單與快取，把套件連同
+  全部相依（一路到系統函式庫）都抓下來，所以剛裝好的目標主機也裝得起來。
+- NCODS 要先在這台裝 Docker（`sudo apt-get install docker.io`），用來下載映像；
+  映像會核對是不是腳本鎖定的那一版。
+- COOL 預設會帶中日韓字型；不要字型就加 `--no-cjk-fonts`（安裝時也要加）。
+
+做好的資料夾裡有：
+
+| 項目 | 內容 |
+|---|---|
+| `debs/` | 套件與全部相依，以及套件索引 |
+| `ncods-image.tar.gz` | NCODS 的映像（只有 NCODS 有） |
+| `install-office.sh` | 安裝腳本本身，目標主機不用再準備 |
+| `MANIFEST`、`SHA256SUMS` | 種類、發行版、套件清單；每個檔案的 SHA-256 |
+
+實測大小（Ubuntu 24.04）：OxOffice Online 約 350 MB、Collabora Online 約 350 MB、
+NCODS 約 1.2 GB（映像佔大部分）。
+
+### C-2. 帶進**內網**安裝
+
+把整個資料夾複製到目標主機（隨身碟、內部檔案分享都可以），用 root 執行：
+
+```bash
+sudo bash /path/office-bundle/install-office.sh --kind cool \
+  --jtdt https://<jt-doc-tools 網址> --bundle /path/office-bundle
+```
+
+- 先核對 `SHA256SUMS`，複製不完整或檔案被改過就停下來；離線包的種類與發行版也要跟這台一樣。
+- 套件**只從離線包安裝**：不加原廠套件庫，也不讀這台原本的套件來源。NCODS 的映像載入後
+  一樣核對是不是鎖定的那一版。
+- 其餘步驟跟線上安裝相同：只允許你的 jt-doc-tools 存取文件、管理後台換成隨機密碼
+  （另存 `/root/cool-admin-password.txt` 或 `/root/oxool-admin-password.txt`）、
+  OxOffice Online 的 jtdt 佈景主題、最後印出反向代理範例與下一步。`--server-name`、`--ca`
+  照常可用。
+
+> **離線包本身沒有簽章。** 套件在做包時已由原廠套件庫的簽章驗證過；`SHA256SUMS`
+> 能發現複製不完整，但擋不住有人在運送途中連同 `SHA256SUMS` 一起改掉。運送途中
+> 不在你掌控時，在兩邊各跑一次 `sha256sum SHA256SUMS`，用另一個管道（電話、簽核單）
+> 核對這一行雜湊。
+
+### C-3. 之後的更新
+
+離線安裝沒有加原廠套件庫，`apt upgrade` 不會更新網頁 Office 伺服器。要更新時重做一次
+離線包再照 C-2 安裝；設定檔會先備份，管理後台密碼會換成新的隨機密碼。也可以改用公司
+內部的 apt 鏡像。
 
 ---
 

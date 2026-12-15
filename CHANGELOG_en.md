@@ -5,11 +5,18 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1003 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1004 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.75] - 2026-12-15
+
+### Added
+
+- The web Office server for the Office Editor can be installed offline. When the server cannot reach the internet, first run `install-office.sh --kind <kind> --make-bundle <dir>` on a machine with internet access running the same release: it downloads the packages with all their dependencies (down to the system libraries), plus the image for NCODS, and installs nothing and leaves that machine's package sources unchanged. Carry the whole directory into the internal network and install with `--bundle <dir>`: the SHA-256 checksums, kind and release are checked first, packages come only from the bundle and no vendor repository is added, and the NCODS image is checked against the pinned version after loading. Everything else (only this jt-doc-tools may serve documents, a random admin password, the jtdt theme for OxOffice Online) is the same as online. Steps in `OFFLINE.md`, section C.
+- Testing: all three servers are installed from scratch from a bundle on a clean Ubuntu 24.04 with internet access blocked (no error wording in the output, the printed password logs in to the admin console, the factory password does not, no package source added).
 
 ## [1.17.74] - 2026-12-15
 
