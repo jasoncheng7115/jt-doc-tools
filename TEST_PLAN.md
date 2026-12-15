@@ -173,6 +173,16 @@ JTDT_DATA_DIR=$(mktemp -d) JTDT_CSRF_DISABLE=1 \
 > 全新安裝花了 32 分鐘。**很多人要在同一時段開始用（教育訓練、整個單位一起部署）
 > 時要事先裝好，並且先跑一次 OCR**，不要讓所有人同時下載。
 
+## 0.35 改了網頁 Office 一行安裝（`install-office.sh`）就要在乾淨機器上實裝 🆕 v1.17.74（使用者要求，2026-12-15）
+
+客戶照一行安裝裝 OxOOL 回報兩件事：admin 登不進管理後台（隨機密碼只印一次）、輸出有 `curl: (7) Failed to connect`。
+兩件都從第一版（v1.17.64）就存在，之後改腳本只跑了靜態檢查，**沒有從客戶角度從頭裝一次、也沒有看完整輸出**。
+
+- [ ] `install-office.sh` 有改（含只改訊息），發版前在測試機（還原到乾淨的 Ubuntu 24.04 快照）把 **cool / oxool / ncods 三種都從頭裝一次**，用要推出去的那一份腳本；推上去之後再用 CDN 版裝一次 oxool
+- [ ] 判準不只結束碼：**完整輸出不可以有錯誤字眼**（Failed / curl: / error / cannot / denied / Traceback…），預期中的要列進允許清單並寫理由
+- [ ] 從客戶角度驗收：外面打得到 `/hosting/discovery`；COOL / OxOOL 用輸出印的密碼登得進管理後台、出廠 admin / admin 與錯的密碼登不進去、密碼檔 0600 且內容跟輸出一致；NCODS 管理後台是關的
+- [ ] 工具：`docs-share/web-office/install-test/run_install_test.py`（內部檔，含測試機位址）—— 每種 kind 先還原 `clean` 快照、測完還原到測前快照（自己先做好、名字傳 `--restore`）
+
 ## 0.4 每一頁都要在真的瀏覽器裡「活著」 🆕 v1.15.36（使用者要求）
 
 > **「頁面渲染得出來」跟「頁面活著」是兩件事，而我們從來只驗前者。**
@@ -6672,6 +6682,13 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.181 v1.17.74 — 網頁 Office 一行安裝：等待服務時不印連線錯誤（**每次發版必過**）
+
+- [ ] COOL / OxOOL / NCODS 重啟後的等待迴圈：curl 失敗不印（`2>/dev/null`）、先印「waiting for … to answer」、等不到照樣中止並提示 journalctl / docker logs（客戶把頭幾次探測的「Failed to connect … port 9980」當成安裝失敗；`tests/test_install_office_script.py::test_waiting_for_the_service_does_not_print_connection_errors`，變異驗證）
+- [ ] apt 一律走 `quiet`：輸出寫 `/var/log/jtdt-install-office.log`、畫面只印進度；失敗印記錄最後 40 行並中止（實裝測試抓到原廠 preinst 的「Failed to stop oxool.service」；`test_package_installs_go_to_a_log_not_the_screen`）
+- [ ] 網路預檢只看 HTTP 狀態碼、不印 curl 錯誤（COOL 套件站首頁回 403，`curl -fsS` 印出「curl: (22) … 403」；`test_network_check_does_not_print_curl_errors`，變異驗證）
+- [ ] §0.35 實裝測試三種 kind 全過（輸出無錯誤字眼、印出的密碼登得進、出廠 / 錯的密碼登不進；OxOOL 登入是表單 POST `/browser/dist/admin/login` 拿 `jwt` cookie，不是 Basic）
 
 ### 6.180 v1.17.73 — 網頁 Office 一行安裝：管理密碼另存 root 專用檔（**每次發版必過**）
 

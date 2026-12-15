@@ -5,11 +5,19 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1002 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1003 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.74] - 2026-12-15
+
+### Fixed
+
+- One-line web Office server install (`install-office.sh`): while waiting for COOL / OxOffice Online / NCODS to answer after a restart, the first probes are expected to fail, but `curl: (7) Failed to connect to 127.0.0.1 port 9980` was printed and looked like a failed install (the install had in fact completed). Connection errors are no longer printed while waiting, and a "waiting for the service" line is shown first; if the service never answers, the install still stops with the command to check.
+- Same script: the hundreds of lines of package installation (apt) output now go to `/var/log/jtdt-install-office.log` and the screen only shows progress, so vendor messages that look like errors on a fresh install (such as OxOOL's "Failed to stop oxool.service") no longer appear. If the install fails, the last 40 lines of the log are printed before it stops, so the cause is still visible. The network check at the start no longer prints "curl: (22) ... 403" either (a 403 from the package site's home page still means it is reachable).
+- Testing: any change to the one-line install script now requires installing all three servers from scratch on a clean Ubuntu 24.04, checking that the full output has no error wording, that the printed password logs in to the admin console, and that the factory password does not (required before every release).
 
 ## [1.17.73] - 2026-12-14
 

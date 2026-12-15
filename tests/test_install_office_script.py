@@ -78,6 +78,32 @@ def test_admin_password_is_also_kept_in_a_root_only_file():
     assert "readable by root only" in src and "set-admin-password && sudo systemctl restart" in src
 
 
+def test_waiting_for_the_service_does_not_print_connection_errors():
+    """重啟後服務要幾秒才開始聽 9980，等待迴圈的頭幾次探測本來就會失敗：curl 的錯誤不可以印出來
+    （2026-12-15 客戶把「curl: (7) Failed to connect to 127.0.0.1 port 9980」當成安裝失敗回報）。
+    真的等不到時照樣中止並給查詢指令。"""
+    import re
+    src = SCRIPT.read_text(encoding="utf-8")
+    loops = re.findall(r"for _ in \$\(seq 1 \d+\); do\n(.*?)\n    done", src, re.S)
+    assert len(loops) >= 2, "COOL / OxOOL 與 NCODS 各有一個等待迴圈"
+    for body in loops:
+        for line in [l for l in body.splitlines() if "curl " in l and "9980" in l]:
+            assert "2>/dev/null" in line, f"等待迴圈裡的 curl 要安靜：{line.strip()}"
+    assert "did not answer on http://127.0.0.1:9980/hosting/discovery within 2 minutes (journalctl -u" in src
+
+
+def test_network_check_does_not_print_curl_errors():
+    """網路預檢只要拿到任何 HTTP 回應（403 也算）就是連得到；curl 的錯誤不可以印到畫面上
+    （2026-12-15 實裝測試：COOL 的套件站首頁回 403，`curl -fsS` 印出「curl: (22) … 403」，看起來像安裝失敗）。
+    連不上（000）照樣中止。"""
+    import re
+    src = SCRIPT.read_text(encoding="utf-8")
+    block = src[src.index('info "checking network"'):src.index("export DEBIAN_FRONTEND")]
+    for line in [l for l in block.splitlines() if re.search(r"\bcurl ", l)]:
+        assert "2>/dev/null" in line and not re.search(r"\s-\w*S", line), f"預檢的 curl 要安靜：{line.strip()}"
+    assert "[2345]??" in block and 'die "cannot reach' in block
+
+
 def test_ncods_runs_a_pinned_image_that_only_trusts_this_site():
     """NCODS（v1.17.65）：Docker 映像用 digest 固定（新版可能改掉這裡依賴的 WOPI 行為）、WOPI 開、JWT 開、
     管理面板與範例頁關（範例頁沒有存取控制）、私有位址過濾不放寬；ipfilter 只放本站、最後一條全部拒絕。"""
@@ -174,3 +200,15 @@ def test_oxool_hint_mentions_the_theme():
     text = SCRIPT.read_text(encoding="utf-8")
     assert "[dry-run] write ${THEME_DIR}/branding.css" in text
     assert "Theme (optional): jtdt" in text and "${THEME_HINT}" in text
+
+
+def test_package_installs_go_to_a_log_not_the_screen():
+    """apt 的上百行輸出與原廠套件在全新安裝時印的「Failed to stop oxool.service」都寫進記錄檔，畫面只印進度
+    （2026-12-15 實裝測試抓到：客戶會把這種行當成安裝失敗）；失敗時要印記錄檔最後幾行並中止。"""
+    import re
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"^\s*run apt-get ", src, re.M), "apt-get 一律走 quiet"
+    assert len(re.findall(r"^\s*quiet apt-get ", src, re.M)) >= 6
+    q = src[src.index("quiet() {"):src.index("\n}\n", src.index("quiet() {"))]
+    assert '>> "${LOG}" 2>&1' in q and 'tail -n 40 "${LOG}"' in q and "exit 1" in q
+    assert "LOG=/var/log/jtdt-install-office.log" in src

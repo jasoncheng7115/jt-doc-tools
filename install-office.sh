@@ -33,6 +33,19 @@ DRY=0
 die()  { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
 run()  { if [ "${DRY}" = 1 ]; then echo "[dry-run] $*"; else "$@"; fi; }
+# apt prints hundreds of lines, and vendor package scripts print messages that look like errors on a fresh
+# install (OxOOL's preinst: "Failed to stop oxool.service: Unit oxool.service not loaded"). Keep that in a
+# log; on failure show the end of it so the cause is still on screen.
+LOG=/var/log/jtdt-install-office.log
+quiet() {
+  if [ "${DRY}" = 1 ]; then echo "[dry-run] $*"; return 0; fi
+  echo "--- $(date '+%F %T') $*" >> "${LOG}"
+  if ! "$@" >> "${LOG}" 2>&1; then
+    echo "ERROR: $* failed; the last lines of ${LOG}:" >&2
+    tail -n 40 "${LOG}" >&2
+    exit 1
+  fi
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -100,8 +113,10 @@ for u in https://pkgs.collaboraoffice.com https://www.oxoffice.com.tw https://gh
   if [ "${KIND}" = cool ] && [ "${u}" != https://pkgs.collaboraoffice.com ]; then continue; fi
   if [ "${KIND}" = oxool ] && [ "${u}" != https://www.oxoffice.com.tw ]; then continue; fi
   if [ "${KIND}" = ncods ] && [ "${u}" != https://ghcr.io ]; then continue; fi
-  curl -fsSL -o /dev/null --max-time 15 "${u}/" || curl -sSL -o /dev/null --max-time 15 -w '%{http_code}' "${u}/" | grep -q '^[234]' \
-    || die "cannot reach ${u} (check the network / proxy)"
+  # any HTTP answer (even 403) means the host is reachable; 000 = no connection. Quiet on purpose:
+  # a "curl: (22) ... 403" line here made the install look broken.
+  code=$(curl -sL -o /dev/null --max-time 15 -w '%{http_code}' "${u}/" 2>/dev/null || true)
+  case "${code}" in [2345]??) ;; *) die "cannot reach ${u} (check the network / proxy)";; esac
 done
 
 export DEBIAN_FRONTEND=noninteractive
@@ -116,9 +131,10 @@ export DEBIAN_FRONTEND=noninteractive
 NCODS_IMAGE="${NCODS_IMAGE:-ghcr.io/euro-office/documentserver:v9.3.8@sha256:0f19cb676d48f85b826e199ac9e773ea12130f7d32bfc9a45e86aea320441b8a}"
 if [ "${KIND}" = ncods ]; then
   D=/opt/ncods
-  run apt-get update -q
+  info "updating the package lists (details: ${LOG})"
+  quiet apt-get update -q
   info "installing Docker (Ubuntu packages)"
-  run apt-get install -y -q curl ca-certificates python3 docker.io docker-compose-v2
+  quiet apt-get install -y -q curl ca-certificates python3 docker.io docker-compose-v2
   run systemctl enable --now docker
   run install -d -m 0750 "${D}" "${D}/config" "${D}/data" "${D}/lib" "${D}/logs"
   JTDT_NAME="${HOSTPORT%%:*}"
@@ -202,7 +218,7 @@ PY
     ok=0
     for _ in $(seq 1 120); do
       if [ "$(curl -fsS --max-time 3 http://127.0.0.1:9980/healthcheck 2>/dev/null)" = true ] \
-         && curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:9980/hosting/discovery; then ok=1; break; fi
+         && curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:9980/hosting/discovery 2>/dev/null; then ok=1; break; fi
       sleep 3
     done
     [ "${ok}" = 1 ] || die "NCODS did not answer on http://127.0.0.1:9980/hosting/discovery within 6 minutes (docker logs ncods)"
@@ -245,8 +261,9 @@ SUMMARY
   exit 0
 fi
 
-run apt-get update -q
-run apt-get install -y -q curl ca-certificates python3
+info "updating the package lists (details: ${LOG})"
+quiet apt-get update -q
+quiet apt-get install -y -q curl ca-certificates python3
 run install -d -m 0755 /etc/apt/keyrings
 
 if [ "${KIND}" = cool ]; then
@@ -264,13 +281,13 @@ Suites: ./
 Signed-By: /etc/apt/keyrings/collaboraonline-release-keyring.gpg
 EOF
   fi
-  run apt-get update -q
+  quiet apt-get update -q
   PKGS="coolwsd code-brand"
   # CODE bundles no Chinese / Japanese fonts; documents would show empty boxes without them.
   if [ "${CJK}" = 1 ]; then PKGS="${PKGS} fonts-noto-cjk"; fi
   info "installing ${PKGS}"
   # shellcheck disable=SC2086
-  run apt-get install -y -q ${PKGS}
+  quiet apt-get install -y -q ${PKGS}
 else
   SVC=oxool; CONF=/etc/oxool/oxoolwsd.xml; CFGTOOL=oxoolconfig
   info "adding the OxOffice Online (OSSII) repository"
@@ -281,9 +298,9 @@ else
     echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/OSSII.asc] https://www.oxoffice.com.tw/deb/ubuntu/noble/oxool-community-v5/ noble main" \
       > /etc/apt/sources.list.d/oxool-community-v5-noble.list
   fi
-  run apt-get update -q
-  info "installing oxool (pulls in OxOffice)"
-  run apt-get install -y -q oxool
+  quiet apt-get update -q
+  info "installing oxool (pulls in OxOffice; a few minutes)"
+  quiet apt-get install -y -q oxool
 fi
 
 if [ -n "${CA_FILE}" ]; then
@@ -426,9 +443,13 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   run systemctl enable "${SVC}" >/dev/null 2>&1 || true
   run systemctl restart "${SVC}"
   if [ "${DRY}" = 0 ]; then
+    # The service needs a few seconds after the restart before it listens on 9980: the first probes are
+    # expected to fail, so keep curl quiet here (a customer reported the "Failed to connect" line as an
+    # install error). A real failure still stops below with the journal hint.
+    info "waiting for ${SVC} to answer on 127.0.0.1:9980"
     ok=0
     for _ in $(seq 1 60); do
-      if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:9980/hosting/discovery; then ok=1; break; fi
+      if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:9980/hosting/discovery 2>/dev/null; then ok=1; break; fi
       sleep 2
     done
     [ "${ok}" = 1 ] || die "${SVC} did not answer on http://127.0.0.1:9980/hosting/discovery within 2 minutes (journalctl -u ${SVC})"
