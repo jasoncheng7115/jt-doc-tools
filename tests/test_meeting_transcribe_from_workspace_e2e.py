@@ -173,9 +173,21 @@ def test_pick_a_recording_from_the_workspace_and_transcribe_it(live):
             const oo = XMLHttpRequest.prototype.open;
             XMLHttpRequest.prototype.open = function (m, u) { window.__urls.push(m + ' ' + u); return oo.apply(this, arguments); };
             return true; })()""")
-        ev("document.querySelector('#mtUp .ws-load-btn').click(), true")
-        wait("document.querySelectorAll('#ws-picker-modal .ws-pick-card').length > 0",
-             what="挑選視窗列出工作區的錄音檔")
+        # 按鈕在 HTML 裡一開始就看得到、openWorkspacePicker 也先載入，上面那個條件可能在
+        # FileUpload 掛上點擊處理之前就成立 —— CI 慢的時候那一下會點空，視窗永遠不出現
+        # （2026-12-15 CI 紅過一次，本機連跑 3 次都過）。點了沒開就再點，最多三次。
+        for attempt in range(3):
+            ev("document.querySelector('#mtUp .ws-load-btn').click(), true")
+            try:
+                wait("document.querySelectorAll('#ws-picker-modal .ws-pick-card').length > 0",
+                     timeout=20, what="挑選視窗列出工作區的錄音檔")
+                break
+            except AssertionError:
+                if attempt == 2:
+                    state = ev("""(() => { const m = document.querySelector('#ws-picker-modal');
+                        return JSON.stringify({modal: !!m, hidden: m ? m.hidden : null,
+                          text: m ? m.innerText.slice(0, 300) : '', urls: window.__urls || []}); })()""")
+                    raise AssertionError(f"等不到：挑選視窗列出工作區的錄音檔；畫面狀態 {state}")
         card = ev("""(() => { const c = document.querySelector('#ws-picker-modal .ws-pick-card');
             const np = c.querySelector('.ws-noprev'); const r = np && np.getBoundingClientRect();
             return {name: c.querySelector('.ws-pick-name').textContent,
