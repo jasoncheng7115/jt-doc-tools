@@ -67,6 +67,27 @@ class _Prefixed:
         return f"<Route {self.path} {sorted(getattr(self._r, 'methods', []) or [])}>"
 
 
+def iter_routes_with_origin(app: Any) -> Iterator[tuple[Any, bool]]:
+    """跟 iter_routes 一樣，另外標出這條路由是不是經過新版 Starlette 的 include 那一層
+    （`_IncludedRouter`）—— 新版 FastAPI 的全站相依（`FastAPI(dependencies=…)`）是在那一層執行時才套上，
+    路由物件的 `dependant` 上看不到；直接掛在 app 上的則照舊合併進去（2026-12-19 CI 實測）。"""
+    yield from _walk_origin(getattr(app, "routes", []) or [], "", False)
+
+
+def _walk_origin(routes, prefix: str, via: bool) -> Iterator[tuple[Any, bool]]:
+    for r in routes:
+        orig = getattr(r, "original_router", None)
+        if orig is not None:
+            ctx = getattr(r, "include_context", None)
+            yield from _walk_origin(getattr(orig, "routes", []) or [],
+                                    prefix + (getattr(ctx, "prefix", "") or ""), True)
+            continue
+        path = getattr(r, "path", None)
+        if path is None:
+            continue
+        yield (_Prefixed(r, prefix + path) if prefix else r), via
+
+
 def route_paths(app: Any) -> set[str]:
     return {r.path for r in iter_routes(app)}
 
