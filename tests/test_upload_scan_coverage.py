@@ -10,10 +10,11 @@ from app.core import upload_scan as us
 
 
 def test_guard_is_on_every_route_and_mcp_upload_scans_itself():
-    from fastapi.routing import APIRoute
     from app.main import app
     from tools.route_index import iter_routes
-    routes = [r for r in iter_routes(app) if isinstance(r, APIRoute)]
+    # 新版 Starlette（1.6 起）include 進來的路由由 route_index 包一層（加前綴），isinstance(APIRoute)
+    # 認不出來（2026-12-18 CI：FastAPI 0.139 / Starlette 1.11 只剩幾條）→ 看有沒有 dependant
+    routes = [r for r in iter_routes(app) if getattr(r, "dependant", None) is not None]
     assert len(routes) > 300, "路由清單讀不到（要經過 tools.route_index，新版 FastAPI 才看得到 include 進來的路由）"
     missing = [r.path for r in routes
                if not any(getattr(d.call, "__name__", "") == "guard_uploads" for d in r.dependant.dependencies)]
