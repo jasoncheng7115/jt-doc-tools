@@ -12,7 +12,8 @@ Stored in <data_dir>/ocr_remote.json, structure:
     }
 
 Token is stored on disk (chmod 600) — admin needs to be able to recall it
-across jtdt restarts. SSH keys / passwords are NEVER stored (deploy flow only
+across jtdt restarts. 明文或 `enc:v1:` 密文（v1.17.76 起「設定檔裡的密碼加密存放」打開時，
+見 secret_storage；預設不加密）；`get()` 回傳的一律是明文。 SSH keys / passwords are NEVER stored (deploy flow only
 processes them in-memory).
 """
 from __future__ import annotations
@@ -48,13 +49,43 @@ def _load() -> dict[str, Any]:
         return dict(_DEFAULTS)
     out = dict(_DEFAULTS)
     out.update(d)
+    from . import secret_storage
+    out["token"] = secret_storage.unwrap(out.get("token"), label="遠端 OCR 權杖")
     return out
+
+
+def _raw_token() -> str:
+    try:
+        return str((json.loads(_FILE.read_text(encoding="utf-8")) or {}).get("token") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def _save(d: dict[str, Any]) -> None:
     # 權限設在暫存檔上（helper 負責）—— 原本是 replace 之後才 chmod，
     # 那中間有一瞬間這個含 token 的檔案是 0644。
-    atomic_json.write_json(_FILE, d, mode=0o600)
+    from . import secret_storage
+    disk = dict(d)
+    tok = d.get("token") or ""
+    if not tok:
+        # 解不開的密文、這次又沒給新權杖：原樣留著（金鑰找回來還能用）
+        old = _raw_token()
+        disk["token"] = old if (secret_storage.is_wrapped(old) and not secret_storage.readable(old)) else ""
+    else:
+        disk["token"] = secret_storage.wrap(tok)
+    atomic_json.write_json(_FILE, disk, mode=0o600)
+
+
+def resave_secrets() -> None:
+    """照「設定檔裡的密碼加密存放」目前的開關重寫權杖（secret_storage.apply 呼叫）。"""
+    from . import secret_storage
+    with _LOCK:
+        if not _FILE.exists():
+            return
+        old = _raw_token()
+        if not old or (secret_storage.is_wrapped(old) and not secret_storage.readable(old)):
+            return
+        _save(_load())
 
 
 def get() -> dict[str, Any]:

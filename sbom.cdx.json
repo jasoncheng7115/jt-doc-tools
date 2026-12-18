@@ -1,15 +1,15 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.5",
- "serialNumber": "urn:uuid:694acafa-e300-5d59-a22c-ccbab808acbc",
+ "serialNumber": "urn:uuid:ce243194-b48b-53d4-9277-d005ac39620f",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
-   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.75",
+   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.77",
    "name": "jt-doc-tools",
-   "version": "1.17.75",
-   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.75",
+   "version": "1.17.77",
+   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.77",
    "licenses": [
     {
      "license": {
@@ -2924,6 +2924,33 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/yara-x@1.25.0",
+   "name": "yara-x",
+   "version": "1.25.0",
+   "purl": "pkg:pypi/yara-x@1.25.0",
+   "scope": "excluded",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD License"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bfcabc91ed2a49edfb96299fd4474426d062067a0886f0d53e59c4a256886b77"
+    }
+   ],
+   "properties": [
+    {
+     "name": "jt-doc-tools:hash-of",
+     "value": "sdist（uv.lock 另外鎖住每一個 wheel 的雜湊）"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:npm/pdfjs-dist@5.7.284",
    "name": "pdfjs-dist",
    "scope": "required",
@@ -3177,7 +3204,7 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.75",
+   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.77",
    "dependsOn": [
     "jt-doc-tools-vendor:jsqr",
     "pkg:github/winsw/winsw@v2.12.0",
@@ -3888,6 +3915,10 @@
    "dependsOn": [
     "pkg:pypi/lxml@6.1.0"
    ]
+  },
+  {
+   "ref": "pkg:pypi/yara-x@1.25.0",
+   "dependsOn": []
   }
  ]
 }

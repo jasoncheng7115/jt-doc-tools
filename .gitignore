@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 /python/
+/.jtdt-extras
 *.egg-info/
 
 # Runtime / user data — never publish

@@ -316,6 +316,26 @@
   </div>
 </div>
 
+<div class="panel" id="secretStoragePanel">
+  <h2 class="lk-h2">{{ icon('lock', size=18) }} {{ tr('設定檔裡的密碼加密存放') }}</h2>
+  <p class="muted">{{ tr('LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖預設以明文存在設定檔（只有服務帳號能讀）。打開後改用本站的金鑰加密存放；其他金鑰與密碼（LLM、單一登入、通知管道）本來就加密。') }}</p>
+  <p class="ss-warn">{{ icon('warn', size=14) }}<span>{{ tr('加密用的金鑰是資料目錄裡的 `.session_secret`。這個檔案遺失或換掉（例如只搬設定檔、沒搬它）時，這兩個欄位會解不開：LDAP / AD 登入與遠端 OCR 停擺，要重新輸入密碼與權杖。只用內建管理員帳號仍可登入；也可以用 `sudo jtdt auth set-local` 暫時改回本機登入。')|marks }}</span></p>
+  <label class="lk-enable"><input type="checkbox" id="ssEnabled" {% if secret_status.enabled %}checked{% endif %}> {{ tr('加密存放這兩個欄位') }}</label>
+  <table class="kv lk-list ss-list">
+    <thead><tr><th>{{ tr('欄位') }}</th><th>{{ tr('目前') }}</th></tr></thead>
+    <tbody id="ssRows">
+      {% for f in secret_status.fields %}
+      <tr data-key="{{ f.key }}"><td>{% if f.key == 'ldap' %}{{ tr('LDAP / AD 服務帳號密碼') }}{% else %}{{ tr('遠端 OCR 伺服器權杖') }}{% endif %}</td><td>{% if not f.set %}<span class="muted">{{ tr('未設定') }}</span>{% elif f.unreadable %}<span class="ss-bad">{{ tr('解不開，請重新輸入') }}</span>{% elif f.encrypted %}{{ tr('已加密') }}{% else %}{{ tr('明文') }}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p>
+    <button class="btn btn-primary" id="ssSave" type="button">{{ icon('save', size=14) }} {{ tr('套用') }}</button>
+    <span id="ssMsg" class="muted"></span>
+  </p>
+  <p class="muted lk-hint">{{ tr('檔案本身（工作區、歷史檔案、資料庫）不在程式裡加密：金鑰跟資料放在同一台，擋不住主機被入侵。要整體保護請把資料目錄放在全磁碟加密的磁碟上（Linux 用 LUKS、Windows 用 BitLocker、macOS 用 FileVault）。') }}</p>
+</div>
+
 <style nonce="{{ request.state.csp_nonce }}">
   /* ----- Backend cards ----- */
   .backend-cards {
@@ -424,6 +444,10 @@
   table.lk-list { width:100%; border-collapse:collapse; font-size:12.5px; }
   table.lk-list thead th { text-align:left; padding:6px 10px; background:#f8fafc; color:#6b7280; font-size:11px; border-bottom:1px solid #e2e8f0; }
   table.lk-list td { text-align:left; padding:6px 10px; border-bottom:1px solid #f1f5f9; }
+  .ss-warn { display:flex; gap:6px; align-items:flex-start; color:#b91c1c; font-size:13px; line-height:1.6; }
+  .ss-warn svg { flex:none; margin-top:3px; }
+  .ss-bad { color:#b91c1c; font-weight:600; }
+  table.ss-list { max-width:520px; margin:8px 0; }
 </style>
 {% endblock %}
 
@@ -470,6 +494,31 @@ if (lkSave) lkSave.addEventListener('click', async () => {
     $('lkMsg').textContent = r.ok ? tr('✓ 已儲存') : ('✗ ' + await window.friendlyServerError(r, tr('儲存失敗')));
   } catch(e){ $('lkMsg').textContent = '✗ ' + e; }
   finally { lkSave.disabled = false; }
+});
+
+// ---- 設定檔裡的密碼加密存放 ----
+const ssSave = document.getElementById('ssSave');
+if (ssSave) ssSave.addEventListener('click', async () => {
+  const $ = id => document.getElementById(id);
+  const on = $('ssEnabled').checked;
+  if (on && !(await showConfirm(tr('加密後，資料目錄的 .session_secret 遺失或換掉時，LDAP / AD 服務帳號密碼與遠端 OCR 權杖會解不開，要重新輸入。確定要加密？')))) return;
+  ssSave.disabled = true; $('ssMsg').textContent = tr('套用中…');
+  try {
+    const r = await fetch('/admin/auth-settings/secret-storage', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({enabled: on})});
+    if (!r.ok) { $('ssMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('套用失敗')); return; }
+    const d = await r.json();
+    $('ssMsg').textContent = tr('✓ 已套用');
+    const label = (f) => !f.set ? tr('未設定') : f.unreadable ? tr('解不開，請重新輸入') : f.encrypted ? tr('已加密') : tr('明文');
+    (d.fields || []).forEach((f) => {
+      const cell = document.querySelector('#ssRows tr[data-key="' + f.key + '"] td:last-child');
+      if (!cell) return;
+      cell.textContent = label(f);
+      cell.className = f.unreadable ? 'ss-bad' : '';
+    });
+  } catch(e){ $('ssMsg').textContent = '✗ ' + e; }
+  finally { ssSave.disabled = false; }
 });
 
 // ---- 單一帳號 / IP 解鎖 ----

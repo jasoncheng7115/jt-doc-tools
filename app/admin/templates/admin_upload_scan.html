@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('上傳檔案檢查') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ icon('shield', size=22) }} {{ tr('上傳檔案檢查') }}</h1>
+<p class="muted">{{ tr('使用者上傳的檔案在交給工具處理之前先檢查。兩層都是選用、預設關閉，可以只開其中一層。') }}</p>
+
+<div class="panel" data-s="s5fb956f2">
+  <b>{{ tr('說明：') }}</b>
+  <ul data-s="saa3893fb">
+    <li>{{ tr('**病毒碼掃描**：Linux / macOS 用 ClamAV，Windows 用系統內建的 Microsoft Defender。判定有惡意程式就拒收，使用者會看到原因。')|marks }}</li>
+    <li>{{ tr('**掃毒服務連不上、逾時或檔案超過掃描上限時放行**，稽核記錄標「未掃描」並通知管理員（同類情況 30 分鐘最多通知一次）。')|marks }}</li>
+    <li>{{ tr('**文件規則**（YARA-X）不是防毒：只找出值得注意的文件結構（PDF 內嵌 JavaScript、Office 巨集、文件裡藏執行檔等），命中只寫稽核、通知管理員，不擋檔案。要另外安裝。')|marks }}</li>
+    <li>{{ tr('網頁 Office 伺服器存回的文件（辦公文件編輯器）不經過這裡：那是使用者在編輯器裡編輯的內容，不是上傳的檔案。') }}</li>
+  </ul>
+</div>
+
+<div class="panel" id="usAv">
+  <h2 data-s="s53896af7">{{ icon('shield', size=18) }} {{ tr('病毒碼掃描') }}</h2>
+  <label class="us-enable"><input type="checkbox" id="usAvEnabled"> <b>{{ tr('啟用病毒碼掃描') }}</b></label>
+  <div class="us-grid">
+    <label for="usEngine">{{ tr('掃描引擎') }}</label>
+    <div><select class="field jt-select" id="usEngine">
+      <option value="auto">{{ tr('自動（Windows 用 Microsoft Defender，其他用 ClamAV）') }}</option>
+      <option value="clamav">ClamAV</option>
+      <option value="defender">Microsoft Defender</option>
+    </select></div>
+    <label for="usClamd">{{ tr('ClamAV 位址') }}</label>
+    <div><input class="field" id="usClamd" placeholder="/var/run/clamav/clamd.ctl　tcp://127.0.0.1:3310">
+      <p class="muted us-hint">{{ tr('留空時自動找本機常見的位置。另一台主機的 clamd 要寫 tcp://主機:埠，而且只能放在內網。') }}</p></div>
+    <label for="usMax">{{ tr('掃描上限（MB）') }}</label>
+    <div><input class="field us-num" id="usMax" type="number" min="1" max="2048">
+      <p class="muted us-hint">{{ tr('超過的檔案不掃描、照樣放行並記錄。') }}</p></div>
+    <label for="usTimeout">{{ tr('逾時（秒）') }}</label>
+    <div><input class="field us-num" id="usTimeout" type="number" min="5" max="600"></div>
+  </div>
+  <p class="us-state"><span class="muted">{{ tr('目前狀態：') }}</span><span id="usAvState">…</span></p>
+  <p class="muted us-hint">{{ tr('安裝 ClamAV：Ubuntu / Debian 在主機上執行 `sudo jtdt av install`（安裝、等病毒碼下載完、啟動 clamd 並用測試字串確認；不會自動打開掃描），之後 `jtdt av status` 檢查；其他系統執行時會印出手動步驟。Windows 不用另外安裝。')|marks }}</p>
+</div>
+
+<div class="panel" id="usRules">
+  <h2 data-s="s53896af7">{{ icon('search', size=18) }} {{ tr('文件規則（YARA-X）') }}</h2>
+  <p class="us-state"><span class="muted">{{ tr('安裝狀態：') }}</span><span id="usRulesState">…</span></p>
+  <p class="muted us-hint" id="usRulesInstall">{{ tr('沒有安裝。要使用時在主機上執行 `sudo jtdt rules install`（Windows 以系統管理員身分執行 `jtdt rules install`），再重新整理這一頁；不用時 `jtdt rules remove`。')|marks }}</p>
+  <label class="us-enable"><input type="checkbox" id="usRulesEnabled"> <b>{{ tr('啟用文件規則檢查') }}</b></label>
+  <div class="us-grid">
+    <label for="usExtraDir">{{ tr('自訂規則目錄（選填）') }}</label>
+    <div><input class="field" id="usExtraDir" placeholder="/etc/jt-doc-tools/yara">
+      <p class="muted us-hint">{{ tr('這台主機上的絕對路徑；目錄裡的 .yar / .yara 檔會跟內建規則一起用，編譯失敗的檔案會列在下面並跳過。命中一樣只警告。') }}</p></div>
+  </div>
+  <div class="us-errors" id="usRuleErrors" hidden></div>
+  <table class="us-rules">
+    <thead><tr><th>{{ tr('內建規則') }}</th><th>{{ tr('說明') }}</th></tr></thead>
+    <tbody>
+      {% for r in builtin_rules %}<tr><td><code>{{ r.rule }}</code></td><td>{{ tr(r.desc) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <p class="us-actions">
+    <button class="btn btn-primary" id="usSave" type="button">{{ icon('save', size=14) }} <span>{{ tr('儲存設定') }}</span></button>
+    <button class="btn" id="usTest" type="button">{{ icon('refresh', size=14) }} <span>{{ tr('測試') }}</span></button>
+    <span id="usMsg" class="muted"></span>
+  </p>
+  <p class="muted us-hint">{{ tr('「測試」用防毒業界通用的測試字串（EICAR，不是真的病毒）與一份帶 JavaScript 的範例 PDF 實際檢查一次，不寫稽核。') }}</p>
+  <div id="usTestOut" class="us-test" hidden></div>
+</div>
+
+<style nonce="{{ request.state.csp_nonce }}">
+  .us-enable { display:inline-flex; align-items:center; gap:6px; margin:4px 0 10px; }
+  .us-grid { display:grid; grid-template-columns:minmax(120px, 180px) 1fr; gap:10px 16px; align-items:start; max-width:760px; }
+  .us-grid > label { font-weight:600; font-size:13px; padding-top:8px; }
+  .us-grid .field { width:100%; box-sizing:border-box; }
+  .us-num { max-width:140px; }
+  .us-hint { font-size:12.5px; margin:4px 0 0; }
+  .us-state { margin:12px 0 4px; }
+  .us-ok { color:#047857; font-weight:600; }
+  .us-bad { color:#b91c1c; font-weight:600; }
+  .us-errors { color:#b91c1c; font-size:13px; margin:10px 0; white-space:pre-line; }
+  table.us-rules { border-collapse:collapse; margin-top:12px; font-size:13px; width:100%; max-width:760px; }
+  table.us-rules th, table.us-rules td { text-align:left; padding:6px 10px; border-bottom:1px solid #f1f5f9; }
+  table.us-rules th { background:#f8fafc; color:#6b7280; font-size:12px; }
+  .us-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; }
+  .us-test { margin-top:10px; font-size:13px; line-height:1.7; }
+  @media (max-width: 640px) { .us-grid { grid-template-columns:1fr; } .us-grid > label { padding-top:0; } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/custom_select.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  const $ = (id) => document.getElementById(id);
+  if (window.enhanceJtSelects) window.enhanceJtSelects($('usAv'));
+  let installed = false;
+
+  // 沒啟用時不用紅字（選用功能，沒裝、沒開不是錯誤）；啟用了卻不能用才用紅字
+  function setState(el, ok, text, alarm) {
+    el.textContent = text;
+    el.className = ok ? 'us-ok' : (alarm ? 'us-bad' : 'muted');
+  }
+
+  function fill(st) {
+    const s = st.settings;
+    $('usAvEnabled').checked = !!s.av.enabled;
+    $('usEngine').value = s.av.engine || 'auto';
+    if ($('usEngine')._jtSelect) $('usEngine')._jtSelect.refresh();
+    $('usClamd').value = s.av.clamd || '';
+    $('usMax').value = s.av.max_mb;
+    $('usTimeout').value = s.av.timeout_s;
+    const av = st.av || {};
+    const name = av.engine === 'defender' ? 'Microsoft Defender' : 'ClamAV';
+    setState($('usAvState'), !!av.available, name + (av.available ? tr('：可以使用') : tr('：無法使用')) + (av.detail && av.detail !== name ? '（' + av.detail + '）' : ''), !!s.av.enabled);
+    const r = st.rules || {};
+    installed = !!r.installed;
+    setState($('usRulesState'), installed, installed ? (tr('已安裝') + (r.version ? ' YARA-X ' + r.version : '')) : tr('沒有安裝'), !!s.rules.enabled);
+    $('usRulesInstall').hidden = installed;
+    $('usRulesEnabled').checked = !!s.rules.enabled;
+    $('usRulesEnabled').disabled = !installed;
+    $('usExtraDir').value = s.rules.extra_dir || '';
+    const errs = r.errors || [];
+    $('usRuleErrors').hidden = !errs.length;
+    $('usRuleErrors').textContent = errs.map((e) => tr('無法使用的規則檔：') + e.file + '：' + e.error).join('\n');
+  }
+
+  async function load() {
+    const r = await fetch('/admin/upload-scan/api/status', { headers: { 'Accept': 'application/json' } });
+    if (r.ok) fill(await r.json());
+  }
+
+  $('usSave').addEventListener('click', async () => {
+    $('usMsg').textContent = tr('儲存中…');
+    const body = {
+      av: { enabled: $('usAvEnabled').checked, engine: $('usEngine').value, clamd: $('usClamd').value.trim(),
+            max_mb: parseInt($('usMax').value, 10), timeout_s: parseInt($('usTimeout').value, 10) },
+      rules: { enabled: installed && $('usRulesEnabled').checked, extra_dir: $('usExtraDir').value.trim() },
+    };
+    const r = await fetch('/admin/upload-scan/api/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { $('usMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('儲存失敗')); return; }
+    $('usMsg').textContent = tr('✓ 已儲存');
+    load();
+  });
+
+  $('usTest').addEventListener('click', async () => {
+    $('usMsg').textContent = tr('測試中…');
+    const r = await fetch('/admin/upload-scan/api/test', { method: 'POST' });
+    if (!r.ok) { $('usMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('測試失敗')); return; }
+    const d = await r.json();
+    $('usMsg').textContent = '';
+    const out = $('usTestOut'); out.hidden = false; out.textContent = '';
+    const line = (ok, text) => { const p = document.createElement('div'); p.className = ok ? 'us-ok' : 'us-bad'; p.textContent = (ok ? '✓ ' : '✗ ') + text; out.appendChild(p); };
+    const av = d.av || {};
+    if (av.detected) line(true, tr('病毒碼掃描抓到測試字串：') + av.signature);
+    else line(false, tr('病毒碼掃描沒有抓到測試字串：') + (av.unscanned || tr('掃描結果是乾淨的')));
+    const ru = d.rules || {};
+    if ((ru.hits || []).length) line(true, tr('文件規則命中範例 PDF：') + ru.hits.join('、'));
+    else line(false, tr('文件規則沒有命中範例 PDF：') + (ru.error || ''));
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

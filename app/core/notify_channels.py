@@ -31,6 +31,7 @@ from __future__ import annotations
 import re as _re
 
 import hashlib
+import html as _html
 import hmac
 import json
 import logging
@@ -95,6 +96,112 @@ def _msg(subject: str, text: str | None) -> str:
     return f"{subject}\n{body}" if body else subject
 
 
+# ---------- 聊天類通道的排版（v1.17.77，使用者 2026-12-18：「通知內容排的不好看」） ----------
+#
+# 通知的內文是純文字、一行一件事：「標籤：值」、「標籤：網址」或一句說明。支援格式的聊天通道
+# （Zulip、Teams、Discord、Slack、Telegram）照這個慣例排：主旨粗體，「標籤：值」變成粗體標籤的
+# 條列，「標籤：網址」變成以標籤為文字的連結（不再把一長串網址貼出來，手機上會斷成好幾行），
+# 說明各自一段，不同種類之間空一行。LINE、Nextcloud Talk 只收純文字，維持原樣。
+
+_URL_ONLY = _re.compile(r"^https?://\S+$")
+_KV = _re.compile(r"^([^：:\n]{1,16})[：:]\s*(.+)$")
+_TAIL_URL = _re.compile(r"^(.*?)[：:]\s*(https?://\S+)$")
+
+
+def _blocks(body: str) -> list[tuple[str, tuple]]:
+    out: list[tuple[str, tuple]] = []
+    for line in (body or "").splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if _URL_ONLY.match(s):
+            out.append(("link", ("開啟連結", s)))
+            continue
+        m = _KV.match(s)
+        if m and not any(c in m.group(1) for c in "。，；！？"):
+            label, val = m.group(1).strip(), m.group(2).strip()
+            out.append(("link", (label, val)) if _URL_ONLY.match(val) else ("kv", (label, val)))
+            continue
+        t = _TAIL_URL.match(s)
+        if t:
+            out.append(("text", (t.group(1).strip(),)))
+            out.append(("link", ("開啟連結", t.group(2))))
+            continue
+        out.append(("text", (s,)))
+    return out
+
+
+def _md_escape(s: str) -> str:
+    return _re.sub(r"([\\`*_\[\]<>])", r"\\\1", s)
+
+
+def format_chat(subject: str, text: str | None, flavor: str) -> str:
+    """把通知排成聊天通道的格式。flavor：md（Zulip / Teams / Discord）、slack、telegram（HTML）。
+    flavor 為 md 且主旨另外放（Discord 的標題）時，用 `format_chat_body`。"""
+    head = {"md": lambda x: f"**{_md_escape(x)}**", "slack": lambda x: f"*{_slack_escape(x)}*",
+            "telegram": lambda x: f"<b>{_html.escape(x)}</b>"}[flavor](subject)
+    body = format_chat_body(subject, text, flavor)
+    return f"{head}\n\n{body}" if body else head
+
+
+def _slack_escape(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def format_chat_body(subject: str, text: str | None, flavor: str) -> str:
+    esc = {"md": _md_escape, "slack": _slack_escape, "telegram": _html.escape}[flavor]
+
+    def kv(k: str, v: str) -> str:
+        if flavor == "md":
+            return f"- **{esc(k)}**：{esc(v)}"
+        if flavor == "slack":
+            return f"• *{esc(k)}*：{esc(v)}"
+        return f"• <b>{esc(k)}</b>：{esc(v)}"
+
+    def link(t: str, u: str) -> str:
+        if flavor == "md":
+            return f"[{esc(t)}]({u.replace(')', '%29')})"
+        if flavor == "slack":
+            return f"<{u.replace('|', '%7C').replace('>', '%3E')}|{esc(t)}>"
+        return f'<a href="{_html.escape(u, quote=True)}">{esc(t)}</a>'
+
+    lines: list[str] = []
+    prev = None
+    for kind, data in _blocks(_rest(subject, text)):
+        if prev is not None and kind != prev:
+            lines.append("")
+        lines.append(kv(*data) if kind == "kv" else link(*data) if kind == "link" else esc(data[0]))
+        prev = kind
+    return "\n".join(lines)
+
+
+def auto_email_card(subject: str, text: str | None) -> tuple[str, dict]:
+    """沒有附 HTML 版的通知（分享快到期、上傳檔案檢查、新版通知…）也排成跟作業完成通知同一張卡片
+    （v1.17.77，使用者 2026-12-18：「之前的通知 mail 有樣式很美觀，為何這個沒有」）。
+    照聊天通道同一套慣例拆：「標籤：值」→ 欄位、第一個「標籤：網址」→ 按鈕（其餘網址也當欄位）、
+    說明句 → 標題下的段落。做不出來回空字串，照樣寄純文字版。"""
+    try:
+        from . import branding, notify_email_assets as assets, notify_email_html
+        blocks = _blocks(_rest(subject, text))
+        rows = [d for k, d in blocks if k == "kv"]
+        links = [d for k, d in blocks if k == "link"]
+        intro = "\n".join(d[0] for k, d in blocks if k == "text")
+        action_text, action_url = links[0] if links else ("", "")
+        rows += [(t, u) for t, u in links[1:]]
+        html = notify_email_html.render_notice(
+            site_name=branding.get_site_name("Jason Tools 文件工具箱"), headline=subject,
+            rows=rows, action_url=action_url, action_text=action_text, intro=intro,
+            footer="這是 jt-doc-tools 自動寄出的通知。", logo_cid="jtdt-logo")
+        images: dict = {}
+        logo = assets.site_logo_png()
+        if logo:
+            images["jtdt-logo"] = logo
+        return html, images
+    except Exception as e:  # noqa: BLE001
+        logger.warning("通知的 HTML 版做不出來，改寄純文字：%s", e)
+        return "", {}
+
+
 def _post(url: str, *, json: dict | None = None, data: dict | None = None,
           headers: dict | None = None, auth: tuple[str, str] | None = None) -> None:
     import httpx
@@ -112,24 +219,22 @@ def send_telegram(cfg: dict[str, Any], subject: str, text: str | None) -> None:
     if not (token and chat):
         raise RuntimeError("尚未設定 Telegram bot token / chat id")
     _post(f"https://api.telegram.org/bot{token}/sendMessage",
-          json={"chat_id": chat, "text": _msg(subject, text),
-                "disable_web_page_preview": True})
+          json={"chat_id": chat, "text": format_chat(subject, text, "telegram"),
+                "parse_mode": "HTML", "disable_web_page_preview": True})
 
 
 def send_slack(cfg: dict[str, Any], subject: str, text: str | None) -> None:
     url = cfg.get("slack_webhook")
     if not url:
         raise RuntimeError("尚未設定 Slack webhook URL")
-    body = _rest(subject, text)
-    _post(url, json={"text": f"*{subject}*\n{body}" if body else f"*{subject}*"})
+    _post(url, json={"text": format_chat(subject, text, "slack")})
 
 
 def send_teams(cfg: dict[str, Any], subject: str, text: str | None) -> None:
     url = cfg.get("teams_webhook")
     if not url:
         raise RuntimeError("尚未設定 Teams webhook URL")
-    rest = _rest(subject, text)
-    body = f"**{subject}**\n\n{rest}" if rest else f"**{subject}**"
+    body = format_chat(subject, text, "md")
     try:
         # 舊版 Office 365 連接器：純 text
         _post(url, json={"text": body})
@@ -155,7 +260,7 @@ def send_discord(cfg: dict[str, Any], subject: str, text: str | None) -> None:
         raise RuntimeError("尚未設定 Discord webhook URL")
     _post(url, json={"embeds": [{
         "title": subject[:256],
-        "description": _rest(subject, text)[:4000],
+        "description": format_chat_body(subject, text, "md")[:4000],
         "color": 0x2563EB,
     }]})
 
@@ -186,8 +291,7 @@ def send_zulip(cfg: dict[str, Any], subject: str, text: str | None) -> int:
     email, api_key = cfg.get("zulip_bot_email"), cfg.get("zulip_api_key")
     if not (site and email and api_key):
         raise RuntimeError("尚未設定 Zulip 站台、Bot Email 或 API Key")
-    rest = _rest(subject, text)
-    body = f"**{subject}**\n{rest}" if rest else f"**{subject}**"
+    body = format_chat(subject, text, "md")
     to_me = zulip_recipient(cfg)
     if to_me:
         target = int(to_me) if to_me.isdigit() else to_me
@@ -522,6 +626,12 @@ def broadcast(cfg: dict[str, Any], channels: list[str], subject: str,
             # 格式，硬塞 HTML 進去會變成一堆標籤。
             if ch == "email" and html:
                 _SENDERS[ch](cfg, subject, text, html, images)
+            elif ch == "email":
+                auto_html, auto_images = auto_email_card(subject, text)
+                if auto_html:
+                    _SENDERS[ch](cfg, subject, text, auto_html, auto_images or None)
+                else:
+                    _SENDERS[ch](cfg, subject, text)
             else:
                 _SENDERS[ch](cfg, subject, text)
             return ch, ""

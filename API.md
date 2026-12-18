@@ -3333,6 +3333,18 @@ DELETE /admin/workspace-share/api/shares/{share_id}
 `shares` 列出分享中的檔案（`id`、`owner`、`name`、`targets` 對象數、`created_at`、`expires_at`、`permanent`），管理員看不到檔案內容；`DELETE` 撤銷一筆並記稽核 `workspace_share_revoke`（`by_admin: true`）。
 `permanent` 收 JSON `{permanent: true|false}`：設成**長期分享**（不到期、檔案不被保留期限清掉、不寄到期提醒，直到擁有者或管理員撤銷）或改回一般分享（到期＝現在起算 `max_days` 天）；記稽核 `workspace_share_permanent`。長期分享在各 API 回 `permanent: true`、`expires_at: null`；擁有者改分享對象時送的到期日不影響長期分享。找不到（不存在、已撤銷、已到期）404。
 
+### 上傳檔案檢查
+
+```text
+GET  /admin/upload-scan/api/status
+PUT  /admin/upload-scan/api/settings
+POST /admin/upload-scan/api/test
+```
+
+兩層都選用、預設關閉（v1.17.77）。`PUT` 收 JSON：`av`（`enabled`、`engine`：`auto` / `clamav` / `defender`、`clamd`：空白或 socket 路徑或 `tcp://主機:埠`、`max_mb` 1～2048、`timeout_s` 5～600）與 `rules`（`enabled`、`extra_dir`：這台主機上存在的絕對路徑或空白）。文件規則要先在主機上 `sudo jtdt rules install`（YARA-X，預設不裝），沒裝時 `rules.enabled: true` 回 400。`status` 回目前設定、病毒碼掃描引擎是否可用（ClamAV 版本或 Defender 路徑）、YARA-X 是否安裝與版本、自訂規則檔與編譯失敗的檔案。`test` 用防毒測試字串（EICAR）與一份帶 JavaScript 的範例 PDF 實際檢查一次，回 `{av: {engine, detected, signature, unscanned}, rules: {hits, error}}`，不寫稽核。
+
+啟用病毒碼掃描後，所有上傳端點（含本文件的 `/api/*` 與 MCP 傳檔）收到判定有惡意程式的檔案時回 **400**（`detail` 寫檔名與病毒碼名稱；MCP 傳檔回 `{"ok": false, "error": "BLOCKED", "signature": …}`），檔案不會進到工具；掃毒服務連不上、逾時或超過 `max_mb` 時照常處理。稽核事件：`upload_blocked`、`upload_unscanned`、`upload_rule_match`（文件規則命中只記錄、不擋）。
+
 ### 列出資產
 
 列出所有印章 / 簽名 / Logo / 浮水印資產。

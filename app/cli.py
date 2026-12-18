@@ -532,6 +532,50 @@ def _is_admin() -> bool:
     return os.geteuid() == 0
 
 
+# ---- 選用的相依群組（v1.17.77）----------------------------------------------------------
+# `uv sync` 會把鎖檔以外的套件當成多餘的移除，所以選用群組（目前只有 `rules` = YARA-X）
+# 裝了之後要記在安裝目錄的 `.jtdt-extras`，之後 `jtdt update`、重跑 install.sh /
+# setup-python.cmd 都照它帶 `--extra`。只認得允許清單裡的名字。
+EXTRAS_FILE = ".jtdt-extras"
+KNOWN_EXTRAS = ("rules",)
+
+
+def _declared_extras(root: Path) -> set:
+    """這一版 pyproject.toml 宣告了哪些選用群組（升級失敗退回舊版時，舊版可能沒有）。"""
+    try:
+        import tomllib
+        d = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        return set(((d.get("project") or {}).get("optional-dependencies") or {}).keys())
+    except Exception:
+        return set()
+
+
+def _read_extras(root: Path) -> list:
+    try:
+        lines = (root / EXTRAS_FILE).read_text(encoding="utf-8").split()
+    except OSError:
+        return []
+    return [x for x in KNOWN_EXTRAS if x in lines]
+
+
+def _extras_args(root: Path) -> list:
+    declared = _declared_extras(root)
+    out: list = []
+    for x in _read_extras(root):
+        if x in declared:
+            out += ["--extra", x]
+    return out
+
+
+def _write_extras(root: Path, extras: list) -> None:
+    p = root / EXTRAS_FILE
+    keep = [x for x in KNOWN_EXTRAS if x in extras]
+    if keep:
+        p.write_text("\n".join(keep) + "\n", encoding="utf-8")
+    else:
+        p.unlink(missing_ok=True)
+
+
 def _install_owner(root: Path) -> Optional[tuple[int, int]]:
     """Return (uid, gid) that owns the install dir on Linux/macOS, None on Windows.
 
@@ -876,7 +920,7 @@ def _rollback_code(root, git_exe, git_env, pre_sha: str,
     # 樹回到舊 commit 之後，`uv.lock` 也是舊的 → 再同步一次就會把相依帶回舊版。
     print("Re-syncing deps back to the previous lockfile ...")
     try:
-        rc2 = subprocess.call([uv, "sync", "--no-dev"], cwd=str(root),
+        rc2 = subprocess.call([uv, "sync", "--no-dev", *_extras_args(root)], cwd=str(root),
                               env=uv_env or os.environ.copy())
     except OSError:
         rc2 = 1        # uv 檔案不見 / 不能執行 → 當成同步失敗（不可以往外丟）
@@ -1295,7 +1339,7 @@ def svc_update() -> int:
                           "objects.githubusercontent.com astral.sh")
     uv_env, py_args = _python_for_sync(root, uv_env)
     # `--no-dev`：不裝開發用的套件群組（pytest、bandit…，只有跑測試才要；v1.17.56 之前的安裝會被這次移除）
-    rc = subprocess.call([uv, "sync", "--no-dev", *py_args], cwd=str(root), env=uv_env)
+    rc = subprocess.call([uv, "sync", "--no-dev", *_extras_args(root), *py_args], cwd=str(root), env=uv_env)
     if rc != 0:
         print("uv sync failed.", file=sys.stderr)
         _print_help_url()
@@ -3052,6 +3096,258 @@ def _run_auth_helper(snippet: str) -> int:
     return rc
 
 
+def _find_uv(root: Path) -> Optional[str]:
+    uv_local = root / "bin" / ("uv.exe" if _is_windows() else "uv")
+    if uv_local.exists():
+        return str(uv_local)
+    return shutil.which("uv")
+
+
+def svc_rules(action: str) -> int:
+    """`jtdt rules install|remove|status`：上傳檔案檢查的文件規則（YARA-X，選用、預設不裝）。"""
+    root = _install_root()
+    venv_py = root / ".venv" / ("Scripts/python.exe" if _is_windows() else "bin/python")
+
+    def installed_version() -> str:
+        try:
+            r = subprocess.run([str(venv_py), "-c", "from importlib.metadata import version; print(version('yara-x'))"],
+                               capture_output=True, text=True, timeout=60)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except OSError:
+            return ""
+
+    if action == "status":
+        ver = installed_version()
+        print(f"Document rules (YARA-X): {'installed ' + ver if ver else 'not installed'}")
+        print(f"Recorded in {EXTRAS_FILE}: {'yes' if 'rules' in _read_extras(root) else 'no'}")
+        return 0
+    if not _is_admin():
+        print("Run as root (Linux/macOS: sudo jtdt rules ...) or as Administrator (Windows).", file=sys.stderr)
+        return 1
+    if action == "install" and "rules" not in _declared_extras(root):
+        print("This version has no optional 'rules' group; run `jtdt update` first.", file=sys.stderr)
+        return 1
+    uv = _find_uv(root)
+    if not uv:
+        print(f"uv not found (looked at {root / 'bin'} and PATH).", file=sys.stderr)
+        return 1
+    owner = _install_owner(root)
+    extras = _read_extras(root)
+    extras = sorted(set(extras) | {"rules"}) if action == "install" else [x for x in extras if x != "rules"]
+    _write_extras(root, extras)
+    env = _uv_tls_env(uv, os.environ.copy())
+    env, py_args = _python_for_sync(root, env)
+    print(("Installing" if action == "install" else "Removing") + " the document rules (YARA-X) ...")
+    rc = subprocess.call([uv, "sync", "--no-dev", *_extras_args(root), *py_args], cwd=str(root), env=env)
+    _restore_ownership(root, owner)
+    if rc != 0:
+        print("uv sync failed; nothing else was changed.", file=sys.stderr)
+        if action == "install":
+            _write_extras(root, [x for x in extras if x != "rules"])
+        return rc
+    if action == "remove":
+        # 移除後把設定裡的開關關掉，設定頁才不會顯示「啟用中」卻沒有作用
+        try:
+            import json
+            data = _data_dir() / "upload_scan.json"
+            d = json.loads(data.read_text(encoding="utf-8"))
+            if isinstance(d.get("rules"), dict) and d["rules"].get("enabled"):
+                d["rules"]["enabled"] = False
+                from .core import atomic_json
+                atomic_json.write_json(data, d, mode=0o600)
+                _chown_data_files_back()
+        except (OSError, ValueError):
+            pass
+        print("Removed. Document rules checking is now off.")
+        return 0
+    ver = installed_version()
+    if not ver:
+        print("Installed, but yara_x cannot be imported; see the output above.", file=sys.stderr)
+        return 1
+    print(f"Installed YARA-X {ver}. Turn it on under Settings > Upload file checks (no restart needed).")
+    return 0
+
+
+# ---- 病毒碼掃描（ClamAV）的安裝 -------------------------------------------------------------
+# 使用者 2026-12-18：上傳檔案檢查要有安裝指令（YARA-X 已有 `jtdt rules install`）。
+# Ubuntu / Debian 全自動；其他系統印出手動步驟（沒有實測過的環境不假裝自動化）；
+# Windows 用內建的 Microsoft Defender，不用裝。**不會自動打開掃描** —— 開不開由管理員在設定頁決定。
+AV_LOG = "/var/log/jtdt-av-install.log"
+CLAMD_SOCKET_DEBIAN = "/var/run/clamav/clamd.ctl"
+CLAMAV_DB = Path("/var/lib/clamav")
+
+
+def _apt_system() -> bool:
+    if not (_is_linux() and shutil.which("apt-get")):
+        return False
+    try:
+        txt = Path("/etc/os-release").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    ids = " ".join(line.split("=", 1)[1].strip().strip('"') for line in txt.splitlines()
+                   if line.startswith(("ID=", "ID_LIKE=")))
+    return any(x in ids.split() for x in ("debian", "ubuntu"))
+
+
+def _service_user() -> str:
+    """服務跑在哪個帳號（Linux systemd）；讀不到就用安裝目錄的擁有者。"""
+    try:
+        r = subprocess.run(["systemctl", "show", SERVICE_NAME, "-p", "User", "--value"],
+                           capture_output=True, text=True, timeout=10)
+        u = (r.stdout or "").strip()
+        if u:
+            return u
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        import pwd
+        return pwd.getpwuid(_install_root().stat().st_uid).pw_name
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _av_quiet(cmd: list) -> int:
+    """跑一個指令，輸出寫進 AV_LOG（apt 會印上百行）；失敗時印記錄檔最後幾行。"""
+    with open(AV_LOG, "a", encoding="utf-8") as log:
+        log.write(f"--- {' '.join(cmd)}\n")
+        log.flush()
+        rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT,
+                             env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"})
+    if rc != 0:
+        print(f"Failed: {' '.join(cmd)} (rc={rc}); last lines of {AV_LOG}:", file=sys.stderr)
+        try:
+            print("\n".join(Path(AV_LOG).read_text(encoding="utf-8", errors="replace").splitlines()[-30:]),
+                  file=sys.stderr)
+        except OSError:
+            pass
+    return rc
+
+
+def _ascii_reason(text: str, fallback: str) -> str:
+    """命令列訊息一律英文（中文在 Windows 主控台與最小化的容器會變亂碼）：
+    upload_scan 的原因是中文時，改用英文的說法，保留錯誤碼。"""
+    if text.isascii():
+        return text
+    code = re.search(r"0x[0-9A-Fa-f]+", text)
+    return fallback + (f" (error {code.group(0)})" if code else "")
+
+
+def _clamd_ready(addr: str, timeout: float = 30) -> tuple:
+    """（PING 得通？, EICAR 抓得到？, 病毒碼名稱或原因）。"""
+    import io
+    from .core import upload_scan as us
+    av = {"clamd": addr, "timeout_s": int(timeout)}
+    try:
+        us.clamd_version(av, timeout=timeout)
+    except us.Unavailable as e:
+        return False, False, _ascii_reason(str(e), "clamd did not answer")
+    try:
+        bad, sig = us._clamd_scan(io.BytesIO(us.eicar()), av)
+    except us.Unavailable as e:
+        return True, False, _ascii_reason(str(e), "the scan did not complete")
+    return True, bad, sig
+
+
+def _av_manual_steps() -> None:
+    if _is_macos():
+        print("macOS: not automated yet. Steps:")
+        print("  brew install clamav")
+        print("  cd \"$(brew --prefix)/etc/clamav\" && cp freshclam.conf.sample freshclam.conf && cp clamd.conf.sample clamd.conf")
+        print("  (delete the 'Example' line in both files; in clamd.conf set LocalSocket "
+              "$(brew --prefix)/var/run/clamav/clamd.sock)")
+        print("  freshclam && sudo brew services start clamav")
+    else:
+        print("This system is not Ubuntu / Debian; install ClamAV with your package manager:")
+        print("  RHEL / Rocky / Alma: dnf install clamav clamd clamav-update && freshclam && systemctl enable --now clamd@scan")
+    print("Then in jt-doc-tools: Settings > Upload file checks > ClamAV address (socket path or tcp://host:port) > Test.")
+
+
+def svc_av(action: str) -> int:
+    """`jtdt av install|status`：上傳檔案檢查的病毒碼掃描（ClamAV；Windows 用內建的 Defender）。"""
+    from .core import upload_scan as us
+    if _is_windows():
+        av = {"engine": "defender", "timeout_s": 60}
+        ok, detail = us._defender_probe(av)
+        print("Windows uses the built-in Microsoft Defender; nothing to install.")
+        print(f"Microsoft Defender: {'available' if ok else 'NOT available'}"
+              + ("" if ok else f" ({_ascii_reason(detail, 'the scan failed; Defender may be turned off')})"))
+        if not ok:
+            print("Turn Microsoft Defender Antivirus on (Windows Security > Virus & threat protection), "
+                  "or another antivirus product has replaced it.")
+        return 0 if ok else 1
+    addr = CLAMD_SOCKET_DEBIAN if os.path.exists(CLAMD_SOCKET_DEBIAN) else us.clamd_address({})
+    if action == "status":
+        if not addr:
+            print("ClamAV (clamd): not found. Install it with: sudo jtdt av install")
+            return 1
+        ok, caught, info = _clamd_ready(addr)
+        print(f"ClamAV (clamd) at {addr}: {'running' if ok else 'not responding'}")
+        if ok:
+            print(f"Test string (EICAR): {'detected (' + info + ')' if caught else 'NOT detected: ' + info}")
+        return 0 if (ok and caught) else 1
+    # install
+    if not _is_admin():
+        print("Run as root: sudo jtdt av install", file=sys.stderr)
+        return 1
+    if not _apt_system():
+        _av_manual_steps()
+        return 1
+    print(f"Installing ClamAV (clamav-daemon); details in {AV_LOG} ...")
+    if _av_quiet(["apt-get", "update", "-q"]) != 0 or \
+       _av_quiet(["apt-get", "install", "-y", "-q", "clamav-daemon"]) != 0:
+        return 1
+    # 第一次要等病毒碼下載完（主病毒碼庫一百多 MB），clamd 才會啟動
+    print("Waiting for the virus signatures to download (first time: a few minutes) ...")
+    import time
+    db = CLAMAV_DB
+    subprocess.call(["systemctl", "enable", "--now", "clamav-freshclam"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + 20 * 60
+    last = 0.0
+    while time.time() < deadline:
+        names = {p.name.split(".")[0] for p in db.glob("*.c?d")} if db.is_dir() else set()
+        if {"main", "daily"} <= names:
+            break
+        if time.time() - last > 60:
+            print(f"  still downloading ({', '.join(sorted(names)) or 'nothing yet'}) ...")
+            last = time.time()
+        time.sleep(5)
+    else:
+        print("The signatures did not finish downloading in 20 minutes; check: journalctl -u clamav-freshclam",
+              file=sys.stderr)
+        return 1
+    subprocess.call(["systemctl", "enable", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["systemctl", "restart", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("Starting clamd (loading the signatures takes up to a minute) ...")
+    ok, caught, info = False, False, ""
+    deadline = time.time() + 5 * 60
+    while time.time() < deadline:
+        if os.path.exists(CLAMD_SOCKET_DEBIAN):
+            ok, caught, info = _clamd_ready(CLAMD_SOCKET_DEBIAN, timeout=60)
+            if ok:
+                break
+        time.sleep(5)
+    if not ok:
+        print(f"clamd did not start: {info or 'no socket at ' + CLAMD_SOCKET_DEBIAN} "
+              "(journalctl -u clamav-daemon)", file=sys.stderr)
+        return 1
+    # 服務帳號要讀得到 socket（Debian 預設 LocalSocketMode 666；被改過就把服務帳號加進 clamav 群組）
+    user = _service_user()
+    if user and user != "root":
+        r = subprocess.run(["runuser", "-u", user, "--", "test", "-w", CLAMD_SOCKET_DEBIAN])
+        if r.returncode != 0:
+            subprocess.call(["usermod", "-aG", "clamav", user])
+            print(f"Added the service account '{user}' to the clamav group; restarting jt-doc-tools ...")
+            subprocess.call(["systemctl", "restart", SERVICE_NAME])
+    if not caught:
+        print(f"clamd is running but did not detect the test string: {info}", file=sys.stderr)
+        return 1
+    print(f"ClamAV is ready: clamd at {CLAMD_SOCKET_DEBIAN}, test string detected ({info}).")
+    print("Antivirus scanning is NOT turned on automatically. Turn it on under "
+          "Settings > Upload file checks, then press Test.")
+    return 0
+
+
 def svc_auth_show() -> int:
     """Print the current auth backend + brief settings (no secrets)."""
     return _run_auth_helper(
@@ -3436,6 +3732,8 @@ def _print_friendly_help() -> None:
     print("  auth disable            Switch auth backend to off (unlock login)")
     print("  auth set-local          Switch auth backend to local (built-in users)")
     print("  reset-password <user>   Reset a local user's password")
+    print("  rules install|remove|status  Optional document rules for upload checks (YARA-X)")
+    print("  av install|status       Antivirus for upload checks (ClamAV; Windows: built-in Defender)")
     print()
     print("Per-command help: jtdt <command> --help")
 
@@ -3487,6 +3785,17 @@ def main(argv: list[str] | None = None) -> int:
     auth_sub.add_parser("show", help="顯示目前認證 backend")
     auth_sub.add_parser("disable", help="把認證 backend 切回 off（解除登入封鎖）")
     auth_sub.add_parser("set-local", help="把認證 backend 切到 local（本機帳號）")
+
+    p_rules = sub.add_parser("rules", help="Document rules for upload checks (YARA-X, optional; not installed by default)")
+    rules_sub = p_rules.add_subparsers(dest="rules_cmd", required=True)
+    rules_sub.add_parser("install", help="Install YARA-X (the optional 'rules' group)")
+    rules_sub.add_parser("remove", help="Remove YARA-X and turn document rules checking off")
+    rules_sub.add_parser("status", help="Show whether YARA-X is installed")
+
+    p_av = sub.add_parser("av", help="Antivirus for upload checks (ClamAV; Windows uses the built-in Defender)")
+    av_sub = p_av.add_subparsers(dest="av_cmd", required=True)
+    av_sub.add_parser("install", help="Install and start ClamAV (Ubuntu / Debian); does not turn scanning on")
+    av_sub.add_parser("status", help="Check that clamd (or Microsoft Defender) answers and detects the test string")
 
     p_audit = sub.add_parser(
         "audit-user",
@@ -3559,6 +3868,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.auth_cmd == "set-local":
             return svc_auth_set_local()
         return 1
+    if args.cmd == "rules":
+        return svc_rules(args.rules_cmd)
+    if args.cmd == "av":
+        return svc_av(args.av_cmd)
     if args.cmd == "db-check":
         return svc_db_check(args.thorough)
     if args.cmd == "db-backup":

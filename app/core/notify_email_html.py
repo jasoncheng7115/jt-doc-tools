@@ -249,7 +249,7 @@ _BADGE = {"ok": (_OK_BG, _OK_FG), "error": (_ERR_BG, _ERR_FG), "pending": ("#fff
 def render_notice(*, site_name: str, headline: str, badge: str = "", badge_kind: str = "info",
                   rows: list[tuple[str, str]] | None = None, action_url: str = "",
                   action_text: str = "", note: str = "", footer: str = "",
-                  logo_cid: str = "", icon_cid: str = "") -> str:
+                  logo_cid: str = "", icon_cid: str = "", intro: str = "") -> str:
     """一般通知（用印申請、AI 用印…）的 HTML 版：跟作業完成通知同一張卡片。
 
     所有參數都當成不可信的字串（案件主旨是申請人寫的）。按鈕只在有網址時出現；
@@ -275,6 +275,12 @@ def render_notice(*, site_name: str, headline: str, badge: str = "", badge_kind:
             f'border:1px solid {_LINE};border-radius:8px;color:{_MUTED};'
             f'font-size:13px;line-height:1.6;{_WRAP}">{escape(note)}</div>'
         )
+    intro_html = ""
+    if intro:
+        # 說明句（每行一段），放在標題下面、欄位上面
+        intro_html = "".join(
+            f'<p style="margin:12px 0 0;color:#1f2937;font-size:14.5px;line-height:1.7;{_WRAP}">{escape(line)}</p>'
+            for line in intro.splitlines() if line.strip())
     badge_html = ""
     if badge:
         badge_html = (f'<div style="display:inline-block;margin-top:10px;padding:4px 11px;'
@@ -302,11 +308,10 @@ def render_notice(*, site_name: str, headline: str, badge: str = "", badge_kind:
         f'<tr><td style="padding:22px 24px;{_WRAP}">',
         _headline(headline, icon_cid),
         badge_html,
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-        'border="0" style="width:100%;table-layout:fixed;margin-top:14px;'
-        f'border-top:1px solid {_LINE}">',
-        rows_html,
-        '</table>',
+        intro_html,
+        ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+         'border="0" style="width:100%;table-layout:fixed;margin-top:14px;'
+         f'border-top:1px solid {_LINE}">' + rows_html + '</table>') if rows_html else "",
         action,
         note_html,
         '</td></tr>',

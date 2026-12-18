@@ -37,15 +37,19 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _declared() -> set[str]:
+def _declared(include_optional: bool = True) -> set[str]:
     """`pyproject.toml` 的**執行期**相依。
 
-    只看 `project.dependencies` —— 開發用的（pytest / bandit）不該出現在
-    `requirements.txt`，`app/` 也不該 import 它們。
+    看 `project.dependencies` 與 `project.optional-dependencies`（選用群組，例如 v1.17.77 的
+    `rules` = YARA-X：預設不裝、`jtdt rules install` 才裝，程式端用 find_spec 判斷有沒有裝）——
+    開發用的（pytest / bandit）不該出現在 `requirements.txt`，`app/` 也不該 import 它們。
     """
     import tomllib
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    deps = data.get("project", {}).get("dependencies", []) or []
+    deps = list(data.get("project", {}).get("dependencies", []) or [])
+    if include_optional:
+        for group in (data.get("project", {}).get("optional-dependencies") or {}).values():
+            deps += list(group or [])
     out = set()
     for spec in deps:
         m = re.match(r"^([A-Za-z0-9._-]+)", spec.strip())
@@ -134,7 +138,7 @@ def test_pyproject_and_requirements_agree():
     """`requirements.txt` 是沒有 uv 的機器走的路 —— 漏一個就是同一個病。"""
     reqs = _requirements()
     skip = {"jt-doc-tools"}
-    missing = sorted(d for d in _declared() - reqs - skip
+    missing = sorted(d for d in _declared(include_optional=False) - reqs - skip
                      if d not in {"hatchling", "setuptools", "wheel"})
     assert not missing, f"pyproject 有但 requirements.txt 沒有：{missing}"
 

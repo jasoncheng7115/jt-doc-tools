@@ -1,6 +1,6 @@
 [project]
 name = "jt-doc-tools"
-version = "1.17.75"
+version = "1.17.77"
 description = "Jason Tools 文件工具箱 — 整合式 PDF / Office 文件處理平台"
 authors = [{ name = "Jason Cheng (Jason Tools)", email = "jason@jason.tools" }]
 requires-python = ">=3.11"
@@ -180,6 +180,14 @@ dependencies = [
     "pyzbar>=0.1.9,<0.2",
 ]
 
+[project.optional-dependencies]
+# 上傳檔案的文件規則檢查（v1.17.77）：**選用、預設不裝**（使用者 2026-12-18）。
+# 管理員要用時 `sudo jtdt rules install`（= `uv sync --extra rules`，並記在安裝目錄的
+# `.jtdt-extras`，之後 `jtdt update` / 重跑安裝程式都會帶上，不會被 `uv sync` 當成多餘套件移除）。
+rules = [
+    "yara-x>=1.25.0,<2",
+]
+
 [project.scripts]
 jtdt = "app.cli:main"
 
@@ -200,6 +208,8 @@ dev = [
     "bandit>=1.9",
     # numpy 給視覺 / 章面置中那幾支測試算像素用（本體不依賴它）
     "numpy>=2.0",
+    # 文件規則檢查的測試要真的跑 YARA-X（客戶端是選用的 `rules` 群組，預設不裝）
+    "yara-x>=1.25.0,<2",
 ]
 
 # Bandit：不掃測試、第三方與開發工具（說明見 SECURITY.md「原碼掃描範圍」）

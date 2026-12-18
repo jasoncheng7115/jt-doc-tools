@@ -551,6 +551,42 @@ jtdt bind 0.0.0.0:8765
 
 `jtdt bind` 自動寫服務設定 + 重啟服務。
 
+## 上傳檔案檢查（病毒碼掃描與文件規則）
+
+設定 →「上傳檔案檢查」，兩層都選用、預設關閉：
+
+| 層 | 用什麼 | 命中時 | 怎麼裝 |
+|---|---|---|---|
+| 病毒碼掃描 | Linux / macOS：ClamAV（clamd）；Windows：內建的 Microsoft Defender | 拒收，使用者看到原因 | Ubuntu / Debian `sudo jtdt av install`（安裝 clamav-daemon、等病毒碼下載完、啟動並用測試字串確認，之後 freshclam 自動更新病毒碼）；其他系統執行時會印出手動步驟；Windows 不用裝（`jtdt av status` 檢查 Defender 有沒有開） |
+| 文件規則 | YARA-X，內建十幾條文件規則，可以另放規則目錄 | 只記錄、通知管理員，不擋 | `sudo jtdt rules install`（Windows 以系統管理員身分 `jtdt rules install`）；不用時 `jtdt rules remove` |
+
+- **掃毒服務連不上、逾時或檔案超過掃描上限時放行**，稽核記錄 `upload_unscanned`、通知管理員（同類 30 分鐘一次）。要「掃不到就不收」，請監控 clamd 是否在跑。
+- clamd 預設找本機常見的 socket（`/var/run/clamav/clamd.ctl` 等）；放在另一台時填 `tcp://主機:埠`，**只放內網**（clamd 本身沒有認證）。
+- 服務帳號要讀得到 clamd 的 socket（Debian / Ubuntu 預設可以）。
+- `jtdt rules install` 會記在安裝目錄的 `.jtdt-extras`，之後 `jtdt update` 與重跑安裝程式都會保留；重新安裝到新的目錄時要再裝一次。
+- `jtdt av install` 與 `jtdt av status`：裝好、確認之後**不會自動打開掃描**，要到設定頁打開並按「測試」。
+- 稽核事件：`upload_blocked`（拒收）、`upload_unscanned`（未掃描）、`upload_rule_match`（文件規則命中），記使用者、位置、檔名與大小，不記內容。
+
+## 靜態資料加密（全磁碟加密）
+
+上傳的檔案、工作區、歷史檔案與資料庫，程式本身**不加密**：加密金鑰只能放在同一台主機，主機被入侵時擋不住。
+要讓全部資料都符合加密要求，請把**資料目錄**（見「搬到另一台主機」的路徑表）放在全磁碟加密的磁碟上：
+
+| 平台 | 做法 |
+|---|---|
+| Linux | LUKS（dm-crypt）：安裝作業系統時選加密，或把資料目錄放在另外以 `cryptsetup` 加密的磁碟區 |
+| Windows | BitLocker（資料目錄所在的磁碟機） |
+| macOS | FileVault |
+| 虛擬機 | 也可以用虛擬化平台或儲存設備的加密（例如加密的資料存放區） |
+
+全磁碟加密保護的是「硬碟、備份或虛擬機映像被拿走」的情況；服務執行中能讀到資料的人（管理員、入侵者）不在保護範圍內，要靠帳號權限與稽核。
+備份也要加密存放（備份檔與資料目錄一樣含文件與資料庫）。
+
+**連線密碼**：LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖預設以明文存在設定檔（只有服務帳號能讀）。
+到「設定 → 認證設定 → 設定檔裡的密碼加密存放」可以改成加密存放（預設不啟用）。加密金鑰是資料目錄裡的
+`.session_secret`：這個檔案遺失或換掉，兩個欄位會解不開，LDAP / AD 登入與遠端 OCR 停擺到重新輸入為止
+（內建管理員仍可登入；`sudo jtdt auth set-local` 可以暫時改回本機登入）。搬主機時要連它一起搬。
+
 ## 備份 / 還原
 
 `data/` 目錄含所有設定 + 上傳記錄 + 簽章 / 印章 / 浮水印 asset + audit log。手動備份：

@@ -880,7 +880,14 @@ setup_python() {
     # 少裝套件，最後使用者啟認證後 ldap3 import 失敗無法登入。
     # 一律走完整 reconcile，與 pyproject.toml 比對後實際補裝。
     # --no-dev：開發用的套件群組（pytest、bandit…）只有跑測試才要，客戶機不裝
-    "$INSTALL_DIR/bin/uv" sync --no-dev $UV_EXTRA_ARGS || die "uv sync 失敗"
+    # 選用群組（`jtdt rules install` 記在 .jtdt-extras）：重跑安裝也要帶上，不然 uv sync 會把它當成多餘套件移除
+    JTDT_EXTRAS=""
+    if [ -f "$INSTALL_DIR/.jtdt-extras" ]; then
+        while IFS= read -r x; do
+            case "${x}" in rules) JTDT_EXTRAS="${JTDT_EXTRAS} --extra ${x}" ;; esac
+        done < "$INSTALL_DIR/.jtdt-extras"
+    fi
+    "$INSTALL_DIR/bin/uv" sync --no-dev $UV_EXTRA_ARGS $JTDT_EXTRAS || die "uv sync 失敗"
     [ -x "$INSTALL_DIR/.venv/bin/python" ] || die "Python venv 建立失敗"
     log "驗證關鍵依賴可正常 import ..."
     "$INSTALL_DIR/.venv/bin/python" -c \

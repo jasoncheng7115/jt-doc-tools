@@ -63,7 +63,7 @@ def test_ai_stamp_notification_points_to_the_seal_request_page(monkeypatch):
     # 有 AI 連進來的網址時，通知裡是可以點的連結
     ai_stamp._notify(1, {"id": "c" * 32, "assets": json.dumps([{"name": "發票章"}]), "token_label": "mcp",
                          "created_at": 1795000000}, "https://doc.example.com")
-    assert "確認：https://doc.example.com/seal-request?req=" + "c" * 32 in sent["args"][2]
+    assert "前往確認：https://doc.example.com/seal-request?req=" + "c" * 32 in sent["args"][2]
 
 
 def test_require_takes_the_base_only_from_the_mcp_hop(monkeypatch):

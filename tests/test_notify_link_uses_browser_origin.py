@@ -125,9 +125,9 @@ def test_without_a_site_url_the_link_uses_the_origin(site_url):
 def test_the_email_and_the_chat_text_both_carry_the_link(site_url):
     from app.core import job_notify
     _subject, text = job_notify.build_message(_job(ORIGIN))
-    assert f"可到「我的作業」頁下載結果：{ORIGIN}/my-jobs" in text
+    assert "可到「我的作業」頁下載結果。" in text and f"開啟我的作業：{ORIGIN}/my-jobs" in text
     _subject, text = job_notify.build_message(_job(ORIGIN, saved=True))
-    assert f"結果已自動存入「我的工作區」：{ORIGIN}/workspace" in text
+    assert "結果已自動存入「我的工作區」。" in text and f"開啟我的工作區：{ORIGIN}/workspace" in text
     html = job_notify.build_html(_job(ORIGIN))
     assert f'href="{ORIGIN}/my-jobs"' in html and "我的作業</a>" in html
 

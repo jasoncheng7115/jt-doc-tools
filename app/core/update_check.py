@@ -239,21 +239,12 @@ def update_command() -> dict:
 # --------------------------------------------------------------------------- 通知管理員
 
 def _admin_ids() -> list[int]:
-    from . import auth_settings, permissions, user_manager
-    if not auth_settings.is_enabled():
-        return []
-    out = []
-    for u in user_manager.list_users():
-        try:
-            if u.get("enabled", True) and permissions.is_admin(int(u["id"])):
-                out.append(int(u["id"]))
-        except Exception:  # noqa: BLE001
-            continue
-    return out
+    from . import admin_notify
+    return admin_notify.admin_ids()
 
 
 def _notify_admins(latest: str) -> None:
-    from . import auth_settings, notify_channels, notify_settings, workspace
+    from . import notify_settings
     cur = current_version()
     subject = f"jt-doc-tools 有新版 v{latest} 可以更新"
     base = (notify_settings.get().get("site_url") or "").strip().rstrip("/")
@@ -262,19 +253,8 @@ def _notify_admins(latest: str) -> None:
              f"更新方式：{cmd['how']} {cmd['cmd']}（更新前先確認沒有作業在跑）"]
     if base:
         lines.append(f"相依套件頁：{base}/admin/sys-deps")
-    text = "\n".join(lines)
-    keys = ([workspace.key_for_user_id(uid) for uid in _admin_ids()] if auth_settings.is_enabled()
-            else [workspace.key_for_user_id(None)])
-    for key in keys:
-        try:
-            channels, merged = notify_settings.resolve_for_user(key)
-            if not channels:
-                continue
-            failed = {c: e for c, e in notify_channels.broadcast(merged, channels, subject, text).items() if e}
-            if failed:
-                logger.warning("新版通知部分失敗：%s", sorted(failed))
-        except Exception:  # noqa: BLE001
-            logger.warning("新版通知失敗", exc_info=True)
+    from . import admin_notify
+    admin_notify.send(subject, "\n".join(lines))
 
 
 # --------------------------------------------------------------------------- 背景排程

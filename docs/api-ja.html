@@ -261,6 +261,7 @@
           <div class="nav-children">
             <a class="nav-ep" href="#辦公文件編輯器設定">オフィス文書エディターの設定</a>
             <a class="nav-ep" href="#工作區檔案分享設定">ワークスペースのファイル共有の設定</a>
+            <a class="nav-ep" href="#上傳檔案檢查">アップロードファイルのチェック</a>
             <a class="nav-ep" href="#列出資產">アセットの一覧</a>
             <a class="nav-ep" href="#讀取--更新-llm-設定">LLM 設定の読み取り / 更新</a>
             <a class="nav-ep" href="#測試-llm-連線">LLM 接続のテスト</a>
@@ -1995,6 +1996,15 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <span class="hl-method">PUT</span>    /admin/workspace-share/api/shares/{share_id}/permanent
 <span class="hl-method">DELETE</span> /admin/workspace-share/api/shares/{share_id}</code></pre>
 <p><code>PUT</code> は JSON を受け取ります：<code>enabled</code>、<code>coedit</code>（共同編集、既定 <code>true</code>。無効にすると既存の編集権はすべて無効）、<code>max_days</code>（共有期限の上限、1～3650 日、既定 30）、<code>remind_days</code>（期限の何日前に所有者へ通知するか、0～30、0＝通知しない）、<code>notify_filename</code>（メール / チャットの共有通知にファイル名を含めるか、既定 <code>false</code>）。先にログインを有効にしないと <code>enabled: true</code>（409 <code>AUTH_REQUIRED</code>）。<code>GET settings</code> はさらに <code>auth_enabled</code>、<code>workspace_enabled</code>、<code>active</code>（3 つの条件がすべて成り立つときのみ有効）。 <code>shares</code> は共有中のファイル（<code>id</code>、<code>owner</code>、<code>name</code>、<code>targets</code> 共有先の数、<code>created_at</code>、<code>expires_at</code>、<code>permanent</code>）を返し、管理者はファイルの内容を見られません。<code>DELETE</code> は 1 件を取り消して監査ログに記録 <code>workspace_share_revoke</code>（<code>by_admin: true</code>）。 <code>permanent</code> JSON <code>{permanent: true|false}</code> を受け取り、<strong>長期共有</strong> (期限なし。所有者または管理者が取り消すまで、ファイルは保存期間で削除されず、期限前の通知も送りません)、または通常の共有に戻します（期限は今から  <code>max_days</code>  日後）。監査ログに記録： <code>workspace_share_permanent</code>。長期共有は各 API で <code>permanent: true</code>、<code>expires_at: null</code>。所有者が共有先を変更するときに送る期限は長期共有に影響しません。見つからない場合（存在しない、取り消し済み、期限切れ）は 404。</p>
+      </section>
+      <section class="doc-section" data-sec="上傳檔案檢查" data-title="アップロードファイルのチェック" hidden>
+<div class="doc-crumb">11. 管理側 API</div>
+<h4 id="上傳檔案檢查">アップロードファイルのチェック</h4>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/upload-scan/api/status
+<span class="hl-method">PUT</span>  /admin/upload-scan/api/settings
+<span class="hl-method">POST</span> /admin/upload-scan/api/test</code></pre>
+<p>2 つの層はどちらも任意で既定では無効です（v1.17.77）。<code>PUT</code> は JSON を受け付けます：<code>av</code>（<code>enabled</code>、<code>engine</code>：<code>auto</code> / <code>clamav</code> / <code>defender</code>、<code>clamd</code>：空欄、ソケットのパス、または <code>tcp://主機:埠</code>、<code>max_mb</code> 1〜2048、<code>timeout_s</code> 5〜600）と <code>rules</code>（<code>enabled</code>、<code>extra_dir</code>：このホストに存在する絶対パスまたは空欄）。文書ルールは先にホストで <code>sudo jtdt rules install</code> が必要です（YARA-X、既定ではインストールしません）。未インストールで <code>rules.enabled: true</code> にすると 400 を返します。<code>status</code> は現在の設定、ウイルス対策エンジンが使えるか（ClamAV のバージョンまたは Defender のパス）、YARA-X のインストール有無とバージョン、カスタムルールファイルとコンパイルに失敗したファイルを返します。<code>test</code> はウイルス対策のテスト文字列（EICAR）と JavaScript を含むサンプル PDF で実際に 1 回チェックし、<code>{av: {engine, detected, signature, unscanned}, rules: {hits, error}}</code> を返します。監査ログには記録しません。</p>
+<p>ウイルススキャンを有効にすると、すべてのアップロード用エンドポイント（この文書の <code>/api/*</code> と MCP のファイルアップロードを含む）は、マルウェアと判定されたファイルに対して <strong>400</strong> を返し（<code>detail</code> にファイル名と定義名。MCP のアップロードは <code>{&quot;ok&quot;: false, &quot;error&quot;: &quot;BLOCKED&quot;, &quot;signature&quot;: …}</code>）、ファイルはツールに渡りません。ウイルス対策サービスに接続できない、タイムアウトした、<code>max_mb</code> を超えた場合は通常どおり処理します。監査イベント：<code>upload_blocked</code>、<code>upload_unscanned</code>、<code>upload_rule_match</code>（文書ルールの一致は記録のみで、ブロックしません）。</p>
       </section>
       <section class="doc-section" data-sec="列出資產" data-title="アセットの一覧" hidden>
 <div class="doc-crumb">11. 管理側 API</div>

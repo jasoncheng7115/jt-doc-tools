@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.75"
+VERSION = "1.17.77"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -48,8 +48,14 @@ install_os_trust()
 #
 # 對外的 API 說明走自家那份（`github/API.md` → `docs/api.html`），
 # OpenAPI 規格本身仍在 `/openapi.json`。
+# 上傳檔案檢查（v1.17.77，選用、預設關閉）：全站的相依，掃 FastAPI 已經解析好的上傳檔
+# （說明見 core/upload_scan.py；自己解析表單的端點另外呼叫 check_path）
+from fastapi import Depends as _Depends  # noqa: E402
+from .core import upload_scan as _upload_scan  # noqa: E402
+
 app = FastAPI(title=settings.app_name, version=VERSION,
-              docs_url=None, redoc_url=None)
+              docs_url=None, redoc_url=None,
+              dependencies=[_Depends(_upload_scan.guard_uploads)])
 
 # 存取記錄不寫權杖（網頁 Office 伺服器回連 /wopi/ 時權杖在網址上）；見 core/log_redact.py
 from .core import log_redact as _log_redact  # noqa: E402
@@ -720,6 +726,9 @@ templates.env.globals["nav_settings"] = [
     {"icon": "gear", "name": "記錄轉送", "description": "將稽核轉發到外部 syslog / CEF / GELF",
      "url": "/admin/log-forward", "requires_auth": True,
      "keywords": "syslog cef gelf forward log siem splunk graylog 轉發"},
+    {"icon": "shield", "name": "上傳檔案檢查", "description": "病毒碼掃描（ClamAV / Microsoft Defender）與文件規則（YARA-X），選用、預設關閉",
+     "url": "/admin/upload-scan",
+     "keywords": "upload scan antivirus virus malware clamav clamd defender yara yara-x rules eicar 上傳 檢查 掃毒 防毒 病毒 惡意程式 規則"},
     {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL / NCODS），在瀏覽器裡編輯工作區的文件",
      "url": "/admin/office-editor",
      "keywords": "office editor online wopi collabora cool code oxool web office server 辦公文件編輯器 網頁 office 線上編輯 伺服器 文件編輯"},
@@ -769,7 +778,8 @@ NAV_SETTINGS_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                   "/admin/knowledge", "/admin/vat-db", "/admin/mfp", "/admin/business-cards")),
     ("帳號與權限", ("/admin/auth-settings", "/admin/sso", "/admin/users", "/admin/groups", "/admin/roles",
                     "/admin/permissions", "/admin/directory")),
-    ("通知與檔案", ("/admin/notify", "/admin/workspace", "/admin/workspace-share", "/admin/retention")),
+    ("通知與檔案", ("/admin/notify", "/admin/workspace", "/admin/workspace-share", "/admin/upload-scan",
+                    "/admin/retention")),
     ("稽核", ("/admin/audit", "/admin/log-forward", "/admin/uploads", "/admin/history/fill",
               "/admin/history/stamp", "/admin/history/watermark")),
 )

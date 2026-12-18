@@ -32,6 +32,9 @@ from typing import Optional
 
 from . import atomic_json, safe_paths
 from ..config import settings
+from ..logging_setup import get_logger
+
+logger = get_logger(__name__)
 
 MANIFEST_NAME = "manifest.json"
 RBAC_NAME = "rbac.json"
@@ -49,8 +52,8 @@ _ROOT_NAMES = (MANIFEST_NAME, RBAC_NAME, IDENTITY_NAME)
 # default: pre-checked in the export UI (history is opt-in).
 CATEGORIES: list[dict] = [
     {"id": "auth", "label": "認證設定", "kind": "files",
-     "items": ["auth_settings.json"],
-     "desc": "認證後端 / LDAP / AD 連線與對應設定（SSO 另見「SSO 單一登入」）",
+     "items": ["auth_settings.json", "secret_storage.json"],
+     "desc": "認證後端 / LDAP / AD 連線與對應設定、設定檔裡的密碼要不要加密存放（SSO 另見「SSO 單一登入」）",
      "default": True},
     {"id": "sso", "label": "SSO 單一登入", "kind": "files",
      "items": ["sso_settings.json"], "rekey": "sso",
@@ -144,6 +147,10 @@ CATEGORIES: list[dict] = [
      "items": ["ocr_settings.json", "ocr_remote.json"],
      "desc": "預設 OCR 引擎；遠端 GPU OCR 伺服器位址與存取權杖（敏感）",
      "default": True, "sensitive": True},
+    {"id": "upload_scan", "label": "上傳檔案檢查", "kind": "files",
+     "items": ["upload_scan.json"],
+     "desc": "病毒碼掃描（ClamAV / Microsoft Defender）與文件規則的設定；YARA-X 本身要在新主機另外安裝",
+     "default": True},
     {"id": "office_paths", "label": "Office 路徑", "kind": "files",
      "items": ["office_paths.json"], "desc": "soffice / OxOffice 執行檔路徑", "default": True},
     {"id": "fonts", "label": "自訂字型", "kind": "files_and_dirs",
@@ -247,7 +254,21 @@ def _rekey_specs() -> dict:
             ((d.get("channels") or {}).get(ch), fld)
             for ch, fld in _ns.SECRET_FIELDS
             if isinstance((d.get("channels") or {}).get(ch), dict)]),
+        # auth_settings.json / ocr_remote.json（v1.17.76）：LDAP 綁定密碼與遠端 OCR 權杖。
+        # 「設定檔裡的密碼加密存放」選用、預設關閉，所以檔案裡可能是明文也可能是 `enc:v1:` 密文；
+        # 匯出一律解成明文，匯入時照**這台**的開關決定要不要加密（secret_storage.wrap）。
+        "auth_settings.json": (_secret_storage_codec(), lambda d: [
+            (d.get("ldap"), "service_password")] if isinstance(d.get("ldap"), dict) else []),
+        "ocr_remote.json": (_secret_storage_codec(), lambda d: [(d, "token")]),
     }
+
+
+def _secret_storage_codec():
+    """讓 secret_storage 對上 `_rekey_*` 用的 encrypt_secret / decrypt_secret 介面。"""
+    from types import SimpleNamespace
+    from . import secret_storage as _ss
+    return SimpleNamespace(encrypt_secret=_ss.wrap,
+                           decrypt_secret=lambda v: _ss.unwrap(v, label="設定備份"))
 
 
 def _rekey_export_blob(name: str) -> Optional[str]:
@@ -759,7 +780,7 @@ def export_to_zip(out_path: Path, selected_ids: Optional[list[str]] = None,
                     if not p.is_file():
                         continue
                     arc = f"data/{fn}"
-                    if c.get("rekey"):
+                    if fn in _rekey_specs():
                         # 密文換明文後才寫進備份（見 _rekey_export_blob）
                         blob = _rekey_export_blob(fn)
                         if blob is None:
@@ -968,6 +989,15 @@ def import_from_zip(zip_path: Path, selected_ids: Optional[list[str]] = None,
             if name == "data/api_tokens.json":
                 skipped.extend(_remap_token_owners(target, idm))
             imported_files += 1
+
+        # 「設定檔裡的密碼加密存放」：開關與兩個欄位可能分別來自備份與這台，照最後的開關重寫一次
+        if any(Path(n).name in ("auth_settings.json", "ocr_remote.json", "secret_storage.json")
+               for n in wanted_entries):
+            try:
+                from . import secret_storage as _ss
+                _ss.apply()
+            except Exception as exc:  # noqa: BLE001 — 匯入本身已完成，這一步失敗只記錄
+                logger.warning("settings import: secret_storage.apply failed: %s", type(exc).__name__)
 
         rbac_result = None
         if do_rbac:

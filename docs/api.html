@@ -261,6 +261,7 @@
           <div class="nav-children">
             <a class="nav-ep" href="#辦公文件編輯器設定">辦公文件編輯器設定</a>
             <a class="nav-ep" href="#工作區檔案分享設定">工作區檔案分享設定</a>
+            <a class="nav-ep" href="#上傳檔案檢查">上傳檔案檢查</a>
             <a class="nav-ep" href="#列出資產">列出資產</a>
             <a class="nav-ep" href="#讀取--更新-llm-設定">讀取 / 更新 LLM 設定</a>
             <a class="nav-ep" href="#測試-llm-連線">測試 LLM 連線</a>
@@ -1995,6 +1996,15 @@ bearer_token_env_var = <span class="hl-str">&quot;JTDT_TOKEN&quot;</span></code>
 <span class="hl-method">PUT</span>    /admin/workspace-share/api/shares/{share_id}/permanent
 <span class="hl-method">DELETE</span> /admin/workspace-share/api/shares/{share_id}</code></pre>
 <p><code>PUT</code> 收 JSON：<code>enabled</code>、<code>coedit</code>（多人共編，預設 <code>true</code>；關掉時既有的編輯權一律不作用）、<code>max_days</code>（分享到期上限，1～3650 天，預設 30）、<code>remind_days</code>（到期前幾天提醒擁有者，0～30，0＝不提醒）、<code>notify_filename</code>（Email / 通訊軟體的分享通知要不要寫檔名，預設 <code>false</code>）。要先啟用登入才能 <code>enabled: true</code>（409 <code>AUTH_REQUIRED</code>）。<code>GET settings</code> 另外回 <code>auth_enabled</code>、<code>workspace_enabled</code>、<code>active</code>（三個條件都成立才真的作用）。 <code>shares</code> 列出分享中的檔案（<code>id</code>、<code>owner</code>、<code>name</code>、<code>targets</code> 對象數、<code>created_at</code>、<code>expires_at</code>、<code>permanent</code>），管理員看不到檔案內容；<code>DELETE</code> 撤銷一筆並記稽核 <code>workspace_share_revoke</code>（<code>by_admin: true</code>）。 <code>permanent</code> 收 JSON <code>{permanent: true|false}</code>：設成<strong>長期分享</strong>（不到期、檔案不被保留期限清掉、不寄到期提醒，直到擁有者或管理員撤銷）或改回一般分享（到期＝現在起算 <code>max_days</code> 天）；記稽核 <code>workspace_share_permanent</code>。長期分享在各 API 回 <code>permanent: true</code>、<code>expires_at: null</code>；擁有者改分享對象時送的到期日不影響長期分享。找不到（不存在、已撤銷、已到期）404。</p>
+      </section>
+      <section class="doc-section" data-sec="上傳檔案檢查" data-title="上傳檔案檢查" hidden>
+<div class="doc-crumb">11. 管理端 API</div>
+<h4 id="上傳檔案檢查">上傳檔案檢查</h4>
+<pre><code class="lang-text"><span class="hl-method">GET</span>  /admin/upload-scan/api/status
+<span class="hl-method">PUT</span>  /admin/upload-scan/api/settings
+<span class="hl-method">POST</span> /admin/upload-scan/api/test</code></pre>
+<p>兩層都選用、預設關閉（v1.17.77）。<code>PUT</code> 收 JSON：<code>av</code>（<code>enabled</code>、<code>engine</code>：<code>auto</code> / <code>clamav</code> / <code>defender</code>、<code>clamd</code>：空白或 socket 路徑或 <code>tcp://主機:埠</code>、<code>max_mb</code> 1～2048、<code>timeout_s</code> 5～600）與 <code>rules</code>（<code>enabled</code>、<code>extra_dir</code>：這台主機上存在的絕對路徑或空白）。文件規則要先在主機上 <code>sudo jtdt rules install</code>（YARA-X，預設不裝），沒裝時 <code>rules.enabled: true</code> 回 400。<code>status</code> 回目前設定、病毒碼掃描引擎是否可用（ClamAV 版本或 Defender 路徑）、YARA-X 是否安裝與版本、自訂規則檔與編譯失敗的檔案。<code>test</code> 用防毒測試字串（EICAR）與一份帶 JavaScript 的範例 PDF 實際檢查一次，回 <code>{av: {engine, detected, signature, unscanned}, rules: {hits, error}}</code>，不寫稽核。</p>
+<p>啟用病毒碼掃描後，所有上傳端點（含本文件的 <code>/api/*</code> 與 MCP 傳檔）收到判定有惡意程式的檔案時回 <strong>400</strong>（<code>detail</code> 寫檔名與病毒碼名稱；MCP 傳檔回 <code>{&quot;ok&quot;: false, &quot;error&quot;: &quot;BLOCKED&quot;, &quot;signature&quot;: …}</code>），檔案不會進到工具；掃毒服務連不上、逾時或超過 <code>max_mb</code> 時照常處理。稽核事件：<code>upload_blocked</code>、<code>upload_unscanned</code>、<code>upload_rule_match</code>（文件規則命中只記錄、不擋）。</p>
       </section>
       <section class="doc-section" data-sec="列出資產" data-title="列出資產" hidden>
 <div class="doc-crumb">11. 管理端 API</div>

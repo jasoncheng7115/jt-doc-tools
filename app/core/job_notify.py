@@ -93,14 +93,18 @@ def build_message(job: Any) -> tuple[str, str]:
         lines.append(f"原因：{_safe_reason(job.error)}")
     ws = (job.meta or {}).get("workspace") or {}
     if ok:
-        # 有網址就把網址寫在後面 —— Slack / Zulip / Teams 收到的是這個純文字版，
-        # 它們會自己把網址變成連結
+        # 有網址就另起一行「開啟…：網址」—— 聊天通道（Zulip、Slack、Teams…）照「標籤：網址」
+        # 排成以標籤為文字的連結（notify_channels.format_chat），不會把整串網址貼出來
         if ws.get("saved"):
             url = _site_url("/workspace", job)
-            lines.append("結果已自動存入「我的工作區」" + (f"：{url}" if url else "。"))
+            lines.append("結果已自動存入「我的工作區」。")
+            if url:
+                lines.append(f"開啟我的工作區：{url}")
         else:
             url = _site_url("/my-jobs", job)
-            lines.append("可到「我的作業」頁下載結果" + (f"：{url}" if url else "。"))
+            lines.append("可到「我的作業」頁下載結果。")
+            if url:
+                lines.append(f"開啟我的作業：{url}")
     return subject, "\n".join(lines)
 
 

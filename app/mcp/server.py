@@ -733,6 +733,16 @@ async def files_upload(request: Request):
             return JSONResponse({"ok": False, "error": "SHA256_MISMATCH", "sha256": sha,
                                  "detail": "the file does not match the sha256 given when the ticket was issued"},
                                 status_code=422)
+        # 上傳檔案檢查（選用）：這支自己解析表單，全站的相依掃不到，在這裡另外掃
+        from ..core import upload_scan
+        v = await asyncio.to_thread(upload_scan.check_path, tmp)
+        if v.blocked or v.unscanned or v.rule_hits:
+            upload_scan.record(v, name=row["filename"] or "file", size=n, username=row.get("user_label") or "",
+                               ip=_ip(request), path="/mcp/files/upload")
+        if v.blocked:
+            return JSONResponse({"ok": False, "error": "BLOCKED", "signature": v.signature,
+                                 "detail": "the antivirus scan found malware in this file; it was not saved"},
+                                status_code=400)
         try:
             meta = await asyncio.to_thread(ws.save_file_for_key, row["ws_key"], tmp, row["filename"] or "file",
                                            "mcp", user_label=row["user_label"], move=True, verify=True)

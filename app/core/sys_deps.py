@@ -431,6 +431,28 @@ def _probe_office_editor() -> dict:
             "extra": "；".join(marks), "extra_lines": marks}
 
 
+def _probe_upload_av() -> dict:
+    """上傳檔案檢查的病毒碼掃描（選用，v1.17.77）：沒啟用＝沒裝；啟用時看 ClamAV / Defender 連不連得上。"""
+    from . import upload_scan as us
+    if not us.get()["av"]["enabled"]:
+        return {"installed": False, "ok": False, "version": "",
+                "extra": "選用：設定 → 上傳檔案檢查", "extra_i18n": "選用：設定 → 上傳檔案檢查"}
+    a = us.status()["av"]
+    name = "Microsoft Defender" if a["engine"] == "defender" else "ClamAV"
+    return {"installed": True, "ok": bool(a["available"]), "version": name, "extra": str(a.get("detail") or "")[:200]}
+
+
+def _probe_upload_rules() -> dict:
+    """上傳檔案檢查的文件規則（YARA-X，選用、預設不裝，v1.17.77）。"""
+    from . import upload_scan as us
+    if not us.rules_installed():
+        return {"installed": False, "ok": False, "version": "",
+                "extra": "選用：sudo jtdt rules install", "extra_i18n": "選用：sudo jtdt rules install"}
+    on = bool(us.get()["rules"]["enabled"])
+    return {"installed": True, "ok": True, "version": us.rules_version(),
+            "extra": "已啟用" if on else "已安裝、未啟用", "extra_i18n": "已啟用" if on else "已安裝、未啟用"}
+
+
 def _probe_pdfjs_vendor() -> dict:
     """Check static/vendor/pdfjs/ has the files we need for the embedded viewer.
 
@@ -1001,6 +1023,34 @@ _DEPS = [
             "linux": "設定 → 辦公文件編輯器設定（安裝說明）",
             "macos": "設定 → 辦公文件編輯器設定（安裝說明；伺服器要另一台 Linux）",
             "windows": "設定 → 辦公文件編輯器設定（安裝說明；伺服器要另一台 Linux）",
+        },
+    },
+    {
+        "key": "upload-scan-av",
+        "label": "病毒碼掃描（上傳檔案檢查）",
+        "category": "資安",
+        "impact": "選用、預設關閉。上傳的檔案先用 ClamAV（Linux / macOS）或 Microsoft Defender（Windows）掃描，判定有惡意程式就拒收；掃毒服務連不上時放行並記錄。",
+        "impact_en": "Optional, off by default. Uploaded files are scanned with ClamAV (Linux / macOS) or Microsoft Defender (Windows) and rejected when malware is found; if the scanner cannot be reached they are let through and logged.",
+        "soft": True,
+        "probe": _probe_upload_av,
+        "install_cmd": {
+            "linux": "sudo jtdt av install（Ubuntu / Debian）；設定 → 上傳檔案檢查",
+            "macos": "brew install clamav（並啟動 clamd）；設定 → 上傳檔案檢查",
+            "windows": "Microsoft Defender 內建；設定 → 上傳檔案檢查",
+        },
+    },
+    {
+        "key": "upload-scan-rules",
+        "label": "文件規則（YARA-X，上傳檔案檢查）",
+        "category": "資安",
+        "impact": "選用、預設不裝。找出值得注意的文件結構（PDF 內嵌 JavaScript、Office 巨集、文件裡藏執行檔等），命中只寫稽核、通知管理員，不擋檔案。不是防毒。",
+        "impact_en": "Optional, not installed by default. Flags document structures worth a look (JavaScript in PDFs, Office macros, executables hidden in documents and so on); a match is only logged and reported to administrators, the file is not blocked. Not an antivirus.",
+        "soft": True,
+        "probe": _probe_upload_rules,
+        "install_cmd": {
+            "linux": "sudo jtdt rules install",
+            "macos": "sudo jtdt rules install",
+            "windows": "jtdt rules install（以系統管理員身分執行）",
         },
     },
     {

@@ -60,6 +60,8 @@ def build_router(templates) -> APIRouter:
     office_editor_admin.register(router, templates)  # 設定 → 辦公文件編輯器設定
     from . import workspace_share_admin
     workspace_share_admin.register(router, templates)  # 設定 → 工作區檔案分享
+    from . import upload_scan_admin
+    upload_scan_admin.register(router, templates)  # 設定 → 上傳檔案檢查
 
     @router.get("/", response_class=HTMLResponse)
     async def admin_home(request: Request):

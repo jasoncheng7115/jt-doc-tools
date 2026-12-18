@@ -1,0 +1,699 @@
+"""上傳檔案檢查（v1.17.77）：兩層，**全部選用、預設關閉**。
+
+使用者 2026-12-18 的決定（計畫 `docs-share/security-hardening/plan-20261218.md`）：
+
+1. **文件規則（YARA-X）**：預設不開、**也不預設安裝**（`yara-x` 是 `rules` 選用群組，
+   管理員要用時 `sudo jtdt rules install`）。內建一小組我們自己寫的文件規則（PDF 內嵌
+   JavaScript / 自動執行動作、Office 巨集、文件裡藏執行檔…），管理員可以另放規則目錄。
+   **命中只警告**（寫稽核、通知管理員），不擋檔案：正常的公文也可能帶巨集或表單的
+   JavaScript。這一層**不是防毒**，文件與畫面不可以稱作「掃毒」。
+2. **病毒碼掃描**：Linux / macOS 用 ClamAV（clamd 的 INSTREAM），Windows 用系統內建的
+   Microsoft Defender（`MpCmdRun.exe`）。**判定有惡意程式就拒收**；掃毒服務連不上、逾時或
+   檔案超過大小上限時**放行並警告**（稽核標「未掃描」、通知管理員，有節流）。
+
+掛在哪裡：`main.py` 把 `guard_uploads` 掛成全站的 FastAPI 相依 —— FastAPI 在呼叫相依之前
+就把 multipart 表單解析好並快取在 `request._form`，這裡只掃那份快取，不自己讀請求內容
+（自己讀會把串流讀掉，讓讀原始內容的端點壞掉）。自己解析表單的端點（MCP 傳檔）另外呼叫
+`check_path()`。網頁 Office 伺服器存檔（WOPI PutFile）的內容來自 Office 伺服器、不是使用者
+上傳，不在範圍內。
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import IO, Any, Optional
+
+from fastapi import Request
+
+from . import atomic_json
+from ..logging_setup import get_logger
+
+logger = get_logger(__name__)
+
+_LOCK = threading.RLock()
+
+_DEFAULTS: dict[str, Any] = {
+    "rules": {"enabled": False, "extra_dir": ""},
+    "av": {"enabled": False, "engine": "auto", "clamd": "", "max_mb": 100, "timeout_s": 60},
+}
+ENGINES = ("auto", "clamav", "defender")
+
+#: clamd 常見的本機 socket（Debian / Ubuntu、RHEL 系、Homebrew）
+CLAMD_SOCKETS = ("/var/run/clamav/clamd.ctl", "/run/clamav/clamd.ctl", "/run/clamd.scan/clamd.sock",
+                 "/var/run/clamd.scan/clamd.sock", "/opt/homebrew/var/run/clamav/clamd.sock",
+                 "/usr/local/var/run/clamav/clamd.sock")
+
+
+def _path() -> Path:
+    from ..config import settings
+    return Path(settings.data_dir) / "upload_scan.json"
+
+
+# --------------------------------------------------------------------------------- 設定
+
+def get() -> dict:
+    out = json.loads(json.dumps(_DEFAULTS))
+    try:
+        d = json.loads(_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if isinstance(d, dict):
+        for sec in ("rules", "av"):
+            if isinstance(d.get(sec), dict):
+                out[sec].update({k: v for k, v in d[sec].items() if k in out[sec]})
+    return out
+
+
+class SettingsError(ValueError):
+    pass
+
+
+_CLAMD_TCP = re.compile(r"^tcp://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:]+\]):(\d{1,5})$")
+
+
+def _check_clamd(addr: str) -> str:
+    addr = (addr or "").strip()
+    if not addr:
+        return ""
+    if addr.startswith("unix:"):
+        addr = addr[5:]
+    if addr.startswith("/"):
+        if any(c in addr for c in "\0\r\n") or len(addr) > 200:
+            raise SettingsError("clamd 的 socket 路徑不正確")
+        return addr
+    m = _CLAMD_TCP.match(addr)
+    if not m or not (0 < int(m.group(2)) < 65536):
+        raise SettingsError("clamd 位址要寫成 /路徑/clamd.ctl 或 tcp://主機:埠（例如 tcp://127.0.0.1:3310）")
+    return addr
+
+
+def save(new: dict) -> dict:
+    cur = get()
+    rules, av = dict(cur["rules"]), dict(cur["av"])
+    nr, na = (new or {}).get("rules") or {}, (new or {}).get("av") or {}
+    if "enabled" in nr:
+        rules["enabled"] = bool(nr["enabled"])
+    if "extra_dir" in nr:
+        d = str(nr["extra_dir"] or "").strip()
+        if d and not (Path(d).is_absolute() and Path(d).is_dir()):
+            raise SettingsError("自訂規則目錄要是這台主機上存在的絕對路徑")
+        rules["extra_dir"] = d
+    if "enabled" in na:
+        av["enabled"] = bool(na["enabled"])
+    if "engine" in na:
+        if na["engine"] not in ENGINES:
+            raise SettingsError("掃描引擎只能是 auto、clamav 或 defender")
+        av["engine"] = na["engine"]
+    if "clamd" in na:
+        av["clamd"] = _check_clamd(str(na["clamd"] or ""))
+    for k, lo, hi in (("max_mb", 1, 2048), ("timeout_s", 5, 600)):
+        if k in na:
+            try:
+                v = int(na[k])
+            except (TypeError, ValueError):
+                raise SettingsError(f"{k} 必須是整數") from None
+            if not lo <= v <= hi:
+                raise SettingsError(f"{k} 需在 {lo}–{hi} 之間")
+            av[k] = v
+    out = {"rules": rules, "av": av}
+    with _LOCK:
+        atomic_json.write_json(_path(), out, mode=0o600)
+    return out
+
+
+# --------------------------------------------------------------------------------- 結果
+
+@dataclass
+class Verdict:
+    blocked: bool = False                 # 病毒碼掃描判定有惡意程式 → 拒收
+    signature: str = ""                   # 病毒碼名稱
+    engine: str = ""                      # clamav / defender
+    unscanned: str = ""                   # 病毒碼掃描沒有掃到的原因（放行並警告）
+    rule_hits: list = field(default_factory=list)   # 文件規則命中（只警告）
+    rules_error: str = ""                 # 文件規則沒跑成的原因
+
+
+class Unavailable(Exception):
+    """掃毒服務連不上、逾時、回了看不懂的東西 —— 放行並警告。"""
+
+
+# --------------------------------------------------------------------------------- 文件規則（YARA-X）
+
+#: 內建的文件規則：只描述「值得管理員知道」的結構，不是病毒碼，命中只警告。
+#: 每一條都有 desc（畫面與稽核顯示）；條件盡量要求檔頭符合，避免把純文字檔誤判。
+BUILTIN_RULES = r'''
+rule pdf_javascript {
+  meta: desc = "PDF 內嵌 JavaScript"
+  strings: $a = "/JavaScript" $b = /\/JS[ \t\r\n(<\[]/
+  condition: uint32(0) == 0x46445025 and any of them
+}
+rule pdf_launch_action {
+  meta: desc = "PDF 有開啟時執行外部程式的動作（/Launch）"
+  strings: $a = "/Launch"
+  condition: uint32(0) == 0x46445025 and $a
+}
+rule pdf_auto_action {
+  meta: desc = "PDF 有開啟時自動執行的動作（/OpenAction 或 /AA 搭配 JavaScript）"
+  strings: $o = "/OpenAction" $aa = "/AA" $js = "/JavaScript"
+  condition: uint32(0) == 0x46445025 and ($o or $aa) and $js
+}
+rule pdf_embedded_file {
+  meta: desc = "PDF 夾帶附件檔案（/EmbeddedFile）"
+  strings: $a = "/EmbeddedFile"
+  condition: uint32(0) == 0x46445025 and $a
+}
+rule ooxml_macro {
+  meta: desc = "Office 文件帶巨集（vbaProject.bin）"
+  strings: $a = "vbaProject.bin"
+  condition: uint32(0) == 0x04034b50 and $a
+}
+rule ole_macro {
+  meta: desc = "舊版 Office 文件帶巨集（VBA 專案）"
+  strings: $a = "_VBA_PROJECT" wide $b = "_VBA_PROJECT"
+  condition: uint32(0) == 0xe011cfd0 and any of them
+}
+rule office_auto_exec_macro {
+  meta: desc = "Office 巨集在開啟或關閉時自動執行（AutoOpen / Document_Open 等）"
+  strings:
+    $m1 = "AutoOpen" nocase $m2 = "Document_Open" nocase $m3 = "Workbook_Open" nocase
+    $m4 = "Auto_Open" nocase $m5 = "AutoExec" nocase $m6 = "Document_Close" nocase
+  condition: (uint32(0) == 0xe011cfd0 or uint32(0) == 0x04034b50) and any of them
+}
+rule office_ole_package {
+  meta: desc = "Office 文件內嵌 OLE 套件物件（可以夾帶任意檔案）"
+  strings: $a = "Ole10Native" wide $b = "Ole10Native" $c = "oleObject" nocase
+  condition: (uint32(0) == 0xe011cfd0 or uint32(0) == 0x04034b50) and any of them
+}
+rule rtf_object {
+  meta: desc = "RTF 內嵌物件（objdata / objupdate，常見於攻擊文件）"
+  strings: $a = "\\objdata" $b = "\\objupdate"
+  condition: uint32(0) == 0x74725c7b and any of them
+}
+rule embedded_executable {
+  meta: desc = "文件裡藏有 Windows 執行檔"
+  strings: $a = "This program cannot be run in DOS mode"
+  condition: uint16(0) != 0x5a4d and $a
+}
+rule svg_script {
+  meta: desc = "SVG 圖檔內含指令碼"
+  strings: $svg = "<svg" nocase $s = "<script" nocase $on = /\son[a-z]+\s*=/ nocase
+  condition: $svg in (0..1024) and ($s or $on)
+}
+'''
+
+_RULES_CACHE: dict[str, Any] = {"key": None, "rules": None, "errors": []}
+
+
+def rules_installed() -> bool:
+    # `jtdt rules install` 是在服務執行中裝的：清掉匯入快取，不用重啟就找得到
+    importlib.invalidate_caches()
+    return importlib.util.find_spec("yara_x") is not None
+
+
+def rules_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("yara-x")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _extra_files(extra_dir: str) -> list[Path]:
+    if not extra_dir:
+        return []
+    d = Path(extra_dir)
+    if not d.is_dir():
+        return []
+    return sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".yar", ".yara"))[:200]
+
+
+def _compiled(extra_dir: str):
+    """（rules, 各檔編譯錯誤）。內建規則加上自訂目錄的每一個檔；壞掉的檔跳過並回報。"""
+    import yara_x
+    files = _extra_files(extra_dir)
+    key = (extra_dir, tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files))
+    with _LOCK:
+        if _RULES_CACHE["key"] == key and _RULES_CACHE["rules"] is not None:
+            return _RULES_CACHE["rules"], _RULES_CACHE["errors"]
+        errors: list[dict] = []
+        good: list[tuple[str, str]] = [("builtin", BUILTIN_RULES)]
+        for p in files:
+            try:
+                src = p.read_text(encoding="utf-8", errors="replace")
+                c = yara_x.Compiler()
+                c.new_namespace("custom")
+                c.add_source(src)
+                c.build()
+                good.append(("custom", src))
+            except Exception as exc:  # noqa: BLE001
+                errors.append({"file": p.name, "error": str(exc).splitlines()[0][:200]})
+        c = yara_x.Compiler()
+        for ns, src in good:
+            c.new_namespace(ns)
+            c.add_source(src)
+        rules = c.build()
+        _RULES_CACHE.update(key=key, rules=rules, errors=errors)
+        return rules, errors
+
+
+def _rules_scan(path: Path, *, extra_dir: str, timeout: int) -> list[dict]:
+    import yara_x
+    rules, _errors = _compiled(extra_dir)
+    sc = yara_x.Scanner(rules)
+    sc.set_timeout(max(1, int(timeout)))
+    res = sc.scan_file(str(path))
+    hits = []
+    for m in res.matching_rules:
+        meta = dict(m.metadata)
+        hits.append({"rule": m.identifier, "source": m.namespace, "desc": str(meta.get("desc") or "")[:200]})
+    return hits[:20]
+
+
+# --------------------------------------------------------------------------------- 病毒碼掃描
+
+def is_windows() -> bool:
+    return sys.platform.startswith("win")
+
+
+def defender_path() -> str:
+    """Microsoft Defender 的命令列掃描程式（找不到回空字串）。"""
+    if not is_windows():
+        return ""
+    cands = []
+    pd = os.environ.get("ProgramData", r"C:\ProgramData")
+    plat = Path(pd) / "Microsoft" / "Windows Defender" / "Platform"
+    try:
+        cands += sorted(plat.glob("*/MpCmdRun.exe"), reverse=True)   # 新版放在這裡（版本號資料夾）
+    except OSError:
+        pass
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    cands.append(Path(pf) / "Windows Defender" / "MpCmdRun.exe")
+    for c in cands:
+        if Path(c).is_file():
+            return str(c)
+    return ""
+
+
+def effective_engine(cfg_av: dict) -> str:
+    eng = cfg_av.get("engine") or "auto"
+    if eng == "auto":
+        return "defender" if (is_windows() and defender_path()) else "clamav"
+    return eng
+
+
+def clamd_address(cfg_av: dict) -> str:
+    if cfg_av.get("clamd"):
+        return cfg_av["clamd"]
+    for s in CLAMD_SOCKETS:
+        if os.path.exists(s):
+            return s
+    return ""
+
+
+def _clamd_connect(addr: str, timeout: float) -> socket.socket:
+    if not addr:
+        raise Unavailable("找不到 clamd：沒有設定位址，本機常見的 socket 位置也沒有")
+    try:
+        if addr.startswith("/"):
+            if not hasattr(socket, "AF_UNIX"):
+                raise Unavailable("這個平台不支援 Unix socket，請改用 tcp://主機:埠")
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(timeout)
+            s.connect(addr)
+            return s
+        m = _CLAMD_TCP.match(addr)
+        if not m:
+            raise Unavailable("clamd 位址不正確")
+        host = m.group(1).strip("[]")
+        return socket.create_connection((host, int(m.group(2))), timeout=timeout)
+    except Unavailable:
+        raise
+    except OSError as exc:
+        raise Unavailable(f"連不上 clamd（{type(exc).__name__}）") from None
+
+
+def _clamd_reply(s: socket.socket) -> str:
+    buf = b""
+    while not buf.endswith(b"\0"):
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+        if len(buf) > 65536:
+            break
+    return buf.rstrip(b"\0").decode("utf-8", "replace").strip()
+
+
+def _clamd_command(cfg_av: dict, cmd: bytes, timeout: float) -> str:
+    s = _clamd_connect(clamd_address(cfg_av), timeout)
+    try:
+        s.sendall(b"z" + cmd + b"\0")
+        return _clamd_reply(s)[:200]
+    except OSError as exc:
+        raise Unavailable(f"clamd 沒有回應（{type(exc).__name__}）") from None
+    finally:
+        s.close()
+
+
+def clamd_version(cfg_av: dict, timeout: float = 30) -> str:
+    """clamd 可以用就回版本（查不到版本時回 "ClamAV"）；連不上 → Unavailable。
+    先 PING：Debian 的預設設定關掉了 VERSION 指令（EnableVersionCommand false，回 COMMAND UNAVAILABLE；
+    2026-12-18 測試機實測）。systemd socket 啟動時第一次連線要等 clamd 載入病毒碼，可能要二三十秒。"""
+    if _clamd_command(cfg_av, b"PING", timeout) != "PONG":
+        raise Unavailable("clamd 回應不正確")
+    try:
+        ver = _clamd_command(cfg_av, b"VERSION", timeout)
+    except Unavailable:
+        ver = ""
+    return ver if ver.startswith("ClamAV") else "ClamAV"
+
+
+def _clamd_scan(f: IO[bytes], cfg_av: dict) -> tuple[bool, str]:
+    """（有毒？, 病毒碼名稱）。連不上、逾時、回應看不懂 → Unavailable。"""
+    timeout = float(cfg_av.get("timeout_s") or 60)
+    s = _clamd_connect(clamd_address(cfg_av), timeout)
+    try:
+        s.sendall(b"zINSTREAM\0")
+        while True:
+            chunk = f.read(64 * 1024)
+            if not chunk:
+                break
+            s.sendall(struct.pack("!I", len(chunk)) + chunk)
+        s.sendall(struct.pack("!I", 0))
+        reply = _clamd_reply(s)
+    except OSError as exc:
+        raise Unavailable(f"clamd 掃描中斷（{type(exc).__name__}）") from None
+    finally:
+        s.close()
+    if reply.endswith("OK") and "FOUND" not in reply:
+        return False, ""
+    if reply.endswith("FOUND"):
+        sig = reply.split(":", 1)[-1].rsplit("FOUND", 1)[0].strip()
+        return True, sig[:200] or "unknown"
+    raise Unavailable(f"clamd 回應：{reply[:120]}")
+
+
+_THREAT_RE = re.compile(r"Threat\s*:\s*(.+)", re.I)
+_MP_FAILED = re.compile(r"Failed with hr\s*=\s*(0x[0-9A-Fa-f]+)|\[Failed\]\[(0x[0-9A-Fa-f]+)\]")
+
+
+def _defender_scan(path: Path, cfg_av: dict) -> tuple[bool, str]:
+    """MpCmdRun：回傳 0＝沒有威脅；2＝找到威脅**或掃描失敗** —— Defender 停用時也是 2
+    （輸出「[Failed][0x80004005]」「CmdTool: Failed with hr = 0x80004005」，2026-12-18 win11 測試機實測：
+    只看回傳碼的話乾淨的檔案全部被當成有毒）。所以先認失敗的字樣，再判定有毒。
+    輸出是 UTF-8（中文系統的錯誤訊息也是），不用 text=True（會用系統預設的 cp950 解碼而失敗）。"""
+    exe = defender_path()
+    if not exe:
+        raise Unavailable("找不到 Microsoft Defender（MpCmdRun.exe）")
+    try:
+        r = subprocess.run([exe, "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"],
+                           capture_output=True, timeout=float(cfg_av.get("timeout_s") or 60),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise Unavailable("Microsoft Defender 掃描逾時") from None
+    except OSError as exc:
+        raise Unavailable(f"無法執行 Microsoft Defender（{type(exc).__name__}）") from None
+    out = (r.stdout or b"").decode("utf-8", "replace") + "\n" + (r.stderr or b"").decode("utf-8", "replace")
+    failed = _MP_FAILED.search(out)
+    if failed:
+        code = failed.group(1) or failed.group(2)
+        hint = "（Defender 可能已停用，或由其他防毒軟體取代）" if code.lower() == "0x80004005" else ""
+        raise Unavailable(f"Microsoft Defender 無法掃描（錯誤碼 {code}）{hint}")
+    if r.returncode == 0:
+        return False, ""
+    if r.returncode == 2:
+        m = _THREAT_RE.search(out)
+        return True, (m.group(1).strip()[:200] if m else "Microsoft Defender")
+    raise Unavailable(f"Microsoft Defender 回傳 {r.returncode}")
+
+
+# --------------------------------------------------------------------------------- 主流程
+
+def enabled_any(cfg: Optional[dict] = None) -> bool:
+    cfg = cfg or get()
+    return bool(cfg["av"]["enabled"]) or (bool(cfg["rules"]["enabled"]) and rules_installed())
+
+
+def _materialize(f: IO[bytes], tmpdir: Path) -> Path:
+    """把上傳的內容複製成暫存檔（Defender 與 YARA-X 要路徑）。Defender 的即時防護可能在寫入時
+    就攔下（Windows 會丟 OSError），交給呼叫端當成「有毒」處理。"""
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="scan-", suffix=".bin", dir=str(tmpdir))
+    try:
+        with os.fdopen(fd, "wb") as out:
+            shutil.copyfileobj(f, out, 1024 * 1024)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return Path(name)
+
+
+def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict] = None) -> Verdict:
+    """掃一個上傳檔（檔案物件，讀完會倒回開頭）。沒有啟用任何一層時直接回空的結果。"""
+    from ..config import settings
+    cfg = cfg or get()
+    v = Verdict()
+    use_rules = bool(cfg["rules"]["enabled"]) and rules_installed()
+    use_av = bool(cfg["av"]["enabled"])
+    if not (use_rules or use_av):
+        return v
+    av = cfg["av"]
+    if size is None:
+        try:
+            pos = f.tell()
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(pos)
+        except (OSError, ValueError):
+            size = None
+    too_big = size is not None and size > int(av.get("max_mb") or 100) * 1024 * 1024
+    engine = effective_engine(av) if use_av else ""
+    need_path = use_rules or engine == "defender"
+    path: Optional[Path] = None
+    try:
+        f.seek(0)
+        if need_path and not too_big:
+            try:
+                path = _materialize(f, Path(settings.temp_dir) / "upload-scan")
+            except OSError as exc:
+                if is_windows() and engine == "defender":
+                    # 寫暫存檔時就被 Defender 即時防護攔下
+                    v.blocked, v.engine, v.signature = True, "defender", "Microsoft Defender（即時防護）"
+                    return v
+                raise Unavailable(f"無法建立掃描用的暫存檔（{type(exc).__name__}）") from None
+        if use_av:
+            v.engine = engine
+            if too_big:
+                v.unscanned = f"檔案超過掃描上限 {av.get('max_mb')} MB"
+            else:
+                try:
+                    if engine == "defender":
+                        bad, sig = _defender_scan(path, av)
+                    else:
+                        f.seek(0)
+                        bad, sig = _clamd_scan(f, av)
+                    v.blocked, v.signature = bad, sig
+                except Unavailable as exc:
+                    v.unscanned = str(exc)
+        if use_rules:
+            if too_big:
+                v.rules_error = f"檔案超過檢查上限 {av.get('max_mb')} MB"
+            else:
+                try:
+                    v.rule_hits = _rules_scan(path, extra_dir=cfg["rules"]["extra_dir"],
+                                              timeout=int(av.get("timeout_s") or 60))
+                except Exception as exc:  # noqa: BLE001 — 規則沒跑成只記錄，不擋
+                    v.rules_error = f"文件規則檢查失敗（{type(exc).__name__}）"
+        return v
+    except Unavailable as exc:
+        v.unscanned = str(exc)
+        return v
+    finally:
+        if path is not None:
+            path.unlink(missing_ok=True)
+        try:
+            f.seek(0)
+        except (OSError, ValueError):
+            pass
+
+
+def check_path(path: Path, *, cfg: Optional[dict] = None) -> Verdict:
+    with open(path, "rb") as f:
+        return check_stream(f, size=Path(path).stat().st_size, cfg=cfg)
+
+
+# --------------------------------------------------------------------------------- 紀錄與通知
+
+_NOTIFY_EVERY = 30 * 60
+_last_notified: dict[str, float] = {}
+
+
+def _notify(kind: str, subject: str, lines: list[str]) -> None:
+    """通知管理員（同一類 30 分鐘最多一次；不寫檔名，站外通知預設不帶檔名）。"""
+    now = time.time()
+    with _LOCK:
+        if now - _last_notified.get(kind, 0) < _NOTIFY_EVERY:
+            return
+        _last_notified[kind] = now
+    from . import admin_notify
+    threading.Thread(target=admin_notify.send, args=(subject, "\n".join(lines)),
+                     daemon=True, name="upload-scan-notify").start()
+
+
+def record(v: Verdict, *, name: str, size: Optional[int], username: str, ip: str, path: str) -> None:
+    """依結果寫稽核、通知管理員。不記檔案內容；稽核記檔名與大小（管理員追查用）。"""
+    from . import audit_db
+    base = {"file": (name or "")[:200], "size": size, "engine": v.engine}
+    if v.blocked:
+        audit_db.log_event("upload_blocked", username=username, ip=ip, target=path[:200],
+                           details={**base, "signature": v.signature})
+        _notify("blocked", "jt-doc-tools 拒收了一個判定有惡意程式的上傳檔",
+                [f"使用者：{username or '（未登入）'}", f"位置：{path}", f"掃描引擎：{v.engine}",
+                 f"病毒碼：{v.signature}", "詳細內容見稽核記錄（upload_blocked）。"])
+    if v.unscanned:
+        audit_db.log_event("upload_unscanned", username=username, ip=ip, target=path[:200],
+                           details={**base, "reason": v.unscanned})
+        _notify("unscanned", "jt-doc-tools 有上傳檔沒有經過病毒碼掃描（已放行）",
+                [f"原因：{v.unscanned}", f"掃描引擎：{v.engine}",
+                 "請檢查掃毒服務；30 分鐘內同類情況不再重複通知，每一筆都在稽核記錄（upload_unscanned）。"])
+    if v.rule_hits:
+        audit_db.log_event("upload_rule_match", username=username, ip=ip, target=path[:200],
+                           details={**base, "rules": [h["rule"] for h in v.rule_hits]})
+        _notify("rules", "jt-doc-tools 有上傳檔符合文件檢查規則（已放行）",
+                [f"使用者：{username or '（未登入）'}", f"位置：{path}",
+                 "規則：" + "、".join(h["desc"] or h["rule"] for h in v.rule_hits[:5]),
+                 "30 分鐘內同類情況不再重複通知，每一筆都在稽核記錄（upload_rule_match）。"])
+
+
+def blocked_message(name: str, v: Verdict) -> str:
+    return (f"「{name}」被病毒碼掃描判定含有惡意程式（{v.signature}），已拒收。"
+            "如果確定是誤判，請洽系統管理員。")
+
+
+async def guard_uploads(request: Request) -> None:
+    """全站的 FastAPI 相依：掃 FastAPI 已經解析好的上傳檔。病毒碼判定有毒 → 400 拒收。"""
+    form = getattr(request, "_form", None)
+    if form is None:
+        return
+    cfg = get()
+    if not enabled_any(cfg):
+        return
+    from fastapi import HTTPException
+    from .client_ip import real_client_ip
+    from .sessions import user_label
+    for _key, val in form.multi_items():
+        f = getattr(val, "file", None)
+        if f is None or not hasattr(val, "filename"):
+            continue
+        name = val.filename or ""
+        size = getattr(val, "size", None)
+        v = await asyncio.to_thread(check_stream, f, size=size, cfg=cfg)
+        if not (v.blocked or v.unscanned or v.rule_hits):
+            continue
+        user = getattr(request.state, "user", None)
+        try:
+            label = user_label(user) if user else ""
+        except Exception:  # noqa: BLE001
+            label = ""
+        record(v, name=name, size=size, username=label, ip=real_client_ip(request),
+               path=str(request.scope.get("path") or ""))
+        if v.blocked:
+            raise HTTPException(400, blocked_message(name, v))
+
+
+# --------------------------------------------------------------------------------- 狀態與測試
+
+def eicar() -> bytes:
+    """標準的防毒測試字串（不是病毒）。**不可以原樣寫進原始碼**：開發機的檔案監控與 Windows 的
+    即時防護會把這支檔案當成病毒處理，所以拼起來。"""
+    parts = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"]
+    return "".join(parts).encode("ascii")
+
+
+def _defender_probe(cfg_av: dict) -> tuple[bool, str]:
+    """實際掃一個無害的小檔案：Defender 停用時 MpCmdRun 還在、只是每次都失敗（只看檔案在不在會誤報可用）。"""
+    from ..config import settings
+    p = defender_path()
+    if not p:
+        return False, "找不到 MpCmdRun.exe"
+    d = Path(settings.temp_dir) / "upload-scan"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix="probe-", suffix=".txt", dir=str(d))
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"jt-doc-tools scanner probe\n")
+    except OSError as exc:
+        return False, f"無法建立測試檔（{type(exc).__name__}）"
+    try:
+        _defender_scan(Path(name), dict(cfg_av, timeout_s=min(int(cfg_av.get("timeout_s") or 60), 30)))
+        return True, "Microsoft Defender"
+    except Unavailable as exc:
+        return False, str(exc)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def status() -> dict:
+    cfg = get()
+    out: dict[str, Any] = {"settings": cfg}
+    r = {"installed": rules_installed(), "version": rules_version(), "builtin": BUILTIN_RULES.count("\nrule "),
+         "extra_files": [p.name for p in _extra_files(cfg["rules"]["extra_dir"])], "errors": []}
+    if r["installed"]:
+        try:
+            _rules, errs = _compiled(cfg["rules"]["extra_dir"])
+            r["errors"] = errs
+        except Exception as exc:  # noqa: BLE001
+            r["errors"] = [{"file": "(內建)", "error": f"{type(exc).__name__}"}]
+    out["rules"] = r
+    av = cfg["av"]
+    eng = effective_engine(av)
+    a: dict[str, Any] = {"engine": eng, "available": False, "detail": ""}
+    if eng == "defender":
+        a["available"], a["detail"] = _defender_probe(av)
+    else:
+        try:
+            a["detail"] = clamd_version(av)
+            a["available"] = True
+        except Unavailable as exc:
+            a["detail"] = str(exc)
+        a["address"] = clamd_address(av)
+    out["av"] = a
+    return out
+
+
+def self_test() -> dict:
+    """用防毒測試字串與一份帶 JavaScript 的假 PDF 實際跑一次（設定頁的「測試」）。不寫稽核。"""
+    import io
+    cfg = get()
+    out: dict[str, Any] = {}
+    forced = {"rules": dict(cfg["rules"], enabled=True), "av": dict(cfg["av"], enabled=True)}
+    v = check_stream(io.BytesIO(eicar()), cfg={"rules": dict(cfg["rules"], enabled=False), "av": forced["av"]})
+    out["av"] = {"engine": v.engine, "detected": v.blocked, "signature": v.signature, "unscanned": v.unscanned}
+    if rules_installed():
+        sample = b"%PDF-1.7\n1 0 obj << /OpenAction 2 0 R >> endobj\n2 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n"
+        v = check_stream(io.BytesIO(sample), cfg={"rules": forced["rules"], "av": dict(cfg["av"], enabled=False)})
+        out["rules"] = {"hits": [h["rule"] for h in v.rule_hits], "error": v.rules_error}
+    else:
+        out["rules"] = {"hits": [], "error": "沒有安裝（sudo jtdt rules install）"}
+    return out
+
+
+def builtin_rules() -> list[dict]:
+    """內建規則的代號與說明（設定頁列出來；說明要有英日譯文，見 tests/test_i18n_dynamic_labels.py）。"""
+    out = []
+    for m in re.finditer(r'rule\s+(\w+)\s*\{\s*meta:\s*desc\s*=\s*"([^"]+)"', BUILTIN_RULES):
+        out.append({"rule": m.group(1), "desc": m.group(2)})
+    return out

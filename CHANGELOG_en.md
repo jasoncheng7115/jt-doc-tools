@@ -5,11 +5,34 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1004 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1006 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.77] - 2026-12-18
+
+### Added
+
+- "Settings > Upload file checks": uploaded files are checked before tools process them. Both layers are **optional and off by default**.
+  - **Antivirus scan**: ClamAV (clamd) on Linux / macOS, the built-in Microsoft Defender on Windows. Files found to contain malware are rejected; the user sees the file name and signature, and it is logged (`upload_blocked`) and reported to administrators. If the scanner cannot be reached, times out or the file is over the scan limit, the file is **let through**, logged as not scanned (`upload_unscanned`) and reported to administrators (at most every 30 minutes for the same kind of event).
+  - **Document rules (YARA-X)**: **not installed by default**; install with `sudo jtdt rules install` (on Windows run `jtdt rules install` as Administrator). A dozen built-in rules (JavaScript or automatic actions in PDFs, Office macros, executables hidden in documents, RTF embedded objects, scripts in SVG and so on), plus an optional directory of your own rules. A match is only logged (`upload_rule_match`) and reported to administrators; the file is not blocked. This layer is not an antivirus.
+  - Covers every upload endpoint (web, `/api/*`, MCP file uploads); content saved back from the Office Editor is out of scope. The settings page has a "Test" button that runs a real check with the antivirus test string (EICAR).
+  - `sudo jtdt av install` (Ubuntu / Debian) installs ClamAV, waits for the signatures to download, starts clamd and checks it with the test string, and fixes access to the clamd socket for the service account if needed; **scanning is not turned on automatically**. `jtdt av status` checks clamd (on Windows, whether Defender is on). On other systems the command prints the manual steps.
+  - `jtdt rules install` is recorded in `.jtdt-extras` in the install directory, so later `jtdt update` runs and installer re-runs keep it instead of removing it as an extraneous package.
+
+### Improved
+
+- Notification layout on chat channels (Zulip, Teams, Discord, Slack, Telegram): bold subject, "label: value" lines as a list with bold labels, and links shown as short text such as "Go to confirm" instead of a long raw URL. LINE and Nextcloud Talk only take plain text and are unchanged.
+- Notification emails that used to be plain text only (share about to expire, new version available and so on) now use the same card as job notifications.
+
+## [1.17.76] - 2026-12-18
+
+### Added
+
+- "Settings > Authentication settings" has a new option, encrypted storage of passwords in settings files, **off by default**. When turned on, the LDAP / AD service account password and the remote OCR server token are stored encrypted with this site's key (other keys and passwords were already encrypted); turning it off writes them back in plain text. Upgrading leaves existing settings unchanged. The key is `.session_secret` in the data directory; if that file is lost or replaced, both fields can no longer be decrypted and the settings page asks the administrator to enter them again, and saving other settings does not wipe the undecryptable values. Settings backups export them in plain text, and an import encrypts them or not according to the target host's option.
+- Documentation: README, the compliance notes (the compliance page on the site) and `OPS.md` gain a section on encryption of data at rest. Uploaded files, workspaces and databases are not encrypted by the application itself (the key could only be kept on the same host and would not stop an intrusion); to have all data meet encryption requirements, keep the data directory on a fully encrypted disk (LUKS on Linux, BitLocker on Windows, FileVault on macOS).
 
 ## [1.17.75] - 2026-12-15
 

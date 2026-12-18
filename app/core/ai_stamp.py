@@ -437,7 +437,7 @@ def _notify(uid: int, row: dict, base: str = "") -> None:
     text = "\n".join([subject, f"章：{names}", f"Token：{row['token_label']}",
                       f"送出時間：{sent_at}",
                       f"{CONFIRM_HOURS} 小時內沒有確認會自動作廢。",
-                      f"確認：{link}" if link else fallback])
+                      f"前往確認：{link}" if link else fallback])
     from .seal_notify import _send, email_card
     html, images = email_card(
         headline=subject, badge="待你確認", badge_kind="pending",

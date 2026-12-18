@@ -337,6 +337,12 @@ def _jtlw_error_texts() -> list[str]:
     return list(ERROR_TEXT.values()) + list(MESSAGES.values())
 
 
+def _upload_scan_rule_labels() -> list[str]:
+    """上傳檔案檢查的內建文件規則說明（設定頁 `tr(r.desc)`，v1.17.77）。"""
+    from app.core.upload_scan import builtin_rules
+    return [r["desc"] for r in builtin_rules()]
+
+
 def _chart_kind_labels() -> list[str]:
     """心智圖 / 討論結構上的節點類別（`meeting_charts.KIND_STYLE`）。
 
@@ -437,6 +443,7 @@ def _usage_category_labels() -> list[str]:
     ("使用者檔案用量的類別", _usage_category_labels),
     ("去識別化樣態", _deident_labels),
     ("設定備份的類別", _settings_export_labels),
+    ("上傳檔案檢查的內建規則", _upload_scan_rule_labels),
     ("相依套件說明", _sys_deps_labels),
     ("辦公文件格式", _office_format_labels),
     ("OCR 語言", _ocr_language_labels),

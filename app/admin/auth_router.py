@@ -19,6 +19,7 @@ from ..core import (audit_db, audit_forward, auth_db, auth_settings,
                     group_manager, permissions, roles, sso_settings,
                     user_manager)
 from ..core import db
+from ..core import secret_storage as _secret_storage
 from ..core.i18n import translate as _translate
 from ..core.ui_locale import resolve as _resolve_locale
 from ..core import sessions as _ss
@@ -264,7 +265,26 @@ def build_auth_router(templates) -> APIRouter:
             "is_enabled": auth_settings.is_enabled(),
             "locked_accounts": locked_accounts,
             "locked_ips": locked_ips,
+            "secret_status": _secret_storage.status(),
         })
+
+    @router.post("/auth-settings/secret-storage")
+    async def auth_settings_secret_storage(request: Request):
+        """「設定檔裡的密碼加密存放」開關（v1.17.76，預設關閉）：打開時把 LDAP 服務帳號密碼與
+        遠端 OCR 權杖加密寫回、關掉時解密寫回。回傳每個欄位現在的狀態（不含值）。"""
+        body = await request.json()
+        on = body.get("enabled")
+        if not isinstance(on, bool):
+            raise HTTPException(400, "enabled 必須是 true 或 false")
+        st = await _asyncio.to_thread(_secret_storage.set_enabled, on)
+        audit_db.log_event(
+            "settings_change", username=_actor(request), ip=_client_ip(request),
+            target="secret_storage",
+            details={"encrypt_secrets": on,
+                     "fields": {f["key"]: ("unreadable" if f["unreadable"] else
+                                           "encrypted" if f["encrypted"] else
+                                           "plain" if f["set"] else "unset") for f in st["fields"]}})
+        return JSONResponse(st)
 
     @router.post("/auth-settings/policy-save")
     async def auth_settings_policy_save(request: Request):

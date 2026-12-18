@@ -848,7 +848,7 @@ def remind_owners(base_url: str = "") -> int:
             link = f"{base_url.rstrip('/')}/workspace" if base_url else "/workspace"
             notify_channels.broadcast(merged, channels, "你分享的檔案快到期了",
                                       f"你在文件工具箱分享的一個檔案將在 {days} 天內到期，到期後別人就看不到了。\n"
-                                      f"要延長請到工作區修改分享：{link}", None, None)
+                                      f"要延長請到工作區修改分享。\n前往工作區：{link}", None, None)
             n += 1
         except Exception:                           # noqa: BLE001
             log.warning("分享到期提醒失敗", exc_info=True)

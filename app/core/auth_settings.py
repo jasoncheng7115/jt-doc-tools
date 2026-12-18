@@ -44,7 +44,7 @@ _DEFAULTS: dict[str, Any] = {
         "use_tls": True,
         "verify_cert": True,
         "service_dn": "",             # bind DN for the search account
-        "service_password": "",       # encrypted at-rest (see _encrypt below)
+        "service_password": "",       # 明文或 `enc:v1:` 密文（secret_storage，選用、預設不加密）
         "user_search_base": "",       # e.g. OU=Users,DC=example,DC=com
         "user_search_filter": "(sAMAccountName={username})",
         "group_attr": "memberOf",
@@ -168,6 +168,10 @@ def get() -> dict[str, Any]:
                     # Merge with defaults so new keys flow in on upgrade
                     merged = json.loads(json.dumps(_DEFAULTS))
                     _deep_merge(merged, raw)
+                    # 綁定密碼可能是密文（secret_storage）：快取與回傳的一律是明文
+                    from . import secret_storage
+                    merged["ldap"]["service_password"] = secret_storage.unwrap(
+                        merged["ldap"].get("service_password"), label="LDAP 服務帳號密碼")
                     _CACHE = merged
                 except Exception as exc:
                     logger.error("auth_settings parse failed (%s)", exc)
@@ -192,8 +196,46 @@ def save(new_settings: dict[str, Any]) -> None:
         #
         # 這段寫法就是 `atomic_json` 的來源（v1.15.34 收成全站一份）——
         # 含檔案 fsync、權限設在暫存檔上、換過去之後再 fsync 目錄。
-        atomic_json.write_json(_path(), merged, mode=0o600)
+        # 綁定密碼依「設定檔裡的密碼加密存放」開關決定寫明文或密文（secret_storage）。
+        # 呼叫端給的一律當明文；檔案裡原本是解不開的密文、這次又沒給新密碼時原樣留著
+        # （金鑰找回來還能用，不要因為改了別的設定就把它洗掉）。
+        from . import secret_storage
+        disk = json.loads(json.dumps(merged))
+        pw = merged["ldap"].get("service_password") or ""
+        if not pw:
+            old = _raw_service_password()
+            if secret_storage.is_wrapped(old) and not secret_storage.readable(old):
+                disk["ldap"]["service_password"] = old
+        else:
+            disk["ldap"]["service_password"] = secret_storage.wrap(pw)
+            merged["ldap"]["service_password"] = secret_storage.unwrap(pw)
+        atomic_json.write_json(_path(), disk, mode=0o600)
         _CACHE = merged
+
+
+def _raw_service_password() -> str:
+    """檔案裡綁定密碼的原始值（明文或 `enc:v1:` 密文）。"""
+    try:
+        raw = json.loads(_path().read_text(encoding="utf-8"))
+        return str(((raw or {}).get("ldap") or {}).get("service_password") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def resave_secrets() -> None:
+    """照「設定檔裡的密碼加密存放」目前的開關重寫綁定密碼（secret_storage.apply 呼叫）。
+    沒有設定檔就不建；解不開的密文不動。"""
+    global _CACHE
+    from . import secret_storage
+    if not _path().exists():
+        return
+    old = _raw_service_password()
+    if not old or (secret_storage.is_wrapped(old) and not secret_storage.readable(old)):
+        return
+    # 一定要從檔案重讀：設定匯入是直接寫檔、不清快取，拿舊快取存回去會蓋掉剛還原的設定
+    with _LOCK:
+        _CACHE = None
+    save(get())
 
 
 def _deep_merge(target: dict, src: dict) -> None:

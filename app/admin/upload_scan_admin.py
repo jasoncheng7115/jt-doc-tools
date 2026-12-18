@@ -1,0 +1,55 @@
+"""設定 → 上傳檔案檢查（v1.17.77）：病毒碼掃描（ClamAV / Microsoft Defender）與文件規則（YARA-X）。
+
+掛在管理員的 router 底下（整個 router 已經要求管理員）。兩層都選用、預設關閉；規則見
+`app/core/upload_scan.py`。每次變更記稽核。
+"""
+from __future__ import annotations
+
+import asyncio
+
+from fastapi import Request
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from ..core import upload_scan
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _audit(request: Request, event: str, details: dict) -> None:
+    from ..core import audit_db, client_ip, sessions
+    audit_db.log_event(event, username=sessions.user_label(getattr(request.state, "user", None)) or "",
+                       ip=client_ip.real_client_ip(request), target="upload_scan", details=details)
+
+
+def register(router, templates) -> None:
+    @router.get("/upload-scan", response_class=HTMLResponse)
+    async def upload_scan_page(request: Request):
+        return templates.TemplateResponse(request, "admin_upload_scan.html", {
+            "request": request, "builtin_rules": upload_scan.builtin_rules(),
+            "is_windows": upload_scan.is_windows()})
+
+    @router.get("/upload-scan/api/status")
+    async def upload_scan_status():
+        return JSONResponse(await asyncio.to_thread(upload_scan.status), headers=_NO_STORE)
+
+    @router.put("/upload-scan/api/settings")
+    async def upload_scan_save(request: Request):
+        try:
+            body = await request.json()
+        except Exception:                      # noqa: BLE001
+            return JSONResponse({"ok": False, "detail": "內容不是 JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "detail": "內容格式不正確"}, status_code=400)
+        if ((body.get("rules") or {}).get("enabled") and not upload_scan.rules_installed()):
+            return JSONResponse({"ok": False, "detail": "文件規則檢查還沒有安裝：請在主機上執行 sudo jtdt rules install"
+                                 "（Windows 以系統管理員身分執行 jtdt rules install）"}, status_code=400)
+        try:
+            saved = await asyncio.to_thread(upload_scan.save, body)
+        except upload_scan.SettingsError as e:
+            return JSONResponse({"ok": False, "detail": str(e)}, status_code=400)
+        _audit(request, "settings_change", {"rules": saved["rules"], "av": saved["av"]})
+        return JSONResponse({"ok": True, "settings": saved}, headers=_NO_STORE)
+
+    @router.post("/upload-scan/api/test")
+    async def upload_scan_test():
+        return JSONResponse(await asyncio.to_thread(upload_scan.self_test), headers=_NO_STORE)

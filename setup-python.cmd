@@ -96,8 +96,12 @@ if not exist "%ProgramData%\jt-doc-tools\Logs" mkdir "%ProgramData%\jt-doc-tools
 REM Time only: %DATE% carries the weekday in the user's language (e.g. Chinese),
 REM and cmd writes the file in the OEM code page -- on a machine whose
 REM non-Unicode locale is English that weekday became "??" in the log.
+REM Optional groups installed with `jtdt rules install` are listed in .jtdt-extras;
+REM pass them again or uv sync removes them as extraneous packages.
+set "JTDT_EXTRAS="
+if exist "%INSTALL_DIR%\.jtdt-extras" findstr /x /c:"rules" "%INSTALL_DIR%\.jtdt-extras" >nul 2>&1 && set "JTDT_EXTRAS=--extra rules"
 echo [%TIME%] uv sync start > "%SYNC_LOG%" 2>nul
-"%UV_EXE%" sync --no-dev --reinstall >> "%SYNC_LOG%" 2>&1
+"%UV_EXE%" sync --no-dev --reinstall %JTDT_EXTRAS% >> "%SYNC_LOG%" 2>&1
 set SYNC_RC=!ERRORLEVEL!
 echo [%TIME%] uv sync exit=!SYNC_RC! >> "%SYNC_LOG%" 2>nul
 type "%SYNC_LOG%" 2>nul

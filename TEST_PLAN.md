@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **615 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **620 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1071,6 +1071,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_no_tr_shadowing.py` | `tr` 是表格列最自然的變數名，也是前端翻譯函式的名字 —— 撞名會讓整段 JS 當場死掉 |
 | `test_no_undefined_names.py` | 程式碼裡不可以用到**從來沒定義過**的名稱（v1.16.11） |
 | `test_notify.py` | 作業完成通知：管道發送、設定分層、觸發條件 |
+| `test_notify_chat_format.py` | 聊天類通知的排版（v1.17.77；使用者 2026-12-18 附 Zulip 截圖：「通知內容排的不好看」） |
 | `test_notify_email_responsive.py` | 通知信的卡片要跟著讀信窗格縮（fluid hybrid） |
 | `test_notify_link_uses_browser_origin.py` | 通知裡的「我的作業」要是連結 —— 管理員沒填「站台網址」也一樣（v1.16.57） |
 | `test_notify_privacy.py` | 通知送出去的內容不可以外洩多餘的東西 |
@@ -1245,6 +1246,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_seal_zone_marker.py` | 用印區的排除條件：**標籤才算，說明句不算** |
 | `test_seam_preview_lightbox_e2e.py` | 騎縫章的預覽點下去要看到**真的比較大**的圖（使用者 2026-09-14 要求） |
 | `test_seam_preview_speed.py` | 騎縫章預覽：只蓋要看的那一頁 |
+| `test_secret_storage.py` | 「設定檔裡的密碼加密存放」（v1.17.76，選用、預設不啟用） |
 | `test_security_reports.py` | 交付用資安報告（`tools/build_security_reports.py`；使用者 2026-10-21：客戶要弱點掃描與原始碼檢測報告） |
 | `test_seed_bootstrap_gap.py` | 新工具要真的到得了**既有客戶**，不是只有全新安裝看得到 |
 | `test_self_intro.py` | 從逐字稿的自我介紹找出發言者可能的名字（`app/core/self_intro.py`，2026-10-03 使用者要求） |
@@ -1314,6 +1316,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_upload_413_says_which_layer.py` | 「檔案太大」要說得出是哪一段擋的（v1.16.34） |
 | `test_upload_filename_capture.py` | 上傳檔名記進稽核（`main._capture_upload_filename`），而且不可以弄壞後面讀請求內容與回檔案的流程 |
 | `test_upload_limits.py` | 這台機器實際能收多大的檔案 —— 系統狀態頁的「可上傳的檔案大小」 |
+| `test_upload_scan.py` | 上傳檔案檢查（v1.17.77）：病毒碼掃描（ClamAV / Microsoft Defender）＋文件規則（YARA-X） |
+| `test_upload_scan_cli.py` | 上傳檔案檢查的命令列（v1.17.77）：`jtdt rules install｜remove｜status`（YARA-X 選用群組） |
+| `test_upload_scan_coverage.py` | 上傳檔案檢查的涵蓋範圍（v1.17.77）：掛在全站、MCP 傳檔另外掃、原始碼不放完整的防毒測試字串 |
 | `test_upload_validation_parity.py` | 上傳的檔案不是 PDF 時要回 400，不是 500 |
 | `test_url_safety.py` | safe_next open-redirect sanitizer — including the encoded-slash hardening. |
 | `test_user_email.py` | 帳號上的信箱欄位（作業完成通知要寄給誰） |
@@ -2732,6 +2737,14 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       就是忘了 bump（動到 `app/` 或 `static/` 一定要 bump）。
 - [ ] **改 update 流程本身要連測兩個版本**：這一次跑的是改之前的 `cli.py`
       （已經載進記憶體了），修好的行為要下一次更新才看得到。
+
+### 選用的相依群組（v1.17.77）
+- [ ] `jtdt rules install` / `remove` / `status`：上傳檔案檢查的文件規則（YARA-X，`rules` 選用群組，預設不裝）。
+      install 要 root / 系統管理員、寫 `.jtdt-extras`、`uv sync --no-dev --extra rules` 後實際 import 印版本；
+      remove 移除套件並把設定裡的文件規則關掉；之後 `jtdt update`、重跑 install.sh / setup-python.cmd
+      都要帶 `--extra rules`（不帶的話 uv sync 會把它當成多餘套件移除）；退回沒有這個群組的舊版時不帶
+      （`tests/test_upload_scan.py::test_cli_extras_follow_the_marker`、`test_installers_keep_the_extras`）
+- [ ] `jtdt av install` / `status`（v1.17.77）：Ubuntu / Debian 安裝 clamav-daemon、等病毒碼（main＋daily）下載完、啟動 clamd、用 EICAR 確認抓得到；服務帳號寫不進 socket 時加進 clamav 群組並重啟服務；**不自動打開掃描**；非 root 拒絕；其他系統印手動步驟；Windows 只檢查 Defender（`tests/test_upload_scan.py::test_av_*`）。**測試機實裝一次**（全新 Ubuntu 24.04＋jtdt，裝完打開掃描、上傳 EICAR 被擋）
 - [ ] 加了新相依之後：`jtdt update` 要真的把它裝起來，
       **部署後驗 `import <新模組>`，不能只看 `/healthz`**（延遲匯入會蓋掉缺相依）。
 - [ ] 更新最後一步要印 `Upgrade done`（v1.15.11 ~ v1.16.10 的健康檢查一律誤報失敗）。
@@ -3407,6 +3420,11 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/workspace-share/api/shares`：GET 分享中的檔案（擁有者、檔名、對象數、時間），看不到內容；一般使用者 401 / 403
 - [ ] `/admin/workspace-share/api/shares/{share_id}`：DELETE 撤銷，對象立刻打不開；已撤銷 / 不存在 404；寫稽核 `workspace_share_revoke`（`by_admin`）
 - [ ] `/admin/workspace-share/api/shares/{share_id}/permanent`：PUT `{permanent: true|false}` 設成 / 取消長期分享；不是布林 400、已撤銷 / 到期 / 不存在 404、一般使用者打不到；寫稽核 `workspace_share_permanent`
+- [ ] `/admin/upload-scan`：設定 → 上傳檔案檢查頁（病毒碼掃描與文件規則兩張卡片、內建規則清單、沒裝 YARA-X 時顯示安裝指令且開關反灰）
+- [ ] `/admin/upload-scan/api/status`：GET 設定、病毒碼掃描引擎能不能用（ClamAV 版本 / Defender 路徑）、YARA-X 安裝與版本、自訂規則檔與編譯失敗的檔案
+- [ ] `/admin/upload-scan/api/settings`：PUT 驗證（引擎只收 auto / clamav / defender、clamd 只收 socket 路徑或 tcp://主機:埠、上下限、自訂規則目錄要是存在的絕對路徑；YARA-X 沒裝時開文件規則 400）；寫稽核 `settings_change`（target `upload_scan`）
+- [ ] `/admin/upload-scan/api/test`：POST 用 EICAR 與帶 JavaScript 的範例 PDF 實際檢查一次，不寫稽核；一般使用者打不到
+- [ ] `/admin/auth-settings/secret-storage`：POST `{enabled: bool}`（v1.17.76），見 §6.183
 
 #### 工作區「交給工具」（session，v1.17.70）
 
@@ -6683,6 +6701,27 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.184 v1.17.77 — 上傳檔案檢查（選用）＋通知排版（**每次發版必過**）
+
+- [ ] 預設兩層都關：防毒測試字串照樣上傳、不寫稽核（`tests/test_upload_scan.py`）
+- [ ] 病毒碼掃描：有毒 → 400、訊息有檔名與病毒碼、寫 `upload_blocked`、工具沒有執行、通知管理員（不寫檔名）；乾淨的照常（變異驗證：有毒不擋）
+- [ ] 掃毒服務連不上 / 逾時 / 超過上限 → **放行**、寫 `upload_unscanned`、通知管理員 30 分鐘最多一次（使用者決定；變異驗證：改成拒收）
+- [ ] 文件規則（YARA-X）命中只寫 `upload_rule_match`、不擋；不是 PDF 的不算；自訂規則目錄壞掉的檔案跳過並列出
+- [ ] Defender：輸出有「Failed with hr / [Failed]」＝未掃描（Defender 停用時也回 2，不可以當成有毒）、回傳碼 2＝有毒（讀 Threat）、0＝乾淨；暫存檔刪掉；**Windows 實機（Defender 開著）上傳 EICAR 被擋 —— 尚未實測**（Windows 測試機的 Defender 是停用的，只驗了停用時放行並記錄）
+- [ ] 每一條路由都掛著 `guard_uploads`（變異驗證：拿掉全站掛載）；MCP 傳檔自己掃；WOPI 存檔不在範圍內（文件寫明）
+- [ ] 原始碼不出現完整 EICAR 字串
+- [ ] **實機**：測試機全新 Ubuntu 24.04 裝 jtdt 後 `sudo jtdt av install`，設定頁打開掃描，上傳 EICAR 被擋、乾淨的照常
+- [ ] 聊天通知排版：主旨粗體、「標籤：值」條列、「標籤：網址」變成以標籤為文字的連結；Telegram 用 HTML、Slack 用 mrkdwn、LINE / Nextcloud Talk 維持純文字；值一律跳脫（`tests/test_notify_chat_format.py`，變異驗證：網址改回整串）
+- [ ] 沒附 HTML 的通知信自動排成卡片（分享快到期、上傳檢查、新版通知），純文字版照留（變異驗證：拿掉自動卡片）
+
+### 6.183 v1.17.76 — 設定檔裡的密碼加密存放（選用、預設不啟用）（**每次發版必過**）
+
+- [ ] 預設（沒有 `secret_storage.json`）照舊寫明文、升級不動既有設定；打開後 LDAP / AD 服務帳號密碼與遠端 OCR 權杖在檔案裡是 `enc:v1:` 密文、`auth_settings.get()` / `ocr_remote_settings.get()` 讀出來是明文；關掉時解密寫回（`tests/test_secret_storage.py`，變異驗證：開關打開仍寫明文）
+- [ ] `.session_secret` 換掉：兩個欄位讀到空字串、設定頁標「解不開，請重新輸入」；改別的設定、重新套用開關都不可以把那份密文洗掉；重新輸入後恢復（變異驗證：不保留密文）
+- [ ] 設定備份：匯出時明文；匯入照目標主機的開關決定加不加密；開關檔跟著「認證設定」分類（變異驗證：拿掉匯出解密）
+- [ ] `POST /admin/auth-settings/secret-storage` 只收布林、只給管理員、寫稽核（`settings_change` / `secret_storage`，只記狀態不記值）；打開前確認對話框講金鑰遺失的後果
+- [ ] README、合規頁（中英日）、`OPS.md` 有「靜態資料加密」：程式不加密檔案的理由與 LUKS / BitLocker / FileVault；合規頁的「設定」列與 A.8.24 寫明「預設明文、可選擇加密」，**不可以寫成預設加密**
 
 ### 6.182 v1.17.75 — 網頁 Office 伺服器離線安裝（`--make-bundle` / `--bundle`）（**每次發版必過**）
 

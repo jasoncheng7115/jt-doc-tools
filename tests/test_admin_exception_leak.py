@@ -32,6 +32,8 @@ WEB = ROOT / "app" / "web"
 #: 這些例外類別是**我們自己的**，訊息由我們撰寫（「帳號不能空白」這類），
 #: 顯示給管理員是刻意的設計，不在此限。
 OWN_EXCEPTIONS = {"ValueError", "auth_ldap.AuthError", "auth_settings.BootstrapError",
+                  # 上傳檔案檢查（v1.17.77）：`SettingsError` 每一處 raise 都是我們寫的固定句子（欄位名與上下限）
+                  "upload_scan.SettingsError",
                   "(_auth.AuthError, auth_local.AuthError)", "AuthError",
                   # 知識庫（v1.16.61）：`KBError` 是 `ValueError` 的子類別，每一處 raise 都是
                   # 固定句子（欄位名也是我們寫死的）；`EmbedError` 也一樣 —— 連不上 / 逾時 /
