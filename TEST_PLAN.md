@@ -6702,6 +6702,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.185 v1.17.78 — 上傳檔案檢查的設定錯誤回固定文字（**每次發版必過**）
+
+- [ ] `PUT /admin/upload-scan/api/settings` 設定值不正確時回 `{code, detail}`，`detail` 來自 `upload_scan.SETTINGS_ERRORS`（依代碼查表），不回例外物件（CodeQL #240）
+- [ ] 路由涵蓋檢查在新舊版 FastAPI 都成立：全站相依清單有 `guard_uploads`、沒有靜態檔案以外的掛載；舊版另外逐條看 `dependant`（`tests/test_upload_scan_coverage.py`）
+
 ### 6.184 v1.17.77 — 上傳檔案檢查（選用）＋通知排版（**每次發版必過**）
 
 - [ ] 預設兩層都關：防毒測試字串照樣上傳、不寫稽核（`tests/test_upload_scan.py`）

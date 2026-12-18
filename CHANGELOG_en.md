@@ -5,11 +5,18 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1006 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1007 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.78] - 2026-12-19
+
+### Fixed
+
+- Settings > Upload file checks: an invalid setting now returns a fixed message looked up by error code instead of the exception text (source code scanning alert).
+- Tests: the upload-check route coverage test now works on both older and newer FastAPI (newer versions apply app-wide dependencies at the include level, so they are not visible on individual routes; whether uploads are actually blocked is checked against a real upload endpoint), and the share page browser test clicks again if a click is missed on a busy host.
 
 ## [1.17.77] - 2026-12-18
 

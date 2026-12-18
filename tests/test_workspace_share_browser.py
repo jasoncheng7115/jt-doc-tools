@@ -197,8 +197,13 @@ def test_owner_shares_and_recipient_opens(site):
     assert wait("!document.getElementById('wsShared').hidden && document.querySelectorAll('#wsSharedBody tr').length === 1"), "「與我共用」分頁沒列出那一個檔：" + _state(ev)
     assert ev("document.querySelector('#wsSharedBody tr').textContent.includes('季報.pdf')")
     shot("ws-shared-with-me")
-    _click(send, ev, "document.querySelector('#wsSharedBody a')")
-    assert wait("location.pathname.startsWith('/workspace/shared/') && document.querySelectorAll('img.sh-page').length === 2"), "分享連結頁沒畫出兩頁：" + _state(ev)
+    # CI 滿載時那一下偶爾點空（頁面還在排版，座標落在別處；2026-12-14、12-19 CI 各紅一次，
+    # 狀態都是還停在 /workspace#shared）→ 沒換頁就再點，最多三次
+    for _ in range(3):
+        _click(send, ev, "document.querySelector('#wsSharedBody a')")
+        if wait("location.pathname.startsWith('/workspace/shared/')", 15):
+            break
+    assert wait("location.pathname.startsWith('/workspace/shared/') && document.querySelectorAll('img.sh-page').length === 2", 30), "分享連結頁沒畫出兩頁：" + _state(ev)
     assert wait("[...document.querySelectorAll('img.sh-page')].every(i => i.complete && i.naturalWidth > 100)", 20), "頁面圖片要真的載入"
     assert ev("document.getElementById('shName').textContent") == "季報.pdf"
     assert ev("document.getElementById('shDownload').hidden"), "沒給下載不顯示下載"

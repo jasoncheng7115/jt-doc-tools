@@ -46,7 +46,10 @@ def register(router, templates) -> None:
         try:
             saved = await asyncio.to_thread(upload_scan.save, body)
         except upload_scan.SettingsError as e:
-            return JSONResponse({"ok": False, "detail": str(e)}, status_code=400)
+            # 回固定文字（依代碼查表），不回例外物件本身（CodeQL #240）
+            return JSONResponse({"ok": False, "code": e.code,
+                                 "detail": upload_scan.SETTINGS_ERRORS.get(e.code, "設定內容不正確")},
+                                status_code=400)
         _audit(request, "settings_change", {"rules": saved["rules"], "av": saved["av"]})
         return JSONResponse({"ok": True, "settings": saved}, headers=_NO_STORE)
 

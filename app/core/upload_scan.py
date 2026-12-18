@@ -77,8 +77,24 @@ def get() -> dict:
     return out
 
 
+#: 設定錯誤的固定說明（以代碼對照，回給畫面的是這裡的字，不是例外物件 —— CodeQL #240）
+SETTINGS_ERRORS = {
+    "clamd_path": "clamd 的 socket 路徑不正確",
+    "clamd_addr": "clamd 位址要寫成 /路徑/clamd.ctl 或 tcp://主機:埠（例如 tcp://127.0.0.1:3310）",
+    "extra_dir": "自訂規則目錄要是這台主機上存在的絕對路徑",
+    "engine": "掃描引擎只能是 auto、clamav 或 defender",
+    "max_mb": "掃描上限要是 1～2048 的整數（MB）",
+    "timeout_s": "逾時要是 5～600 的整數（秒）",
+}
+
+
 class SettingsError(ValueError):
-    pass
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+    def __str__(self) -> str:
+        return SETTINGS_ERRORS.get(self.code, "設定內容不正確")
 
 
 _CLAMD_TCP = re.compile(r"^tcp://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:]+\]):(\d{1,5})$")
@@ -92,11 +108,11 @@ def _check_clamd(addr: str) -> str:
         addr = addr[5:]
     if addr.startswith("/"):
         if any(c in addr for c in "\0\r\n") or len(addr) > 200:
-            raise SettingsError("clamd 的 socket 路徑不正確")
+            raise SettingsError("clamd_path")
         return addr
     m = _CLAMD_TCP.match(addr)
     if not m or not (0 < int(m.group(2)) < 65536):
-        raise SettingsError("clamd 位址要寫成 /路徑/clamd.ctl 或 tcp://主機:埠（例如 tcp://127.0.0.1:3310）")
+        raise SettingsError("clamd_addr")
     return addr
 
 
@@ -109,13 +125,13 @@ def save(new: dict) -> dict:
     if "extra_dir" in nr:
         d = str(nr["extra_dir"] or "").strip()
         if d and not (Path(d).is_absolute() and Path(d).is_dir()):
-            raise SettingsError("自訂規則目錄要是這台主機上存在的絕對路徑")
+            raise SettingsError("extra_dir")
         rules["extra_dir"] = d
     if "enabled" in na:
         av["enabled"] = bool(na["enabled"])
     if "engine" in na:
         if na["engine"] not in ENGINES:
-            raise SettingsError("掃描引擎只能是 auto、clamav 或 defender")
+            raise SettingsError("engine")
         av["engine"] = na["engine"]
     if "clamd" in na:
         av["clamd"] = _check_clamd(str(na["clamd"] or ""))
@@ -124,9 +140,9 @@ def save(new: dict) -> dict:
             try:
                 v = int(na[k])
             except (TypeError, ValueError):
-                raise SettingsError(f"{k} 必須是整數") from None
+                raise SettingsError(k) from None
             if not lo <= v <= hi:
-                raise SettingsError(f"{k} 需在 {lo}–{hi} 之間")
+                raise SettingsError(k)
             av[k] = v
     out = {"rules": rules, "av": av}
     with _LOCK:
