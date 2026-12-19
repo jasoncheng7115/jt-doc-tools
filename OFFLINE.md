@@ -150,7 +150,7 @@ OxOffice Online 或 NCODS）。一行安裝腳本 `install-office.sh` 平常要�
 ### C-1. 在**有網路**的機器做離線包
 
 ```bash
-curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh -o install-office.sh
+curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh -o install-office.sh
 sudo bash install-office.sh --kind cool --make-bundle /tmp/office-bundle
 ```
 

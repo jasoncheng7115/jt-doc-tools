@@ -5,11 +5,18 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1008 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1009 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.80] - 2026-12-19
+
+### Fixed
+
+- The Windows one-line install and the web Office server one-line install (`install-office.sh`) now download from GitHub (`raw.githubusercontent.com`). jsDelivr does not serve packages over 50 MB, which this project now exceeds, so the old jsDelivr URLs return 403 once their cache expires. README, the website, `INSTALL.md`, `OFFLINE.md` and the setup steps on the Office Editor settings page are updated; replace any old command you copied. The Linux one-line install already downloaded from GitHub and is not affected.
+- `install-office.sh --make-bundle`, when run through a pipe, now downloads its own copy for the bundle from GitHub.
 
 ## [1.17.79] - 2026-12-19
 

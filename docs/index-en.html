@@ -1581,7 +1581,7 @@
         </div>
         <p class="install-or">Or install with a single PowerShell command (run as Administrator):</p>
         <div class="install-cmd-wrap">
-          <pre><code id="cmd-win">$f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install.ps1' -OutFile $f -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File $f } catch { Write-Host "[X] Could not download the install script: $($_.Exception.Message)" -ForegroundColor Red; Write-Host "Check the network (VPN? firewall? DNS?) and try again." -ForegroundColor Yellow }; Read-Host 'Press Enter to close'</code></pre>
+          <pre><code id="cmd-win">$f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.ps1' -OutFile $f -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File $f } catch { Write-Host "[X] Could not download the install script: $($_.Exception.Message)" -ForegroundColor Red; Write-Host "Check the network (VPN? firewall? DNS?) and try again." -ForegroundColor Yellow }; Read-Host 'Press Enter to close'</code></pre>
           <button type="button" class="copy-btn" data-target="cmd-win" aria-label="Copy command">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             <span class="copy-label">Copy</span>

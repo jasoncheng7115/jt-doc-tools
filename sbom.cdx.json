@@ -1,15 +1,15 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.5",
- "serialNumber": "urn:uuid:f7cf98aa-71ff-5c8d-a767-84f278ba92ea",
+ "serialNumber": "urn:uuid:8dae02c2-5ccb-5bcc-9bf5-1acfb52bb3cf",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
-   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.79",
+   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.80",
    "name": "jt-doc-tools",
-   "version": "1.17.79",
-   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.79",
+   "version": "1.17.80",
+   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.80",
    "licenses": [
     {
      "license": {
@@ -3204,7 +3204,7 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.79",
+   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.80",
    "dependsOn": [
     "jt-doc-tools-vendor:jsqr",
     "pkg:github/winsw/winsw@v2.12.0",

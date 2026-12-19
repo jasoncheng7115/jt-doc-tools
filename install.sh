@@ -109,13 +109,13 @@ if [ "${JTDT_SKIP_NET_CHECK:-0}" = "1" ]; then
 else
 log "檢查網路連線 ..."
 NET_OK=0
-for host in github.com cdn.jsdelivr.net astral.sh; do
+for host in github.com raw.githubusercontent.com astral.sh; do
     if curl -fsS --max-time 8 -o /dev/null -I "https://$host/" 2>/dev/null; then
         NET_OK=1; break
     fi
 done
 if [ "$NET_OK" -ne 1 ]; then
-    die "連不上網路（github.com / cdn.jsdelivr.net / astral.sh 都不通）。若這是封閉網路，請看 OFFLINE.md，並以 JTDT_SKIP_NET_CHECK=1 重跑。"
+    die "連不上網路（github.com / raw.githubusercontent.com / astral.sh 都不通）。若這是封閉網路，請看 OFFLINE.md，並以 JTDT_SKIP_NET_CHECK=1 重跑。"
 fi
 ok "網路 OK"
 fi

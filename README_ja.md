@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ [English](README_en.md) ｜ **日本語**
 
-# Jason Tools ドキュメントツールボックス v1.17.79
+# Jason Tools ドキュメントツールボックス v1.17.80
 
 > ### ⚠ 2026-09-13 より前に git でインストールした場合、このバージョンにアップグレードする前に 1 行実行してください
 >
@@ -82,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/in
 
 **Windows 10 / 11 —— PowerShell のワンライナー**（管理者として実行してください）:
 ```powershell
-$f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install.ps1' -OutFile $f -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File $f } catch { Write-Host "[X] 下載安裝腳本失敗：$($_.Exception.Message)" -ForegroundColor Red }; Read-Host '按 Enter 關閉'
+$f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.ps1' -OutFile $f -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File $f } catch { Write-Host "[X] 下載安裝腳本失敗：$($_.Exception.Message)" -ForegroundColor Red }; Read-Host '按 Enter 關閉'
 ```
 
 インストール後はブラウザーで **<http://127.0.0.1:8765/>** を開けば使えます。
@@ -196,7 +196,7 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 - **複数のサーバー** — 選択方針は優先順位・均等分散・形式別・固定の 4 種類で、接続できないときや満杯のときは自動的に次のサーバーへ切り替えます。編集中の文書は常に同じサーバーで開きます（同じアカウントが 2 台のコンピューターで同じ文書を開くと共同編集になります）。
 - **編集中の一覧と強制中止** — 設定ページに、誰がどのファイルをどのサーバーでどれだけの時間編集しているかを表示します。管理者は 1 件またはサーバー単位で強制中止でき、ユーザーの画面には 3 秒以内に赤い通知が出て、保存してから閉じます。その後その文書のトークンは無効になります。
 - **設定** — 管理者が「設定 → オフィス文書エディター設定」でサーバー URL を入力して有効にします（先にログインの有効化が必要）。「接続テスト」でサーバーのバージョン、編集できる形式、サーバー設定ファイルに追加する行が表示されます。
-- **Web Office サーバーの 1 行インストール** — 別の Ubuntu 24.04 マシンで root として `curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` を実行します（OxOffice Online は `--kind oxool`、NCODS は `--kind ncods` で Docker を使用）。公式リポジトリの追加、インストール、このサイトだけが文書を提供できる設定、証明書検証の有効化を行い、最後にリバースプロキシの例と次の手順を表示します。設定ページに簡易手順があります。OxOffice Online は、このサイトや OxOffice デスクトップ版と同じマシンにインストールしないでください（コアパッケージを共用しており、表計算を開くと異常終了します）。インストーラーはこれを検出すると停止します。COOL / OxOffice Online の管理コンソールのパスワードはランダムなものに置き換えられ、インストールの最後に表示されるほか、`/root/cool-admin-password.txt` または `/root/oxool-admin-password.txt`（root のみ読み取り可。控えたら削除してかまいません。忘れた場合は `coolconfig` / `oxoolconfig set-admin-password` で再設定）にも保存されます。NCODS は管理パネルを有効にしません。
+- **Web Office サーバーの 1 行インストール** — 別の Ubuntu 24.04 マシンで root として `curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh | sudo bash -s -- --kind cool --jtdt https://<jt-doc-tools>` を実行します（OxOffice Online は `--kind oxool`、NCODS は `--kind ncods` で Docker を使用）。公式リポジトリの追加、インストール、このサイトだけが文書を提供できる設定、証明書検証の有効化を行い、最後にリバースプロキシの例と次の手順を表示します。設定ページに簡易手順があります。OxOffice Online は、このサイトや OxOffice デスクトップ版と同じマシンにインストールしないでください（コアパッケージを共用しており、表計算を開くと異常終了します）。インストーラーはこれを検出すると停止します。COOL / OxOffice Online の管理コンソールのパスワードはランダムなものに置き換えられ、インストールの最後に表示されるほか、`/root/cool-admin-password.txt` または `/root/oxool-admin-password.txt`（root のみ読み取り可。控えたら削除してかまいません。忘れた場合は `coolconfig` / `oxoolconfig set-admin-password` で再設定）にも保存されます。NCODS は管理パネルを有効にしません。
 - **Web Office サーバーのオフラインインストール**：サーバーがインターネットに接続できない場合は、まずインターネットに接続できる同じリリースのマシンで `sudo bash install-office.sh --kind cool --make-bundle /tmp/office-bundle` を実行してオフラインパッケージを作ります（パッケージとすべての依存関係、NCODS はイメージも含む。ダウンロードのみで、そのマシンは変更しません）。フォルダーごと社内ネットワークに持ち込み（例えば同じパスに置き）、`sudo bash /tmp/office-bundle/install-office.sh --kind cool --jtdt https://<jt-doc-tools> --bundle /tmp/office-bundle` でインストールします。パッケージはオフラインパッケージからのみ取得し、先に SHA-256 を確認します。手順は [OFFLINE.md](OFFLINE.md) の「C」を参照してください。
 - **権限** — 自分のワークスペースのファイルだけを開けます。読み書きのたびにサーバーの署名とアクセストークン（ユーザー・そのファイル・読み書きモードに紐づく）を検証し、サーバーの接続元 IP も制限できます。保存時は形式が変わっていないこととワークスペースの容量を確認し、開くことと保存の両方を監査ログに記録します。
 

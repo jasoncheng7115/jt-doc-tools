@@ -46,7 +46,7 @@ def test_bad_arguments_are_refused(args, msg):
 
 def test_settings_page_points_at_this_script():
     tpl = (ROOT / "app/admin/templates/admin_office_editor.html").read_text(encoding="utf-8")
-    assert "jt-doc-tools@main/install-office.sh" in tpl
+    assert "jt-doc-tools/main/install-office.sh" in tpl
     assert "--kind cool --jtdt" in tpl and "--kind oxool --jtdt" in tpl and "--kind ncods --jtdt" in tpl
 
 

@@ -6,6 +6,13 @@
 
 ---
 
+## [1.17.80] - 2026-12-19
+
+### 修正
+
+- Windows 一行安裝與網頁 Office 伺服器一行安裝（`install-office.sh`）的下載網址改用 GitHub（`raw.githubusercontent.com`）。jsDelivr 不提供超過 50 MB 的套件，本專案已超過，原本的 jsDelivr 網址在快取過期後會回 403，指令裝不起來。README、介紹站、`INSTALL.md`、`OFFLINE.md` 與「辦公文件編輯器設定」頁的簡易 SOP 都已更新；之前抄下來的舊指令請改用新的。Linux 一行安裝原本就從 GitHub 下載，不受影響。
+- `install-office.sh --make-bundle` 在用管線執行時，改從 GitHub 下載腳本本身放進離線包。
+
 ## [1.17.79] - 2026-12-19
 
 ### 新增

@@ -3,7 +3,7 @@
 # Document Server "NCODS", built from Euro-Office DocumentServer) for the jt-doc-tools Office Editor,
 # on a separate Linux host.
 #
-#   curl -fsSL https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh \
+#   curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh \
 #     | sudo bash -s -- --kind cool --jtdt https://doc.example.com
 #
 # Options:
@@ -276,7 +276,7 @@ if [ -n "${MAKE_BUNDLE}" ]; then
   if [ -f "$0" ] && grep -q 'make-bundle' "$0" 2>/dev/null; then
     cp "$0" "${OUT}/install-office.sh"
   else
-    quiet curl -fsSL -o "${OUT}/install-office.sh" https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh
+    quiet curl -fsSL -o "${OUT}/install-office.sh" https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh
   fi
   chmod 755 "${OUT}/install-office.sh"
   {

@@ -5,12 +5,19 @@
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従い、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
 > **収録の範囲。** 本プロジェクトの主要言語は繁体字中国語で、
-> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1008 リリース）。
+> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1009 リリース）。
 > この日本語のファイルは**直近のリリース**をまとめたもので、何が変わったか、
 > アップグレードすべきかを判断できる程度の内容です。それより古いものは
 > 中国語のファイルをご覧ください。
 
 ---
+
+## [1.17.80] - 2026-12-19
+
+### 修正
+
+- Windows のワンライナーインストールと Web Office サーバーのワンライナーインストール（`install-office.sh`）のダウンロード先を GitHub（`raw.githubusercontent.com`）に変更しました。jsDelivr は 50 MB を超えるパッケージを配信せず、本プロジェクトはこれを超えたため、従来の jsDelivr の URL はキャッシュが切れると 403 を返します。README、紹介サイト、`INSTALL.md`、`OFFLINE.md`、「Office エディター設定」ページの手順を更新しました。以前コピーした古いコマンドは新しいものに置き換えてください。Linux のワンライナーは以前から GitHub からダウンロードしており、影響はありません。
+- `install-office.sh --make-bundle` をパイプで実行した場合、オフラインパッケージに入れるスクリプト自体を GitHub からダウンロードするようにしました。
 
 ## [1.17.79] - 2026-12-19
 

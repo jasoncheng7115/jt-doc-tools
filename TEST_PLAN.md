@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **623 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **624 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -921,6 +921,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_install_office_script.py` | 網頁 Office 伺服器一行安裝（`install-office.sh`，v1.17.64；使用者 2026-12-11「最好是我們寫的一行安裝 script」） |
 | `test_install_sh_apple_silicon.py` | install.sh 在 Apple Silicon 的 Mac 上要從頭裝到服務起來（issue #57） |
 | `test_install_sh_without_tty.py` | install.sh 在沒有控制終端時不可以中止 |
+| `test_install_urls_not_jsdelivr.py` | 一行安裝的下載網址不可以用 jsDelivr（v1.17.80） |
 | `test_installer_languages.py` | Windows 安裝程式在英文 Windows 上要顯示英文（v1.15.27） |
 | `test_installer_output_is_not_garbled.py` | 安裝畫面上不可以出現亂碼（2026-09-15 客戶回報，Win11 25H2） |
 | `test_installer_product_name.py` | Windows 安裝程式的產品名稱多語系 + Linux 服務的安全強化（第 1 批，v1.15.31） |
@@ -6705,6 +6706,12 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.187 v1.17.80 — 一行安裝網址不用 jsDelivr（**每次發版必過**）
+
+- [ ] 公開樹（更新記錄除外）沒有 jsDelivr 的 GitHub 下載網址（`cdn.jsdelivr.net/gh/…`）；辦公文件編輯器設定頁的 SOP 用 `raw.githubusercontent.com`（`tests/test_install_urls_not_jsdelivr.py`）
+- [ ] 推上 GitHub 之後實際下載：`https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.sh`、`install.ps1`、`install-office.sh` 都是 200，內容跟推上去的一致
+- [ ] 背景：jsDelivr 不提供超過 50 MB 的 GitHub 套件，`@main` 在快取過期 / purge 後回 403（2026-12-19 推 v1.17.79 後 purge 才發現）
 
 ### 6.186 v1.17.79 — 處理程序隔離（bubblewrap）＋Markdown 圖片只收內嵌（**每次發版必過**）
 

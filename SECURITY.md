@@ -80,8 +80,8 @@ Ready-made settings: `sonar-project.properties`, `.semgrepignore`, `.snyk`, `[to
 - 全部依賴在 `pyproject.toml` 標明確版本範圍，`uv.lock` 鎖死可重現安裝
 - GitHub Dependabot 每週一台北 09:00 自動掃 CVE，發 PR 升級版本
 - `install.ps1` 對 `WinSW.exe` 做 SHA256 pinning（與 `app/cli.py` 兩處 source code 同步）
-- 一行安裝指令全走 HTTPS（GitHub raw + `cdn.jsdelivr.net`）
-- `install.sh` / `install.ps1` 開頭 preflight 三個 host（`github.com` / `cdn.jsdelivr.net` / `astral.sh`），不通 8 秒內 fail-fast
+- 一行安裝指令全走 HTTPS（從 GitHub 的 `raw.githubusercontent.com` 下載）
+- `install.sh` / `install.ps1` 開頭 preflight 三個 host（`github.com`、`raw.githubusercontent.com` 或 `cdn.jsdelivr.net`、`astral.sh`），全部不通時 8 秒內 fail-fast
 
 ### A04:2025 Cryptographic Failures —— 弱加密 / 明文密碼
 

@@ -328,7 +328,7 @@
     $('oeBaseEff').textContent = s.wopi_base_effective || tr('（不知道，請填回連網址）');
     $('oeHours').value = s.token_hours;
     const base = s.wopi_base_effective || 'https://<jt-doc-tools>';
-    const url = 'https://cdn.jsdelivr.net/gh/jasoncheng7115/jt-doc-tools@main/install-office.sh';
+    const url = 'https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh';
     $('oeCmdCool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind cool --jtdt ${base}`;
     $('oeCmdOxool').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind oxool --jtdt ${base}`;
     $('oeCmdNcods').textContent = `curl -fsSL ${url} | sudo bash -s -- --kind ncods --jtdt ${base}`;
