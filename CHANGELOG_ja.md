@@ -5,12 +5,18 @@
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従い、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
 > **収録の範囲。** 本プロジェクトの主要言語は繁体字中国語で、
-> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1009 リリース）。
+> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1010 リリース）。
 > この日本語のファイルは**直近のリリース**をまとめたもので、何が変わったか、
 > アップグレードすべきかを判断できる程度の内容です。それより古いものは
 > 中国語のファイルをご覧ください。
 
 ---
+
+## [1.17.81] - 2026-12-19
+
+### 修正
+
+- インストールとアップグレード時、apt がパッケージ管理のロックを待つようにしました（最大 10 分）。起動直後のホストでは自動更新（unattended-upgrades）が動いていることが多く、従来は apt がすぐに失敗していました。クリーンな Ubuntu 24.04 で実際にインストールした際、これが原因でプロセス分離（bubblewrap）が入りませんでした（インストール自体は警告付きで完了）。対象はインストーラー（`install.sh`）、Web Office サーバーのワンライナー（`install-office.sh`）、`jtdt update` によるシステムパッケージの追加、`jtdt sandbox install`、`jtdt av install` です。
 
 ## [1.17.80] - 2026-12-19
 

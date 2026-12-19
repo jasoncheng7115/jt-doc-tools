@@ -6707,6 +6707,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.188 v1.17.81 — apt 等候套件管理鎖（**每次發版必過**）
+
+- [ ] `cli.py` 每一個 `apt-get` 呼叫都帶 `APT_WAIT`（`-o DPkg::Lock::Timeout=600`）；`install.sh` 在第一次用到 apt-get 之前定義 `apt-get()` 包一層；`install-office.sh` 的 `quiet apt-get` 都帶 `${APT_WAIT[@]}`（`tests/test_sandbox_cli.py::test_every_apt_call_waits_for_the_dpkg_lock`）
+- [ ] 乾淨 Ubuntu 24.04 一行安裝（剛開機、unattended-upgrades 在跑）：安裝輸出有「處理程序隔離已可使用」、`jtdt sandbox status` 回 0、服務實際轉檔時有 bwrap 行程
+
 ### 6.187 v1.17.80 — 一行安裝網址不用 jsDelivr（**每次發版必過**）
 
 - [ ] 公開樹（更新記錄除外）沒有 jsDelivr 的 GitHub 下載網址（`cdn.jsdelivr.net/gh/…`）；辦公文件編輯器設定頁的 SOP 用 `raw.githubusercontent.com`（`tests/test_install_urls_not_jsdelivr.py`）

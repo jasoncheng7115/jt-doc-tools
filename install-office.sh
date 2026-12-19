@@ -176,8 +176,10 @@ if [ -n "${BUNDLE}" ]; then
             -o "Dir::State::Lists=${BTMP:-/nonexistent}/lists" -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
             -o APT::Sandbox::User=root)
 fi
-apt_update()  { quiet apt-get "${APT_OPTS[@]}" update -q; }
-apt_install() { quiet apt-get "${APT_OPTS[@]}" install -y -q "$@"; }
+# 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖 —— 等它（最多 10 分鐘），不要直接失敗
+APT_WAIT=(-o DPkg::Lock::Timeout=600)
+apt_update()  { quiet apt-get "${APT_WAIT[@]}" "${APT_OPTS[@]}" update -q; }
+apt_install() { quiet apt-get "${APT_WAIT[@]}" "${APT_OPTS[@]}" install -y -q "$@"; }
 
 if [ -z "${BUNDLE}" ]; then
 info "checking network"
@@ -258,10 +260,10 @@ if [ -n "${MAKE_BUNDLE}" ]; then
          -o "Dir::State::extended_states=${MT}/extended_states" -o "Dir::Cache::archives=${MT}/archives"
          -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o APT::Sandbox::User=root)
   info "reading the package lists (details: ${LOG})"
-  quiet apt-get "${MOPTS[@]}" update -q
+  quiet apt-get "${APT_WAIT[@]}" "${MOPTS[@]}" update -q
   info "downloading ${PKGS} and all their dependencies (a few minutes)"
   # shellcheck disable=SC2086
-  quiet apt-get "${MOPTS[@]}" install -y -q --download-only ${PKGS}
+  quiet apt-get "${APT_WAIT[@]}" "${MOPTS[@]}" install -y -q --download-only ${PKGS}
   mv "${MT}"/archives/*.deb "${OUT}/debs/"
   ( cd "${OUT}/debs" && apt-ftparchive packages . > Packages ) 2>> "${LOG}" || die "could not index the packages (see ${LOG})"
   if [ "${KIND}" = ncods ]; then

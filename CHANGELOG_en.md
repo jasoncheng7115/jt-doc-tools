@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1009 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1010 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.81] - 2026-12-19
+
+### Fixed
+
+- apt now waits for the package manager lock (up to 10 minutes) during install and upgrade. On a freshly booted host the automatic system updates (unattended-upgrades) are often running and apt used to fail straight away; on a clean Ubuntu 24.04 install this is how process isolation (bubblewrap) ended up not installed (the install still finished, with a warning). Applies to the installer (`install.sh`), the web Office server one-line install (`install-office.sh`), system packages added by `jtdt update`, `jtdt sandbox install` and `jtdt av install`.
 
 ## [1.17.80] - 2026-12-19
 

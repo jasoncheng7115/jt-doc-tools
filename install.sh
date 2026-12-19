@@ -75,6 +75,9 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     TROUBLESHOOT_URL="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html" ;;
 esac
 die()   { printf "${C_RED}✗${C_RST}  %s\n" "$*" >&2; printf "${C_YEL}→${C_RST}  安裝與升級疑難排解：%s\n" "$TROUBLESHOOT_URL" >&2; exit 1; }
+# 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖，apt-get 會直接失敗 ——
+# 這支腳本裡所有的 apt-get 都等鎖（最多 10 分鐘；舊版 apt 不認得這個設定會忽略）
+apt-get() { command apt-get -o DPkg::Lock::Timeout=600 "$@"; }
 
 # --------------------------------------------------------------------- 平台
 

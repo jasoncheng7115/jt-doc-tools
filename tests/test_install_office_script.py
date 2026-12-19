@@ -210,8 +210,8 @@ def test_package_installs_go_to_a_log_not_the_screen():
     src = SCRIPT.read_text(encoding="utf-8")
     assert not re.search(r"^\s*run apt-get ", src, re.M), "apt-get 一律走 quiet"
     # 線上與離線共用 apt_update / apt_install（都走 quiet）；直接呼叫 apt-get 的只剩做離線包那兩行，也走 quiet
-    assert 'apt_update()  { quiet apt-get "${APT_OPTS[@]}" update -q; }' in src
-    assert 'apt_install() { quiet apt-get "${APT_OPTS[@]}" install -y -q "$@"; }' in src
+    assert 'apt_update()  { quiet apt-get "${APT_WAIT[@]}" "${APT_OPTS[@]}" update -q; }' in src
+    assert 'apt_install() { quiet apt-get "${APT_WAIT[@]}" "${APT_OPTS[@]}" install -y -q "$@"; }' in src
     bare = [l for l in src.splitlines() if re.match(r"^\s*apt-get ", l)]
     assert not bare, bare
     assert len(re.findall(r"^\s*apt_(update|install)\b", src, re.M)) >= 5

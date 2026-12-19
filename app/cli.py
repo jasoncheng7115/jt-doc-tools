@@ -2060,7 +2060,7 @@ def _ensure_tesseract() -> None:
                 env = os.environ.copy()
                 env["DEBIAN_FRONTEND"] = "noninteractive"
                 rc = subprocess.call(
-                    ["apt-get", "install", "-y",
+                    ["apt-get", *APT_WAIT, "install", "-y",
                      "tesseract-ocr", "tesseract-ocr-chi-tra", "tesseract-ocr-eng"],
                     env=env,
                 )
@@ -2141,7 +2141,7 @@ def _ensure_oxoffice_x11_libs() -> None:
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
             rc = subprocess.call(
-                ["apt-get", "install", "-y"] + list(missing),
+                ["apt-get", *APT_WAIT, "install", "-y"] + list(missing),
                 env=env,
             )
         elif shutil.which("dnf"):
@@ -2203,7 +2203,7 @@ def _ensure_office_impress() -> None:
         if shutil.which("apt-get"):
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
-            rc = subprocess.call(["apt-get", "install", "-y",
+            rc = subprocess.call(["apt-get", *APT_WAIT, "install", "-y",
                                   "libreoffice-impress"], env=env)
         elif shutil.which("dnf"):
             rc = subprocess.call(["dnf", "install", "-y", "libreoffice-impress"])
@@ -2269,7 +2269,7 @@ def _ensure_zbar() -> None:
             print("Installing zbar (libzbar0) for einvoice-scan QR scanning ...")
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
-            rc = subprocess.call(["apt-get", "install", "-y", "libzbar0"], env=env)
+            rc = subprocess.call(["apt-get", *APT_WAIT, "install", "-y", "libzbar0"], env=env)
             if rc == 0:
                 print("  OK: zbar installed")
             else:
@@ -2327,7 +2327,7 @@ def _ensure_java_runtime() -> None:
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
             rc = subprocess.call(
-                ["apt-get", "install", "-y", "default-jre-headless"],
+                ["apt-get", *APT_WAIT, "install", "-y", "default-jre-headless"],
                 env=env,
             )
         elif shutil.which("dnf"):
@@ -3193,6 +3193,11 @@ CLAMD_SOCKET_DEBIAN = "/var/run/clamav/clamd.ctl"
 CLAMAV_DB = Path("/var/lib/clamav")
 
 
+#: 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖，apt-get 會直接失敗
+#: （乾淨 Ubuntu 24.04 實裝時 `jtdt sandbox install` 就這樣失敗）—— 等鎖最多 10 分鐘。
+APT_WAIT = ["-o", "DPkg::Lock::Timeout=600"]
+
+
 def _apt_system() -> bool:
     if not (_is_linux() and shutil.which("apt-get")):
         return False
@@ -3310,8 +3315,8 @@ def svc_av(action: str) -> int:
         _av_manual_steps()
         return 1
     print(f"Installing ClamAV (clamav-daemon); details in {AV_LOG} ...")
-    if _av_quiet(["apt-get", "update", "-q"]) != 0 or \
-       _av_quiet(["apt-get", "install", "-y", "-q", "clamav-daemon"]) != 0:
+    if _av_quiet(["apt-get", *APT_WAIT, "update", "-q"]) != 0 or \
+       _av_quiet(["apt-get", *APT_WAIT, "install", "-y", "-q", "clamav-daemon"]) != 0:
         return 1
     # 第一次要等病毒碼下載完（主病毒碼庫一百多 MB），clamd 才會啟動
     print("Waiting for the virus signatures to download (first time: a few minutes) ...")
@@ -3503,9 +3508,9 @@ def svc_sandbox(action: str) -> int:
                   "(dnf install bubblewrap / zypper install bubblewrap), then run: jtdt sandbox status")
             return 1
         print(f"Installing bubblewrap; details in {SANDBOX_LOG} ...")
-        apt = ["apt-get", "install", "-y", "-q", "bubblewrap"]
+        apt = ["apt-get", *APT_WAIT, "install", "-y", "-q", "bubblewrap"]
         if _av_quiet(apt, SANDBOX_LOG) != 0:
-            if _av_quiet(["apt-get", "update", "-q"], SANDBOX_LOG) != 0 or _av_quiet(apt, SANDBOX_LOG) != 0:
+            if _av_quiet(["apt-get", *APT_WAIT, "update", "-q"], SANDBOX_LOG) != 0 or _av_quiet(apt, SANDBOX_LOG) != 0:
                 return 1
     if _userns_restricted():
         other = _other_bwrap_profile()

@@ -6,6 +6,12 @@
 
 ---
 
+## [1.17.81] - 2026-12-19
+
+### 修正
+
+- 安裝與升級時的 apt 等候套件管理鎖（最多 10 分鐘）：剛開機的主機上系統自動更新（unattended-upgrades）常常正在跑，原本 apt 會直接失敗。在乾淨的 Ubuntu 24.04 實裝時，處理程序隔離（bubblewrap）就因此沒裝上（安裝照樣完成、只顯示警告）。適用安裝程式（`install.sh`）、網頁 Office 伺服器一行安裝（`install-office.sh`）、`jtdt update` 補裝系統套件、`jtdt sandbox install` 與 `jtdt av install`。
+
 ## [1.17.80] - 2026-12-19
 
 ### 修正

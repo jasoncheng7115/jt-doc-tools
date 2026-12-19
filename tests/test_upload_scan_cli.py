@@ -84,7 +84,7 @@ def test_av_install_on_debian_waits_for_signatures_and_checks_the_test_string(tm
             srv["s"].shutdown()
             srv["s"].server_close()
     out = capsys.readouterr().out
-    assert ["apt-get", "install", "-y", "-q", "clamav-daemon"] in calls
+    assert ["apt-get", *cli.APT_WAIT, "install", "-y", "-q", "clamav-daemon"] in calls
     assert "test string detected (Eicar-Test-Signature)" in out
     assert "NOT turned on automatically" in out, "裝好不自動打開掃描（預設關閉的原則）"
     assert not us.get()["av"]["enabled"]

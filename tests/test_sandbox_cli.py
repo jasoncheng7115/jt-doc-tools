@@ -75,7 +75,7 @@ def test_missing_bwrap_on_debian_is_installed(env, monkeypatch):
     monkeypatch.setattr(cli, "_apt_system", lambda: True)
     monkeypatch.setattr(cli, "_av_quiet", lambda cmd, log=None: seen.append((cmd, log)) or 0)
     assert cli.svc_sandbox("install") == 0
-    assert seen[0][0] == ["apt-get", "install", "-y", "-q", "bubblewrap"]
+    assert seen[0][0] == ["apt-get", *cli.APT_WAIT, "install", "-y", "-q", "bubblewrap"]
     assert seen[0][1] == cli.SANDBOX_LOG
 
 
@@ -123,3 +123,23 @@ def test_update_and_install_sh_set_it_up():
 def test_argparse_knows_the_command():
     src = Path(cli.__file__).read_text(encoding="utf-8")
     assert 'sub.add_parser("sandbox"' in src and 'svc_sandbox(args.sandbox_cmd)' in src
+
+
+def test_every_apt_call_waits_for_the_dpkg_lock():
+    """剛開機的主機上 unattended-upgrades 拿著 dpkg 的鎖 —— 乾淨 Ubuntu 24.04 實裝時
+    `jtdt sandbox install` 因此直接失敗（v1.17.80 抓到）。所有 apt-get 都要等鎖。"""
+    import re
+    assert cli.APT_WAIT == ["-o", "DPkg::Lock::Timeout=600"]
+    src = Path(cli.__file__).read_text(encoding="utf-8")
+    calls = re.findall(r'\["apt-get",[^\]]*', src)
+    assert calls, "找不到 apt-get 呼叫（檢查本身壞了）"
+    bad = [c for c in calls if "*APT_WAIT" not in c]
+    assert not bad, bad
+    sh = INSTALL_SH.read_text(encoding="utf-8")
+    assert 'apt-get() { command apt-get -o DPkg::Lock::Timeout=600 "$@"; }' in sh
+    # 函式要定義在第一次用到 apt-get 之前
+    first_use = min(m.start() for m in re.finditer(r"\bapt-get (install|update|clean)", sh))
+    assert sh.index("apt-get() {") < first_use
+    office = (public_root() / "install-office.sh").read_text(encoding="utf-8")
+    uses = re.findall(r"quiet apt-get [^\n]*", office)
+    assert uses and all('"${APT_WAIT[@]}"' in u for u in uses), uses
