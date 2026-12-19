@@ -6,6 +6,19 @@
 
 ---
 
+## [1.17.79] - 2026-12-19
+
+### 新增
+
+- **處理程序隔離（Linux）**：Office 轉檔、PDF 壓縮（Ghostscript）與 PDF 隱藏內容掃描的解析子行程改在 bubblewrap 隔離環境裡執行：沒有網路（本機也連不到）、看不到資料目錄與 `/tmp`、`/home`、`/root` 裡的其他東西、系統目錄唯讀，只放回這一次的工作目錄與來源檔，環境變數只留語系與路徑。解析器被惡意檔案打中時，拿不到別人的檔案與設定，也連不到內網。
+  - 安裝程式與 `jtdt update` 自動裝 `bubblewrap`；Ubuntu 23.10 起預設不讓一般帳號建立隔離環境，會另外放一份 AppArmor 設定檔 `/etc/apparmor.d/jtdt-bwrap`（同 AppArmor 上游的 bwrap-userns-restrict：bwrap 可以建立隔離環境，它啟動的程式一律沒有任何特權）；發行版自己已經有就不另外放。
+  - `sudo jtdt sandbox install` / `jtdt sandbox status` / `sudo jtdt sandbox remove`；相依套件頁新增「處理程序隔離」。
+  - 能不能用是實際跑一次決定的；不能用時照常執行並記錄原因，不影響功能。`JTDT_SANDBOX=off` 可以整個關掉。速度實測沒有差別。Windows 與 macOS 沒有這一層。
+
+### 變更
+
+- Markdown 轉辦公文件只收內嵌圖片（`data:image/…`）：網址的圖片改成連結、相對路徑的圖片只留替代文字，結果畫面會提示幾張沒有嵌入（API 回應標頭 `X-Remote-Images-Skipped`）。原本網址的圖片是轉檔時由伺服器去下載，等於讓上傳 Markdown 的人指定伺服器連到哪裡。
+
 ## [1.17.78] - 2026-12-19
 
 ### 修正

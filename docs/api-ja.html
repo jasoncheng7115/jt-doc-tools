@@ -529,6 +529,7 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
 
 內文。&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;format=docx&quot;</span> <span class="hl-flag">--output</span> notes.docx</code></pre>
 <p>ファイルそのものを返します（JSON ではありません）。<code>format</code> に <code>pdf</code> / <code>docx</code> / <code>odt</code> 以外の値を渡すと <code>400</code> を返します。</p>
+<p>画像は埋め込み画像（<code>data:image/png;base64,…</code> など）のみ使います。URL の画像（<code>https://…</code>）はリンクに、相対パスの画像は代替テキストのみになります。変換時にネットワークへ接続したり、サーバー上のファイルを読み込んだりしません。スキップした枚数は応答ヘッダー <code>X-Remote-Images-Skipped</code> に入ります。</p>
 <hr>
       </section>
       <section class="doc-section" data-sec="pdf-轉簡報" data-title="PDF → プレゼンテーション" hidden>

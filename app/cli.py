@@ -1810,6 +1810,8 @@ def _ensure_system_deps_for_update() -> None:
     _ensure_zbar()
     # Java JRE — OxOffice/LibreOffice 部分匯入需要 (自 v1.4.40 起，客戶 v1.4.39 踩到)
     _ensure_java_runtime()
+    # bubblewrap 處理程序隔離（＋Ubuntu 23.10 起要的 AppArmor 設定檔）— Linux only (自 v1.17.79 起)
+    _ensure_sandbox()
     # NSSM → WinSW 移轉 — Windows only (自 v1.4.44 起)
     if _is_windows():
         try:
@@ -1821,6 +1823,20 @@ def _ensure_system_deps_for_update() -> None:
             _ensure_vc_redist_windows()
         except Exception as e:
             print(f"  warning: vc_redist install errored: {e}", file=sys.stderr)
+
+
+def _ensure_sandbox() -> None:
+    """升級時補裝 bubblewrap 與 AppArmor 設定檔（`jtdt sandbox install` 同一段）。
+    失敗只警告：隔離是防護，沒有它工具照常可用。"""
+    if not _is_linux() or not _is_admin():
+        return
+    try:
+        print("Checking process isolation (bubblewrap) ...")
+        if svc_sandbox("install") != 0:
+            print("  warning: process isolation is not in use; check: jtdt sandbox status",
+                  file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"  warning: process isolation setup errored: {e}", file=sys.stderr)
 
 
 def _vc_redist_registry_version() -> tuple[str, tuple]:
@@ -3206,17 +3222,18 @@ def _service_user() -> str:
         return ""
 
 
-def _av_quiet(cmd: list) -> int:
+def _av_quiet(cmd: list, logfile: Optional[str] = None) -> int:
     """跑一個指令，輸出寫進 AV_LOG（apt 會印上百行）；失敗時印記錄檔最後幾行。"""
-    with open(AV_LOG, "a", encoding="utf-8") as log:
+    logfile = logfile or AV_LOG
+    with open(logfile, "a", encoding="utf-8") as log:
         log.write(f"--- {' '.join(cmd)}\n")
         log.flush()
         rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT,
                              env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"})
     if rc != 0:
-        print(f"Failed: {' '.join(cmd)} (rc={rc}); last lines of {AV_LOG}:", file=sys.stderr)
+        print(f"Failed: {' '.join(cmd)} (rc={rc}); last lines of {logfile}:", file=sys.stderr)
         try:
-            print("\n".join(Path(AV_LOG).read_text(encoding="utf-8", errors="replace").splitlines()[-30:]),
+            print("\n".join(Path(logfile).read_text(encoding="utf-8", errors="replace").splitlines()[-30:]),
                   file=sys.stderr)
         except OSError:
             pass
@@ -3345,6 +3362,179 @@ def svc_av(action: str) -> int:
     print(f"ClamAV is ready: clamd at {CLAMD_SOCKET_DEBIAN}, test string detected ({info}).")
     print("Antivirus scanning is NOT turned on automatically. Turn it on under "
           "Settings > Upload file checks, then press Test.")
+    return 0
+
+
+SANDBOX_LOG = "/var/log/jtdt-sandbox-install.log"
+APPARMOR_DIR = Path("/etc/apparmor.d")
+BWRAP_PROFILE = APPARMOR_DIR / "jtdt-bwrap"
+USERNS_SYSCTL = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+#: 上游 AppArmor 的 bwrap-userns-restrict（改名避免跟發行版之後自帶的撞名）：
+#: bwrap 本身可以建 user namespace；**它啟動的程式一律拿不到任何 capability**
+#: （疊上 jtdt_unpriv_bwrap），所以不會把 Ubuntu 關掉的那個攻擊面整個打開。
+BWRAP_PROFILE_TEXT = """# Installed by jt-doc-tools (jtdt sandbox install). Remove with: jtdt sandbox remove
+# Same as AppArmor upstream's bwrap-userns-restrict: bwrap may create user
+# namespaces, the programs it starts get no capabilities.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile jtdt_bwrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {
+  allow capability,
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+  allow px /** -> jtdt_bwrap//&jtdt_unpriv_bwrap,
+  include if exists <local/jtdt-bwrap>
+}
+
+profile jtdt_unpriv_bwrap flags=(attach_disconnected,mediate_deleted) {
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+  allow pix /** -> &jtdt_unpriv_bwrap,
+  audit deny capability,
+}
+"""
+
+
+def _userns_restricted() -> bool:
+    try:
+        return USERNS_SYSCTL.read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def _other_bwrap_profile() -> Optional[Path]:
+    """發行版（或別的套件）已經有管 /usr/bin/bwrap 的 AppArmor 設定檔 —— 不要再裝一份
+    （兩份設定檔掛同一個執行檔會衝突）。"""
+    d = APPARMOR_DIR
+    if not d.is_dir():
+        return None
+    pat = re.compile(r"^\s*(profile\s+\S+\s+)?/usr/bin/bwrap[\s{]", re.M)
+    for f in sorted(d.iterdir()):
+        if f == BWRAP_PROFILE or not f.is_file():
+            continue
+        try:
+            if pat.search(f.read_text(encoding="utf-8", errors="replace")):
+                return f
+        except OSError:
+            continue
+    return None
+
+
+def _sandbox_probe_as_service() -> tuple:
+    """用服務帳號實際跑一次（root 不受 AppArmor 的 user namespace 限制，用 root 測會誤判）。"""
+    import json
+    root = _install_root()
+    py = root / ".venv" / "bin" / "python"
+    if not py.exists():
+        return False, f"venv python not found: {py}"
+    snippet = ("import os, sys, json\n"
+               f"os.environ.setdefault('JTDT_DATA_DIR', {repr(str(_data_dir()))})\n"
+               f"sys.path.insert(0, {repr(str(root))})\n"
+               "from app.core import sandbox\n"
+               "ok, r = sandbox.probe(force=True)\n"
+               "print(json.dumps({'ok': ok, 'reason': r}))\n")
+    cmd = [str(py), "-c", snippet]
+    user = _service_user()
+    if _is_admin() and user and user != "root" and shutil.which("runuser"):
+        cmd = ["runuser", "-u", user, "--"] + cmd
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd="/")
+        d = json.loads((r.stdout or "").strip().splitlines()[-1])
+        return bool(d.get("ok")), d.get("reason") or ""
+    except Exception as e:  # noqa: BLE001
+        return False, f"probe failed: {e.__class__.__name__}"
+
+
+def svc_sandbox(action: str) -> int:
+    """`jtdt sandbox install|status|remove`：Linux 處理程序隔離（bubblewrap）。"""
+    if not _is_linux():
+        print("Process isolation (bubblewrap) is Linux only; Windows and macOS keep the "
+              "existing measures (throw-away profile, macros off, separate process, timeouts).")
+        return 0
+    if action == "status":
+        exe = shutil.which("bwrap")
+        print(f"bubblewrap: {exe or 'not installed'}")
+        print(f"AppArmor restricts unprivileged user namespaces: {'yes' if _userns_restricted() else 'no'}")
+        other = _other_bwrap_profile()
+        print(f"AppArmor profile for bwrap: "
+              + (str(BWRAP_PROFILE) if BWRAP_PROFILE.exists() else (str(other) if other else "none")))
+        ok, reason = _sandbox_probe_as_service()
+        print(f"Isolation for the service account: {'in use' if ok else 'NOT in use'}"
+              + ("" if ok else f" ({_ascii_reason(reason, 'bwrap could not create the sandbox')})"))
+        return 0 if ok else 1
+    if not _is_admin():
+        print(f"Run as root: sudo jtdt sandbox {action}", file=sys.stderr)
+        return 1
+    if action == "remove":
+        if BWRAP_PROFILE.exists():
+            subprocess.call(["apparmor_parser", "-R", str(BWRAP_PROFILE)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            BWRAP_PROFILE.unlink()
+            print(f"Removed {BWRAP_PROFILE}.")
+        else:
+            print("Nothing to remove (no jt-doc-tools AppArmor profile).")
+        print("The bubblewrap package is left installed. To stop using isolation entirely, "
+              "set JTDT_SANDBOX=off for the service.")
+        return 0
+    # install
+    if not shutil.which("bwrap"):
+        if not _apt_system():
+            print("Install the bubblewrap package with your package manager "
+                  "(dnf install bubblewrap / zypper install bubblewrap), then run: jtdt sandbox status")
+            return 1
+        print(f"Installing bubblewrap; details in {SANDBOX_LOG} ...")
+        apt = ["apt-get", "install", "-y", "-q", "bubblewrap"]
+        if _av_quiet(apt, SANDBOX_LOG) != 0:
+            if _av_quiet(["apt-get", "update", "-q"], SANDBOX_LOG) != 0 or _av_quiet(apt, SANDBOX_LOG) != 0:
+                return 1
+    if _userns_restricted():
+        other = _other_bwrap_profile()
+        if other:
+            if BWRAP_PROFILE.exists():
+                subprocess.call(["apparmor_parser", "-R", str(BWRAP_PROFILE)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                BWRAP_PROFILE.unlink()
+            print(f"Using the existing AppArmor profile for bwrap: {other}")
+        else:
+            if not BWRAP_PROFILE.exists() or BWRAP_PROFILE.read_text(encoding="utf-8") != BWRAP_PROFILE_TEXT:
+                tmp = BWRAP_PROFILE.with_name(".jtdt-bwrap.tmp")
+                tmp.write_text(BWRAP_PROFILE_TEXT, encoding="utf-8")
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, BWRAP_PROFILE)
+            r = subprocess.run(["apparmor_parser", "-r", str(BWRAP_PROFILE)],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                print(f"apparmor_parser failed: {(r.stderr or r.stdout).strip()[:300]}", file=sys.stderr)
+                return 1
+            print(f"Installed the AppArmor profile {BWRAP_PROFILE} "
+                  "(bwrap may create user namespaces; the programs it starts get no capabilities).")
+    ok, reason = _sandbox_probe_as_service()
+    if not ok:
+        print(f"Isolation still does not work for the service account: "
+              f"{_ascii_reason(reason, 'bwrap could not create the sandbox')}", file=sys.stderr)
+        return 1
+    print("Process isolation is ready. The service picks it up within 10 minutes; "
+          "to use it right away: jtdt restart")
     return 0
 
 
@@ -3797,6 +3987,12 @@ def main(argv: list[str] | None = None) -> int:
     av_sub.add_parser("install", help="Install and start ClamAV (Ubuntu / Debian); does not turn scanning on")
     av_sub.add_parser("status", help="Check that clamd (or Microsoft Defender) answers and detects the test string")
 
+    p_sb = sub.add_parser("sandbox", help="Process isolation for document converters (Linux bubblewrap)")
+    sb_sub = p_sb.add_subparsers(dest="sandbox_cmd", required=True)
+    sb_sub.add_parser("install", help="Install bubblewrap (and the AppArmor profile it needs on Ubuntu 23.10+)")
+    sb_sub.add_parser("status", help="Check that isolation works for the service account")
+    sb_sub.add_parser("remove", help="Remove the jt-doc-tools AppArmor profile for bwrap")
+
     p_audit = sub.add_parser(
         "audit-user",
         help="管理稽核員（auditor）帳號 — 唯讀稽核紀錄 + 強制 2FA",
@@ -3872,6 +4068,8 @@ def main(argv: list[str] | None = None) -> int:
         return svc_rules(args.rules_cmd)
     if args.cmd == "av":
         return svc_av(args.av_cmd)
+    if args.cmd == "sandbox":
+        return svc_sandbox(args.sandbox_cmd)
     if args.cmd == "db-check":
         return svc_db_check(args.thorough)
     if args.cmd == "db-backup":

@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **620 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **623 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -988,6 +988,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_logging_survives_non_utf8_console.py` | 服務的記錄在「非 Unicode 程式語系」是英文的 Windows 上，中文訊息不可以消失（v1.16.56） |
 | `test_login_failure_audit.py` | 登入失敗的稽核要夠全、夠細，而且停用的目錄帳號不可以自己復活（v1.16.94） |
 | `test_looks_garbled.py` | Regression tests for pdf_editor._looks_garbled(). |
+| `test_markdown_remote_images.py` | Markdown 轉辦公文件：圖片只收內嵌的（v1.17.79） |
 | `test_markdown_to_doc_formats.py` | Markdown 轉辦公文件：只轉使用者要的格式 ＋ 程式碼語法上色 |
 | `test_mcp_admin.py` | 設定 → MCP 管理頁（v1.17.1）：存設定、逐張允許 Token、寫稽核、一般使用者不能改、客戶端設定範例 |
 | `test_mcp_admin_browser.py` | 設定 → MCP 的「連線設定」排版 —— 在真的瀏覽器裡量（v1.17.6） |
@@ -1221,6 +1222,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_routes_go_through_route_index.py` | 列路由一律走 `tools.route_index.iter_routes`，不可以直接讀 `app.routes` |
 | `test_safe_paths_and_owner.py` | Tests for app.core.safe_paths and app.core.upload_owner. |
 | `test_same_as_ref.py` | 把「同上」「同登記地址」展開成實際內容 |
+| `test_sandbox.py` | 處理程序隔離（bubblewrap，`core.sandbox`） |
+| `test_sandbox_cli.py` | `jtdt sandbox install｜status｜remove` 與安裝 / 升級流程的接線（v1.17.79） |
 | `test_save_queue.py` | Tests for app.core.save_queue (v1.7.17). |
 | `test_sbom.py` | SBOM（`sbom.cdx.json`，CycloneDX 1.5）：每一版都要重產（使用者 2026-11-16：「以後每一版都要產 sbom」） |
 | `test_scan_exclusions.py` | 原碼掃描（SAST）排除清單在各工具設定檔裡一致（v1.17.68） |
@@ -2745,6 +2748,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       都要帶 `--extra rules`（不帶的話 uv sync 會把它當成多餘套件移除）；退回沒有這個群組的舊版時不帶
       （`tests/test_upload_scan.py::test_cli_extras_follow_the_marker`、`test_installers_keep_the_extras`）
 - [ ] `jtdt av install` / `status`（v1.17.77）：Ubuntu / Debian 安裝 clamav-daemon、等病毒碼（main＋daily）下載完、啟動 clamd、用 EICAR 確認抓得到；服務帳號寫不進 socket 時加進 clamav 群組並重啟服務；**不自動打開掃描**；非 root 拒絕；其他系統印手動步驟；Windows 只檢查 Defender（`tests/test_upload_scan.py::test_av_*`）。**測試機實裝一次**（全新 Ubuntu 24.04＋jtdt，裝完打開掃描、上傳 EICAR 被擋）
+- [ ] `jtdt sandbox install` / `status` / `remove`（v1.17.79）：Linux 處理程序隔離。install.sh 與 `jtdt update` 自動跑 install；Ubuntu 23.10 起放 AppArmor 設定檔 `/etc/apparmor.d/jtdt-bwrap`，用服務帳號實測；非 Linux 印說明回 0（`tests/test_sandbox_cli.py`）。**改了要在乾淨 Ubuntu 24.04 實測一次**（沒設定檔時失敗、放了之後在服務同等 systemd 限制下 soffice 轉檔成功）
 - [ ] 加了新相依之後：`jtdt update` 要真的把它裝起來，
       **部署後驗 `import <新模組>`，不能只看 `/healthz`**（延遲匯入會蓋掉缺相依）。
 - [ ] 更新最後一步要印 `Upgrade done`（v1.15.11 ~ v1.16.10 的健康檢查一律誤報失敗）。
@@ -6701,6 +6705,18 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.186 v1.17.79 — 處理程序隔離（bubblewrap）＋Markdown 圖片只收內嵌（**每次發版必過**）
+
+- [ ] soffice 全部轉檔、Ghostscript 壓縮、`pdf_isolate` 子行程三個入口都經過 `sandbox.wrap`；能用時指令以 bwrap 開頭（`tests/test_sandbox.py`）
+- [ ] 隔離參數：先整個根目錄唯讀、再蓋掉 /tmp /var/tmp /home /root /run /mnt /media /srv 與資料目錄（含服務家目錄）、最後才放回工作目錄（可寫）與來源檔（唯讀）；`--unshare-all`、`--clearenv` 只留語系與路徑
+- [ ] 實際隔離（這台能用 bwrap 才跑）：讀不到放在 /tmp 以外的資料目錄、連不到本機的服務、寫不了 /usr、改不了來源檔、看不到其他行程、別人的 /tmp 檔案看不到、`proc_tree.kill_tree` 殺得掉整棵、真的 soffice 轉檔在裡面跑得完
+- [ ] ProtectHome 讓 /home 底下 EACCES 時不可以讓隔離整個失敗（測試機實測抓到）；要執行的程式本身在被蓋掉的目錄裡時，把它所在的目錄唯讀放回去；包在 bwrap 裡被訊號砍掉時 bwrap 回 128＋訊號，PDF 解析子行程照樣判成崩潰
+- [ ] 能不能用是實際跑 `/bin/true` 決定、快取 10 分鐘；`bwrap:` 開頭的錯誤作廢快取；沒裝、`JTDT_SANDBOX=off`、非 Linux 一律原樣執行
+- [ ] `jtdt sandbox install`：Ubuntu 23.10 起（`apparmor_restrict_unprivileged_userns=1`）放 `/etc/apparmor.d/jtdt-bwrap` 並載入；發行版已有管 `/usr/bin/bwrap` 的設定檔時不放、移除我們的；沒裝 bwrap 且是 apt 系統時 apt 安裝；最後用服務帳號實測；輸出只有 ASCII（`tests/test_sandbox_cli.py`）
+- [ ] install.sh 在 `install_service` 之後、`health_check` 之前跑 `install_sandbox`（失敗只警告）；`jtdt update` 的 `_ensure_system_deps_for_update` 叫 `_ensure_sandbox`
+- [ ] **乾淨 Ubuntu 24.04 實測**：沒有設定檔時服務帳號的 bwrap 失敗（`loopback: Failed RTM_NEWADDR`）、相依套件頁說明原因；放設定檔後在服務同等 systemd 限制（NoNewPrivileges、ProtectSystem=strict、PrivateTmp、ProtectHome）下 soffice 轉檔成功、裡面 CapEff 0、讀不到資料目錄、沒有網路
+- [ ] Markdown 轉辦公文件：只有 `data:image/` 的圖片交給轉檔程式；網址的圖改成連結、相對路徑只留替代文字；結果畫面提示張數；API 回 `X-Remote-Images-Skipped`（`tests/test_markdown_remote_images.py`）
 
 ### 6.185 v1.17.78 — 上傳檔案檢查的設定錯誤回固定文字（**每次發版必過**）
 

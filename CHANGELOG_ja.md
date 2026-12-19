@@ -5,12 +5,25 @@
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従い、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
 > **収録の範囲。** 本プロジェクトの主要言語は繁体字中国語で、
-> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1007 リリース）。
+> **[CHANGELOG.md](CHANGELOG.md) が完全な履歴です**（1008 リリース）。
 > この日本語のファイルは**直近のリリース**をまとめたもので、何が変わったか、
 > アップグレードすべきかを判断できる程度の内容です。それより古いものは
 > 中国語のファイルをご覧ください。
 
 ---
+
+## [1.17.79] - 2026-12-19
+
+### 追加
+
+- **プロセス分離（Linux）**：Office 変換、PDF 圧縮（Ghostscript）、PDF の隠れた内容を解析する子プロセスを bubblewrap の分離環境で実行するようにしました。ネットワークなし（ローカルホストも不可）、データディレクトリと `/tmp`、`/home`、`/root` の他のファイルは見えず、システムディレクトリは読み取り専用で、今回の作業ディレクトリと元ファイルだけをマウントし、環境変数はロケールとパスだけを残します。
+  - インストーラーと `jtdt update` が `bubblewrap` をインストールします。Ubuntu 23.10 以降は一般アカウントが既定で分離環境を作れないため、AppArmor プロファイル `/etc/apparmor.d/jtdt-bwrap` も追加します（AppArmor 上流の bwrap-userns-restrict と同じ内容：bwrap は分離環境を作れ、起動するプログラムは一切の特権を持ちません）。ディストリビューションに既にある場合は追加しません。
+  - `sudo jtdt sandbox install` / `jtdt sandbox status` / `sudo jtdt sandbox remove`、依存パッケージのページに「プロセス分離」を追加。
+  - 使うかどうかは実際に一度実行して判断し、使えない場合は従来どおり処理して理由を記録します。`JTDT_SANDBOX=off` で無効にできます。速度の差は測定上ありません。Windows と macOS にはこの層はありません。
+
+### 変更
+
+- Markdown から Office 文書への変換は埋め込み画像（`data:image/…`）のみを受け付けます。URL の画像はリンクに、相対パスの画像は代替テキストのみになり、結果画面に埋め込まなかった枚数を表示します（API の応答ヘッダー `X-Remote-Images-Skipped`）。これまでは URL の画像を変換時にサーバーがダウンロードしていました。
 
 ## [1.17.78] - 2026-12-19
 

@@ -88,9 +88,16 @@ def run_isolated(name: str, payload: dict[str, Any], *,
     if name not in ALLOWED:
         raise KeyError(f"未登記的隔離函式：{name}")
     env = {**os.environ, "PYTHONPATH": str(_ROOT), "JTDT_ISOLATED": "1"}
+    # Linux 能隔離就再包一層 bubblewrap（沒有網路、看不到資料目錄、全部唯讀，
+    # 只放回 payload 裡指到的檔案）—— 見 `core.sandbox`。
+    from . import sandbox
+    readable = [v for v in payload.values()
+                if isinstance(v, str) and os.path.isabs(v) and os.path.isfile(v)]
+    argv = sandbox.wrap([sys.executable, "-m", "app.core.pdf_isolate_worker"],
+                        readable=readable, chdir=_ROOT)
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "app.core.pdf_isolate_worker"],
+            argv,
             input=json.dumps({"target": list(ALLOWED[name]), "payload": payload}),
             capture_output=True, text=True, timeout=timeout,
             cwd=str(_ROOT), env=env)
@@ -98,16 +105,21 @@ def run_isolated(name: str, payload: dict[str, Any], *,
         raise IsolatedTimeout(
             f"解析超過 {timeout:.0f} 秒還沒完成，已中止。"
             "這份檔案可能異常龐大或結構有問題。") from e
-    if proc.returncode < 0:
+    # 被訊號砍掉：直接執行時是負的離開碼；包在 bwrap 裡時 bwrap 回 128＋訊號編號
+    # （bwrap 自己失敗回 1，不會跟這個混在一起）
+    signum = -proc.returncode if proc.returncode < 0 else (
+        proc.returncode - 128 if sandbox.is_wrapped(argv) and 128 < proc.returncode < 160 else 0)
+    if signum:
         try:
-            sig = signal.Signals(-proc.returncode).name
+            sig = signal.Signals(signum).name
         except ValueError:
-            sig = str(-proc.returncode)
+            sig = str(signum)
         raise IsolatedCrash(
             f"解析這份檔案時解析器異常結束（{sig}）—— 檔案可能毀損或結構異常。"
             "服務本身不受影響。")
     out = (proc.stdout or "").strip()
     if not out:
+        sandbox.note_stderr(proc.stderr)
         raise IsolatedError(
             "解析子行程沒有回傳結果"
             + (f"：{proc.stderr.strip()[:200]}" if proc.stderr else "。"))

@@ -453,6 +453,21 @@ def _probe_upload_rules() -> dict:
             "extra": "已啟用" if on else "已安裝、未啟用", "extra_i18n": "已啟用" if on else "已安裝、未啟用"}
 
 
+def _probe_sandbox() -> dict:
+    """處理程序隔離（bubblewrap，v1.17.79）：Linux 實際跑一次看能不能用。"""
+    import sys as _sys
+    if not _sys.platform.startswith("linux"):
+        return {"installed": False, "ok": False, "version": "",
+                "extra": "只有 Linux 使用", "extra_i18n": "只有 Linux 使用"}
+    from . import sandbox
+    st = sandbox.status(force=True)
+    if st["active"]:
+        return {"installed": True, "ok": True, "version": st["version"],
+                "extra": "使用中", "extra_i18n": "使用中"}
+    return {"installed": st["installed"], "ok": False, "version": st["version"],
+            "extra": st["reason"][:300]}
+
+
 def _probe_pdfjs_vendor() -> dict:
     """Check static/vendor/pdfjs/ has the files we need for the embedded viewer.
 
@@ -1051,6 +1066,20 @@ _DEPS = [
             "linux": "sudo jtdt rules install",
             "macos": "sudo jtdt rules install",
             "windows": "jtdt rules install（以系統管理員身分執行）",
+        },
+    },
+    {
+        "key": "sandbox",
+        "label": "處理程序隔離（bubblewrap）",
+        "category": "資安",
+        "impact": "Linux：Office 轉檔、PDF 壓縮與 PDF 解析子行程在隔離環境裡執行（沒有網路、看不到資料目錄、系統目錄唯讀）。沒有時照常執行，只是少一層防護。Windows / macOS 不適用。",
+        "impact_en": "Linux: Office conversions, PDF compression and the PDF parsing subprocess run in an isolated environment (no network, the data directory is hidden, system directories are read-only). Without it they run as before, just without this layer. Not applicable on Windows / macOS.",
+        "soft": True,
+        "probe": _probe_sandbox,
+        "install_cmd": {
+            "linux": "sudo jtdt sandbox install",
+            "macos": "(Linux only)",
+            "windows": "(Linux only)",
         },
     },
     {

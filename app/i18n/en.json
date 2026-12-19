@@ -9262,5 +9262,9 @@
   "選用：設定 → 上傳檔案檢查": "Optional: Settings > Upload file checks",
   "：可以使用": ": available",
   "：無法使用": ": not available",
-  "安裝 ClamAV：Ubuntu / Debian 在主機上執行 `sudo jtdt av install`（安裝、等病毒碼下載完、啟動 clamd 並用測試字串確認；不會自動打開掃描），之後 `jtdt av status` 檢查；其他系統執行時會印出手動步驟。Windows 不用另外安裝。": "Installing ClamAV: on Ubuntu / Debian run `sudo jtdt av install` on the host (installs it, waits for the signatures to download, starts clamd and checks it with the test string; scanning is not turned on automatically), then check with `jtdt av status`; on other systems the command prints the manual steps. Nothing to install on Windows."
+  "安裝 ClamAV：Ubuntu / Debian 在主機上執行 `sudo jtdt av install`（安裝、等病毒碼下載完、啟動 clamd 並用測試字串確認；不會自動打開掃描），之後 `jtdt av status` 檢查；其他系統執行時會印出手動步驟。Windows 不用另外安裝。": "Installing ClamAV: on Ubuntu / Debian run `sudo jtdt av install` on the host (installs it, waits for the signatures to download, starts clamd and checks it with the test string; scanning is not turned on automatically), then check with `jtdt av status`; on other systems the command prints the manual steps. Nothing to install on Windows.",
+  "有 {0} 張圖片沒有嵌入：轉檔時不會連網路抓圖，也不讀取伺服器上的檔案，網址的圖片改成連結。要放圖片請改用內嵌圖片（data:image/…）。": "{0} image(s) were not embedded: the conversion does not fetch images from the network or read files on the server, so image URLs become links. To include images, use embedded images (data:image/…).",
+  "處理程序隔離（bubblewrap）": "Process isolation (bubblewrap)",
+  "只有 Linux 使用": "Linux only",
+  "Linux：Office 轉檔、PDF 壓縮與 PDF 解析子行程在隔離環境裡執行（沒有網路、看不到資料目錄、系統目錄唯讀）。沒有時照常執行，只是少一層防護。Windows / macOS 不適用。": "Linux: Office conversions, PDF compression and the PDF parsing subprocess run in an isolated environment (no network, the data directory is hidden, system directories are read-only). Without it they run as before, just without this layer. Not applicable on Windows / macOS."
 }

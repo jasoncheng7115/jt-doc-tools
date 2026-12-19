@@ -74,6 +74,7 @@
   .md2-stat-row { grid-template-columns: 1fr; }
   .md2-stat-row .md2-stat-chip:first-child { grid-column: auto; }
 }
+.md2-img-note { margin:4px 0 12px; padding:8px 12px; border-radius:8px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:13px; }
 .md2-stat-chip {
   background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
   padding: 10px 14px; display: flex; align-items: center; gap: 10px;
@@ -244,6 +245,7 @@ def hello():
 <div class="panel" id="md2ResultPanel" hidden>
   <h2 data-s="s53896af7">{{ tr('3. 結果') }}</h2>
   <div class="md2-stat-row" id="md2Stat"></div>
+  <p class="md2-img-note" id="md2ImgNote" hidden></p>
   <div class="md2-dl-row" id="md2Downloads"></div>
   <div data-s="sf086dcc7">{{ tr('所有頁面預覽（PDF 渲染，可點圖放大）') }}</div>
   <div class="md2-preview-grid" id="md2Previews"></div>
@@ -488,6 +490,13 @@ def hello():
       chip(pagesSvg, tr('頁數'), j.page_count) +
       chip(hashSvg, tr('原文字數'), j.char_count.toLocaleString()) +
       chip(themeSvg, tr('主題'), _themeLabel(j.theme));
+
+    // 圖片只收內嵌的（伺服器不連網路抓圖、不讀伺服器上的檔案）—— 有略過的就講出來
+    const note = $('md2ImgNote');
+    note.hidden = !(j.remote_images > 0);
+    note.textContent = j.remote_images > 0
+      ? tr('有 {0} 張圖片沒有嵌入：轉檔時不會連網路抓圖，也不讀取伺服器上的檔案，網址的圖片改成連結。要放圖片請改用內嵌圖片（data:image/…）。').replace('{0}', j.remote_images)
+      : '';
 
     const dl = $('md2Downloads');
     const fmts = [

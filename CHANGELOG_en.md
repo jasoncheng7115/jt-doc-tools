@@ -5,11 +5,24 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1007 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1008 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.79] - 2026-12-19
+
+### Added
+
+- **Process isolation (Linux)**: Office conversion, PDF compression (Ghostscript) and the PDF hidden-content parsing subprocess now run in a bubblewrap sandbox: no network (not even localhost), the data directory and other files in `/tmp`, `/home` and `/root` are hidden, system directories are read-only, only this run's work directory and source file are mounted, and only locale and path environment variables are kept.
+  - The installer and `jtdt update` install `bubblewrap`; on Ubuntu 23.10 and later, where ordinary accounts cannot create sandboxes by default, they also add the AppArmor profile `/etc/apparmor.d/jtdt-bwrap` (the same as AppArmor upstream's bwrap-userns-restrict: bwrap may create the sandbox, the programs it starts get no privileges). Not added when the distribution already ships one.
+  - `sudo jtdt sandbox install` / `jtdt sandbox status` / `sudo jtdt sandbox remove`; "Process isolation" on the dependency page.
+  - Whether it is used is decided by actually running it once; when it cannot be used, processing runs as before and the reason is logged. `JTDT_SANDBOX=off` turns it off. No measurable slowdown. Windows and macOS do not have this layer.
+
+### Changed
+
+- Markdown to Office only accepts embedded images (`data:image/…`): images given as URLs become links and relative-path images keep only their alt text; the result page says how many were skipped (API response header `X-Remote-Images-Skipped`). Previously the server downloaded URL images during conversion.
 
 ## [1.17.78] - 2026-12-19
 

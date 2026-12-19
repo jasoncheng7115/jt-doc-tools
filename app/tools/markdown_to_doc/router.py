@@ -100,7 +100,7 @@ def _make_highlighter(theme_id: str):
 
 
 def _render_md_html(md_text: str, theme_id: str, title: str, font_id: str = "default",
-                    table_opts: dict | None = None) -> str:
+                    table_opts: dict | None = None, stats: dict | None = None) -> str:
     """Convert markdown text to a full HTML document with theme CSS applied.
 
     font_id 為 'default' 時用主題內建字型；其他字型 ID 會 append 覆蓋 body CSS。
@@ -202,6 +202,25 @@ def _render_md_html(md_text: str, theme_id: str, title: str, font_id: str = "def
         return self.renderToken(tokens, idx, options, env)
 
     md.add_render_rule("table_open", _table_open)
+    # **圖片只收內嵌的（data:image/…）**：網址的圖由轉檔程式在伺服器上去抓 ——
+    # 等於讓上傳 Markdown 的人叫伺服器連到任何位址（含內網）；相對路徑
+    # （`../../…`）則會指到伺服器上的檔案。改成一個連結，`stats["remote_images"]`
+    # 記張數給畫面提示（使用者 2026-12-19 決定：不抓、提示）。
+    _default_image = md.renderer.rules["image"]
+    skipped = [0]
+
+    def _image(self, tokens, idx, options, env):
+        tok = tokens[idx]
+        src = (tok.attrGet("src") or "").strip()
+        if src.lower().startswith("data:image/"):
+            return _default_image(tokens, idx, options, env)
+        skipped[0] += 1
+        alt = self.renderInline(tok.children or [], options, env) if tok.children else ""
+        from markdown_it.common.utils import escapeHtml
+        label = alt or escapeHtml(src)
+        return (f'<a href="{_esc_attr(src)}">[{label}]</a>'
+                if src.lower().startswith(("http://", "https://")) else f"[{label}]")
+    md.add_render_rule("image", _image)
     md.add_render_rule("th_open", _th_open)
     md.add_render_rule("thead_open", _thead_open)
     md.add_render_rule("tbody_open", _tbody_open)
@@ -209,6 +228,8 @@ def _render_md_html(md_text: str, theme_id: str, title: str, font_id: str = "def
     md.add_render_rule("td_open", _td_open)
 
     body_html = md.render(md_text or "")
+    if stats is not None:
+        stats["remote_images"] = skipped[0]
     theme = themes.get_theme(theme_id)
     font_css = themes.font_css_override(font_id or "default")
     # Light HTML escape on title (used in <title>)
@@ -329,7 +350,8 @@ async def convert(
             done_n[0] += 1
         # 1. markdown → HTML with theme
         step("產生版面…")
-        html = _render_md_html(md_text, theme, stem, font)
+        md_stats: dict = {}
+        html = _render_md_html(md_text, theme, stem, font, stats=md_stats)
         html_path = wdir / f"{stem}.html"
         html_path.write_text(html, encoding="utf-8")
         # **`.odt` / `.docx` 要另一份 HTML** —— soffice 的 HTML 匯入保留文字
@@ -431,6 +453,7 @@ async def convert(
             },
             "formats": sorted(want),
             "errors": errors or None,
+            "remote_images": md_stats.get("remote_images", 0),
         }
         # **結果放檔案不放 `job.meta`** —— meta 有大小上限，超過會把大的欄位
         # 丟掉（多半就是預覽圖清單），而那正是畫面要用的東西。
@@ -540,8 +563,10 @@ async def api_markdown_to_doc(
     uid = uuid.uuid4().hex
     wdir = _work_dir(uid)
 
+    md_stats: dict = {}
+
     def _do():
-        html = _render_md_html(md_text, theme, stem, font)
+        html = _render_md_html(md_text, theme, stem, font, stats=md_stats)
         html_path = wdir / f"{stem}.html"
         html_path.write_text(html, encoding="utf-8")
         target = wdir / f"{stem}.{format}"
@@ -559,4 +584,5 @@ async def api_markdown_to_doc(
         "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "odt":  "application/vnd.oasis.opendocument.text",
     }[format]
-    return FileResponse(str(target), media_type=media, filename=target.name)
+    return FileResponse(str(target), media_type=media, filename=target.name,
+                        headers={"X-Remote-Images-Skipped": str(md_stats.get("remote_images", 0))})

@@ -529,6 +529,7 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
 
 內文。&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;format=docx&quot;</span> <span class="hl-flag">--output</span> notes.docx</code></pre>
 <p>Returns the file itself, not JSON. A <code>format</code> other than <code>pdf</code> / <code>docx</code> / <code>odt</code> returns <code>400</code>.</p>
+<p>Only embedded images (<code>data:image/png;base64,…</code> and so on) are used. Images given as URLs (<code>https://…</code>) become links and relative-path images keep only their alt text: the conversion does not go to the network or read files on the server. The number skipped is in the response header <code>X-Remote-Images-Skipped</code>.</p>
 <hr>
       </section>
       <section class="doc-section" data-sec="pdf-轉簡報" data-title="PDF to slides" hidden>

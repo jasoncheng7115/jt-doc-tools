@@ -246,6 +246,8 @@ A / B，然後：
 
 | 版本 | 問題 | 重現方式 |
 |---|---|---|
+| v1.17.79 | Markdown 轉辦公文件的網址圖片由轉檔程式在伺服器上下載（上傳者可指定伺服器連到哪裡，含內網）；相對路徑的圖片指到伺服器上的檔案 | `test_markdown_remote_images.py` |
+| v1.17.79 | 解析上傳檔案的外部程式（soffice、Ghostscript、PDF 解析子行程）被打中時可讀資料目錄、可連網路 → Linux 上以 bubblewrap 隔離 | `test_sandbox.py`（實際隔離那組要在能用 bwrap 的機器上跑） |
 | v1.14.6 | pdf-compress `/submit` 吃請求內容裡的 `upload_id`，B 可取得 A 的 PDF 內容 | 滲透測試 §4b |
 | v1.14.6 | 三個根層級 `/api/*` 端點未經認證即可呼叫（CSRF token 從公開登入頁就拿得到） | 滲透測試 §1 |
 | v1.14.6 | 無主作業任何登入者可讀 | `test_job_id_acl.py` |

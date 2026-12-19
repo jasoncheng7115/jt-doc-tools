@@ -400,6 +400,8 @@ curl -X POST http://localhost:8765/tools/markdown-to-doc/api/markdown-to-doc \
 
 直接回檔案本身（不是 JSON）。`format` 給了 `pdf` / `docx` / `odt` 以外的值回 `400`。
 
+圖片只收內嵌圖片（`data:image/png;base64,…` 等）。網址的圖片（`https://…`）改成連結、相對路徑的圖片只留替代文字：轉檔時不連網路、不讀伺服器上的檔案。略過幾張寫在回應標頭 `X-Remote-Images-Skipped`。
+
 ---
 
 ## 4. PDF 編修 API

@@ -321,7 +321,46 @@ def _build_soffice_cmd(soffice: str, args: list[str]) -> tuple[list, dict]:
     if not _sys.platform.startswith("win"):
         # macOS 走 osascript 包一層，nice 對它同樣有效（會傳遞給子 shell）
         kwargs["preexec_fn"] = _lower_priority
+    # Linux：能隔離就用 bubblewrap 包起來（沒有網路、看不到資料目錄、只有輸出
+    # 目錄可寫），不能就照舊 —— 見 `core.sandbox`。
+    from . import sandbox
+    if sandbox.usable():
+        args, writable, readable = _sandbox_paths(args)
+        return sandbox.wrap([soffice] + args, writable=writable,
+                            readable=readable), kwargs
     return [soffice] + args, kwargs
+
+
+#: 後面接的是值、不是檔案的參數
+_SOFFICE_VALUE_OPTS = ("--convert-to", "--outdir", "--infilter")
+
+
+def _sandbox_paths(args: list[str]) -> tuple[list[str], list[Path], list[Path]]:
+    """從 soffice 參數找出隔離環境裡要放回去的路徑。
+
+    可寫：`--outdir` 與設定檔（`-env:UserInstallation=`）所在的目錄；
+    唯讀：位置參數裡的來源檔。相對路徑一律換成絕對路徑 —— 隔離環境的工作
+    目錄是輸出目錄，相對路徑在裡面會指到別的地方。
+    """
+    from urllib.parse import unquote, urlparse
+    out = list(args)
+    writable: list[Path] = []
+    readable: list[Path] = []
+    for i, a in enumerate(out):
+        prev = out[i - 1] if i else ""
+        if prev == "--outdir":
+            writable.append(Path(a).resolve())
+        elif a.startswith("-env:UserInstallation="):
+            prof = Path(unquote(urlparse(a.split("=", 1)[1]).path))
+            if prof.parent.is_dir():
+                writable.append(prof.parent.resolve())
+        elif not a.startswith("-") and prev not in _SOFFICE_VALUE_OPTS:
+            p = Path(a)
+            if p.is_file():
+                p = p.resolve()
+                out[i] = str(p)
+                readable.append(p)
+    return out, list(dict.fromkeys(writable)), list(dict.fromkeys(readable))
 
 
 def _profile_uri(profile_path: Path, *, paper_default: bool = False) -> str:
@@ -571,6 +610,8 @@ def _require_output(produced: Path, *, rc, stdout: bytes, stderr: bytes,
     """
     if produced.exists() and produced.stat().st_size > 0:
         return produced
+    from . import sandbox
+    sandbox.note_stderr(stderr)
     out = ((stderr or b"").decode("utf-8", "replace")
            + (stdout or b"").decode("utf-8", "replace")).strip()
     if produced.exists():

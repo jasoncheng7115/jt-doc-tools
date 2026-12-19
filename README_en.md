@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md)
 
-# Jason Tools Document Toolbox v1.17.78
+# Jason Tools Document Toolbox v1.17.79
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -350,6 +350,7 @@ Leave it unset and nothing changes: **the other 50 tools are entirely unaffected
 - **⚠ Anything beyond local access goes through a reverse proxy with HTTPS**: unless it is one person on this machine (several people, other computers on the internal network, or external access), **put it behind an nginx (or Caddy) reverse proxy with HTTPS and never expose `:8765` directly to the network**. By default the app only binds `127.0.0.1:8765` (plain HTTP, no TLS), so exposing it directly sends passwords and documents in clear text. See below and [OPS.md](OPS.md) for the right setup.
 - **No cloud; your data stays with you**; every file is processed on your own server
 - **Upload file checks (optional, off by default)**: under Settings > "Upload file checks", an antivirus scan (ClamAV on Linux / macOS, installed on Ubuntu / Debian with one command, `sudo jtdt av install`; the built-in Microsoft Defender on Windows) rejects files found to contain malware; if the scanner cannot be reached the file is let through, logged and reported to administrators. There are also document rules (YARA-X, installed separately with `sudo jtdt rules install`) that flag JavaScript in PDFs, Office macros and so on; a match is only logged, the file is not blocked
+- **Process isolation (Linux)** — Office conversion, PDF compression and PDF parsing run in a bubblewrap sandbox: no network, the data directory and other temporary files are hidden, system directories are read-only. Install and `jtdt update` set it up automatically (Ubuntu 23.10 and later also get an AppArmor profile); check with `jtdt sandbox status`. When it cannot be used, processing runs as before and the dependency page shows why
 - **Data encryption: use full-disk encryption**: uploaded files, workspaces and databases are not encrypted by the application itself (the key could only be kept on the same host and would not stop an intrusion); to have all data meet encryption requirements, keep the data directory on a fully encrypted disk (LUKS on Linux, BitLocker on Windows, FileVault on macOS). The LDAP / AD service account password and the remote OCR server token can be switched to encrypted storage under "Authentication settings" (off by default). See "Encryption of data at rest" in [COMPLIANCE.md](COMPLIANCE.md)
 - **A separate data directory**; not mixed in with the user's own files, and it does not roam on Windows
 - **Authentication is off by default** (single-machine mode); a fresh install works as before; enable it for a team or an internal deployment

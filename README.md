@@ -1,6 +1,6 @@
 **繁體中文** ｜ [English](README_en.md) ｜ [日本語](README_ja.md)
 
-# Jason Tools 文件工具箱 v1.17.78
+# Jason Tools 文件工具箱 v1.17.79
 
 > ### ⚠ 2026-09-13 之前用 git 安裝的，這一版升級前要先跑一行
 >
@@ -350,6 +350,7 @@ $f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://cdn.jsdelivr.n
 - **⚠ 非本機存取一律走反向代理 + HTTPS** — 只要不是「本機單人」使用（多人、內網其他電腦或對外），**一律放在 nginx（或 Caddy）反向代理 + HTTPS 後面，不要把 `:8765` 直接對網路開放**。應用程式預設只綁 `127.0.0.1:8765`（純 HTTP、沒有 TLS），直接對外等於以明文傳送帳號密碼與文件。正確做法見下方與 [OPS.md](OPS.md)。
 - **不上雲、資料留在自己手中** — 所有檔案處理發生在你的伺服器上
 - **上傳檔案檢查（選用，預設關閉）** — 設定 →「上傳檔案檢查」：病毒碼掃描（Linux / macOS 用 ClamAV，Ubuntu / Debian 可以 `sudo jtdt av install` 一行裝好；Windows 用內建的 Microsoft Defender），判定有惡意程式就拒收；掃毒服務連不上時放行並記錄、通知管理員。另有文件規則檢查（YARA-X，`sudo jtdt rules install` 另外安裝），找出 PDF 內嵌 JavaScript、Office 巨集等，命中只記錄不擋檔案
+- **處理程序隔離（Linux）** — Office 轉檔、PDF 壓縮與 PDF 解析在 bubblewrap 隔離環境裡執行：沒有網路、看不到資料目錄與其他暫存檔、系統目錄唯讀。安裝與 `jtdt update` 會自動設定（Ubuntu 23.10 起另外裝一份 AppArmor 設定檔），`jtdt sandbox status` 檢查；無法使用時照常執行、相依套件頁顯示原因
 - **資料加密：用全磁碟加密** — 上傳的檔案、工作區與資料庫，程式本身不加密（金鑰只能放在同一台，主機被入侵時擋不住）；要讓全部資料都符合加密要求，請把資料目錄放在全磁碟加密的磁碟上（Linux 用 LUKS、Windows 用 BitLocker、macOS 用 FileVault）。LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖可以在「認證設定」改成加密存放（預設不啟用）。詳見 [COMPLIANCE.md](COMPLIANCE.md) 的「靜態資料加密」
 - **資料目錄獨立** — 不會跟使用者個人檔案混在一起，Windows 不 roam
 - **預設不啟用認證**（單機模式） — 全新安裝跟以前一樣大家直接用；要多人或內網部署再啟用

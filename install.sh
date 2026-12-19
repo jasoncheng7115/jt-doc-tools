@@ -1237,6 +1237,22 @@ install_cli() {
     ok "jtdt 指令安裝在 $CLI_LINK"
 }
 
+# --------------------------------------------------------------------- 處理程序隔離
+
+# Linux：裝 bubblewrap，Ubuntu 23.10 起另外裝 AppArmor 設定檔（跟 `jtdt sandbox install`
+# 同一段程式）。解析上傳檔案的轉檔程式在隔離環境裡跑：沒有網路、看不到資料目錄。
+# 失敗只警告 —— 沒有隔離時工具照常可用。
+install_sandbox() {
+    [ "$PLATFORM" = "linux" ] || return 0
+    log "設定處理程序隔離（bubblewrap）..."
+    if (cd "$INSTALL_DIR" && "$INSTALL_DIR/.venv/bin/python" -m app.cli sandbox install); then
+        ok "處理程序隔離已可使用"
+    else
+        warn "處理程序隔離沒有啟用（不影響使用）；稍後可執行：sudo jtdt sandbox status"
+    fi
+    return 0
+}
+
 # --------------------------------------------------------------------- 健康檢查
 
 health_check() {
@@ -1296,6 +1312,7 @@ main() {
     cleanup_caches
     prepare_data
     install_service
+    install_sandbox
     health_check
 
     echo

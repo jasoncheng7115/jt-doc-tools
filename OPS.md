@@ -567,6 +567,17 @@ jtdt bind 0.0.0.0:8765
 - `jtdt av install` 與 `jtdt av status`：裝好、確認之後**不會自動打開掃描**，要到設定頁打開並按「測試」。
 - 稽核事件：`upload_blocked`（拒收）、`upload_unscanned`（未掃描）、`upload_rule_match`（文件規則命中），記使用者、位置、檔名與大小，不記內容。
 
+## 處理程序隔離（Linux，bubblewrap）
+
+解析使用者上傳檔案的外部程式在 bubblewrap 隔離環境裡執行：Office 轉檔（soffice）、PDF 壓縮（Ghostscript）、PDF 隱藏內容掃描的解析子行程。
+
+- 隔離環境裡**沒有網路**（本機也連不到）、**看不到資料目錄**與 `/tmp`、`/home`、`/root`、`/run` 裡的其他東西、系統目錄唯讀，只放回這一次的工作目錄（可寫）與來源檔（唯讀）；環境變數只留語系與路徑。
+- **安裝與升級自動設定**：`install.sh` 與 `jtdt update` 會裝 `bubblewrap` 套件；Ubuntu 23.10 起（`kernel.apparmor_restrict_unprivileged_userns=1`）一般帳號建不了隔離環境，會另外放一份 AppArmor 設定檔 `/etc/apparmor.d/jtdt-bwrap`（內容同 AppArmor 上游的 bwrap-userns-restrict：bwrap 可以建立隔離環境，它啟動的程式一律沒有任何 capability）。發行版自己已經有管 `/usr/bin/bwrap` 的設定檔時不另外放。
+- 手動：`sudo jtdt sandbox install`（安裝並用服務帳號實際測一次）、`jtdt sandbox status`、`sudo jtdt sandbox remove`（移除 AppArmor 設定檔，套件保留）。
+- **用不用是實際跑一次決定的**：服務每 10 分鐘最多檢查一次，不能用時照常執行（少一層防護），記錄警告，相依套件頁「處理程序隔離」列出原因。要整個關掉（排除問題用），在服務的環境變數加 `JTDT_SANDBOX=off`。
+- Windows 與 macOS 沒有這一層，維持拋棄式設定檔、關巨集、獨立行程與逾時終止。
+- Markdown 轉辦公文件只收內嵌圖片（`data:image/…`）：網址的圖片改成連結、相對路徑不讀伺服器上的檔案（不管有沒有隔離都一樣）。
+
 ## 靜態資料加密（全磁碟加密）
 
 上傳的檔案、工作區、歷史檔案與資料庫，程式本身**不加密**：加密金鑰只能放在同一台主機，主機被入侵時擋不住。

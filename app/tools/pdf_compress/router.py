@@ -335,6 +335,7 @@ def _run_ghostscript(src: Path, dst: Path, preset: str,
                      gs_path: str) -> None:
     """Run Ghostscript with a /screen /ebook /printer /prepress preset."""
     assert preset in ("screen", "ebook", "printer", "prepress")
+    src, dst = Path(src).resolve(), Path(dst).resolve()   # 隔離環境的工作目錄不同
     cmd = [
         gs_path,
         "-sDEVICE=pdfwrite",
@@ -344,7 +345,15 @@ def _run_ghostscript(src: Path, dst: Path, preset: str,
         f"-sOutputFile={dst}",
         str(src),
     ]
-    subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+    # Linux 能隔離就用 bubblewrap 包起來（見 `core.sandbox`）：Ghostscript 解析的
+    # 是使用者上傳的 PDF，只放回來源檔（唯讀）與輸出目錄（可寫）。
+    from ...core import sandbox
+    cmd = sandbox.wrap(cmd, writable=[dst.parent], readable=[src])
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+    except subprocess.CalledProcessError as e:
+        sandbox.note_stderr(e.stderr)
+        raise
 
 
 # ---------------------------------------------------------------- presets
