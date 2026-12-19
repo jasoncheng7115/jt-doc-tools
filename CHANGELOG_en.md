@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1010 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1011 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.82] - 2026-12-19
+
+### Fixed
+
+- The installer (`install.sh`) and `jtdt update` now refresh the package lists once before the first apt install. On hosts with stale lists (not updated for a while, or VMs built from an old template) the mirror no longer has the old files and the install fails; on a clean Ubuntu 24.04 install this left out the X11 libraries the Office engine needs, so Office conversion failed. If the refresh fails (for example on a closed network) the install carries on.
 
 ## [1.17.81] - 2026-12-19
 

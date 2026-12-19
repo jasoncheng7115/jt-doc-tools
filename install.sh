@@ -75,9 +75,19 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     TROUBLESHOOT_URL="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html" ;;
 esac
 die()   { printf "${C_RED}✗${C_RST}  %s\n" "$*" >&2; printf "${C_YEL}→${C_RST}  安裝與升級疑難排解：%s\n" "$TROUBLESHOOT_URL" >&2; exit 1; }
-# 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖，apt-get 會直接失敗 ——
-# 這支腳本裡所有的 apt-get 都等鎖（最多 10 分鐘；舊版 apt 不認得這個設定會忽略）
-apt-get() { command apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+# 這支腳本裡所有的 apt-get 都經過這裡：
+# ① 等 dpkg 的鎖（最多 10 分鐘）—— 剛開機的主機上 unattended-upgrades 常常正拿著鎖，apt-get 會直接失敗；
+#    舊版 apt 不認得這個設定會忽略。
+# ② 第一次 install 之前先更新一次套件清單 —— 清單過期時鏡像站已經沒有舊版的檔案，install 會 404
+#    （乾淨 Ubuntu 24.04 快照實裝時 X11 函式庫就這樣沒裝上、Office 轉檔失敗）。更新失敗照樣往下做。
+_APT_REFRESHED=0
+apt-get() {
+    if [ "${_APT_REFRESHED}" = 0 ] && [ "${1:-}" = install ]; then
+        _APT_REFRESHED=1
+        command apt-get -o DPkg::Lock::Timeout=600 update -q >/dev/null 2>&1 || true
+    fi
+    command apt-get -o DPkg::Lock::Timeout=600 "$@"
+}
 
 # --------------------------------------------------------------------- 平台
 

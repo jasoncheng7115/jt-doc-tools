@@ -2059,6 +2059,7 @@ def _ensure_tesseract() -> None:
             if shutil.which("apt-get"):
                 env = os.environ.copy()
                 env["DEBIAN_FRONTEND"] = "noninteractive"
+                _apt_refresh_once()
                 rc = subprocess.call(
                     ["apt-get", *APT_WAIT, "install", "-y",
                      "tesseract-ocr", "tesseract-ocr-chi-tra", "tesseract-ocr-eng"],
@@ -2140,6 +2141,7 @@ def _ensure_oxoffice_x11_libs() -> None:
         if shutil.which("apt-get"):
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
+            _apt_refresh_once()
             rc = subprocess.call(
                 ["apt-get", *APT_WAIT, "install", "-y"] + list(missing),
                 env=env,
@@ -2203,6 +2205,7 @@ def _ensure_office_impress() -> None:
         if shutil.which("apt-get"):
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
+            _apt_refresh_once()
             rc = subprocess.call(["apt-get", *APT_WAIT, "install", "-y",
                                   "libreoffice-impress"], env=env)
         elif shutil.which("dnf"):
@@ -2269,6 +2272,7 @@ def _ensure_zbar() -> None:
             print("Installing zbar (libzbar0) for einvoice-scan QR scanning ...")
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
+            _apt_refresh_once()
             rc = subprocess.call(["apt-get", *APT_WAIT, "install", "-y", "libzbar0"], env=env)
             if rc == 0:
                 print("  OK: zbar installed")
@@ -2326,6 +2330,7 @@ def _ensure_java_runtime() -> None:
         if shutil.which("apt-get"):
             env = os.environ.copy()
             env["DEBIAN_FRONTEND"] = "noninteractive"
+            _apt_refresh_once()
             rc = subprocess.call(
                 ["apt-get", *APT_WAIT, "install", "-y", "default-jre-headless"],
                 env=env,
@@ -3196,6 +3201,23 @@ CLAMAV_DB = Path("/var/lib/clamav")
 #: 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖，apt-get 會直接失敗
 #: （乾淨 Ubuntu 24.04 實裝時 `jtdt sandbox install` 就這樣失敗）—— 等鎖最多 10 分鐘。
 APT_WAIT = ["-o", "DPkg::Lock::Timeout=600"]
+_apt_refreshed = False
+
+
+def _apt_refresh_once() -> None:
+    """第一次用 apt 裝東西之前先更新套件清單（一次就好）。清單過期時鏡像站已經沒有
+    舊版的檔案，`apt-get install` 會 404（乾淨 Ubuntu 24.04 快照實裝時 X11 函式庫就這樣
+    沒裝上、Office 轉檔失敗）。更新失敗（例如封閉網路）照樣往下做。"""
+    global _apt_refreshed
+    if _apt_refreshed or not shutil.which("apt-get"):
+        return
+    _apt_refreshed = True
+    try:
+        subprocess.call(["apt-get", *APT_WAIT, "update", "-q"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, timeout=900)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _apt_system() -> bool:

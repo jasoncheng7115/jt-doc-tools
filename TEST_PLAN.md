@@ -6707,6 +6707,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.189 v1.17.82 — 第一次 apt install 前先更新套件清單（**每次發版必過**）
+
+- [ ] install.sh 的 `apt-get()` 包裝在第一次 `install` 前 `update` 一次、之後不再 update；`jtdt update` 補裝系統套件的每一個 `apt-get install` 前面都先叫 `_apt_refresh_once()`（只跑一次）（`tests/test_sandbox_cli.py`）
+- [ ] 乾淨 Ubuntu 24.04 快照（套件清單過期）一行安裝：X11 函式庫裝得上（`dpkg -l libxinerama1`）、服務實際轉檔成功
+
 ### 6.188 v1.17.81 — apt 等候套件管理鎖（**每次發版必過**）
 
 - [ ] `cli.py` 每一個 `apt-get` 呼叫都帶 `APT_WAIT`（`-o DPkg::Lock::Timeout=600`）；`install.sh` 在第一次用到 apt-get 之前定義 `apt-get()` 包一層；`install-office.sh` 的 `quiet apt-get` 都帶 `${APT_WAIT[@]}`（`tests/test_sandbox_cli.py::test_every_apt_call_waits_for_the_dpkg_lock`）
