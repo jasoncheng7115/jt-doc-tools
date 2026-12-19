@@ -142,9 +142,36 @@ def _keep_env() -> list[str]:
     return args
 
 
+def _is_within(p: Path, base: Path) -> bool:
+    try:
+        p.relative_to(base)
+        return True
+    except ValueError:
+        return False
+
+
+def _under_any(p: Path, dirs: Iterable[Path]) -> bool:
+    return any(_is_within(p, d) for d in dirs)
+
+
+def _keep_dirs(extra: Iterable[os.PathLike | str] = ()) -> list[Path]:
+    """被包的程式要跑得起來一定得看得到的目錄：安裝目錄、目前的 Python 環境、呼叫端另外指定的。"""
+    cand = [Path(__file__).resolve().parents[2], Path(sys.prefix), Path(sys.base_prefix), *map(Path, extra)]
+    out: list[Path] = []
+    for c in cand:
+        try:
+            r = c.resolve(strict=True)
+        except OSError:
+            continue
+        if r != Path("/") and r not in out:
+            out.append(r)
+    return out
+
+
 def build_args(writable: Iterable[os.PathLike | str] = (),
                readable: Iterable[os.PathLike | str] = (),
-               *, chdir: Optional[os.PathLike | str] = None) -> list[str]:
+               *, chdir: Optional[os.PathLike | str] = None,
+               keep: Iterable[os.PathLike | str] = ()) -> list[str]:
     """bwrap 的參數（不含 bwrap 本身與要執行的指令）。
 
     **順序有意義**：先整個根目錄唯讀、再蓋掉要藏的目錄、最後才把這一次
@@ -154,10 +181,20 @@ def build_args(writable: Iterable[os.PathLike | str] = (),
     w = [Path(p).resolve(strict=True) for p in writable]
     r = [Path(p).resolve(strict=True) for p in readable]
     hidden = _hidden_dirs()
+    data = _data_dirs()
     args = ["--die-with-parent", "--new-session", "--unshare-all",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
     for h in hidden:
         args += ["--tmpfs", str(h)]
+    # 程式本身（安裝目錄、Python 環境、要執行的程式所在目錄）在被蓋掉的目錄底下時
+    # 唯讀放回去 —— 例如裝在 /home 底下（CI 的工作目錄就是），不然被包的程式根本跑不起來
+    kept = [k for k in _keep_dirs(keep) if _under_any(k, hidden)]
+    for k in kept:
+        args += ["--ro-bind", str(k), str(k)]
+    # 放回去的目錄裡如果包著資料目錄（資料目錄放在安裝目錄底下的安裝），再蓋一次
+    for d in data:
+        if any(_is_within(d, k) for k in kept):
+            args += ["--tmpfs", str(d)]
     for f in _font_dirs(hidden):
         args += ["--ro-bind", str(f), str(f)]
     for p in r:
@@ -241,18 +278,22 @@ def note_stderr(stderr: bytes | str | None) -> None:
 
 def wrap(argv: list[str], *, writable: Iterable[os.PathLike | str] = (),
          readable: Iterable[os.PathLike | str] = (),
-         chdir: Optional[os.PathLike | str] = None) -> list[str]:
+         chdir: Optional[os.PathLike | str] = None,
+         keep: Iterable[os.PathLike | str] = ()) -> list[str]:
     """能隔離就回包好的指令，不能就原樣回傳。"""
     if not usable():
         return list(argv)
     exe = bwrap_path()
     if not exe:
         return list(argv)
-    readable = list(readable)
-    prog = _hidden_program_dir(argv[0] if argv else "")
-    if prog is not None:
-        readable.append(prog)
-    return [exe, *build_args(writable, readable, chdir=chdir), "--", *argv]
+    keep = list(keep)
+    prog = argv[0] if argv else ""
+    if prog and os.path.isabs(prog):
+        keep.append(Path(prog).parent)                 # 路徑本身（可能是捷徑）所在的目錄
+        real = _hidden_program_dir(prog)
+        if real is not None:
+            keep.append(real)                          # 實際檔案所在的目錄
+    return [exe, *build_args(writable, readable, chdir=chdir, keep=keep), "--", *argv]
 
 
 def _hidden_program_dir(prog: str) -> Optional[Path]:

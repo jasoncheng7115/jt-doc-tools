@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1011 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1012 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.83] - 2026-12-19
+
+### Fixed
+
+- Process isolation (Linux): when the program is installed under a directory the sandbox hides (for example in a home directory, or when the home directory is a parent of the install directory), the sandbox could not see the program itself and the PDF hidden-content scan failed with a server error. The install directory, the Python environment and the Office engine's install directory are now always mounted back read-only; a data directory inside the install directory stays hidden. Standard installs under `/opt` were not affected.
 
 ## [1.17.82] - 2026-12-19
 

@@ -326,8 +326,13 @@ def _build_soffice_cmd(soffice: str, args: list[str]) -> tuple[list, dict]:
     from . import sandbox
     if sandbox.usable():
         args, writable, readable = _sandbox_paths(args)
+        # soffice 在 <安裝目錄>/program/ 底下，整個安裝目錄都要看得到（裝在被蓋掉的目錄裡時才會用到）
+        try:
+            office_root = [Path(soffice).resolve().parent.parent]
+        except OSError:
+            office_root = []
         return sandbox.wrap([soffice] + args, writable=writable,
-                            readable=readable), kwargs
+                            readable=readable, keep=office_root), kwargs
     return [soffice] + args, kwargs
 
 

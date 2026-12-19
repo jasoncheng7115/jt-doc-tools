@@ -373,3 +373,30 @@ def test_program_inside_a_hidden_dir_still_runs(tmp_path):
     work = tmp_path / "work"; work.mkdir()
     p = _run(sandbox.wrap([str(prog)], writable=[work]))
     assert p.returncode == 0 and "ran-inside" in p.stdout, p.stderr
+
+
+@needs_bwrap
+def test_install_dir_under_a_hidden_dir_still_runs(monkeypatch, tmp_path):
+    """CI 的工作目錄在 /home 底下、HOME 又是它的上層（v1.17.82 CI 抓到）：蓋掉 HOME 等於把
+    安裝目錄與 Python 環境一起蓋掉，PDF 解析子行程直接跑不起來（隱藏內容掃描 500）。
+    安裝目錄要唯讀放回去；資料目錄放在安裝目錄底下的話仍然要蓋掉。"""
+    import shutil
+    import fitz
+    from app.config import settings
+    from app.core import pdf_isolate
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setenv("HOME", str(root.parent))          # 像 CI：HOME 是安裝目錄的上層
+    data = root / f".sandbox-test-data-{uuid.uuid4().hex}"
+    data.mkdir()
+    try:
+        (data / "secret.txt").write_text("TOP-SECRET", encoding="utf-8")
+        monkeypatch.setattr(settings, "data_dir", data)
+        pdf = tmp_path / "a.pdf"
+        d = fitz.open(); d.new_page().insert_text((72, 72), "hello"); d.save(pdf); d.close()
+        assert pdf_isolate.run_isolated("hidden_scan", {"src": str(pdf)}) is not None
+        p = _run(sandbox.wrap(["/bin/cat", str(data / "secret.txt")], writable=[tmp_path]))
+        assert "TOP-SECRET" not in p.stdout
+        p = _run(sandbox.wrap(["/bin/ls", str(root / "app")], writable=[tmp_path]))
+        assert "core" in p.stdout, p.stderr                 # 安裝目錄看得到
+    finally:
+        shutil.rmtree(data, ignore_errors=True)

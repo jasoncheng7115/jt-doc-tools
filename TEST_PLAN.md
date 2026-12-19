@@ -6707,6 +6707,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.190 v1.17.83 — 安裝目錄在被蓋掉的目錄底下時隔離照樣能用（**每次發版必過**）
+
+- [ ] 安裝目錄、目前的 Python 環境、要執行的程式所在目錄（含捷徑本身與實際檔案）、Office 引擎的安裝目錄在被蓋掉的目錄底下時唯讀放回去；資料目錄在放回去的目錄裡面時再蓋一次（`tests/test_sandbox.py::test_install_dir_under_a_hidden_dir_still_runs`，HOME 設成安裝目錄的上層＝CI 的情況）
+- [ ] 背景：CI 的工作目錄在 /home 底下、HOME 是它的上層，v1.17.82 的 CI 抓到隱藏內容掃描 500；開發機與正式機裝在 /opt 看不到。改了隔離參數要用 `HOME=<安裝目錄的上層>` 再跑一次隔離相關測試
+
 ### 6.189 v1.17.82 — 第一次 apt install 前先更新套件清單（**每次發版必過**）
 
 - [ ] install.sh 的 `apt-get()` 包裝在第一次 `install` 前 `update` 一次、之後不再 update；`jtdt update` 補裝系統套件的每一個 `apt-get install` 前面都先叫 `_apt_refresh_once()`（只跑一次）（`tests/test_sandbox_cli.py`）
