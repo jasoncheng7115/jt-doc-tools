@@ -1430,6 +1430,24 @@
         <h3>設定備份 / 匯入</h3>
         <p>全站 admin 設定（認證、角色權限、通知、併行度、保留策略、公司資料、同義詞…）可<b>打包成一份 zip 匯出</b>，換機或災後重建直接匯入。另可設<b>排程備份</b>（每日 / 每週）寫到指定目錄並自動輪替舊檔。</p>
       </div>
+
+      <div class="ent-card">
+        <div class="ent-num">J</div>
+        <h3>上傳檔案檢查</h3>
+        <p>使用者上傳的檔案在交給工具之前先檢查，<b>選用、預設關閉</b>。<b>病毒碼掃描</b>：Linux / macOS 用 ClamAV（Ubuntu / Debian 一行 <code>sudo jtdt av install</code>），Windows 用內建的 Microsoft Defender，判定有惡意程式就拒收；掃毒服務連不上時放行並記錄、通知管理員。<b>文件規則</b>（YARA-X，另外安裝）找出 PDF 內嵌 JavaScript、Office 巨集等，命中只記錄不擋檔案。</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">K</div>
+        <h3>處理程序隔離（Linux）</h3>
+        <p>Office 轉檔、PDF 壓縮與 PDF 解析在 <b>bubblewrap</b> 隔離環境裡執行：<b>沒有網路</b>、看不到資料目錄與其他人的暫存檔、系統目錄唯讀。解析器即使被惡意檔案打中，也拿不到別人的檔案與設定、連不到內網。安裝與升級時自動設定，<code>jtdt sandbox status</code> 檢查；無法使用時照常執行，相依套件頁顯示原因。</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">L</div>
+        <h3>靜態資料加密</h3>
+        <p>上傳的檔案、工作區與資料庫要符合加密要求，請把資料目錄放在<b>全磁碟加密</b>的磁碟上（Linux 用 LUKS、Windows 用 BitLocker、macOS 用 FileVault）。LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖可以在「認證設定」改成<b>加密存放</b>（預設不啟用）。詳見 <a href="compliance.html">資料保護與合規</a>。</p>
+      </div>
     </div>
   </div>
 </section>

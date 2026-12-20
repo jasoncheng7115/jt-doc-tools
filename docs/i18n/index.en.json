@@ -653,5 +653,11 @@
  "網頁 Office 伺服器": "web Office server",
  "也能離線安裝：在有網路的機器用一行安裝腳本加": " for the Office Editor can be installed offline too: on a machine with internet access, run the one-line installer with",
  "做離線包，帶進內網加": "to make a bundle, carry it into the internal network and install with",
- "安裝。": "."
+ "安裝。": ".",
+ "上傳檔案檢查": "Upload file checks",
+ "使用者上傳的檔案在交給工具之前先檢查，<b>選用、預設關閉</b>。<b>病毒碼掃描</b>：Linux / macOS 用 ClamAV（Ubuntu / Debian 一行 <code>sudo jtdt av install</code>），Windows 用內建的 Microsoft Defender，判定有惡意程式就拒收；掃毒服務連不上時放行並記錄、通知管理員。<b>文件規則</b>（YARA-X，另外安裝）找出 PDF 內嵌 JavaScript、Office 巨集等，命中只記錄不擋檔案。": "Uploaded files are checked before tools process them, <b>optional and off by default</b>. <b>Antivirus scanning</b>: ClamAV on Linux / macOS (one line on Ubuntu / Debian: <code>sudo jtdt av install</code>), the built-in Microsoft Defender on Windows; files found to contain malware are rejected, and if the scanner cannot be reached the file is let through, logged and reported to administrators. <b>Document rules</b> (YARA-X, installed separately) flag JavaScript in PDFs, Office macros and the like; a match is only logged, the file is not blocked.",
+ "處理程序隔離（Linux）": "Process isolation (Linux)",
+ "Office 轉檔、PDF 壓縮與 PDF 解析在 <b>bubblewrap</b> 隔離環境裡執行：<b>沒有網路</b>、看不到資料目錄與其他人的暫存檔、系統目錄唯讀。解析器即使被惡意檔案打中，也拿不到別人的檔案與設定、連不到內網。安裝與升級時自動設定，<code>jtdt sandbox status</code> 檢查；無法使用時照常執行，相依套件頁顯示原因。": "Office conversion, PDF compression and PDF parsing run in a <b>bubblewrap</b> sandbox: <b>no network</b>, the data directory and other people's temporary files are hidden, and system directories are read-only. Even if a malicious file compromises a parser, it cannot reach other people's files or settings, or the internal network. Set up automatically on install and upgrade; check with <code>jtdt sandbox status</code>. When it cannot be used, processing runs as before and the dependency page shows why.",
+ "靜態資料加密": "Encryption at rest",
+ "上傳的檔案、工作區與資料庫要符合加密要求，請把資料目錄放在<b>全磁碟加密</b>的磁碟上（Linux 用 LUKS、Windows 用 BitLocker、macOS 用 FileVault）。LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖可以在「認證設定」改成<b>加密存放</b>（預設不啟用）。詳見 <a href=\"compliance.html\">資料保護與合規</a>。": "For uploaded files, the workspace and the databases to meet encryption requirements, put the data directory on a disk with <b>full-disk encryption</b> (LUKS on Linux, BitLocker on Windows, FileVault on macOS). The LDAP / AD service account password and the remote OCR server token can be stored <b>encrypted</b> under Authentication settings (off by default). See <a href=\"compliance.html\">Data protection and compliance</a>."
 }

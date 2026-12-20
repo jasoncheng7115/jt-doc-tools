@@ -1391,6 +1391,24 @@
         <h3>Settings backup and import</h3>
         <p>Every administrative setting (authentication, role permissions, notifications, concurrency, retention, company details, synonyms …) can be <b>exported as one zip</b> and imported straight into a new machine or a rebuild. <b>Scheduled backups</b> (daily or weekly) can also write to a directory of your choice and rotate the old files.</p>
       </div>
+
+      <div class="ent-card">
+        <div class="ent-num">J</div>
+        <h3>Upload file checks</h3>
+        <p>Uploaded files are checked before tools process them, <b>optional and off by default</b>. <b>Antivirus scanning</b>: ClamAV on Linux / macOS (one line on Ubuntu / Debian: <code>sudo jtdt av install</code>), the built-in Microsoft Defender on Windows; files found to contain malware are rejected, and if the scanner cannot be reached the file is let through, logged and reported to administrators. <b>Document rules</b> (YARA-X, installed separately) flag JavaScript in PDFs, Office macros and the like; a match is only logged, the file is not blocked.</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">K</div>
+        <h3>Process isolation (Linux)</h3>
+        <p>Office conversion, PDF compression and PDF parsing run in a <b>bubblewrap</b> sandbox: <b>no network</b>, the data directory and other people's temporary files are hidden, and system directories are read-only. Even if a malicious file compromises a parser, it cannot reach other people's files or settings, or the internal network. Set up automatically on install and upgrade; check with <code>jtdt sandbox status</code>. When it cannot be used, processing runs as before and the dependency page shows why.</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">L</div>
+        <h3>Encryption at rest</h3>
+        <p>For uploaded files, the workspace and the databases to meet encryption requirements, put the data directory on a disk with <b>full-disk encryption</b> (LUKS on Linux, BitLocker on Windows, FileVault on macOS). The LDAP / AD service account password and the remote OCR server token can be stored <b>encrypted</b> under Authentication settings (off by default). See <a href="compliance-en.html">Data protection and compliance</a>.</p>
+      </div>
     </div>
   </div>
 </section>

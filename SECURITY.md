@@ -90,6 +90,7 @@ Ready-made settings: `sonar-project.properties`, `.semgrepignore`, `.snyk`, `[to
 - session token 在 DB 內存 sha256 hash，外洩也無法倒推原 token
 - `auth_settings.json`（含 LDAP service password）chmod `0o600`
 - TOTP secret 用 `pyotp.random_base32()` 產 32-char base32
+- LDAP / AD 服務帳號密碼與遠端 OCR 伺服器權杖可選擇加密存放（「認證設定 → 設定檔裡的密碼加密存放」，預設不啟用，v1.17.76）；上傳的檔案、工作區與資料庫程式本身不加密，要符合加密要求請把資料目錄放在全磁碟加密的磁碟上（LUKS / BitLocker / FileVault）
 
 ### A05:2025 Injection（含 XSS）—— SQL / 模板 / XSS 注入
 
@@ -108,6 +109,8 @@ Ready-made settings: `sonar-project.properties`, `.semgrepignore`, `.snyk`, `[to
 - **無任何 endpoint 接收 user 提供的 URL 並向外發 request**（SSRF 防護）
 - 唯一外部呼叫是 admin 自行設定的 LDAP server（預設關閉）+ LLM/Ollama（預設關閉）
 - regression test 掃 source code 確認無新進 SSRF 寫法
+- Markdown 轉辦公文件只收內嵌圖片：網址的圖片不交給轉檔程式下載、相對路徑不讀伺服器上的檔案（v1.17.79）
+- Linux 處理程序隔離（v1.17.79）：Office 轉檔、PDF 壓縮與 PDF 解析在 bubblewrap 隔離環境裡執行，沒有網路、看不到資料目錄與其他暫存檔、系統目錄唯讀；安裝與升級時自動設定（Ubuntu 23.10 起另放 AppArmor 設定檔），`jtdt sandbox status` 檢查
 
 ### A07:2025 Authentication Failures —— 認證薄弱
 
@@ -122,6 +125,7 @@ Ready-made settings: `sonar-project.properties`, `.semgrepignore`, `.snyk`, `[to
 
 - `install.ps1` 對 `WinSW.exe` 做 SHA256 pinning
 - 不執行 user 提供的 code（無 `eval` / `pickle` / `exec` on user data）
+- 上傳檔案檢查（選用、預設關閉，v1.17.77）：病毒碼掃描（ClamAV / Microsoft Defender）判定有惡意程式就拒收，掃不到時放行並記錄、通知管理員；文件規則（YARA-X）命中只記錄
 - 沒用任何未簽章的第三方 binary
 - SQL migration 全部前進不破壞（v6 / v7 都是 `ALTER TABLE ADD COLUMN ... DEFAULT`）
 - audit log 結構不可從 web UI 刪除
