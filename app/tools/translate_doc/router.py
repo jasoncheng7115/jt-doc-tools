@@ -1198,6 +1198,14 @@ def _build_pdf(pairs: list[dict], meta: dict) -> bytes:
                 pass
         font_alias = "helv"
 
+    def _cell(pg, rect, text, alias):
+        # 泰文（例如翻成泰文的譯文）要有字型排版與依詞換行 —— 走 thai_text（issue #63）
+        from ...core import thai_text
+        if thai_text.has_thai(text):
+            thai_text.pdf_text(pg, rect, text, fontsize=10)
+        else:
+            pg.insert_textbox(rect, text, fontname=alias, fontsize=10, color=(0, 0, 0))
+
     page = doc.new_page(width=595, height=842)
     _register(page)
     margin = 40
@@ -1251,14 +1259,10 @@ def _build_pdf(pairs: list[dict], meta: dict) -> bytes:
         if idx % 2 == 1:
             page.draw_rect(fitz.Rect(margin, y, page.rect.width - margin, y + row_h),
                            color=None, fill=(0.945, 0.957, 0.973))
-        page.insert_textbox(
-            fitz.Rect(margin + pad, y + pad, margin + col_w - pad, y + row_h - pad),
-            src, fontname=font_alias, fontsize=10, color=(0, 0, 0),
-        )
-        page.insert_textbox(
-            fitz.Rect(margin + col_w + pad, y + pad, page.rect.width - margin - pad, y + row_h - pad),
-            tgt, fontname=font_alias, fontsize=10, color=(0, 0, 0),
-        )
+        _cell(page, fitz.Rect(margin + pad, y + pad, margin + col_w - pad, y + row_h - pad),
+              src, font_alias)
+        _cell(page, fitz.Rect(margin + col_w + pad, y + pad, page.rect.width - margin - pad, y + row_h - pad),
+              tgt, font_alias)
         # 邊框 + 中欄分隔
         page.draw_rect(fitz.Rect(margin, y, page.rect.width - margin, y + row_h),
                        color=(0.80, 0.84, 0.88), width=0.4, fill=None)

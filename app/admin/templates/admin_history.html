@@ -53,7 +53,7 @@
           <script nonce="{{ request.state.csp_nonce }}">document.currentScript.parentElement.textContent = jtTime.dt({{ (e.saved_at*1000)|int }}, {seconds: true});</script>
         </td>
         <td>{{ e.filename }}</td>
-        <td>{{ e.username or '(匿名)' }}</td>
+        <td>{{ e.username or tr('(匿名)') }}</td>
         <td class="muted" data-s="s8b685211">
           {% if e.template_name %}範本：{{ e.template_name }}{% endif %}
           {% if e.extra %}<details><summary>extra</summary><pre>{{ e.extra|tojson }}</pre></details>{% endif %}

@@ -5,11 +5,39 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1012 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1013 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.84] - 2026-12-20
+
+### Added
+
+- **Thai interface (ไทย)** (issue #63): the language menu now has "ไทย" and all 9,300 interface strings are translated. Thai versions of the documentation and website come in the next release.
+  - **Bundled Thai fonts for PDF output**: Noto Sans Thai / Noto Serif Thai (OFL). Watermarks, text and date stamps, generated seam-stamp seals, form filling, the PDF editor, page numbers, the bookmark contents page, the sentence-translation report, redaction replacement text, N-up page labels and the MFP diagnostic report all render Thai with a Thai font and correctly positioned tone marks and vowels; Chinese, Thai and Latin text on the same line each use a suitable font.
+  - **Thai wraps by word**: Thai has no spaces between words, so watermark wrapping, form fields and the translation report now break lines with PyThaiNLP (new dependency; without it wrapping falls back to character clusters and never splits tone marks).
+  - **Office conversion**: the Thai fonts are placed in the throw-away profile of every conversion, so servers without Thai fonts no longer fall back to other fonts or boxes (previously FreeSans / Unifont).
+  - **Redaction for Thai documents**: document language "ไทย" (the default in the Thai interface) finds Thai national ID numbers and corporate tax IDs (13 digits, checksum verified), phone numbers (mobile, landline, +66) and names (by honorific, off by default). Taiwan-specific patterns are not applied to Thai documents.
+  - Generated round / square seals with Thai text are laid out horizontally with word wrapping (as Thai company seals are); Chinese keeps the traditional vertical layout.
+
+### Changed
+
+- **The interface language now follows the browser language by default**: for anyone who has not picked a language in the menu, a Chinese browser (including Simplified Chinese) gets Traditional Chinese, Japanese gets Japanese, Thai gets Thai, and every other language gets English; the first available language in the browser's preference order wins. **A language picked in the menu is remembered** and no longer follows the browser. Previously everyone got Traditional Chinese until they chose. Programs that send no language (API, command-line tools) still get Traditional Chinese.
+  - A Taiwan user whose browser is set to English now sees the English interface on the first visit, without the Taiwan-only tools (company ID lookup and others) in the sidebar; choosing Traditional Chinese in the language menu once is remembered.
+
+### Fixed
+
+- OCR: the Thai text layer was not written (the built-in font has no Thai glyphs, so the output PDF could not be searched in Thai) and tone marks were split onto separate lines; it now uses a Thai font and spaces text by character cluster, so copying and searching work.
+- Sentence translation: with Thai as the target language, the translation column of the report PDF was missing glyphs.
+- Home page "format terms" bar: on phone widths the tags overlapped the "Show details" button.
+- The browser tab title of 18 pages (home, my workspace, my jobs, two-step verification, company ID lookup, form filling and others) was in Chinese in the English / Japanese interface.
+- The dependency page's install notes, "(anonymous)" in the audit and upload logs, and the upload-check status details were shown in Chinese in the English / Japanese interface.
+
+### Known limitations
+
+- When copying Thai text from a PDF where it was written with layout shaping (form filling, page numbers, PDF editor and so on), some tone marks come out as other characters; on screen and in print they are correct. OCR text layers and Office conversions are not affected.
 
 ## [1.17.83] - 2026-12-19
 

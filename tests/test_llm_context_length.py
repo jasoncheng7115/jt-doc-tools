@@ -210,7 +210,7 @@ def test_settings_page_warns_and_creates_a_bigger_version():
         srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
                                 "--port", str(port), "--log-level", "warning"], cwd=str(root), env=env,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        br = subprocess.Popen([_browser(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
                                _profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "about:blank"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         t = None

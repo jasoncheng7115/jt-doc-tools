@@ -812,6 +812,64 @@ def _mask_postcode(v: str) -> str:
     return t[:2] + "*" * max(1, len(t) - 2)
 
 
+
+# --- 泰文文件（issue #63，v1.17.84）-------------------------------------
+# 同日文：一律標 `locales=("th",)`，台灣 / 英美的式子套在泰文文件上是抓錯不是抓不到。
+# 身分證與法人稅號都是 13 碼、同一套檢查碼 —— 一律驗，不然任何 13 碼數字都會中。
+
+#: 13 碼，常見寫法 X-XXXX-XXXXX-XX-X（也有空白或連在一起）
+RE_TH_ID13 = re.compile(
+    rf"(?<!{_NOT_ADJ})(\d)(?:{_SEP}|{_DASH})?(\d{{4}})(?:{_SEP}|{_DASH})?(\d{{5}})"
+    rf"(?:{_SEP}|{_DASH})?(\d{{2}})(?:{_SEP}|{_DASH})?(\d)(?!{_NOT_ADJ})")
+#: 電話：手機 06 / 08 / 09 開頭 10 碼；市話 02（曼谷）或 03x–07x 共 9 碼；
+#: +66 開頭的國際寫法（去掉前面的 0）。沒有分隔的純數字只收手機（10 碼、開頭明確）。
+RE_TH_PHONE = re.compile(
+    rf"(?<!{_NOT_ADJ})(?:"
+    rf"\+66{_SEP}?(?:[689]\d|2|[3-7]\d)(?:{_SEP}|{_DASH})?\d{{3}}(?:{_SEP}|{_DASH})?\d{{3,4}}"
+    rf"|0[689]\d(?:{_SEP}|{_DASH})\d{{3}}(?:{_SEP}|{_DASH})\d{{4}}"
+    rf"|0[689]\d{{8}}"
+    rf"|0(?:2|[3-7]\d)(?:{_SEP}|{_DASH})\d{{3}}(?:{_SEP}|{_DASH})\d{{3,4}}"
+    rf")(?!{_NOT_ADJ})")
+#: 姓名：靠稱謂定位（นาย 先生 / นาง 太太 / นางสาว 小姐 / 縮寫），只遮後面的名與姓
+RE_TH_NAME = re.compile(
+    r"(?:นางสาว|นาง|นาย|น\.ส\.|ด\.ช\.|ด\.ญ\.)[^\S\n]?"
+    r"([\u0E01-\u0E4E]+(?:[^\S\n][\u0E01-\u0E4E]+)?)")
+
+
+def _th_id_digits(v: str) -> str:
+    return re.sub(r"\D", "", v or "")
+
+
+def _th_id_checksum_ok(d: str) -> bool:
+    if len(d) != 13:
+        return False
+    total = sum(int(d[i]) * (13 - i) for i in range(12))
+    return (11 - total % 11) % 10 == int(d[12])
+
+
+def _th_person_id_valid(v: str) -> bool:
+    d = _th_id_digits(v)
+    return d[:1] in "12345678" and _th_id_checksum_ok(d)
+
+
+def _th_tax_id_valid(v: str) -> bool:
+    d = _th_id_digits(v)
+    return d[:1] == "0" and _th_id_checksum_ok(d)
+
+
+def _mask_th_name(v: str) -> str:
+    """泰文姓名：每個字（名、姓）只留第一個字元群，其餘每個字元群換成 `*`。
+    逐字元換的話上下標母音與聲調會單獨留下來（「ส*ั*ย」這種）。"""
+    from ...core.thai_text import _clusters
+    out = []
+    for word in re.split(r"([^\S\n])", v or ""):
+        if not word or word.isspace():
+            out.append(word)
+            continue
+        cl = _clusters(word)
+        out.append(cl[0] + "*" * (len(cl) - 1) if len(cl) > 1 else "*")
+    return "".join(out)
+
 CATALOG: list[Pattern] = [
     # 個人身分
     Pattern("tw_id",     "身分證字號",    RE_TW_ID,     _tw_id_valid,  _mask_id,    True,  group="個人身分", icon="id-card", locales=("zh-Hant",)),
@@ -893,6 +951,15 @@ CATALOG: list[Pattern] = [
     Pattern("jp_health_insurance", "健保證號（日本）", RE_JP_HEALTH_INSURANCE,
             _always, _mask_passport, True, value_group=1, group="個人身分",
             icon="heart", locales=("ja",)),
+    # --- 泰文文件 ---------------------------------------------------
+    Pattern("th_national_id", "身分證號碼（泰國）", RE_TH_ID13, _th_person_id_valid,
+            _mask_id, True, group="個人身分", icon="id-card", locales=("th",)),
+    Pattern("th_tax_id", "法人稅號（泰國）", RE_TH_ID13, _th_tax_id_valid,
+            _mask_twbiz, True, group="企業資料", icon="hash", locales=("th",)),
+    Pattern("th_phone", "電話（泰國）", RE_TH_PHONE, _always, _mask_phone,
+            True, group="聯絡方式", icon="phone", locales=("th",)),
+    Pattern("th_name", "姓名（泰國）", RE_TH_NAME, _always, _mask_th_name,
+            False, value_group=1, group="其他", icon="user", locales=("th",)),
     Pattern("ip",        "IP 位址",       RE_IP,        _always,       _mask_ip,    False, group="IT 資料", icon="globe"),
     Pattern("plate",     "車牌",          RE_PLATE,     _always,       _mask_plate, False, group="其他", icon="car", locales=("zh-Hant",)),
     Pattern("vin",       "車輛 VIN 碼",   RE_VIN,       _always,
@@ -978,6 +1045,7 @@ DOC_LANGS: tuple[tuple[str, str], ...] = (
     ("zh-Hant", "中文（台灣）"),
     ("en", "English"),
     ("ja", "日本語"),
+    ("th", "ไทย"),
 )
 
 
@@ -1010,4 +1078,6 @@ def default_doc_lang(request) -> str:
         return "zh-Hant"
     if ui.startswith("ja"):
         return "ja"
+    if ui.startswith("th"):
+        return "th"
     return "en"

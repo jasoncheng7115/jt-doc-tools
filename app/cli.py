@@ -1357,7 +1357,7 @@ def svc_update() -> int:
     if venv_py.exists():
         print("Verifying critical deps (fastapi / fitz / ldap3 / PIL / pdfplumber / docx / odf / pyzipper / pdf2docx / rapidfuzz / defusedxml / pypinyin / pysmb) ...")
         rc = subprocess.call([str(venv_py), "-c",
-            "import fastapi, fitz, ldap3, PIL, pillow_heif, pdfplumber, docx, odf, openpyxl, pyzipper, httpx, psutil, pyotp, qrcode, pdf2docx, rapidfuzz, fontTools, numpy, cv2, lxml, pymupdf4llm, markdown_it, pygments, jwt, onelogin.saml2.auth, xmlsec, truststore, dns.resolver, defusedxml.ElementTree, pypinyin, smb.SMBConnection"])
+            "import fastapi, fitz, ldap3, PIL, pillow_heif, pdfplumber, docx, odf, openpyxl, pyzipper, httpx, psutil, pyotp, qrcode, pdf2docx, rapidfuzz, fontTools, numpy, cv2, lxml, pymupdf4llm, markdown_it, pygments, jwt, onelogin.saml2.auth, xmlsec, truststore, dns.resolver, defusedxml.ElementTree, pypinyin, pythainlp, smb.SMBConnection"])
         if rc != 0:
             print("Dep import failed — the upgrade is incomplete.", file=sys.stderr)
             print("  " + _rollback_code(root, git_exe, git_env, pre_sha, uv, uv_env),

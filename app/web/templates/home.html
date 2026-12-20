@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}工具首頁 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('工具首頁') }} · {{ app_name }}{% endblock %}
 {% block content %}
 {# 有新版：只給管理員（單機模式＝開網頁的人）；「這一版不再提醒」記在這位管理員自己的偏好，出下一版才會再出現 #}
 {% set _upd = update_notice(request) %}

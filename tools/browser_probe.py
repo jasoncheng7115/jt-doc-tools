@@ -95,7 +95,7 @@ def browser_runs(path: str | None = None, timeout: float = 45.0) -> bool:
         return False
     if b not in _RUNS:
         try:
-            r = subprocess.run([b, "--headless", "--disable-gpu", "--no-sandbox",
+            r = subprocess.run([b, "--headless", "--accept-lang=zh-TW", "--disable-gpu", "--no-sandbox",
                                 profile_arg(), "--dump-dom", "about:blank"],
                                capture_output=True, text=True, timeout=timeout)
             _RUNS[b] = r.returncode == 0 and "<html" in (r.stdout or "").lower()

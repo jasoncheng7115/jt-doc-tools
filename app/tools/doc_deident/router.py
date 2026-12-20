@@ -608,10 +608,12 @@ def _fit_font_size(text: str, size: float, box_width: float,
     """字太長就縮到塞得進原本的框。塞不下也不會小於 `minimum`。"""
     if box_width <= 0 or not text:
         return size
+    from ...core import thai_text
     has_cjk = any("一" <= c <= "\u9fff" for c in text)
     fontname = "china-t" if has_cjk else "helv"
     try:
-        width = fitz.get_text_length(text, fontname=fontname, fontsize=size)
+        width = (thai_text.text_width(text, size) if thai_text.has_thai(text)
+                 else fitz.get_text_length(text, fontname=fontname, fontsize=size))
     except Exception:
         return size
     if width <= box_width or width <= 0:
@@ -734,8 +736,16 @@ async def process(request: Request):
                         bx0, by0, bx1, by1 = bb
                         base_y = by1 - font_size * 0.18
                         has_cjk = any("一" <= c <= "鿿" for c in masked)
+                        from ...core import thai_text
+                        # 泰文（遮罩後的泰文名字等）要有泰文字形與字型排版（issue #63）
+                        if thai_text.has_thai(masked):
+                            try:
+                                thai_text.pdf_line(page, bx0, base_y, masked,
+                                                   fontsize=font_size, color=(r, g, b))
+                            except Exception:
+                                pass
                         # Use built-in CJK font for CJK content, Helvetica for ASCII.
-                        if has_cjk:
+                        elif has_cjk:
                             try:
                                 page.insert_text(
                                     fitz.Point(bx0, base_y), masked,
@@ -957,10 +967,15 @@ async def api_doc_deident(
                         base_y = by1 - font_size * 0.18
                         has_cjk = any("一" <= c <= "鿿" for c in masked)
                         font = "china-t" if has_cjk else "helv"
+                        from ...core import thai_text
                         try:
-                            page.insert_text(fitz.Point(bx0, base_y), masked,
-                                             fontname=font, fontsize=font_size,
-                                             color=(0, 0, 0))
+                            if thai_text.has_thai(masked):      # issue #63
+                                thai_text.pdf_line(page, bx0, base_y, masked,
+                                                   fontsize=font_size, color=(0, 0, 0))
+                            else:
+                                page.insert_text(fitz.Point(bx0, base_y), masked,
+                                                 fontname=font, fontsize=font_size,
+                                                 color=(0, 0, 0))
                         except Exception:
                             pass
             doc.save(str(out_path), garbage=3, deflate=True)

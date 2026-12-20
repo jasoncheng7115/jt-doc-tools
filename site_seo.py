@@ -8,7 +8,7 @@
 所以同一頁每一種語言的 `<head>` 都列出全部語言的網址。區塊用註解包起來，
 重跑會整段換掉（有些頁的 `<head>` 是從別頁複製來的，不換掉會帶著別頁的網址）。
 
-語言清單只認 `app.core.ui_locale.SUPPORTED`。
+語言清單只認 `app.core.ui_locale.DOC_LOCALES`。
 """
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ def _langs() -> tuple[str, list[str]]:
     for p in (here, here.parent):                      # 公開樹：app/ 在同一層；開發樹：在上一層
         if (p / "app" / "core" / "ui_locale.py").exists() and str(p) not in sys.path:
             sys.path.insert(0, str(p))
-    from app.core.ui_locale import DEFAULT_LOCALE, SUPPORTED
-    return DEFAULT_LOCALE, list(SUPPORTED)
+    from app.core.ui_locale import DEFAULT_LOCALE, DOC_LOCALES
+    return DEFAULT_LOCALE, list(DOC_LOCALES)
 
 
 def url(page: str, lang: str) -> str:

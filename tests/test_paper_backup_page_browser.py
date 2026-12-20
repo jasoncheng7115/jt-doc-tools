@@ -42,7 +42,7 @@ def site():
                             "--port", str(port), "--log-level", "warning"],
                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # pbinsecure.test 指到本機：用來開一個「不是 HTTPS、也不是 localhost」的連線（P08）
-    br = subprocess.Popen([br_path, "--headless=new", "--no-sandbox", "--disable-gpu", _profile_arg(),
+    br = subprocess.Popen([br_path, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", _profile_arg(),
                            "--host-resolver-rules=MAP pbinsecure.test 127.0.0.1",
                            f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "about:blank"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

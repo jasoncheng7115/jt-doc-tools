@@ -298,6 +298,22 @@ class TocPageSpec:
     link: bool = True             # 目錄項可以點
 
 
+def _put(page, xy, text: str, *, fontname: str, fontsize: float) -> None:
+    """寫一行字；有泰文就走 `thai_text`（字型排版，聲調位置才對，issue #63）。"""
+    from ...core import thai_text
+    if thai_text.has_thai(text):
+        thai_text.pdf_line(page, xy[0], xy[1], text, fontsize=fontsize)
+    else:
+        page.insert_text(xy, text, fontname=fontname, fontsize=fontsize)
+
+
+def _width(text: str, fontname: str, fontbuf, fontsize: float) -> float:
+    from ...core import thai_text
+    if thai_text.has_thai(text):
+        return thai_text.text_width(text, fontsize)
+    return _text_width(text, fontname, fontbuf, fontsize)
+
+
 def build_toc_page(doc: fitz.Document, items: list[BookmarkItem],
                    spec: Optional[TocPageSpec] = None,
                    at_page: int = 1) -> int:
@@ -334,8 +350,8 @@ def build_toc_page(doc: fitz.Document, items: list[BookmarkItem],
             page.insert_font(fontname=fontname, fontbuffer=fontbuf)
         y = margin + spec.title_size
         if pi == 0:
-            page.insert_text((margin, y), spec.title, fontname=fontname,
-                             fontsize=spec.title_size)
+            _put(page, (margin, y), spec.title, fontname=fontname,
+                 fontsize=spec.title_size)
         y += spec.title_size * 1.2
         for it in listed[pi * per_page:(pi + 1) * per_page]:
             y += line_h
@@ -344,13 +360,13 @@ def build_toc_page(doc: fitz.Document, items: list[BookmarkItem],
             # 封面仍然是第 1 頁；一律加上去的話目錄會指到自己身上。
             shown = it.page + (n_pages if it.page >= at_page else 0)
             page_label = str(shown)
-            page.insert_text((indent, y), it.title, fontname=fontname,
-                             fontsize=spec.font_size)
+            _put(page, (indent, y), it.title, fontname=fontname,
+                 fontsize=spec.font_size)
             pw = _text_width(page_label, fontname, fontbuf, spec.font_size)
             page.insert_text((ref.width - margin - pw, y), page_label,
                              fontname=fontname, fontsize=spec.font_size)
             if spec.dot_leader:
-                tw = _text_width(it.title, fontname, fontbuf, spec.font_size)
+                tw = _width(it.title, fontname, fontbuf, spec.font_size)
                 x0 = indent + tw + 4
                 x1 = ref.width - margin - pw - 4
                 if x1 > x0:

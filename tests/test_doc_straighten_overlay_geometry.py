@@ -88,7 +88,7 @@ def live():
     shot.mkdir(parents=True, exist_ok=True)
     photo = _sample_photo(shot)
     br = subprocess.Popen(
-        [_browser(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        [_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
          "--window-size=1500,2200", _profile_arg(), f"--remote-debugging-port={cdp}",
          "--remote-allow-origins=*", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

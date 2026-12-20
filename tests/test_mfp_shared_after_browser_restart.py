@@ -56,7 +56,7 @@ uvicorn.run("app.main:app", host="127.0.0.1", port={port}, log_level="warning")
 
 
 def _start_browser(profile, cdp):
-    return subprocess.Popen([_browser(), "--headless=new", "--no-sandbox", "--disable-gpu",
+    return subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
                              f"--user-data-dir={profile}", f"--remote-debugging-port={cdp}",
                              "--remote-allow-origins=*", "about:blank"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

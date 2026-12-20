@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -21,6 +22,27 @@ def _audit(request: Request, event: str, details: dict) -> None:
                        ip=client_ip.real_client_ip(request), target="upload_scan", details=details)
 
 
+_PAREN_VAR = re.compile(r"^(.*?)（([A-Za-z0-9_.:\-]+)）(.*)$", re.S)
+
+
+def _tr(text: str, request: Request) -> str:
+    """掃毒服務的狀態說明（伺服器組的中文）翻成介面語言；括號裡的例外名稱當變數。"""
+    if not text:
+        return text
+    from ..core import i18n, ui_locale
+    loc = ui_locale.resolve(request)
+    out = i18n.translate_message(text, loc)
+    if out != text:
+        return out
+    m = _PAREN_VAR.match(text)
+    if m:
+        key = f"{m.group(1)}（{{0}}）{m.group(3)}"
+        got = i18n.translate(key, loc)
+        if got != key:
+            return got.replace("{0}", m.group(2))
+    return text
+
+
 def register(router, templates) -> None:
     @router.get("/upload-scan", response_class=HTMLResponse)
     async def upload_scan_page(request: Request):
@@ -29,8 +51,11 @@ def register(router, templates) -> None:
             "is_windows": upload_scan.is_windows()})
 
     @router.get("/upload-scan/api/status")
-    async def upload_scan_status():
-        return JSONResponse(await asyncio.to_thread(upload_scan.status), headers=_NO_STORE)
+    async def upload_scan_status(request: Request):
+        st = await asyncio.to_thread(upload_scan.status)
+        if isinstance(st.get("av"), dict):
+            st["av"]["detail"] = _tr(st["av"].get("detail") or "", request)
+        return JSONResponse(st, headers=_NO_STORE)
 
     @router.put("/upload-scan/api/settings")
     async def upload_scan_save(request: Request):
@@ -54,5 +79,8 @@ def register(router, templates) -> None:
         return JSONResponse({"ok": True, "settings": saved}, headers=_NO_STORE)
 
     @router.post("/upload-scan/api/test")
-    async def upload_scan_test():
-        return JSONResponse(await asyncio.to_thread(upload_scan.self_test), headers=_NO_STORE)
+    async def upload_scan_test(request: Request):
+        r = await asyncio.to_thread(upload_scan.self_test)
+        if isinstance(r.get("av"), dict) and r["av"].get("unscanned"):
+            r["av"]["unscanned"] = _tr(r["av"]["unscanned"], request)
+        return JSONResponse(r, headers=_NO_STORE)

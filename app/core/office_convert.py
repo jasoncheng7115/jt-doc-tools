@@ -475,6 +475,19 @@ def _harden_profile(profile_path: Path, *, paper_default: bool = False) -> None:
             target.write_text(xcu, encoding="utf-8")
     except OSError as e:
         logger.warning("無法寫入 soffice 安全設定（巨集停用）：%s", e)
+    # 內建泰文字型放進這份設定檔的 `user/fonts`（LibreOffice / OxOffice 會載入這個目錄）——
+    # 伺服器上常常沒裝泰文字型，泰文文件轉檔會退到 FreeSans / Unifont（issue #63）。
+    # 放在設定檔裡而不是系統字型目錄：不動系統，隔離環境裡也看得到（設定檔目錄是可寫的工作目錄）。
+    try:
+        from . import thai_text
+        fonts = profile_path / "user" / "fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for f in thai_text.FONT_DIR.glob("*.ttf"):
+            dst = fonts / f.name
+            if not dst.exists():
+                shutil.copyfile(f, dst)
+    except OSError as e:
+        logger.warning("無法放入泰文字型：%s", e)
 
 
 async def convert_to_pdf_async(*args, **kwargs) -> None:

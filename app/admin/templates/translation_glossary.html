@@ -234,7 +234,7 @@ importFile.addEventListener('change', async () => {
     }));
   // 同一個語言對裡原文重複 → 用匯入的那一筆蓋掉（否則儲存時會被擋下來，
   // 而使用者根本不知道是哪一條重複）
-  const keyOf = (t) => [t.src_lang, t.tgt_lang, t.source.toLowerCase()].join(' ');
+  const keyOf = (t) => [t.src_lang, t.tgt_lang, t.source.toLowerCase()].join('\u0000');
   const map = new Map(terms.map(t => [keyOf(t), t]));
   let replaced = 0;
   added.forEach(t => { if (map.has(keyOf(t))) replaced++; map.set(keyOf(t), t); });

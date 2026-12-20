@@ -645,7 +645,7 @@ wheels = [
 
 [[package]]
 name = "jt-doc-tools"
-version = "1.17.83"
+version = "1.17.84"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
@@ -681,6 +681,7 @@ dependencies = [
     { name = "pypinyin" },
     { name = "pysmb" },
     { name = "pytesseract" },
+    { name = "pythainlp" },
     { name = "python-docx" },
     { name = "python-multipart" },
     { name = "python3-saml" },
@@ -743,6 +744,7 @@ requires-dist = [
     { name = "pypinyin", specifier = ">=0.50,<1" },
     { name = "pysmb", specifier = ">=1.2.15,<2" },
     { name = "pytesseract", specifier = ">=0.3.10,<0.4" },
+    { name = "pythainlp", specifier = ">=5.4,<6" },
     { name = "python-docx", specifier = ">=1.0.0" },
     { name = "python-multipart", specifier = ">=0.0.32,<0.1" },
     { name = "python3-saml", specifier = ">=1.16,<2" },
@@ -1878,6 +1880,18 @@ wheels = [
 ]
 
 [[package]]
+name = "pythainlp"
+version = "5.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e9/2e/522718833e542af4cd10d2b1e6be5c46e366d547b7640c29168d66c9b1ec/pythainlp-5.4.1.tar.gz", hash = "sha256:35a05b5e4f3b266a4ad79c22b742ce50bc9d2bee608bd3c2d3e1ef3054f9229b", size = 21481173, upload-time = "2026-12-07T13:17:37.921Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f7/d1/241aa8e12c7303899cd50e14c1d4e543e5bde84e4c8b883617f04d931963/pythainlp-5.4.1-py3-none-any.whl", hash = "sha256:dc3b1cbc1abb954f67cc3404806f4724fc6670211cb33374dcd69ec2f0f81f45", size = 21961255, upload-time = "2026-12-07T13:17:35.237Z" },
+]
+
+[[package]]
 name = "python-bidi"
 version = "0.6.9"
 source = { registry = "https://pypi.org/simple" }
@@ -2623,6 +2637,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/55/e3/70399cb7dd41c10ac53367ae42139cf4b1ca5f36bb3dc6c9d33acdb43655/typing_inspection-0.4.2.tar.gz", hash = "sha256:ba561c48a67c5958007083d386c3295464928b01faa735ab8547c5692e87f464", size = 75949, upload-time = "2025-10-01T02:14:41.687Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/dc/9b/47798a6c91d8bdb567fe2698fe81e0c6b7cb7ef4d13da4114b41d239f65d/typing_inspection-0.4.2-py3-none-any.whl", hash = "sha256:4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7", size = 14611, upload-time = "2025-10-01T02:14:40.154Z" },
+]
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
 ]
 
 [[package]]

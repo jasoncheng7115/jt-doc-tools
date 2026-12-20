@@ -297,7 +297,7 @@ def _launch_chromium(cdp_port: int, profile: Path):
     for exe in ("chromium-browser", "chromium", "google-chrome"):
         try:
             subprocess.Popen(
-                [exe, "--headless=new", f"--remote-debugging-port={cdp_port}",
+                [exe, "--headless=new", "--accept-lang=zh-TW", f"--remote-debugging-port={cdp_port}",
                  f"--user-data-dir={profile}", "--window-size=1440,980",
                  "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "about:blank"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

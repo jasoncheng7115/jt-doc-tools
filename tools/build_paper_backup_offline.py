@@ -51,7 +51,7 @@ def build_all(version: str) -> dict[str, bytes]:
     from app.main import templates
     from app.tools.paper_backup import offline
     out = {}
-    for lang in ui_locale.SUPPORTED:
+    for lang in ui_locale.DOC_LOCALES:
         req = SimpleNamespace(cookies={ui_locale.COOKIE_NAME: lang})
         out[file_name(lang)] = offline.build(templates, req, version, lang)
     return out

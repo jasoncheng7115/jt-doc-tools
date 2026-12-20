@@ -64,7 +64,7 @@ def page():
          "--port", str(port), "--log-level", "warning"],
         cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     br = subprocess.Popen(
-        [_browser(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        [_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
          _profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*",
          "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None

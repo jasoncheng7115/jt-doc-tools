@@ -289,8 +289,12 @@ def impose(upload_id: str, opts: NupOptions, *, preview_only: bool = False) -> P
                 if tp.y > paper_h - 2:
                     tp = fitz.Point(target.x0 + 2, target.y1 - 2)
                 try:
-                    page.insert_text(tp, txt, fontname="helv", fontsize=fs,
-                                     color=(0.4, 0.4, 0.4))
+                    from ...core import thai_text
+                    if thai_text.has_thai(txt):          # 自訂格式含泰文（issue #63）
+                        thai_text.pdf_line(page, tp.x, tp.y, txt, fontsize=fs, color=(0.4, 0.4, 0.4))
+                    else:
+                        page.insert_text(tp, txt, fontname="helv", fontsize=fs,
+                                         color=(0.4, 0.4, 0.4))
                 except Exception:
                     pass
         if opts.show_crop_marks:

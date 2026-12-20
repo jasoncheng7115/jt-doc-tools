@@ -135,15 +135,20 @@ def generate(text: str, *, shape: str = "circle", color: str = "#c81414",
     txt = (text or "騎縫章").strip()[:_MAX_CHARS] or "騎縫章"
     if shape == "rect":
         return _gen_rect(txt, _hex(color), style, border_px, double_ring)
+    from ...core import thai_text
+    if thai_text.has_thai(txt):
+        # 泰文章面是橫排（不是逐字直排；逐字拆會把聲調跟子音拆開）—— issue #63
+        return _gen_boxed_thai(txt, _hex(color), style, border_px, double_ring, shape)
     return _gen_boxed(txt, _hex(color), style, border_px, double_ring, shape)
 
 
 def _gen_rect(txt: str, rgb, style: str, border_px: int,
               double_ring: bool) -> bytes:
     """長方橫式：字級固定，**寬度隨字數成長**。"""
+    from ...core import thai_text
     f = _font(style, _CELL, True)
     probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
-    l, t, r, b = probe.textbbox((0, 0), txt, font=f)
+    l, t, r, b = thai_text.mixed_bbox(probe, txt, f, bold=True)
     tw, th = r - l, b - t
     padx = int(_CELL * 0.42) + border_px
     pady = int(_CELL * 0.34) + border_px
@@ -157,7 +162,58 @@ def _gen_rect(txt: str, rgb, style: str, border_px: int,
         g = border_px * 2
         d.rectangle((g, g, w - g - 1, h - g - 1), outline=rgb + (255,),
                     width=max(2, border_px // 3))
-    d.text(((w - tw) / 2 - l, (h - th) / 2 - t), txt, font=f, fill=rgb + (255,))
+    thai_text.mixed_text(d, ((w - tw) / 2 - l, (h - th) / 2 - t), txt, f, rgb + (255,), bold=True)
+    return _png(img)
+
+
+def _gen_boxed_thai(txt: str, rgb, style: str, border_px: int, double_ring: bool,
+                    shape: str) -> bytes:
+    """含泰文的圓章 / 方章：以詞換行、每行置中的橫排。字級固定，外框隨內容長（同 `_gen_boxed`）。"""
+    import math as _m
+
+    from ...core import thai_text
+    f = _font(style, int(_CELL * 0.62), True)
+    probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    units: list[str] = []
+    for is_thai, run in thai_text.split_runs(txt):
+        units.extend(thai_text.words(run) if is_thai else [c for c in run])
+    width = lambda s_: probe.textlength(s_, font=f) if not thai_text.needs_mixing(s_, f) else (
+        thai_text.mixed_bbox(probe, s_, f, bold=True)[2])
+    total = width(txt)
+    line_h = int(_CELL * 0.62 * 1.45)
+    target = max(_CELL * 2.5, _m.sqrt(total * line_h * 1.6))     # 讓整塊接近正方形
+    lines: list[str] = []
+    cur = ""
+    for u in units:
+        if cur and width((cur + u).strip()) > target:
+            lines.append(cur.strip())
+            cur = u
+        else:
+            cur += u
+    if cur.strip():
+        lines.append(cur.strip())
+    inner_w = max(width(ln) for ln in lines)
+    inner_h = line_h * len(lines)
+    fill_ratio = 0.66 if shape == "circle" else 0.80
+    n = int(max(inner_w, inner_h) / fill_ratio)
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pad = border_px
+    if shape == "circle":
+        d.ellipse((pad, pad, n - pad, n - pad), outline=rgb + (255,), width=border_px)
+        if double_ring:
+            g = border_px * 3
+            d.ellipse((g, g, n - g, n - g), outline=rgb + (255,), width=max(2, border_px // 3))
+    else:
+        d.rectangle((pad, pad, n - pad, n - pad), outline=rgb + (255,), width=border_px)
+        if double_ring:
+            g = border_px * 3
+            d.rectangle((g, g, n - g, n - g), outline=rgb + (255,), width=max(2, border_px // 3))
+    y = (n - inner_h) / 2
+    for ln in lines:
+        l, t, r, b = thai_text.mixed_bbox(d, ln, f, bold=True)
+        thai_text.mixed_text(d, ((n - (r - l)) / 2 - l, y + (line_h - (b - t)) / 2 - t), ln, f, rgb + (255,), bold=True)
+        y += line_h
     return _png(img)
 
 

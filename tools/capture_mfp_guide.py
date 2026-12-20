@@ -305,11 +305,11 @@ def capture_standalone(locale: str, port: int, cdp: int, rewrite: str) -> None:
 def main() -> int:
     from app.core import ui_locale
     ap = argparse.ArgumentParser()
-    ap.add_argument("--locale", choices=list(ui_locale.SUPPORTED), default=None)
+    ap.add_argument("--locale", choices=list(ui_locale.DOC_LOCALES), default=None)
     ap.add_argument("--standalone", action="store_true",
                     help="只拍單機版說明頁要的兩張（事務機全部自己新增、沒有共用）")
     args = ap.parse_args()
-    locales = [args.locale] if args.locale else list(ui_locale.SUPPORTED)
+    locales = [args.locale] if args.locale else list(ui_locale.DOC_LOCALES)
     if not _browser():
         raise SystemExit("找不到 chromium")
     box, box_srv, ricoh, escl, escl_srv = _fakes()
@@ -319,7 +319,7 @@ def main() -> int:
     srv = subprocess.Popen([sys.executable, "-c", _LAUNCH.format(
         root=str(REPO), tools=str(REPO / "tools"), port=port, ports=(box.port, ricoh.port, escl.port))],
         cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    br = subprocess.Popen([_browser(), "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+    br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
                            _profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "about:blank"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

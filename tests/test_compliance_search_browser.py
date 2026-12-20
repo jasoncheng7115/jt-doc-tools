@@ -55,7 +55,7 @@ def site():
     srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
                            cwd=DOCS, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     br = subprocess.Popen(
-        [br_path, "--headless=new", "--no-sandbox", "--disable-gpu", browser_probe.profile_arg(),
+        [br_path, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", browser_probe.profile_arg(),
          f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None

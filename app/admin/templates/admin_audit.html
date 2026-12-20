@@ -63,7 +63,7 @@
         <td class="audit-time">
           <span data-ts="{{ (e.ts*1000)|int }}">—</span>
         </td>
-        <td>{{ e.username or '(匿名)' }}</td>
+        <td>{{ e.username or tr('(匿名)') }}</td>
         <td class="muted" data-s="s8b685211">{{ e.ip }}</td>
         <td><code>{{ e.event_type }}</code></td>
         <td>{{ e.target }}</td>

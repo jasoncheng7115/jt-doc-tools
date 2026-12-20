@@ -95,12 +95,12 @@ def build(src: Path, cat_path: Path, dst: Path) -> int:
 
 
 def _locales() -> "list[str]":
-    """要產出哪些語言 —— **唯一來源是 `ui_locale.SUPPORTED`**，
+    """要產出哪些語言 —— **唯一來源是 `ui_locale.DOC_LOCALES`**，
     不在這裡另外寫一份（同一份清單放兩個地方一定會漂）。"""
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import DEFAULT_LOCALE, SUPPORTED
-    return [c for c in SUPPORTED if c != DEFAULT_LOCALE]
+    from app.core.ui_locale import DEFAULT_LOCALE, DOC_LOCALES
+    return [c for c in DOC_LOCALES if c != DEFAULT_LOCALE]
 
 
 def main() -> int:

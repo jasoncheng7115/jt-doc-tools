@@ -27,6 +27,7 @@ Pygments>=2.17,<3
 Pillow>=13.0.0,<14
 certifi>=2026.10.19   # 拿掉金鑰外洩的 emSign 根憑證（2026-10-20 公告）
 pillow-heif>=1.5,<2   # HEIC / HEIF（iPhone 照片）— Pillow 本身不認
+pythainlp>=5.4,<6
 pdfplumber>=0.11.0
 pyzipper>=0.4.0
 httpx>=0.27,<1

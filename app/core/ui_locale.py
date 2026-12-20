@@ -47,7 +47,13 @@ CHINESE: tuple[str, ...] = ("zh-Hant", "zh-Hans")
 
 
 #: 目前支援的介面語言。加語言時只動這裡與語系檔。
-SUPPORTED: tuple[str, ...] = ("zh-Hant", "en", "ja")
+SUPPORTED: tuple[str, ...] = ("zh-Hant", "en", "ja", "th")
+
+#: 公開文件（README、更新記錄、介紹站、API 文件、合規頁、紙本備份離線包）有哪些語言。
+#: **介面語言可以先多、文件晚點補**（泰文：使用者 2026-12-20 決定先出介面、文件下一版）——
+#: 文件的產生器與檢查一律讀這一份，不讀 `SUPPORTED`，不然介面一加語言，文件檢查就要求
+#: 那個語言的 README 與介紹站。文件補齊之後把語言加進來即可。
+DOC_LOCALES: tuple[str, ...] = ("zh-Hant", "en", "ja")
 
 #: 語言的**自稱**（endonym）—— 語言選單一律用該語言自己的寫法，
 #: 不要翻譯（英文使用者看到「Japanese」也不知道那是不是他要的；
@@ -59,6 +65,7 @@ LOCALE_NAMES: dict[str, str] = {
     "zh-Hant": "繁體中文",
     "en": "English",
     "ja": "日本語",
+    "th": "ไทย",
 }
 #: 記住選擇的 cookie。**不放網址前綴**（`/en/...`）—— 全站樣板都用絕對路徑，
 #: 加前綴會踩到反向代理那幾個雷（必須掛在根路徑）。
@@ -74,6 +81,7 @@ def normalise(tag: str | None) -> str | None:
 
     `ja` / `ja-JP` → 日文。**注意 `ja` 不可以被 `zh` 那條吃掉** ——
     日文裡有大量漢字，但那跟語言標籤無關，判斷一律看標籤的主語言碼。
+    `th` / `th-TH` → 泰文。
     """
     if not tag:
         return None
@@ -87,15 +95,15 @@ def normalise(tag: str | None) -> str | None:
         return "en"
     if primary == "ja":
         return "ja"
+    if primary == "th":
+        return "th"
     return None
 
 
-def from_accept_language(header: str | None) -> str | None:
-    """解析 `Accept-Language`，照 q 值由高到低挑第一個支援的語言。"""
-    if not header:
-        return None
+def _accept_language_tags(header: str) -> list[str]:
+    """`Accept-Language` 依 q 值由高到低排好的語言標籤（同分照原本順序）。"""
     items = []
-    for part in header.split(","):
+    for i, part in enumerate(header.split(",")):
         bits = part.split(";")
         tag = bits[0].strip()
         q = 1.0
@@ -106,23 +114,50 @@ def from_accept_language(header: str | None) -> str | None:
                     q = float(b[2:])
                 except ValueError:
                     q = 0.0
-        if tag:
-            items.append((q, tag))
-    for _q, tag in sorted(items, key=lambda x: -x[0]):
-        got = normalise(tag)
+        if tag and q > 0:
+            items.append((-q, i, tag))
+    return [tag for _q, _i, tag in sorted(items)]
+
+
+def from_accept_language(header: str | None) -> str | None:
+    """沒選過語言的人，依瀏覽器語言決定介面語言（使用者 2026-12-20 定的規則）。
+
+    * 中文（含簡體中文）→ 繁體中文；日文 → 日文；泰文 → 泰文；
+    * 其他語言 → 英文。
+
+    照瀏覽器的偏好順序往下看，**第一個**是中文 / 日文 / 泰文 / 英文的就用它；
+    都不是（例如只有法文、德文）才落到英文。所以偏好「法文、繁中」的人看到繁中，
+    「英文、繁中」的人看到英文 —— 跟瀏覽器本身的排序一致。
+
+    簡體中文在這裡算中文：本站沒有簡中介面，簡中使用者看繁中比看英文好讀。
+    （`normalise()` 仍然不收簡中 —— 那是 cookie 與選單用的，不能讓人以為選得到簡中。）
+
+    沒有這個標頭（API、命令列工具、內部呼叫）回 None，交給呼叫端用預設語言。
+    """
+    if not header or not header.strip():
+        return None
+    for tag in _accept_language_tags(header):
+        t = tag.strip().lower().replace("_", "-")
+        if t.split("-")[0] == "zh":
+            return "zh-Hant"
+        got = normalise(t)
         if got:
             return got
-    return None
+    return "en"
 
 
 def resolve(request) -> str:
-    """這個請求要用哪個介面語言：**只有明確選過才會變**，否則一律繁體中文。
+    """這個請求要用哪個介面語言。
 
-    **刻意不看 `Accept-Language`。** 本專案以繁體中文為主，而「切成英文」現在
-    還會**連帶把九支中文專用工具從側欄拿掉** —— 如果照瀏覽器語言自動切，
-    一位把 macOS 設成英文的台灣使用者會突然發現統編查詢不見了，而他完全沒有
-    做過任何選擇。**因為瀏覽器設定而改變功能可見範圍，是不能接受的。**
-    （`from_accept_language()` 留著：日後若要做「第一次造訪給個提示」用得到。）
+    1. **選過的優先**：語言選單選過就記在 cookie，之後一律照它（使用者 2026-12-20：
+       「使用者有選過的話 就記住它選的」）。
+    2. **沒選過看瀏覽器語言**：中文 → 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文
+       （`from_accept_language()`，使用者 2026-12-20 定的規則；原本刻意不看瀏覽器語言，
+       issue #63 泰國據點的同仁第一次進來要直接是泰文才改）。
+    3. **沒有語言標頭**（API、命令列工具）→ 繁體中文。
+
+    切成非中文介面時，台灣專用的工具會從側欄拿掉 —— 系統設成英文的台灣使用者
+    第一次進來會看到英文、少那幾支工具，在語言選單選一次繁中就會記住。
 
     沒有帳號設定也要能用 —— 單機模式（未啟用認證）根本沒有「使用者」這回事，
     所以用 cookie；之後要加「跟著帳號走」再疊上去即可。
@@ -131,4 +166,12 @@ def resolve(request) -> str:
     # 裡會收到簡化的假物件（甚至 None）。語言只是顯示偏好，取不到就回繁中，
     # 絕不可以因此讓整個側欄炸掉。
     cookies = getattr(request, "cookies", None) or {}
-    return normalise(cookies.get(COOKIE_NAME)) or DEFAULT_LOCALE
+    chosen = normalise(cookies.get(COOKIE_NAME))
+    if chosen:
+        return chosen
+    try:
+        headers = getattr(request, "headers", None) or {}
+        header = headers.get("accept-language")
+    except Exception:
+        header = None
+    return from_accept_language(header) or DEFAULT_LOCALE

@@ -147,6 +147,21 @@ def _draw_pageno(
     import fitz
     rot = int(getattr(page, "rotation", 0)) % 360
     r = page.rect                                # visual rect(含旋轉)
+    from ...core import thai_text
+    if thai_text.has_thai(text):
+        # 泰文頁碼格式（例如「หน้า {n} / {N}」）：要有字型排版，走 thai_text（issue #63）
+        tw = thai_text.text_width(text, font_size)
+        th = font_size * 1.2
+        if position == "tl":   x, y = m_pt, m_pt + th
+        elif position == "tc": x, y = (r.width - tw) / 2, m_pt + th
+        elif position == "tr": x, y = r.width - tw - m_pt, m_pt + th
+        elif position == "bl": x, y = m_pt, r.height - m_pt
+        elif position == "bc": x, y = (r.width - tw) / 2, r.height - m_pt
+        else:                  x, y = r.width - tw - m_pt, r.height - m_pt
+        cp = fitz.Point(x, y) * page.derotation_matrix if rot else fitz.Point(x, y)
+        thai_text.pdf_line(page, cp.x, cp.y, text, fontsize=font_size, color=_hex_to_rgb01(color_hex),
+                           morph=(cp, fitz.Matrix(rot)) if rot else None)
+        return
     fontname, fontfile, fontbuf = _pageno_font(text)  # 含中文時用 CJK 字型避免缺字
     # 用位元組嵌的字型要先在該頁註冊（insert_text 沒有 fontbuffer 參數）
     if fontbuf is not None:

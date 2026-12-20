@@ -236,6 +236,14 @@ def overlay_text(
         for pl in placements:
             if not pl.text or pl.page < 0 or pl.page >= doc.page_count:
                 continue
+            from . import thai_text
+            if thai_text.has_thai(pl.text):
+                # 泰文：要有字型排版（聲調位置）與依詞換行 —— 走 MuPDF 的 HTML 排版（issue #63）
+                base = float(pl.base_font_size or 11)
+                thai_text.pdf_text(doc[pl.page], fitz.Rect(pl.slot), pl.text, fontsize=base,
+                                   color=pl.color, align=pl.align or "left", valign="middle",
+                                   min_scale=max(0.2, min(1.0, float(pl.min_font_size or base) / base)))
+                continue
             if font_buffer is not None and pl.page not in registered:
                 doc[pl.page].insert_font(fontname=font_alias,
                                          fontbuffer=font_buffer)

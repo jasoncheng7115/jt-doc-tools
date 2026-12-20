@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}乘車證明整理 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('乘車證明整理') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('car', size=22) }} {{ tr('乘車證明整理') }}</h1>
 <p class="tp-intro muted">{{ tr('拉一批台鐵「購票證明」、高鐵「電子車票證明」或 Uber 行程收據 PDF 進來，自動抽出日期 / 交通工具 / 起訖 / 費用等欄位，整理成表格後可多格式匯出報帳（CSV / XLSX / ODS / JSON / XML / TXT / MD）。預設顯示日期、交通工具、來源-目的、費用，欄位可在「設定」自訂。') }}</p>

@@ -217,7 +217,7 @@ async def _scan(base: str, cdp_port: int, paths: list[str],
     import websockets
 
     proc = subprocess.Popen(
-        ["/usr/bin/chromium-browser", "--headless", "--no-sandbox", "--disable-gpu",
+        ["/usr/bin/chromium-browser", "--headless", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
          _profile_arg(), f"--remote-debugging-port={cdp_port}", "--remote-allow-origins=*",
          "--window-size=1440,1000", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

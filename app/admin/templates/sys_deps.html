@@ -323,7 +323,7 @@
       if (!d.ok && d.install_cmd) {
         cmdPart = `<div class="dep-cmd-block">
           <div class="dep-cmd-label">${tr('手動安裝')}（${escapeHtml(d.platform || '')}）</div>
-          <code class="dep-cmd">${escapeHtml(d.install_cmd)}</code>
+          <code class="dep-cmd">${escapeHtml(tr(d.install_cmd))}</code>
         </div>`;
       }
       html += `<tr class="${rowCls}">

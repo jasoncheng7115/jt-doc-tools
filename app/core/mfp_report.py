@@ -435,7 +435,7 @@ def _html_body(doc: dict) -> str:
     return "\n".join(out)
 
 
-_HTML_LANG = {"zh-Hant": "zh-Hant-TW", "en": "en", "ja": "ja"}
+_HTML_LANG = {"zh-Hant": "zh-Hant-TW", "en": "en", "ja": "ja", "th": "th"}
 
 
 def to_html(doc: dict) -> str:
@@ -514,7 +514,13 @@ def story_pdf(body: str, title: str, locale: Optional[str] = None, css: Optional
         css = _CSS.replace("margin: 24px;", "margin: 0;") + \
             "\nth { width: 120pt; background-color: transparent; } td { width: 360pt; }\n"
     text = html.unescape(re.sub(r"<[^>]+>", "", body)) + title
-    best = _pick_font(text, locale)
+    from . import thai_text
+    best = None if thai_text.has_thai(text) else _pick_font(text, locale)
+    if thai_text.has_thai(text):
+        # 泰文介面的報告（issue #63）：內建泰文字型（有完整 ASCII）；夾雜的中日文字由 MuPDF 自己後備
+        archive.add(thai_text.font_path().read_bytes(), "thai.ttf")
+        css = "@font-face { font-family: jtth; src: url(thai.ttf); }\n" + css + \
+            "\n* { font-family: jtth; }\npre, code { font-family: jtth; }\n"
     if best:
         # 只寫 `cjk` 一個字型：MuPDF 不會往字型清單的第二個找，寫成「sans-serif, cjk」
         # 中文會落到它內建的後備字型（整支 3.5 MB 嵌進去）。`pre` 要另外寫一次，

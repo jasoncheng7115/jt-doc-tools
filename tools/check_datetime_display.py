@@ -118,7 +118,7 @@ async def _scan(base: str, pages: list[str]) -> tuple[list[str], int]:
 
     cdp = _free_port()
     proc = subprocess.Popen(
-        ["/usr/bin/chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", profile_arg(),
+        ["/usr/bin/chromium-browser", "--headless", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", profile_arg(),
          f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "--window-size=1440,1000",
          "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     problems: list[str] = []

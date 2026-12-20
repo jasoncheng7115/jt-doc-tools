@@ -11,7 +11,7 @@
     python3 github/build-i18n-page.py --lang ja   # 只做日文
     python3 github/build-i18n-page.py --check     # 只檢查有沒有漏翻（給自動檢查用）
 
-**語言清單來自 `app.core.ui_locale.SUPPORTED`**，不在這裡另外寫一份 ——
+**語言清單來自 `app.core.ui_locale.DOC_LOCALES`**，不在這裡另外寫一份 ——
 同一份清單放兩個地方一定會漂（本專案最常復發的那一類）。
 """
 from __future__ import annotations
@@ -338,9 +338,9 @@ def lang_group(page: str, current: str) -> str:
     """
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import DEFAULT_LOCALE, LOCALE_NAMES, SUPPORTED
+    from app.core.ui_locale import DEFAULT_LOCALE, LOCALE_NAMES, DOC_LOCALES
     out = ['<select id="langSwitch" class="nav-lang" aria-label="Language">']
-    for code in SUPPORTED:
+    for code in DOC_LOCALES:
         href = f"{page}.html" if code == DEFAULT_LOCALE else f"{page}-{code}.html"
         sel = " selected" if code == current else ""
         out.append(f'<option value="{href}" lang="{code}"{sel}>'
@@ -354,11 +354,11 @@ _lang_group = lang_group
 
 
 def _locales() -> "list[str]":
-    """要產出哪些語言 —— **唯一來源是 `ui_locale.SUPPORTED`**。"""
+    """要產出哪些語言 —— **唯一來源是 `ui_locale.DOC_LOCALES`**。"""
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import DEFAULT_LOCALE, SUPPORTED
-    return [c for c in SUPPORTED if c != DEFAULT_LOCALE]
+    from app.core.ui_locale import DEFAULT_LOCALE, DOC_LOCALES
+    return [c for c in DOC_LOCALES if c != DEFAULT_LOCALE]
 
 
 

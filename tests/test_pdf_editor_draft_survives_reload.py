@@ -137,7 +137,7 @@ def editor():
                      "--host", "127.0.0.1", "--port", str(port),
                      "--log-level", "warning"],
                     cwd=ROOT, env=env, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
-    br = _sp.Popen([br_path, "--headless=new", "--no-sandbox", "--disable-gpu",
+    br = _sp.Popen([br_path, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
                     _profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*",
                     "about:blank"], stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
     ws = None

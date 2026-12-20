@@ -77,6 +77,18 @@ def _tesseract_image_to_data(img_bytes: bytes, langs: str, preprocess: bool = Tr
     return out
 
 
+def _layer_font(page, text: str) -> str:
+    """文字層用的字型名稱：有泰文時用內建泰文字型（每頁註冊一次）—— 內建的 `china-t`
+    沒有泰文字形，寫進去的泰文整段抽不出來、搜尋不到（issue #63 實測）。"""
+    from ...core import thai_text
+    if not thai_text.has_thai(text):
+        return "china-t"
+    if not getattr(page, "_jtdt_thai_font", False):
+        page.insert_font(fontname="jtth", fontfile=str(thai_text.font_path()))
+        page._jtdt_thai_font = True
+    return "jtth"
+
+
 def add_text_layer_to_page(page: "fitz.Page", words: list[dict],
                              dpi: int = DEFAULT_DPI) -> int:
     """把 OCR 出來的 words list 以透明文字寫進 page。
@@ -120,7 +132,11 @@ def add_text_layer_to_page(page: "fitz.Page", words: list[dict],
             # 左右 padding 各 2pt — EasyOCR bbox 邊界常切掉句號 / 括號，
             # 拖選有點容忍度。
             pad = 2.0
-            n_chars = len(text)
+            # 泰文的上下標母音與聲調不佔寬度 —— 以「字元群」（子音連同它的母音 / 聲調）
+            # 為單位分配寬度，不然每個符號各佔一格、抽出來會被拆成好幾行（issue #63）
+            from ...core import thai_text
+            units = thai_text._clusters(text) if thai_text.has_thai(text) else list(text)
+            n_chars = len(units)
             if n_chars == 0:
                 continue
             avail_w = w_pt + 2 * pad
@@ -130,12 +146,12 @@ def add_text_layer_to_page(page: "fitz.Page", words: list[dict],
             baseline_y = y_top_pt + h_pt * 0.85
             x_start = max(0.0, x_pt - pad)
             placed_any = False
-            for i, ch in enumerate(text):
+            for i, ch in enumerate(units):
                 x_at = x_start + i * char_pitch
                 try:
                     page.insert_text(
                         fitz.Point(x_at, baseline_y), ch,
-                        fontname="china-t", fontsize=font_size,
+                        fontname=_layer_font(page, text), fontsize=font_size,
                         color=(0, 0, 0), render_mode=3,
                     )
                     placed_any = True
@@ -158,7 +174,7 @@ def add_text_layer_to_page(page: "fitz.Page", words: list[dict],
             try:
                 page.insert_text(
                     fitz.Point(x_pt, baseline_y), text,
-                    fontname="china-t", fontsize=font_size,
+                    fontname=_layer_font(page, text), fontsize=font_size,
                     color=(0, 0, 0), render_mode=3,
                 )
                 n += 1
@@ -217,7 +233,7 @@ def add_llm_search_layer_offpage(page: "fitz.Page", llm_text: str) -> int:
         for size_factor in (4, 3, 2, 1):
             ret = page.insert_textbox(
                 rect, llm_text,
-                fontname="china-t",
+                fontname=_layer_font(page, llm_text),
                 fontsize=size_factor,
                 color=(0, 0, 0),
                 render_mode=3,
@@ -228,7 +244,7 @@ def add_llm_search_layer_offpage(page: "fitz.Page", llm_text: str) -> int:
         # 都塞不下 — 把 rect 拉得再大一點再試
         bigger = fitz.Rect(0, page.rect.height + 10,
                             page.rect.width, page.rect.height + 1500)
-        page.insert_textbox(bigger, llm_text, fontname="china-t",
+        page.insert_textbox(bigger, llm_text, fontname=_layer_font(page, llm_text),
                              fontsize=2, color=(0, 0, 0), render_mode=3, align=0)
         return 1
     except Exception as e:
@@ -442,7 +458,7 @@ def add_llm_text_overlay_on_page(page: "fitz.Page", llm_text: str) -> int:
         for size in (10, 8, 6, 4, 3, 2, 1):
             ret = page.insert_textbox(
                 rect, text,
-                fontname="china-t",
+                fontname=_layer_font(page, text),
                 fontsize=size,
                 color=(0, 0, 0),
                 render_mode=3,  # 透明（不顯示但可選取 / 可搜尋）
@@ -451,7 +467,7 @@ def add_llm_text_overlay_on_page(page: "fitz.Page", llm_text: str) -> int:
             if ret >= 0:
                 return len(text)
         # 最小字級仍塞不下 → 強制塞入(會被裁，但至少有部分可選)
-        page.insert_textbox(rect, text, fontname="china-t",
+        page.insert_textbox(rect, text, fontname=_layer_font(page, text),
                              fontsize=1, color=(0, 0, 0), render_mode=3, align=0)
         return len(text)
     except Exception as e:

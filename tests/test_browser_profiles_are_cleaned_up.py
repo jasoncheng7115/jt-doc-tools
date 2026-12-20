@@ -166,7 +166,7 @@ def test_a_killed_browser_leaves_nothing_behind():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); cdp = s.getsockname()[1]; s.close()
     arg = bp.profile_arg()
     prof = arg.split("=", 1)[1]
-    br = subprocess.Popen([exe, "--headless=new", "--no-sandbox", "--disable-gpu", arg,
+    br = subprocess.Popen([exe, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", arg,
                            f"--remote-debugging-port={cdp}", "about:blank"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

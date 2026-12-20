@@ -1142,8 +1142,21 @@ def _insert_mixed_text(page, x: float, y: float, text: str, *,
     if cur:
         runs.append((cur_is_cjk, cur))
 
+    # 泰文另外切出來：要有字型排版（聲調位置）—— 走 `thai_text.pdf_line`（issue #63）
+    from app.core import thai_text
+    split: list[tuple[object, str]] = []
+    for is_cjk, run in runs:
+        if not is_cjk and thai_text.has_thai(run):
+            split.extend(("thai" if t else False, r) for t, r in thai_text.split_runs(run))
+        else:
+            split.append((is_cjk, run))
+    runs = split
+
     cx = x
     for is_cjk, run in runs:
+        if is_cjk == "thai":
+            cx = thai_text.pdf_line(page, cx, y, run, fontsize=font_size, color=color, morph=morph)
+            continue
         fn = cjk_font if is_cjk else ascii_font
         # 多層 fallback — CJK 內容若 primary fail，要試其他 CJK font，**不能**
         # 直接掉到 helv（Helvetica 沒 CJK glyphs，會渲成 .notdef tofu 或完全

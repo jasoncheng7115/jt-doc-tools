@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}我的作業 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('我的作業') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('clock', size=22) }} {{ tr('我的作業') }}</h1>
 <p class="muted">{{ tr('轉換是在伺服器背景執行的，') }}<b>{{ tr('關掉頁面也會繼續跑') }}</b>{{ tr('。這裡可以查到你送出過的作業、目前排到哪裡，以及回來下載已完成的結果。') }}</p>

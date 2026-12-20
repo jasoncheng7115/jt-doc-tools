@@ -957,6 +957,24 @@ _DEPS = [
         },
     },
     {
+        "key": "pythainlp",
+        "label": "PyThaiNLP（泰文斷詞）",
+        "category": "文書處理",
+        "impact": "泰文詞與詞之間不用空格：浮水印自動換行、文字章、表單填寫等 PDF 輸出裡的泰文要靠它依詞換行。"
+                  "缺了會退回以字元群換行（不會把聲調拆開，但可能從詞中間斷開）。其他語言不受影響。",
+        "impact_en": "Thai word segmentation: Thai has no spaces between words, so Thai text in PDF output "
+                     "(watermark wrapping, text stamps, form filling) is wrapped at word boundaries with it. "
+                     "Without it, wrapping falls back to character clusters (marks stay attached, but a line may break "
+                     "inside a word). Other languages are not affected.",
+        "soft": True,
+        "probe": lambda: _probe_python_pkg("pythainlp", dist_name="pythainlp"),
+        "install_cmd": {
+            "linux": "uv sync（或 sudo jtdt update）",
+            "macos": "uv sync",
+            "windows": "jtdt update（以系統管理員身分開啟 PowerShell）",
+        },
+    },
+    {
         "key": "pymupdf",
         "label": "PyMuPDF (fitz)",
         "category": "PDF 引擎",

@@ -35,7 +35,7 @@ def cdp_tab():
     if not br_path:
         pytest.skip("沒有 chromium")
     cdp = _free_port()
-    br = subprocess.Popen([br_path, "--headless=new", "--no-sandbox", "--disable-gpu", _profile_arg(),
+    br = subprocess.Popen([br_path, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", _profile_arg(),
                            f"--remote-debugging-port={cdp}", "--remote-allow-origins=*", "about:blank"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None

@@ -172,6 +172,15 @@ def _load_font(
     """Load a font. If `text` contains CJK chars, the returned font is
     guaranteed (best-effort) to actually render those — Pillow doesn't
     auto-fallback so we have to walk the candidate list ourselves."""
+    from ...core import thai_text
+    if thai_text.has_thai(text):
+        # 泰文：選的字型沒有泰文字形就換內建的泰文字型（Pillow 有 raqm 時聲調位置才會對）
+        path, idx = thai_text.font_for(text, font_path, index=_tc_index(font_path) if font_path else 0,
+                                       bold=bold)
+        try:
+            return ImageFont.truetype(path, size_px, index=idx)
+        except Exception:
+            pass
     needs_cjk = _has_cjk(text)
     # First try the user-specified font. If text is CJK and it lacks CJK
     # glyphs, ignore it and walk the CJK fallback list.
@@ -228,7 +237,14 @@ _NO_LINE_START = frozenset("，。、；：！？）」』》〉】…,.;:!?)")
 
 
 def _tokens(paragraph: str) -> list[str]:
-    """換行的最小單位：中日韓字一字一段（中文本來就可以在任何字之間斷），英文以字（含後面的空白）為單位。"""
+    """換行的最小單位：中日韓字一字一段（中文本來就可以在任何字之間斷），英文以字（含後面的空白）為單位，
+    泰文以詞為單位（泰文詞與詞之間不用空格，`core.thai_text.words`）。"""
+    from ...core import thai_text
+    if thai_text.has_thai(paragraph):
+        out_th: list[str] = []
+        for is_thai, run in thai_text.split_runs(paragraph):
+            out_th.extend(thai_text.words(run) if is_thai else _tokens(run))
+        return out_th
     out: list[str] = []
     buf = ""
     for ch in paragraph:

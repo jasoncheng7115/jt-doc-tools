@@ -59,7 +59,7 @@ FONT_STYLES = {
 
 
 def _load_font(style_or_id: str, size_px: int,
-                prefer_bold: bool = False) -> ImageFont.FreeTypeFont:
+               prefer_bold: bool = False) -> ImageFont.FreeTypeFont:
     """載入字型。`style_or_id` 接受兩種值:
     - 4 種 semantic style: kaiti / song / hei / lxgw → 走 font_catalog.best_cjk_path
       + 老舊 hardcoded fallback chain
@@ -146,7 +146,8 @@ def _text_size(draw: ImageDraw.ImageDraw, text: str,
     """
     if not text:
         return 0, 0
-    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_w)
+    from app.core import thai_text            # 泰文段換泰文字型量（issue #63）
+    bbox = thai_text.mixed_bbox(draw, text, font, stroke_width=stroke_w)
     return bbox[2] - bbox[0], bbox[3] - bbox[1]
 
 
@@ -162,9 +163,10 @@ def _draw_ink(draw: ImageDraw.ImageDraw, xy, text: str, font, color,
     這裡把 bbox 的原點補回去，讓「量到的框」與「畫出來的墨水」對齊，
     置中的算式才會成立。
     """
-    b = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_w)
-    draw.text((xy[0] - b[0], xy[1] - b[1]), text, font=font, fill=color,
-              stroke_width=stroke_w, stroke_fill=color if stroke_w else None)
+    from app.core import thai_text            # 泰文段換泰文字型畫（issue #63）
+    b = thai_text.mixed_bbox(draw, text, font, stroke_width=stroke_w)
+    thai_text.mixed_text(draw, (xy[0] - b[0], xy[1] - b[1]), text, font, color,
+                         stroke_width=stroke_w, stroke_fill=color if stroke_w else None)
 
 
 def render_rectangle_stamp(

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}兩步驟驗證 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('兩步驟驗證') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('lock', size=22) }} {{ tr('兩步驟驗證 (TOTP)') }}</h1>
 <p class="muted">{{ tr('使用 Google Authenticator / Microsoft Authenticator / Authy / 1Password 等 TOTP App 在登入時提供 6 位數驗證碼，提升帳號安全。') }}</p>

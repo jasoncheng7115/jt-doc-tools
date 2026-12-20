@@ -81,7 +81,7 @@ def site():
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
                             "--port", str(port), "--log-level", "warning"],
                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    br = subprocess.Popen([_browser(), "--headless=new", "--no-sandbox", "--disable-gpu", _profile_arg(),
+    br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", _profile_arg(),
                            f"--remote-debugging-port={cdp}", "--window-size=1280,900", "about:blank"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None
@@ -246,8 +246,13 @@ def test_co_editing_an_office_file(site):
     assert wait("document.getElementById('wsShared')?.hidden === false && document.querySelectorAll('#wsSharedBody a.wss-coedit').length === 1"), \
         ev("JSON.stringify({u: location.href, s: document.readyState, h: !!document.getElementById('wsShared') && document.getElementById('wsShared').hidden, e: window.__errs})")
     shot("ws-coedit-shared-with-me")
-    _click(send, ev, "document.querySelector('#wsSharedBody a.wss-coedit')")
-    assert wait("location.pathname.startsWith('/tools/office-editor') && document.getElementById('oePick')?.hidden === false")
+    # 同上面那一下：滿載時偶爾點空（2026-12-20 完整測試紅一次）→ 沒換頁就再點，最多三次
+    for _ in range(3):
+        _click(send, ev, "document.querySelector('#wsSharedBody a.wss-coedit')")
+        if wait("location.pathname.startsWith('/tools/office-editor')", 15):
+            break
+    assert wait("location.pathname.startsWith('/tools/office-editor') && document.getElementById('oePick')?.hidden === false", 30), \
+        "沒進到編輯器：" + _state(ev)
     assert ev("document.getElementById('oeFileName').textContent") == "合約.docx"
     assert ev("!document.getElementById('oeSharedNote').hidden && document.getElementById('oeSharedText').textContent.includes('Alice')")
     assert ev("!document.getElementById('oeEdit').disabled")

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}我的工作區 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('我的工作區') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('archive', size=22) }} {{ tr('我的工作區') }}</h1>
 <p class="muted">{{ tr('這裡存放你從各工具按「存至工作區」保留的檔案（PDF、圖片、辦公文件、純文字、錄音 / 錄影檔），只有你的帳號看得到。在任何工具的上傳區可按「從工作區載入」取回使用。') }}</p>

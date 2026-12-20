@@ -1,15 +1,15 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.5",
- "serialNumber": "urn:uuid:f362947c-601a-585c-8c1a-1d05bdcf19a0",
+ "serialNumber": "urn:uuid:d8ecfcb8-c638-5554-9188-f31d08a74322",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
-   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.83",
+   "bom-ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.84",
    "name": "jt-doc-tools",
-   "version": "1.17.83",
-   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.83",
+   "version": "1.17.84",
+   "purl": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.84",
    "licenses": [
     {
      "license": {
@@ -2058,6 +2058,33 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/pythainlp@5.4.1",
+   "name": "pythainlp",
+   "version": "5.4.1",
+   "purl": "pkg:pypi/pythainlp@5.4.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "35a05b5e4f3b266a4ad79c22b742ce50bc9d2bee608bd3c2d3e1ef3054f9229b"
+    }
+   ],
+   "properties": [
+    {
+     "name": "jt-doc-tools:hash-of",
+     "value": "sdist（uv.lock 另外鎖住每一個 wheel 的雜湊）"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:pypi/python-bidi@0.6.9",
    "name": "python-bidi",
    "version": "0.6.9",
@@ -2789,6 +2816,26 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/tzdata@2026.6",
+   "name": "tzdata",
+   "version": "2026.6",
+   "purl": "pkg:pypi/tzdata@2026.6",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d"
+    }
+   ],
+   "properties": [
+    {
+     "name": "jt-doc-tools:hash-of",
+     "value": "sdist（uv.lock 另外鎖住每一個 wheel 的雜湊）"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:pypi/uvicorn@0.32.0",
    "name": "uvicorn",
    "version": "0.32.0",
@@ -3204,7 +3251,7 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.83",
+   "ref": "pkg:github/jasoncheng7115/jt-doc-tools@1.17.84",
    "dependsOn": [
     "jt-doc-tools-vendor:jsqr",
     "pkg:github/winsw/winsw@v2.12.0",
@@ -3247,6 +3294,7 @@
     "pkg:pypi/pypinyin@0.55.0",
     "pkg:pypi/pysmb@1.2.15",
     "pkg:pypi/pytesseract@0.3.13",
+    "pkg:pypi/pythainlp@5.4.1",
     "pkg:pypi/python-docx@1.2.0",
     "pkg:pypi/python-multipart@0.0.32",
     "pkg:pypi/python3-saml@1.16.0",
@@ -3714,6 +3762,12 @@
    ]
   },
   {
+   "ref": "pkg:pypi/pythainlp@5.4.1",
+   "dependsOn": [
+    "pkg:pypi/tzdata@2026.6"
+   ]
+  },
+  {
    "ref": "pkg:pypi/python-bidi@0.6.9",
    "dependsOn": []
   },
@@ -3888,6 +3942,10 @@
    "dependsOn": [
     "pkg:pypi/typing-extensions@4.15.0"
    ]
+  },
+  {
+   "ref": "pkg:pypi/tzdata@2026.6",
+   "dependsOn": []
   },
   {
    "ref": "pkg:pypi/uvicorn@0.32.0",

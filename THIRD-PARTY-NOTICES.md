@@ -113,6 +113,11 @@ Jason Tools 文件工具箱 使用以下第三方開源套件。本程式遵守�
 - 用途：會議摘要的「建議替換」—— 比對中文詞的讀音，找出逐字稿裡同音寫錯的專有名詞
 - Copyright © mozillazg, 闲耘
 
+### PyThaiNLP  · Apache-2.0 License
+- 專案：https://github.com/PyThaiNLP/pythainlp
+- 用途：泰文斷詞 —— 泰文的詞與詞之間不加空白，PDF 與圖片裡的泰文換行要先知道詞的界線
+- Copyright © PyThaiNLP Project
+
 ### pyzbar  · MIT License
 - 專案：https://github.com/NaturalHistoryMuseum/pyzbar
 - 用途：einvoice-scan QR Code 解碼 Python wrapper（Linux/macOS 需另裝 zbar shared lib）
@@ -187,6 +192,11 @@ Jason Tools 文件工具箱 使用以下第三方開源套件。本程式遵守�
 - 專案：https://fonts.google.com/noto
 - 用途：PDF 編輯器與其他工具的內建中文字型
 - Copyright © Google LLC
+
+### Noto Sans Thai / Noto Serif Thai  · SIL Open Font License 1.1
+- 專案：https://fonts.google.com/noto
+- 用途：泰文介面時 PDF 與圖片裡的泰文（浮水印、頁碼、用印文字、OCR 文字層等）；隨程式附在 `app/fonts/thai/`，授權全文 `app/fonts/thai/OFL.txt`
+- Copyright © 2022 The Noto Project Authors
 
 ---
 

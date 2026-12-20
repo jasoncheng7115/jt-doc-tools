@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **624 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **629 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -865,6 +865,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_doc_deident_image_residue.py` | 去識別化必須把**圖片裡的**個資也刪掉（外部稽核 F01，v1.15.28） |
 | `test_doc_deident_japanese.py` | 去識別化支援**日文文件**（使用者 2026-09-14 交代、09-15 指示動工） |
 | `test_doc_deident_table_labels.py` | 標籤與值分屬兩個表格儲存格時也要偵測得到（GitHub issue #43） |
+| `test_doc_deident_thai.py` | 去識別化：泰文文件（issue #63，v1.17.84） |
 | `test_doc_diff.py` | Tests for the renamed 文件差異比對 tool (formerly pdf-diff). |
 | `test_doc_diff_page_marks.py` | 頁面模式：差異的框要**真的壓在改掉的那幾個字上** |
 | `test_doc_diff_page_mode_e2e.py` | 頁面模式在**真的瀏覽器裡真的畫得出來** |
@@ -914,6 +915,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_html_conversion_uses_writer_not_web.py` | HTML 轉檔一律走 **Writer** 篩選器，不可以落到 Writer/Web |
 | `test_i18n_catalog.py` | 語系檔與樣板的一致性檢查 |
 | `test_i18n_dynamic_labels.py` | 程式端產生的顯示字串（`tr(變數)`）也必須有英文 |
+| `test_i18n_thai.py` | 泰文介面語系檔（issue #63，v1.17.84） |
 | `test_icon_names_exist.py` | 樣板裡 `icon('名稱')` 用到的名稱一定要在 `components/icons.html` 裡有定義 |
 | `test_id_from_body_acl.py` | 「id 由使用者傳入」的端點一律要有 ACL —— 靜態全面掃描 |
 | `test_impacts_pass_is_separate.py` | 「事件與影響」必須自己走一輪 —— **零退步是由構造保證的，不是調出來的** |
@@ -1143,6 +1145,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_owasp_top10.py` | OWASP Top 10 (2025) regression suite. |
 | `test_oxoffice_msi_download_and_exit.py` | Windows 安裝 OxOffice：下載要驗完整、msiexec 回 3010 要算成功 |
 | `test_oxoffice_msi_selection.py` | Windows 安裝時要真的挑得到 OxOffice 的 **64 位元** MSI |
+| `test_page_titles_are_translated.py` | 頁面標題（瀏覽器分頁上那一行）要經過 `tr()` |
 | `test_pages_boot_in_a_browser.py` | 每一頁都要在**真的瀏覽器**裡開得起來，而且主控台不可以有錯誤 |
 | `test_panel_gap_hidden_siblings.py` | 兩張卡片中間夾了看不見的元素時，間距照樣要在 |
 | `test_paper_backup_core.py` | 加密紙本備份：格式 JTPB v1 的核心模組（瀏覽器端） |
@@ -1293,6 +1296,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_text_deident_e2e.py` | 文字去識別化：走完整條路徑的驗收 |
 | `test_text_diff.py` | Tests for the new 文字差異比對 tool — paste-text variant of doc-diff. |
 | `test_text_list.py` | Tests for text-list tool — pipeline ops, file extraction, export formats. |
+| `test_thai_output.py` | 泰文輸出（issue #63，v1.17.84）：PDF / 圖片裡的泰文要有泰文字形、聲調位置對、依詞換行 |
 | `test_tool_inputs.py` | 「我的工作區 → 交給工具」（v1.17.70，使用者 2026-12-13）：`app/core/tool_inputs.py` 與 `/workspace/api/handoff-tools` |
 | `test_tool_search_keywords.py` | 每一支工具都要有搜尋關鍵字（中文 + 英文） |
 | `test_tool_ui_locales.py` | 工具的介面語系白名單（`ToolMetadata.locales`） |
@@ -1311,6 +1315,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_troubleshooting_search.py` | 疑難排解頁的搜尋要真的會過濾（要真的瀏覽器才驗得到） |
 | `test_ttc_subfont.py` | `.ttc` 要挑對子字型，否則寫進 PDF 的中文是**日文字形** |
 | `test_ui_locale.py` | 介面語言切換端點 `/ui-locale` 的安全性（開放重導） |
+| `test_ui_locale_browser_default.py` | 沒選過語言時依瀏覽器語言決定介面語言（使用者 2026-12-20，issue #63） |
 | `test_update_backup.py` | 升級前的備份：**該留的要留、空間不夠要在停服務之前就擋下來** |
 | `test_update_check.py` | 定期檢查新版＋「有新版」提示（使用者 2026-11-17） |
 | `test_update_compacts_git_history.py` | 升級成功之後把 `.git` 收成只剩目前這一版（v1.17.58） |
@@ -5740,12 +5745,12 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
       不可以再出現單字母的 `t`」—— 這種撞名不會有靜態警告，只會在
       「剛好那一頁有迴圈」的時候炸。
 
-### 6.57 v1.14.91 — 語言只認明確選擇，不看瀏覽器（每次發版必過）
+### 6.57 v1.14.91 — 語言只認明確選擇，不看瀏覽器（**v1.17.84 起改規則，見 §6.191**）
 
-- [ ] 帶 `Accept-Language: en-US` 但**沒有選過語言**的請求 → 介面仍是**繁體中文**，
-      七支中文專用工具**照常可用**。
-      為什麼不自動切：切成英文會把那七支工具反灰，**台灣同事只因為瀏覽器是
-      英文就少了七支工具**，而且他不會知道為什麼。
+- [ ] ~~帶 `Accept-Language: en-US` 但沒有選過語言的請求 → 介面仍是繁體中文~~
+      v1.17.84 起（使用者 2026-12-20）沒選過的人跟著瀏覽器語言：中文 → 繁中、日文 → 日文、
+      泰文 → 泰文、其他 → 英文。當初不自動切的理由（英文瀏覽器的台灣同事會少了中文專用工具）
+      使用者知道，選一次繁中就會記住。
 - [ ] 選過語言之後（cookie `jtdt_locale`）才切換，重新整理仍然記得。
 - [ ] `POST /ui-locale` 的 `next` 只收站內路徑（`/` 開頭且不是 `//`），
       擋開放轉址。
@@ -6706,6 +6711,20 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > **最高原則：加 i18n 不可以改壞現有功能。** 所以每一個階段的第一條驗收都是
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
+
+### 6.191 v1.17.84 — 泰文介面（issue #63，**每次發版必過**）
+
+- [ ] 介面語言清單（`ui_locale.SUPPORTED`）有 `th`、選單顯示「ไทย」、`Accept-Language: th-TH` 選到泰文；文件語言清單（`ui_locale.DOC_LOCALES`）還沒有泰文，文件產生器與文件檢查都讀這一份（`tests/test_i18n_thai.py`）
+- [ ] `app/i18n/th.json` 跟英文版同一組鍵、同一個順序，佔位符、HTML 標籤、`**` 與反引號數量一致；譯文有泰文字母、沒有漢字假名；核心用詞固定譯法（`tests/test_i18n_thai.py`）
+- [ ] PDF 與圖片裡的泰文：浮水印、頁碼、用印與個資限用章、騎縫章文字章、PDF 編輯器文字、書籤目錄頁、文件翻譯、去識別化遮罩文字、多頁合併頁碼、事務機診斷報告都用附在程式裡的 Noto Thai，聲調與上下母音位置正確（字形經 HarfBuzz / raqm 排版）、依詞換行（pythainlp）、泰文與中文混在一行時各用各的字型（`tests/test_thai_output.py`）
+- [ ] OCR 文字層的泰文用泰文字型、依字群平均分配字距（聲調不拆成另一行）（`tests/test_thai_output.py`）
+- [ ] Office 引擎的設定檔目錄帶泰文字型（`office_convert._harden_profile`）
+- [ ] 文件去識別化的泰文格式：13 碼身分證（檢查碼）、手機 / 市話、稱謂＋姓名；文件語言「ไทย」只在選泰文時套用，介面是泰文時預設選泰文；繁中預設行為不變（`tests/test_doc_deident_thai.py`）
+- [ ] 已知限制：用 htmlbox 寫入的泰文，複製出來部分聲調會變成逗號（PDF 裡看起來正確）；OCR 文字層與 Office 引擎的輸出沒有這個問題
+- [ ] 新相依 pythainlp：pyproject、requirements、uv.lock（revision 3）、install.sh / setup-python.cmd / `jtdt update` 的 import 檢查、相依套件頁都有
+- [ ] 介面語言預設跟著瀏覽器語言（使用者 2026-12-20）：沒選過的人，中文（含簡中）→ 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文，照偏好順序挑第一個有的；選單選過（cookie）一律優先，選了繁中也要記住；沒有語言標頭維持繁中（`tests/test_ui_locale_browser_default.py`，三處變異驗證）
+- [ ] 測試與截圖工具的無頭 Chromium 一律帶 `--accept-lang=zh-TW`（Chromium 預設送 en-US，LANG / LANGUAGE 環境變數改不了）；漏帶會被 `test_every_test_browser_asks_for_traditional_chinese` 抓到（變異驗證）
+- [ ] 頁面標題（`{% block title %}` 與 `<title>`）不寫死中文、要有英日泰譯文；樣板沒有 NUL 字元（`tests/test_page_titles_are_translated.py`，變異驗證）
 
 ### 6.190 v1.17.83 — 安裝目錄在被蓋掉的目錄底下時隔離照樣能用（**每次發版必過**）
 

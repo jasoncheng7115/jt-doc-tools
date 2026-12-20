@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 
-{% block title %}我方資料管理 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('我方資料管理') }} · {{ app_name }}{% endblock %}
 
 {% block head %}
 <style nonce="{{ request.state.csp_nonce }}">

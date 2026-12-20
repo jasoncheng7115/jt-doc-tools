@@ -21,15 +21,15 @@ DOCS = _public_root(Path(__file__).resolve().parent.parent) / "docs"
 
 
 def _locales() -> "list[str]":
-    """要驗哪些語言 —— **唯一來源是 `ui_locale.SUPPORTED`**。
+    """要驗哪些語言 —— **唯一來源是 `ui_locale.DOC_LOCALES`**。
 
     寫死 `en` 的話，加了第三種語言之後這整支檢查會**安靜地只驗英文**
     ——「掃 0 個檔」跟「掃過都乾淨」在 pytest 輸出裡長得一模一樣。
     """
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import DEFAULT_LOCALE, SUPPORTED
-    return [c for c in SUPPORTED if c != DEFAULT_LOCALE]
+    from app.core.ui_locale import DEFAULT_LOCALE, DOC_LOCALES
+    return [c for c in DOC_LOCALES if c != DEFAULT_LOCALE]
 
 
 PAGES = tuple((f"{n}.html", f"{n}.{lang}.json", f"{n}-{lang}.html")
@@ -471,8 +471,8 @@ def test_readme_translated_version_links_to_its_own_language_pages(lang: str):
 def _all_locales() -> "list[str]":
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import SUPPORTED
-    return list(SUPPORTED)
+    from app.core.ui_locale import DOC_LOCALES
+    return list(DOC_LOCALES)
 
 
 def test_every_site_page_lists_all_its_language_versions():

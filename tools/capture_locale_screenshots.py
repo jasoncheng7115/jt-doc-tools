@@ -14,7 +14,7 @@
     python tools/capture_locale_screenshots.py --locale ja --base http://127.0.0.1:8799
 輸出：`github/docs/screenshots/<語言>/<名字>.png`
 
-**語言清單一律從 `app/core/ui_locale.SUPPORTED` 取**，不要在這裡再寫一份 ——
+**語言清單一律從 `app/core/ui_locale.DOC_LOCALES` 取**，不要在這裡再寫一份 ——
 加第四個語言時不必回頭改這支工具（本專案「同一份清單寫兩個地方一定會漂」）。
 """
 from __future__ import annotations
@@ -404,7 +404,7 @@ async def _capture(base: str, cdp_port: int, locale: str, only=None) -> list[str
     if snap:
         print("  瀏覽器是 snap 版 —— 範例檔改放到它讀得到的地方")
     proc = subprocess.Popen(
-        [CHROME, "--headless", "--no-sandbox", "--disable-gpu",
+        [CHROME, "--headless", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
          _profile_arg(), f"--remote-debugging-port={cdp_port}", "--remote-allow-origins=*",
          "--hide-scrollbars", f"--window-size={WIDTH},{HEIGHT}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -587,7 +587,7 @@ async def _capture(base: str, cdp_port: int, locale: str, only=None) -> list[str
 def main() -> int:
     from app.core import ui_locale
 
-    langs = list(ui_locale.SUPPORTED)
+    langs = list(ui_locale.DOC_LOCALES)
     ap = argparse.ArgumentParser()
     ap.add_argument("--locale", default="en", choices=langs)
     ap.add_argument("--base", default="http://127.0.0.1:8799")

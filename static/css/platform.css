@@ -17,7 +17,8 @@
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei",
+    "Noto Sans Thai", "Leelawadee UI", "Thonburi", "Tahoma", sans-serif;
   background: var(--bg);
   color: var(--text);
 }
@@ -1345,6 +1346,13 @@ select.jt-select-native {
   transition: background .12s, border-color .12s, color .12s; }
 .fmt-note > summary:hover .fmt-more {
   background: #4f46e5; border-color: #4f46e5; color: #fff; }
+/* 窄螢幕：標籤區被壓得比單一標籤還窄時，標籤會溢出到「看說明」底下（手機寬度實測疊字，各語言都一樣）——
+   改成標題與按鈕一行、標籤排到下一行 */
+@media (max-width: 640px) {
+  .fmt-note { border-radius: 16px; }
+  .fmt-note > summary { flex-wrap: wrap; }
+  .fmt-peek { order: 3; flex-basis: 100%; }
+}
 .fmt-more::after { content: '▾'; font-size: 10px;
   transition: transform .15s ease; }
 .fmt-more-close { display: none; }
@@ -1608,3 +1616,6 @@ mark.op-hl { background: #fde68a; color: inherit; border-radius: 2px; padding: 0
 .op-narrow { text-align: right; }
 .op-codeline { margin: 4px 0 0; font-size: 12px; color: #64748b; line-height: 1.4; }
 .op-codeline[hidden] { display: none; }
+
+/* 泰文介面（issue #63）：上下標母音與聲調符號會疊在字的上下，行高太緊時會被上一行 / 下一行切到 */
+html[lang="th"] body { line-height: 1.65; }

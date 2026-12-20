@@ -21,7 +21,7 @@ def test_published_packs_match_a_fresh_build():
 def test_one_pack_per_ui_language_and_sums_cover_them():
     from app.core import ui_locale
     d = B.out_dir()
-    names = [B.file_name(lang) for lang in ui_locale.SUPPORTED]
+    names = [B.file_name(lang) for lang in ui_locale.DOC_LOCALES]
     sums = {}
     for line in (d / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
         digest, name = line.split("  ", 1)
@@ -44,7 +44,7 @@ def test_readme_names_and_urls_point_at_real_files():
     assert "https://github.com/jasoncheng7115/jt-doc-tools/tree/main/" + B.DIR_NAME in text
     for name in set(re.findall(r"jtdt-paper-backup-offline-[A-Za-z-]+\.html", text)):
         assert (d / name).is_file(), name
-    for lang in ui_locale.SUPPORTED:
+    for lang in ui_locale.DOC_LOCALES:
         assert B.file_name(lang) in text, lang
 
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}表單自動填寫 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('表單自動填寫') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1 data-s="s6d2e9344">{{ icon('edit', size=22) }} {{ tr('表單自動填寫') }}</h1>
 <p class="muted">{{ tr('上傳○○資料表/匯款申請書（支援 PDF 及 Word/Excel/ODF，輸出為 PDF），自動偵測欄位並用公司基本資料填好。處理完成後上傳檔案會於數小時內自動刪除，不留存副本。') }}</p>

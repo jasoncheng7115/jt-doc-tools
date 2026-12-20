@@ -65,7 +65,7 @@ def test_panels_keep_their_gap_across_invisible_siblings():
     url = f"http://127.0.0.1:{srv.server_address[1]}/gap.html"
     cdp = _free_port()
     br = subprocess.Popen(
-        [br_path, "--headless=new", "--no-sandbox", "--disable-gpu", browser_probe.profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*",
+        [br_path, "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", browser_probe.profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*",
          "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None

@@ -189,7 +189,7 @@ def _read_out_via_cdp(fn: str, prof: str) -> str:
     port = s.getsockname()[1]
     s.close()
     proc = subprocess.Popen(
-        [_runnable_browser(), "--headless=new", "--disable-gpu", "--no-sandbox",
+        [_runnable_browser(), "--headless=new", "--accept-lang=zh-TW", "--disable-gpu", "--no-sandbox",
          f"--user-data-dir={prof}", f"--remote-debugging-port={port}",
          "--remote-allow-origins=*", "--window-size=1400,900", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

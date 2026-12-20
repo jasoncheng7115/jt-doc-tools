@@ -61,14 +61,14 @@ def test_the_site_links_to_it():
 
 
 def _locales() -> list[str]:
-    """中文以外的語言 —— **唯一來源是 `ui_locale.SUPPORTED`**。
+    """中文以外的語言 —— **唯一來源是 `ui_locale.DOC_LOCALES`**。
 
     寫死 `en` 的話，加了日文之後這條會**安靜地只驗英文**。
     """
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from app.core.ui_locale import DEFAULT_LOCALE, SUPPORTED
-    return [c for c in SUPPORTED if c != DEFAULT_LOCALE]
+    from app.core.ui_locale import DEFAULT_LOCALE, DOC_LOCALES
+    return [c for c in DOC_LOCALES if c != DEFAULT_LOCALE]
 
 
 #: 語言切換那一組。**`id` 在 `<span>` 上不是在 `<a>` 上** ——
