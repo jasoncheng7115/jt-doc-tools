@@ -39,10 +39,11 @@ def test_thai_is_a_supported_interface_language():
     assert ui_locale.from_accept_language("th-TH,th;q=0.9,en;q=0.8") == "th"
 
 
-def test_documents_are_not_yet_in_thai():
-    """使用者 2026-12-20 決定先出介面、文件下一版：文件語言清單還沒有泰文，
-    文件的產生器與檢查讀的是那一份（不然它們會要求泰文 README 與介紹站）。"""
-    assert "th" not in ui_locale.DOC_LOCALES
+def test_documents_are_in_thai_too():
+    """v1.17.84 先出介面、v1.17.85 補上文件（使用者 2026-12-20 決定的順序）。
+    文件語言清單是文件產生器與檢查的唯一來源；兩份清單現在一樣，但仍分開放
+    （之後再加語言時一樣可以先出介面）。"""
+    assert "th" in ui_locale.DOC_LOCALES
     assert set(ui_locale.DOC_LOCALES) <= set(ui_locale.SUPPORTED)
 
 

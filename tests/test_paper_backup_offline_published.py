@@ -40,7 +40,8 @@ def test_readme_names_and_urls_point_at_real_files():
     d = B.out_dir()
     text = (d / "README.md").read_text(encoding="utf-8")
     base = "https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/" + B.DIR_NAME
-    assert text.count(f"base={base}\n") == 3 and text.count(f'$base = "{base}"') == 3
+    n = len(ui_locale.DOC_LOCALES)            # 每種語言一段下載說明
+    assert text.count(f"base={base}\n") == n and text.count(f'$base = "{base}"') == n
     assert "https://github.com/jasoncheng7115/jt-doc-tools/tree/main/" + B.DIR_NAME in text
     for name in set(re.findall(r"jtdt-paper-backup-offline-[A-Za-z-]+\.html", text)):
         assert (d / name).is_file(), name

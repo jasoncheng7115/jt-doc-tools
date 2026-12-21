@@ -534,11 +534,11 @@ function renderUsers(users) {
     sortKey === k ? (sortDir > 0 ? 'sort-asc' : 'sort-desc') : '';
   let html = `<table class="ss-table"><thead><tr>
     <th data-sort-key="username" class="${arrowFor('username')}">${tr('使用者')}</th>
-    <th data-sort-key="count" class="num ${arrowFor('count')}" title="目前 disk 上的檔案數">${tr('目前檔案數')}</th>
-    <th data-sort-key="bytes" class="num ${arrowFor('bytes')}" title="目前 disk 佔用">${tr('目前容量')}</th>
-    <th data-sort-key="activity_30d_count" class="num ${arrowFor('activity_30d_count')}" title="近 30 天透過 audit_events 紀錄的工具呼叫次數">${tr('近 30 天上傳次數')}</th>
-    <th data-sort-key="activity_30d_bytes" class="num ${arrowFor('activity_30d_bytes')}" title="近 30 天上傳總位元組（即使檔案已被排程清掉也會看到，自 audit 還原）">${tr('近 30 天上傳量')}</th>
-    <th data-sort-key="viz" class="${arrowFor('viz')}" data-s="s8f77872c" title="按目前容量與近 30 天上傳量取最大值排序，與長條圖長度一致">${tr('活動量視覺化')}</th>
+    <th data-sort-key="count" class="num ${arrowFor('count')}" title="${escapeHTML(tr('目前 disk 上的檔案數'))}">${tr('目前檔案數')}</th>
+    <th data-sort-key="bytes" class="num ${arrowFor('bytes')}" title="${escapeHTML(tr('目前 disk 佔用'))}">${tr('目前容量')}</th>
+    <th data-sort-key="activity_30d_count" class="num ${arrowFor('activity_30d_count')}" title="${escapeHTML(tr('近 30 天透過 audit_events 紀錄的工具呼叫次數'))}">${tr('近 30 天上傳次數')}</th>
+    <th data-sort-key="activity_30d_bytes" class="num ${arrowFor('activity_30d_bytes')}" title="${escapeHTML(tr('近 30 天上傳總位元組（即使檔案已被排程清掉也會看到，自 audit 還原）'))}">${tr('近 30 天上傳量')}</th>
+    <th data-sort-key="viz" class="${arrowFor('viz')}" data-s="s8f77872c" title="${escapeHTML(tr('按目前容量與近 30 天上傳量取最大值排序，與長條圖長度一致'))}">${tr('活動量視覺化')}</th>
   </tr></thead><tbody>`;
   for (const r of rows) {
     const refBytes = Math.max(r.bytes || 0, r.activity_30d_bytes || 0);
@@ -549,7 +549,7 @@ function renderUsers(users) {
     const hint = SS_ROW_HINTS[r.username];
     const open = ssOpenUsers.has(r.username);
     const btn = `<button type="button" class="ss-user-btn" data-user="${escapeHTML(r.username)}" aria-expanded="${open}">`
-      + `<span class="ss-chev"></span>${escapeHTML(r.username)}</button>`;
+      + `<span class="ss-chev"></span>${escapeHTML(hint ? tr(r.username) : r.username)}</button>`;
     const nameCell = hint
       ? `<td class="ss-hint-cell">${btn}<span class="ss-hint-mark">?</span><span class="ss-hint-pop">${escapeHTML(hint)}</span></td>`
       : `<td>${btn}</td>`;
@@ -627,14 +627,14 @@ async function refreshUsers(force) {
     const url = '/admin/system-status/users' + (force ? '?force=1' : '');
     const r = await fetch(url);
     if (!r.ok) {
-      $('ssUserStats').innerHTML = `<div class="ss-disabled-banner">取得使用者統計失敗：HTTP ${r.status}</div>`;
+      $('ssUserStats').innerHTML = `<div class="ss-disabled-banner">${escapeHTML(tr('取得使用者統計失敗：HTTP {0}').replace('{0}', r.status))}</div>`;
       return;
     }
     const users = await r.json();
     renderUsers(users);
     if (users.from_cache && users.age_seconds) {
       $('ssUserAge').textContent =
-        `資料時間：${Math.round(users.age_seconds)} 秒前 (cache)`;
+        tr('資料時間：{0} 秒前（快取）').replace('{0}', Math.round(users.age_seconds));
     } else {
       $('ssUserAge').textContent = tr('資料時間：剛剛');
     }

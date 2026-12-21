@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Jason Tools Document Toolbox: สิ่งที่ควรทำเมื่อการติดตั้งหรืออัปเกรดล้มเหลว ทุกรายการด้านล่างเกิดขึ้นจริง พร้อมอาการ สาเหตุ และวิธีแก้">
+<title>การแก้ปัญหาการติดตั้งและอัปเกรด — Jason Tools Document Toolbox</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="lang-switch.js" defer></script>
+<!-- hreflang:start -->
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-ja.html">
+<link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html">
+<!-- hreflang:end -->
+</head>
+<body>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="index-th.html#top">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">Jason Tools</div>
+        <div class="brand-sub">กล่องเครื่องมือเอกสาร</div>
+      </div>
+    </a>
+    <nav class="topnav" id="topnav">
+      <a href="index-th.html#features" class="nav-link">ฟีเจอร์</a>
+      <a href="index-th.html#install" class="nav-link">ติดตั้ง</a>
+      <a href="api-th.html" class="nav-link">API</a>
+      <a href="troubleshooting-th.html" class="nav-link">การแก้ไขปัญหา</a>
+      <a href="compliance-th.html" class="nav-link">การปฏิบัติตามข้อกำหนด</a>
+      <select id="langSwitch" class="nav-lang" aria-label="Language"><option value="troubleshooting.html" lang="zh-Hant">繁體中文</option><option value="troubleshooting-en.html" lang="en">English</option><option value="troubleshooting-ja.html" lang="ja">日本語</option><option value="troubleshooting-th.html" lang="th" selected>ไทย</option></select>
+      <a class="btn btn-outline nav-github" href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+        GitHub
+      </a>
+    </nav>
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="เปิดเมนู" aria-controls="topnav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<script>
+/* 手機的漢堡選單。這一頁（與借它版面的合規頁）原本少了這一段，
+   按了選單按鈕什麼都不會發生（2026-10-10 量導覽列時才發現）。 */
+(function () {
+  var toggle = document.getElementById('navToggle');
+  var nav = document.getElementById('topnav');
+  if (!toggle || !nav) return;
+  toggle.addEventListener('click', function () {
+    var open = nav.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  nav.addEventListener('click', function (e) {
+    if (e.target.closest('a') && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!nav.contains(e.target) && !toggle.contains(e.target) && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+})();
+</script>
+<main class="container ts-main">
+  <h1 class="ts-h1">การแก้ไขปัญหาการติดตั้งและอัปเกรด</h1>
+  <p class="ts-lead">ทุกรายการด้านล่าง<b>เกิดขึ้นจริง</b>: อาการ สาเหตุ และวิธีแก้ สคริปต์ติดตั้งและ <code>jtdt update</code> จะแสดงที่อยู่ของหน้านี้เมื่อทำงานล้มเหลว</p>
+
+  <div class="ts-search">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="search" id="tsQ" autocomplete="off"
+           placeholder="ค้นหาอาการหรือข้อความแสดงข้อผิดพลาด (เช่น fetch failed, certificate, disk)">
+    <button type="button" id="tsClear" class="ts-clear" hidden aria-label="ล้าง">&times;</button>
+  </div>
+  <p class="ts-empty" id="tsEmpty" hidden>ไม่พบรายการที่ตรงกัน ลองใช้คำจากข้อความแสดงข้อผิดพลาดโดยตรง (เช่น <code>fetch failed</code>)</p>
+
+  <div class="ts-toc">
+    <a href="#tags">การอัปเกรดหยุดที่ <code>git fetch failed</code></a>
+    <a href="#health">Health check timed out</a>
+    <a href="#tls">CERTIFICATE_VERIFY_FAILED</a>
+    <a href="#nogit">การติดตั้งที่ไม่มี git ไม่สามารถอัปเดตได้</a>
+    <a href="#winget">Windows หา git ไม่พบ / ไม่มี winget</a>
+    <a href="#venv">uv venv failed</a>
+    <a href="#disk">พื้นที่ดิสก์ไม่พอ</a>
+    <a href="#readonly">readonly database</a>
+    <a href="#office">ไม่มีเอนจิน Office / ภาษาจีนแสดงเป็นกล่องสี่เหลี่ยม</a>
+    <a href="#csrf">ผู้ใช้ระยะไกลอัปโหลดแล้วไม่ผ่าน CSRF</a>
+  </div>
+  <div class="ts-toc">
+    <span class="ts-toc-label">บริการเสียงพูด (JTLW)</span>
+    <a href="#jtlw-connect">เชื่อมต่อ JTLW ไม่ได้ / หมดเวลา</a>
+    <a href="#jtlw-key">คีย์ API ถูกปฏิเสธ (401) / ไม่มีสิทธิ์ (403)</a>
+    <a href="#jtlw-allow">ที่อยู่ของเราไม่อยู่ในรายการที่อนุญาตของอีกฝ่าย</a>
+    <a href="#jtlw-fetch">อีกฝ่ายดึงไฟล์บันทึกเสียงไม่ได้ / ลิงก์หมดอายุ</a>
+    <a href="#jtlw-wait">ไม่มีความคืบหน้า แล้วถูกยกเลิกหลังรอนาน</a>
+    <a href="#jtlw-empty">รายงานว่าสำเร็จ แต่ไม่มีข้อความถอดเสียง</a>
+    <a href="#jtlw-lang">ไม่ยอมรับการตั้งค่าภาษา</a>
+    <a href="#jtlw-autolang">ถูกรู้จำเป็นภาษาผิดตลอดทั้งไฟล์</a>
+    <a href="#jtlw-grey">ถอดเสียงบันทึกการประชุมเป็นสีเทาใช้งานไม่ได้</a>
+  </div>
+
+  <section class="ts-item" id="tags">
+    <h2>การอัปเกรดหยุดที่ <code>git fetch failed</code> (<code>would clobber existing tag</code>)</h2>
+    <p class="ts-sym"><b>อาการ</b>　<code>jtdt update</code> แสดง <code>git fetch failed</code> แล้วหยุดทำงาน บริการถูกย้อนกลับเป็นเวอร์ชันก่อนหน้า โดยไม่มีคำอธิบายว่าเพราะอะไร</p>
+    <p><b>สาเหตุ</b>　ประวัติ git ของโครงการนี้ถูกเขียนใหม่เมื่อ 2026-09-13 (เพื่อลบข้อมูลชิ้นหนึ่งที่ไม่ควรถูก commit ตั้งแต่แรก) ทำให้แท็กทุกแท็กชี้ไปยัง commit ใหม่ ขณะที่แท็กในเครื่องยังชี้ไปยัง commit เดิม <code>git fetch --tags</code> (ที่ไม่มี <code>--force</code>) จึงรายงาน <code>would clobber existing tag</code> สำหรับแต่ละแท็กและจบการทำงานด้วย<b>รหัส 1</b></p>
+    <p><b>วิธีแก้</b>　เรียกใช้คำสั่งนี้ครั้งเดียวก็แก้ได้ถาวร (คำสั่งนี้แก้เฉพาะ ref ภายใน <code>.git</code> — <b>ไม่แตะต้องข้อมูลของคุณเลย</b>):</p>
+    <div class="cmd-block">
+      <div class="cmd-os">Linux / macOS</div>
+      <div><code>sudo git -C /opt/jt-doc-tools fetch --tags --force origin</code></div>
+      <div class="cmd-os">Windows <span class="cmd-note">(เรียกใช้ PowerShell ในฐานะผู้ดูแลระบบ)</span></div>
+      <div><code>git -C "C:\Program Files\jt-doc-tools" fetch --tags --force origin</code></div>
+    </div>
+    <p class="ts-note">ไม่ได้รับผลกระทบ: การติดตั้งจาก tarball (ไม่มี <code>.git</code>) ตัวติดตั้ง Windows และทุกการติดตั้งหลัง 2026-09-13 แก้ไขแล้วตั้งแต่ v1.15.41</p>
+  </section>
+
+  <section class="ts-item" id="health">
+    <h2>การตรวจสุขภาพหมดเวลา / ล้มเหลว (แต่บริการทำงานปกติ)</h2>
+    <p class="ts-sym"><b>อาการ</b>　ขั้นตอนสุดท้ายของการอัปเกรดหมดเวลา แต่เปิดเว็บไซต์ในเบราว์เซอร์ได้</p>
+    <p><b>สาเหตุ</b>　หลังจากเปลี่ยนที่อยู่หรือพอร์ตที่รับฟัง (<code>jtdt bind</code>) เวอร์ชันเก่าจะอ่านที่อยู่จากตัวแปรสภาพแวดล้อมของเชลล์ที่เรียกใช้การอัปเกรด ซึ่งไม่เคยถูกตั้งค่าไว้ จึงตรวจสอบที่ <code>127.0.0.1:8765</code> เสมอ นอกจากนี้ <code>http_proxy</code> ขององค์กรอาจส่งการ "เชื่อมต่อมายังตัวเอง" ผ่านพร็อกซีด้วย</p>
+    <p><b>วิธีแก้</b>　แก้ไขแล้วใน v1.15.15 (อ่านค่าจากการตั้งค่าของตัวจัดการบริการโดยตรง เชื่อมต่อโดยตรง และแสดงว่าตรวจสอบที่อยู่ใดบ้างพร้อมบันทึก 20 บรรทัดสุดท้าย) ให้อัปเกรดเป็นเวอร์ชันนั้นเป็นอย่างน้อย หากยังหมดเวลาอยู่ ให้อ่านส่วนท้ายของ <code>jtdt logs</code></p>
+    <p class="ts-sym"><b>อีกกรณีหนึ่ง</b>　การอัปเดตจาก v1.15.11 ถึง v1.16.10 จบด้วย <code>Health check failed</code> ขณะที่ <code>Service state</code> แสดง <code>RUNNING</code> / <code>active</code> บน Windows ยังแจ้งว่าไม่พบบันทึกด้วย</p>
+    <p><b>สาเหตุ</b>　การตรวจสุขภาพในเวอร์ชันเหล่านั้นเสียเอง (ขาด import) จึงรายงานว่าล้มเหลวไม่ว่าบริการจะทำงานอยู่หรือไม่ Windows และ macOS ยังค้นหาบันทึกผิดตำแหน่งด้วย</p>
+    <p><b>วิธีแก้</b>　หากเปิดหน้าเว็บในเบราว์เซอร์ได้ แสดงว่าการอัปเดตสำเร็จและไม่ต้องแก้ไขอะไร แก้ไขแล้วใน v1.16.11 แต่<b>การอัปเดตเป็น v1.16.11 เองยังแสดงข้อความนี้หนึ่งครั้ง</b> (เพราะการตรวจสอบทำโดยเวอร์ชันที่คุณอัปเดตมา) ตั้งแต่การอัปเดตครั้งถัดไปจะไม่ปรากฏอีก ตำแหน่งจริงของบันทึก: Windows <code>C:\ProgramData\jt-doc-tools\Logs\</code> (<code>jtdt-svc.err.log</code> และ <code>jtdt-svc.out.log</code>) macOS <code>~/Library/Logs/</code> (<code>jt-doc-tools.err</code> และ <code>jt-doc-tools.log</code>) Linux <code>journalctl -u jt-doc-tools</code></p>
+  </section>
+
+  <section class="ts-item" id="tls">
+    <h2>CERTIFICATE_VERIFY_FAILED (การตรวจสอบ TLS ขององค์กร)</h2>
+    <p class="ts-sym"><b>อาการ</b>　การตรวจสอบใบรับรองล้มเหลวระหว่างอัปเกรด ระหว่างดาวน์โหลดไฟล์ภาษาของ OCR หรือเมื่อเชื่อมต่อกับ LLM / SSO</p>
+    <p><b>สาเหตุ</b>　พร็อกซีตรวจสอบ TLS ขององค์กรจะแทนที่ใบรับรองภายนอกด้วย CA ของตนเอง ซึ่ง Python และ uv ไม่เชื่อถือตามค่าเริ่มต้น</p>
+    <p><b>วิธีแก้</b>　โปรแกรมเชื่อมกับที่เก็บใบรับรองที่เชื่อถือได้ของระบบปฏิบัติการโดยอัตโนมัติ (<code>truststore</code>) สภาพแวดล้อมส่วนใหญ่จึงไม่ต้องตั้งค่าใด ๆ หากยังล้มเหลว ให้นำเข้า CA ขององค์กรไปยังที่เก็บใบรับรองของระบบปฏิบัติการ ส่วน <code>JTDT_TLS_INSECURE=1</code> จะข้ามการตรวจสอบชั่วคราว (<b>ใช้เฉพาะบนเครือข่ายที่คุณเชื่อถือเท่านั้น</b>)</p>
+  </section>
+
+  <section class="ts-item" id="nogit">
+    <h2>การติดตั้งที่ไม่มี git ไม่สามารถอัปเดตได้</h2>
+    <p class="ts-sym"><b>อาการ</b>　<code>jtdt update</code> แจ้งว่าไม่มี git หรือแจ้งว่านี่ไม่ใช่ git repository</p>
+    <p><b>สาเหตุ</b>　หากเครื่องไม่มี git ตัวติดตั้งแบบคำสั่งบรรทัดเดียวจะเปลี่ยนไปดาวน์โหลดไฟล์บีบอัดแทน การติดตั้งจึงไม่มี <code>.git</code></p>
+    <p><b>วิธีแก้</b>　ติดตั้ง git แล้วเรียกใช้ตัวติดตั้งแบบคำสั่งบรรทัดเดียวอีกครั้ง ตัวติดตั้งจะ<b>แปลงไดเรกทอรีเดิม</b>ให้เป็น git repository (คง <code>.venv</code> และข้อมูลของคุณไว้) หลังจากนั้นการอัปเดตจะทำงานได้ตามปกติ</p>
+  </section>
+
+  <section class="ts-item" id="winget">
+    <h2>Windows หา git ไม่พบ หรือขอให้ติดตั้งด้วย winget</h2>
+    <p class="ts-sym"><b>อาการ</b>　เพิ่งติดตั้ง git แต่ยังหาไม่พบ หรือ Windows Server ไม่มี winget</p>
+    <p><b>สาเหตุ</b>　โปรแกรมที่เพิ่งติดตั้งจะอัปเดต PATH ในรีจิสทรีเท่านั้น — <b>เทอร์มินัลที่เปิดอยู่แล้ว (รวมถึงแท็บใหม่) ยังเห็นค่าเดิม</b> และ Windows Server 2019 / 2022 ไม่มี winget มาให้</p>
+    <p><b>วิธีแก้</b>　เพียงเรียกใช้อีกครั้ง — <b>ไม่ต้องรีบูต</b>: โปรแกรมจะค้นหาใน PATH จากนั้นในรีจิสทรี แล้วจึงในตำแหน่งติดตั้งมาตรฐาน สำหรับรุ่น Server ให้ดาวน์โหลดตัวติดตั้งจากเว็บไซต์ของ git</p>
+  </section>
+
+  <section class="ts-item" id="venv">
+    <h2><code>[X] uv venv failed</code> (เมื่ออัปเกรดบน Windows)</h2>
+    <p class="ts-sym"><b>อาการ</b>　การติดตั้งทับการติดตั้งเดิมล้มเหลว หรือการติดตั้งแบบเงียบดูเหมือนค้าง</p>
+    <p><b>สาเหตุ</b>　บริการยังทำงานอยู่และ <code>python.exe</code> เปิดไฟล์ของสภาพแวดล้อมเสมือนค้างไว้ จึงลบไม่ได้ กล่องโต้ตอบแจ้งความล้มเหลวรุ่นเก่าไม่มีค่าเริ่มต้นสำหรับโหมดเงียบ จึงรอปุ่มที่ไม่มีใครกดได้</p>
+    <p><b>วิธีแก้</b>　แก้ไขแล้วใน v1.15.37 (หยุดบริการและปล่อยแฮนเดิลก่อนลบสิ่งใด และทุกกล่องโต้ตอบมีค่าเริ่มต้นสำหรับโหมดเงียบ) หากค้าง ให้หยุดบริการด้วยตนเองก่อน บันทึกของตัวติดตั้งอยู่ที่ <code>C:\ProgramData\jt-doc-tools\Logs\installer.log</code></p>
+  </section>
+
+  <section class="ts-item" id="disk">
+    <h2>พื้นที่ดิสก์ไม่พอระหว่างอัปเกรด</h2>
+    <p class="ts-sym"><b>อาการ</b>　ขั้นตอนสำรองข้อมูลล้มเหลว — และบริการถูกหยุดไปแล้ว</p>
+    <p><b>สาเหตุ</b>　การอัปเกรดจะสำรองไดเรกทอรีข้อมูลทั้งหมดและเก็บไว้สามชุด</p>
+    <p><b>วิธีแก้</b>　ตั้งแต่ v1.15.17 จะตรวจสอบพื้นที่<b>ก่อนหยุดบริการ</b> และข้อความจะบอกว่าขาดพื้นที่อีกเท่าใด การสำรองข้อมูลยังข้ามสิ่งที่สร้างใหม่ได้เอง (ฐานข้อมูลเลขประจำตัวบริษัท ไฟล์ชั่วคราว ผลลัพธ์ของงาน) — วัดได้ 1.93 → 0.56 GB ต่อการสำรองหนึ่งครั้ง ให้เพิ่มพื้นที่ว่างแล้วเรียกใช้อีกครั้ง</p>
+  </section>
+
+  <section class="ts-item" id="readonly">
+    <h2><code>attempt to write a readonly database</code></h2>
+    <p class="ts-sym"><b>อาการ</b>　หลังเรียกใช้คำสั่ง CLI ด้วย <code>sudo</code> บริการเขียนลงฐานข้อมูลไม่ได้อีก</p>
+    <p><b>สาเหตุ</b>　ไฟล์ที่สร้างขณะทำงานในฐานะ root จะเป็นของ root ขณะที่บริการทำงานภายใต้บัญชีของตนเอง กรณีที่พบได้ง่ายที่สุดคือ <code>jtdt reset-password</code> — คำสั่งกู้คืนกลับทำให้คุณเข้าระบบไม่ได้</p>
+    <p><b>วิธีแก้</b>　ตั้งแต่ v1.15.16 ทุกคำสั่ง CLI จะคืนความเป็นเจ้าของของไดเรกทอรีข้อมูลเมื่อทำงานเสร็จ สำหรับเวอร์ชันเก่า ให้แก้ความเป็นเจ้าของด้วยตนเอง (Linux: <code>sudo chown -R jtdt:jtdt &lt;data directory&gt;</code>)</p>
+  </section>
+
+  <section class="ts-item" id="office">
+    <h2>การแปลงไฟล์ตอบกลับ 503 หรือข้อความภาษาจีนออกมาเป็นกล่องว่าง</h2>
+    <p class="ts-sym"><b>อาการ</b>　เครื่องมือที่เกี่ยวกับ Office ตอบกลับว่า "บริการไม่พร้อมใช้งานชั่วคราว" หรืออักขระภาษาจีนใน PDF ที่สร้างขึ้นเป็นกล่องกลวง</p>
+    <p><b>สาเหตุ</b>　เครื่องนี้ไม่มี LibreOffice / OxOffice หรือแบบอักษร CJK</p>
+    <p><b>วิธีแก้</b>　ข้อความแสดงข้อผิดพลาดระบุสิ่งที่ต้องติดตั้ง บน Linux ให้ติดตั้ง <code>libreoffice</code> (หรือ OxOffice) และ <code>fonts-noto-cjk</code> หน้า "แพ็กเกจที่ต้องใช้ของระบบ" ในส่วนผู้ดูแลระบบจะแสดงรายการสิ่งที่ขาดอย่างชัดเจน</p>
+  </section>
+
+  <section class="ts-item" id="csrf">
+    <h2>ผู้ใช้ระยะไกลได้รับ "CSRF token missing or incorrect" ทันทีที่อัปโหลด</h2>
+    <p class="ts-sym"><b>อาการ</b>　ทุกอย่างทำงานได้เมื่อทดสอบบนเซิร์ฟเวอร์เอง มีเพียงการเชื่อมต่อจากเครื่องอื่นที่ล้มเหลว การเข้าสู่ระบบอาจเด้งกลับไปที่หน้าเข้าสู่ระบบด้วย</p>
+    <p><b>สาเหตุ</b>　reverse proxy ตั้ง <code>X-Forwarded-Proto</code> เป็น <code>https</code> ตายตัว ขณะที่เว็บไซต์จริงเป็น http — แบ็กเอนด์จึงกำหนดคุกกี้เป็น <code>Secure</code> และเบราว์เซอร์ทิ้งคุกกี้เหล่านั้นเมื่อใช้ http ธรรมดา <code>http://localhost</code> ได้รับการยกเว้นในฐานะ secure origin จึงไม่สามารถจำลองปัญหาบนเซิร์ฟเวอร์เองได้</p>
+    <p><b>วิธีแก้</b>　ให้ reverse proxy ส่งโปรโตคอลจริงต่อไป (บน IIS ให้ใช้ <code>rewriteMap</code> แปลง <code>{HTTPS}</code> เป็น <code>https</code>/<code>http</code>) หรือให้บริการเว็บไซต์ผ่าน HTTPS ตัวอย่างอยู่ใน <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">OPS.md</a></p>
+  </section>
+
+  <section class="ts-item" id="jtlw-connect">
+    <h2>“เชื่อมต่อบริการเสียงพูดไม่ได้” หรือการเชื่อมต่อหมดเวลา</h2>
+    <p class="ts-sym"><b>อาการ</b>　“ทดสอบการเชื่อมต่อ” ล้มเหลวในหน้าการตั้งค่าบริการเสียงพูด เมนูแบบเลื่อนลงของโหมดการรู้จำแสดง “อ่านรายการไม่ได้: เชื่อมต่อบริการเสียงพูดไม่ได้” หรือการส่งไฟล์บันทึกเสียงล้มเหลว</p>
+    <p><b>สาเหตุ</b>　ที่อยู่ปลายทางไม่ถูกต้อง (โฮสต์ พอร์ต <code>http</code> หรือ <code>https</code>) มีไฟร์วอลล์ขวางอยู่ หรือบริการของอีกฝ่ายหยุดทำงาน <b>อาจเป็นเพราะการตรวจสอบใบรับรองได้ด้วย</b>: เมื่ออีกฝ่ายใช้ใบรับรองที่ลงนามด้วยตนเอง การเชื่อมต่อจะถูกปฏิเสธที่ขั้นตอน TLS แต่หน้าจอยังแจ้งเพียงว่าเชื่อมต่อไม่ได้</p>
+    <p><b>วิธีแก้</b>　วางที่อยู่ปลายทางให้ตรงตามที่อีกฝ่ายให้มา (เช่น <code>https://host:8790/api/v1</code>) บนเครื่องที่เรียกใช้ระบบนี้ ให้ลอง <code>curl https://host:8790/api/v1/health</code>: หากเชื่อมต่อไม่ได้ ปัญหาอยู่ที่เครือข่ายหรือที่อยู่ หากเชื่อมต่อได้เฉพาะเมื่อใช้ <code>-k</code> ปัญหาอยู่ที่<b>ใบรับรอง</b> ให้วางใบรับรองของอีกฝ่าย (PEM) ลงใน “ใบรับรองของปลายทาง” และบันทึกหลังจาก<b>ตรวจสอบกับลายนิ้วมือ SHA-256 ที่อีกฝ่ายเผยแพร่แล้วเท่านั้น</b> <b>อย่าแก้ปัญหาด้วยการปิดการตรวจสอบ</b>: ทุกการส่งจะส่งคีย์ API ออกไป และเมื่อปิดการตรวจสอบ ใครก็สามารถปลอมตัวเป็นอีกฝ่ายได้</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-key">
+    <h2>“บริการเสียงพูดปฏิเสธคีย์ API นี้ (401)” หรือ “คีย์ไม่มีสิทธิ์สำหรับการดำเนินการนี้ (403)”</h2>
+    <p class="ts-sym"><b>อาการ</b>　ข้อความใดข้อความหนึ่งต่อไปนี้ปรากฏขึ้นเมื่อทดสอบการเชื่อมต่อหรือส่งงาน</p>
+    <p><b>สาเหตุ</b>　เป็นสองสถานการณ์ที่ต่างกัน <b>401</b>: พิมพ์คีย์ผิด คีย์ถูกเพิกถอนโดยอีกฝ่าย หรือวางคีย์มาทั้งส่วนหัว <b>403</b>: คีย์<b>ถูกต้อง</b> แต่ไม่มีสิทธิ์สำหรับการดำเนินการนี้ การตรวจหาการพิมพ์ผิดหรือการเพิกถอนจะไม่พบสิ่งใด การตรวจสุขภาพของอีกฝ่ายไม่สามารถบอกได้ทั้งสองกรณี เพราะไม่ได้ตรวจสอบคีย์ ด้วยเหตุนี้ “ทดสอบการเชื่อมต่อ” จึงส่งคำขอพร้อมคีย์อีกหนึ่งครั้งด้วย</p>
+    <p><b>วิธีแก้</b>　401: ใส่เฉพาะตัวคีย์ใน “คีย์ API” (สตริงที่อีกฝ่ายให้มา ระบบนี้สร้างส่วนหัว <code>Authorization: Bearer</code> เอง และคำนำหน้าที่วางมาจะถูกลบออกโดยอัตโนมัติ) หากยังถูกปฏิเสธ ให้ขอให้อีกฝ่ายยืนยันว่าคีย์ยังใช้ได้ 403: ขอให้ผู้ดูแลระบบของอีกฝ่ายให้สิทธิ์แก่คีย์ สิทธิ์ที่ขาดจะถูกเขียนไว้ในบันทึกบริการของระบบนี้ (<code>jtdt logs</code>)</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-allow">
+    <h2>“บริการเสียงพูดไม่ยอมรับที่อยู่ของเครื่องนี้ โปรดขอให้ผู้ดูแลระบบเพิ่มที่อยู่สาธารณะสำหรับไฟล์บันทึกเสียงลงในรายการที่อนุญาต”</h2>
+    <p class="ts-sym"><b>อาการ</b>　การส่งไฟล์บันทึกเสียงล้มเหลว และข้อความลงท้ายด้วยชื่อโฮสต์</p>
+    <p><b>สาเหตุ</b>　บริการเสียงพูดดึงไฟล์บันทึกเสียงจากที่อยู่ที่อยู่ในรายการที่อนุญาตเท่านั้น และที่อยู่ฐานของไฟล์เสียงของระบบนี้ไม่อยู่ในรายการนั้น</p>
+    <p><b>วิธีแก้</b>　แจ้งชื่อโฮสต์ท้ายข้อความให้ผู้ดูแลบริการเสียงพูดเพิ่มลงในรายการที่อนุญาต <b>หากคุณเปลี่ยนที่อยู่ฐานของไฟล์เสียง ให้ขอให้อีกฝ่ายเพิ่มที่อยู่ใหม่ด้วย</b>: ระบบเดียวกันอาจเข้าถึงได้ทั้งโดยตรงบนเครือข่ายภายในและผ่าน reverse proxy และที่อยู่ที่คุณกรอกคือที่อยู่ที่อีกฝ่ายจะเห็น</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-fetch">
+    <h2>“เข้าถึง URL ไฟล์บันทึกเสียงของเราไม่ได้” หรือ “ลิงก์หมดอายุไปแล้ว”</h2>
+    <p class="ts-sym"><b>อาการ</b>　การส่งไฟล์บันทึกเสียงล้มเหลวพร้อมข้อความ “บริการเสียงพูดเข้าถึง URL ไฟล์บันทึกเสียงของเราไม่ได้” “ลิงก์หมดอายุไปแล้วเมื่อบริการเสียงพูดมาดึงไฟล์บันทึกเสียง” หรือ “เราปฏิเสธบริการเสียงพูดเมื่อมาดึงไฟล์บันทึกเสียง (401 / 403)”</p>
+    <p><b>สาเหตุ</b>　ไฟล์บันทึกเสียงไม่ได้ถูกส่งไปให้อีกฝ่าย <b>อีกฝ่ายจะเป็นผู้มาดึงไฟล์เอง</b> ระบบนี้ให้ URL ที่ลงนามแล้วและมีอายุสั้นแก่อีกฝ่าย (<code>/api/speech/audio/…?exp=…&amp;sig=…</code> ไม่ต้องเข้าสู่ระบบ และหมดอายุเอง) หากที่อยู่ฐานของไฟล์เสียงเป็นชื่อที่เข้าถึงได้เฉพาะจากเครื่องที่ใช้เบราว์เซอร์ (เช่น <code>localhost</code>) มีไฟร์วอลล์หรือ reverse proxy ขวางอยู่ หรือ reverse proxy ให้เข้าสู่ระบบก่อน อีกฝ่ายจะดึงไฟล์ไม่ได้</p>
+    <p><b>วิธีแก้</b>　กรอกที่อยู่ฐานของไฟล์เสียงที่<b>เข้าถึงได้จากเครื่องของบริการเสียงพูด</b> (หน้าการตั้งค่าไม่เคยอนุมานค่านี้จากที่อยู่ของเบราว์เซอร์ หากเดาผิดจะทำให้บางคนใช้ได้และบางคนใช้ไม่ได้) หาก reverse proxy ให้เข้าสู่ระบบด้วย SSO, Kerberos หรือวิธีอื่นก่อน ให้ปล่อย <code>/api/speech/audio/</code> ผ่านไป เพราะเส้นทางนี้ได้รับการป้องกันด้วยลายเซ็นอยู่แล้ว ลิงก์หมดอายุ<b>ไม่ได้เกิดจากการเข้าคิว</b>: อีกฝ่ายดึงไฟล์ทันทีที่งานมาถึงและไม่ดึง URL นั้นอีกเลย ไม่ว่างานจะรอนานเพียงใด โดยทั่วไปหมายถึงการลองใหม่หรือรอนานเกินไปก่อนส่ง ให้ส่งอีกครั้ง</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-wait">
+    <h2>ค้างอยู่ที่ “อยู่ในคิว (ก่อนหน้า N งาน)” หรือ “รอ N นาทีแล้วบริการเสียงพูดยังไม่รายงานผล งานจึงถูกยกเลิกที่ฝั่งอีกฝ่าย”</h2>
+    <p class="ts-sym"><b>อาการ</b>　หลังส่งงาน การถอดเสียงแสดงสถานะอยู่ในคิวตลอด หรือเมื่อถึงคิวแล้วทำงานเป็นเวลานานและล้มเหลวในที่สุดพร้อมข้อความข้างต้น คุณอาจเห็น “คิวของบริการเสียงพูดเต็ม โปรดส่งอีกครั้งในภายหลัง” ด้วย</p>
+    <p><b>สาเหตุ</b>　GPU ของบริการเสียงพูด<b>ประมวลผลครั้งละหนึ่งงานและให้งานอื่นเข้าคิว</b> และงานก่อนหน้ารวมถึงงานของผู้อื่นด้วย ระหว่างอยู่ในคิว หน้าเว็บจะแสดงจำนวนงานที่อยู่ก่อนหน้า และ<b>เวลานั้นไม่นับรวมในขีดจำกัดการรอ</b> เมื่อถึงคิวแล้ว ความคืบหน้าของการรู้จำและการแก้ไขจะเดินหน้า ระบบนี้เริ่มจับเวลาหลังจากงานถึงคิวเท่านั้น (ค่าที่มากกว่าระหว่าง 15 นาทีกับครึ่งหนึ่งของความยาวไฟล์บันทึกเสียง) และขอให้อีกฝ่ายยกเลิกงานเมื่อเกินเวลานั้น ส่วนการรอในคิวเองจะรอได้นานสุด 4 ชั่วโมง</p>
+    <p><b>วิธีแก้</b>　ระหว่างอยู่ในคิว ให้รอจนถึงคิว สำหรับไฟล์บันทึกเสียงที่ยาวมาก ให้หลีกเลี่ยงช่วงที่ผู้อื่นกำลังส่งการประชุมยาว หากหมดเวลาหลังถึงคิวแล้ว หรืออยู่ในคิวนานกว่า 4 ชั่วโมง ให้ขอให้ฝั่งบริการเสียงพูดตรวจสอบเซิร์ฟเวอร์ GPU</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-empty">
+    <h2>“บริการเสียงพูดรายงานว่าสำเร็จแต่ไม่ได้ส่งส่วนข้อความถอดเสียงกลับมา”</h2>
+    <p class="ts-sym"><b>อาการ</b>　การถอดเสียงล้มเหลวพร้อมข้อความนี้ แม้ว่าในไฟล์บันทึกเสียงจะมีคนพูดอย่างชัดเจน</p>
+    <p><b>สาเหตุ</b>　บริการเสียงพูดเริ่มทำงานใหม่ (จากการอัปเดตหรือการขัดข้อง) ระหว่างส่งผลการรู้จำกลับมา และผลลัพธ์บางส่วนถูกถือว่าสมบูรณ์ ซึ่งส่วนใหญ่ไม่มีส่วนข้อความเลย ระบบนี้ถือว่าศูนย์ส่วนข้อความเป็นความล้มเหลวเสมอ และไม่เคยส่งมอบข้อความถอดเสียงที่ว่างเปล่าในฐานะความสำเร็จ</p>
+    <p><b>วิธีแก้</b>　การส่งอีกครั้งมักจะได้ผล หากยังเกิดขึ้นซ้ำ ให้สอบถามฝั่งบริการเสียงพูดว่ากำลังอัปเดตหรือเริ่มเซิร์ฟเวอร์ใหม่อยู่หรือไม่</p>
+    <p><b>ช่วงยาวที่ไม่มีข้อความตอนท้าย</b>　เมื่อช่วงหนึ่งนาทีสุดท้ายหรือนานกว่านั้นของไฟล์บันทึกเสียงไม่มีข้อความเลย หน้าผลลัพธ์จะแจ้งความยาวของช่วงนั้น ตั้งแต่ 2026-09-23 บริการเสียงพูดไม่ได้ส่งกลับเพียงส่วนแรกของข้อความถอดเสียงอีกต่อไป คำแนะนำนี้จึงส่วนใหญ่หมายความว่าลืมหยุดการบันทึก หรือไฟล์ลงท้ายด้วยเสียงปรบมือหรือดนตรี หากมีคนพูดจริงในช่วงนั้น ให้ส่งอีกครั้ง</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-lang">
+    <h2>“บริการเสียงพูดไม่ยอมรับการตั้งค่าภาษานี้”</h2>
+    <p class="ts-sym"><b>อาการ</b>　หลังเลือกภาษา งานล้มเหลวทันทีที่ส่ง</p>
+    <p><b>สาเหตุ</b>　บริการเสียงพูดยอมรับเฉพาะภาษาที่โหมดการรู้จำปัจจุบันรองรับ ก่อน v1.16.8 หน้าเว็บส่งภาษาจีนเป็น <code>zh</code> ขณะที่บริการต้องการ <code>zh-Hant</code> ทุกงานที่เลือกภาษาจีนจึงถูกปฏิเสธ (แก้ไขแล้วใน v1.16.9) หากยังเกิดขึ้น เป็นไปได้มากว่าโหมดการรู้จำที่ผู้ดูแลระบบเลือกไม่รองรับภาษานั้น (เช่น โหมดภาษาไต้หวันยอมรับเฉพาะภาษาไต้หวันและภาษาจีน)</p>
+    <p><b>วิธีแก้</b>　เลือก ตรวจหาอัตโนมัติ แล้วส่งอีกครั้ง หากยังเกิดขึ้นซ้ำ ให้ขอให้ผู้ดูแลระบบตรวจสอบใน บริการเสียงพูด (JTLW) ว่าโหมดการรู้จำปัจจุบันรองรับภาษาใดบ้าง (รายการจะแสดงเมื่อเลือกโหมดการรู้จำแล้ว)</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-autolang">
+    <h2>การประชุมภาษาจีนถูกรู้จำเป็นภาษาอังกฤษตลอดทั้งไฟล์ (หรือกลับกัน)</h2>
+    <p class="ts-sym"><b>อาการ</b>　ข้อความถอดเสียงส่วนใหญ่เป็นอักขระผิด หรือการประชุมทั้งหมดออกมาเป็นอีกภาษาหนึ่ง โดยตั้งภาษาเป็น ตรวจหาอัตโนมัติ</p>
+    <p><b>สาเหตุ</b>　ตรวจหาอัตโนมัติ ฟังเสียงพูดเพียงประมาณ 30 วินาทีแรกเพื่อตัดสินว่าจะใช้ภาษาใดกับทั้งไฟล์ หากมีคนพูดอีกภาษาหนึ่งในตอนต้น (เช่น เปิดด้วยภาษาอังกฤษ เพียง 20 วินาทีก็พอ) การประชุมทั้งหมดจะถูกรู้จำเป็นภาษาผิด บริการเสียงพูดวัดการประชุมที่ส่วนใหญ่เป็นภาษาจีนแต่เปิดด้วยภาษาอังกฤษ: อัตราความผิดพลาดของประโยคภาษาจีนเพิ่มจาก 15% เป็น 88% ความเงียบหรือเสียงรบกวนในตอนต้นไม่มีผล จึงไม่จำเป็นต้องตัดออก</p>
+    <p><b>วิธีแก้</b>　ตั้ง ภาษา เป็นภาษาที่ใช้ตลอดการประชุมแล้วส่งอีกครั้ง สำหรับการประชุมที่สลับประโยคภาษาจีนและภาษาอังกฤษ ให้เลือกภาษาที่ใช้มากที่สุด: ประโยคทั้งประโยคในอีกภาษาหนึ่งส่วนใหญ่จะรู้จำไม่ถูกต้อง (คำศัพท์ภาษาอังกฤษในประโยคภาษาจีนไม่มีปัญหา)</p>
+  </section>
+
+  <section class="ts-item" id="jtlw-grey">
+    <h2>ถอดเสียงบันทึกการประชุมเป็นสีเทา หรือแจ้งว่า “ยังไม่ได้ตั้งค่าบริการเสียงพูด”</h2>
+    <p class="ts-sym"><b>อาการ</b>　เปิดเครื่องมือจากแถบด้านข้างหรือหน้าแรกไม่ได้ เมื่อเปิดหน้าของเครื่องมือจะแสดงเพียงประกาศเรื่องการตั้งค่า</p>
+    <p><b>สาเหตุ</b>　เครื่องมือนี้อาศัยบริการเสียงพูดภายนอก ขณะที่ยังไม่ได้เปิดใช้ในส่วนผู้ดูแลระบบ หรือที่อยู่ปลายทางและคีย์ API ยังไม่ครบ เครื่องมือจะเป็นสีเทาโดยตั้งใจ เพื่อไม่ให้มีช่องอัปโหลดที่ดูปกติแต่ล้มเหลวหลังจากกดแล้ว</p>
+    <p><b>วิธีแก้</b>　ในส่วนผู้ดูแลระบบ ให้เปิด บริการเสียงพูด (JTLW) ทำเครื่องหมายเปิดใช้ กรอกที่อยู่ปลายทาง คีย์ API และที่อยู่ฐานของไฟล์เสียง กด “ทดสอบการเชื่อมต่อ” แล้วบันทึก เครื่องมืออื่นอีก 49 รายการไม่ได้รับผลกระทบ</p>
+  </section>
+
+  <section class="ts-item" id="more">
+    <h2>ยังแก้ไม่ได้ใช่หรือไม่</h2>
+    <p>การแนบสิ่งต่อไปนี้จะช่วยให้แก้ไขได้เร็วขึ้นมาก:</p>
+    <ul>
+      <li>ระบบปฏิบัติการและเวอร์ชัน พร้อมผลลัพธ์ของ <code>jtdt status</code></li>
+      <li><code>jtdt logs</code> ของ<b>20 บรรทัดสุดท้าย</b></li>
+      <li><b>ผลลัพธ์ทั้งหมด</b>ของคำสั่งที่ล้มเหลว (ไม่ใช่แค่บรรทัดสุดท้าย — สาเหตุจริงมักอยู่สูงขึ้นไปไม่กี่บรรทัด)</li>
+    </ul>
+    <p><a class="btn btn-primary" href="https://github.com/jasoncheng7115/jt-doc-tools/issues" target="_blank" rel="noopener">รายงานปัญหา</a></p>
+  </section>
+</main>
+
+<script>
+/* 疑難排解頁的搜尋：**純前端過濾**，不需要任何相依。
+   比對的是「標題 ＋ 內文」的純文字 —— 使用者記得的通常是**錯誤訊息**
+   （`fetch failed`、`CERTIFICATE_VERIFY_FAILED`），不是我們下的標題。
+   目錄膠囊也一起過濾，否則點下去會跳到被隱藏的段落。 */
+(function () {
+  var q = document.getElementById('tsQ');
+  var clear = document.getElementById('tsClear');
+  var empty = document.getElementById('tsEmpty');
+  if (!q) return;
+  var items = [].slice.call(document.querySelectorAll('.ts-item'));
+  var chips = [].slice.call(document.querySelectorAll('.ts-toc a'));
+  items.forEach(function (el) { el.dataset.text = (el.textContent || '').toLowerCase(); });
+
+  function apply() {
+    var s = (q.value || '').trim().toLowerCase();
+    clear.hidden = !s;
+    var shown = 0, ids = {};
+    items.forEach(function (el) {
+      var hit = !s || el.dataset.text.indexOf(s) >= 0;
+      el.hidden = !hit;
+      if (hit) { shown++; if (el.id) ids['#' + el.id] = 1; }
+    });
+    chips.forEach(function (a) { a.hidden = !!s && !ids[a.getAttribute('href')]; });
+    empty.hidden = shown > 0;
+  }
+  q.addEventListener('input', apply);
+  q.addEventListener('keydown', function (e) { if (e.key === 'Escape') { q.value = ''; apply(); } });
+  clear.addEventListener('click', function () { q.value = ''; q.focus(); apply(); });
+  // 從別處帶著 ?q= 進來也能直接篩（錯誤訊息裡附網址時很好用）
+  var pre = new URLSearchParams(location.search).get('q');
+  if (pre) { q.value = pre; apply(); }
+})();
+</script>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">Jason Tools กล่องเครื่องมือเอกสาร</div>
+      <p class="footer-tag">แพลตฟอร์มรวมสำหรับ PDF / เอกสารสำนักงาน: ไม่ใช้คลาวด์ ข้อมูลของคุณอยู่กับคุณ</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ลิงก์</div>
+      <a href="index-th.html">หน้าแรก</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">ซอร์สโค้ด</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="troubleshooting-th.html">การแก้ไขปัญหาการติดตั้งและอัปเกรด</a>
+      <a href="compliance-th.html">การคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</a>
+      <a href="mfp-fetch-th.html">คู่มือสแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/issues" target="_blank" rel="noopener">รายงานปัญหา</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ผู้เขียน</div>
+      <p>
+        <strong>Jason Cheng</strong><br>
+        <a href="https://www.jason.tools" target="_blank" rel="noopener">Jason Tools</a>
+      </p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">สัญญาอนุญาต</div>
+      <p>GNU Affero General Public License v3.0</p>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="container">
+      © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">ชื่อบริษัท ชื่อผลิตภัณฑ์ และเครื่องหมายการค้าที่กล่าวถึงในที่นี้เป็นของเจ้าของแต่ละราย และใช้เพื่ออธิบายความเข้ากันได้เท่านั้น โครงการนี้ไม่มีความเกี่ยวข้อง ไม่ได้รับการสนับสนุน หรือการรับรองจากบริษัทเหล่านั้น</div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

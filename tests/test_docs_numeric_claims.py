@@ -162,12 +162,13 @@ def test_readme_pytest_badge_is_not_stale():
 _RELEASES_RE = {
     "CHANGELOG_en.md": re.compile(r"complete history\*\* \(([\d,]+) releases\)"),
     "CHANGELOG_ja.md": re.compile(r"が完全な履歴です\*\*（([\d,]+) リリース）"),
+    "CHANGELOG_th.md": re.compile(r"คือประวัติฉบับสมบูรณ์\*\* \(([\d,]+) รุ่น\)"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(_RELEASES_RE))
 def test_translated_changelogs_state_the_real_release_count(name):
-    """英 / 日版開頭那句「完整歷史（N 個版本）」要對得上中文版實際的版本數。
+    """英 / 日 / 泰版開頭那句「完整歷史（N 個版本）」要對得上中文版實際的版本數。
 
     這一句講的是**現在**的中文 CHANGELOG 有多少版，不是歷史紀錄 ——
     所以它會漂。2026-09-20 抓到時寫著 767，實際 815（差 48 版）。

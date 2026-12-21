@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Jason Tools Document Toolbox: แพลตฟอร์มเอกสาร PDF / Office แบบครบวงจร รวมเครื่องมือ 55 ตัวไว้ในที่เดียว: กรอกแบบฟอร์ม ตราประทับและลายมือชื่อ ลายน้ำ OCR ตรวจสอบก่อนยื่นเอกสาร ปกปิดข้อมูลส่วนบุคคล เข้ารหัส PDF สแกนเนื้อหาที่ซ่อนอยู่ เปรียบเทียบความต่าง แปลทีละประโยค จัดการใบแจ้งหนี้อิเล็กทรอนิกส์ ค้นหาเลขประจำตัวผู้เสียภาษี และอื่น ๆ พร้อมการยืนยันตัวตนผ่าน LDAP / AD (ไม่บังคับ) SSO (OIDC / SAML / Kerberos) สิทธิ์ตามบทบาท การตรวจสอบ และการส่งต่อบันทึก ไม่มีสิ่งใดส่งไปคลาวด์ ข้อมูลอยู่กับคุณ">
+<title>Jason Tools กล่องเครื่องมือเอกสาร แพลตฟอร์มเอกสาร PDF และ Office แบบครบวงจร</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="favicon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="lang-switch.js" defer></script>
+<!-- hreflang:start -->
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html">
+<link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/">
+<!-- hreflang:end -->
+</head>
+<body>
+
+<!-- ======== Top nav ======== -->
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="#top">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">Jason Tools</div>
+        <div class="brand-sub">กล่องเครื่องมือเอกสาร</div>
+      </div>
+    </a>
+    <!-- 導覽只放最常用的幾項 —— 項目太多反而找不到東西。
+         工作區 / 背景作業 / 企業管理 / 免責 這幾段**內容仍然在頁面上**，
+         各自的 id 也保留著（#workspace / #jobs / #enterprise / #disclaimer），
+         所以既有的直接連結、書籤、外部引用都還到得了，只是不佔導覽版面。 -->
+    <nav class="topnav" id="topnav">
+      <a href="#why" class="nav-link">ทำไมต้องติดตั้งใช้งานเอง</a>
+      <a href="#features" class="nav-link">ฟีเจอร์</a>
+      <a href="#llm" class="nav-link">ส่วนเสริม AI</a>
+      <a href="#screenshots" class="nav-link">หน้าจอ</a>
+      <a href="#directory" class="nav-link">AD / LDAP</a>
+      <a href="#install" class="nav-link">ติดตั้ง</a>
+      <a href="api-th.html" class="nav-link">API</a>
+      <a href="troubleshooting-th.html" class="nav-link">การแก้ไขปัญหา</a>
+      <a href="compliance-th.html" class="nav-link">การปฏิบัติตามข้อกำหนด</a>
+      <select id="langSwitch" class="nav-lang" aria-label="Language"><option value="index.html" lang="zh-Hant">繁體中文</option><option value="index-en.html" lang="en">English</option><option value="index-ja.html" lang="ja">日本語</option><option value="index-th.html" lang="th" selected>ไทย</option></select>
+      <a class="btn btn-outline nav-github" href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+        GitHub
+      </a>
+    </nav>
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="เปิดเมนู" aria-controls="topnav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<script>
+(function () {
+  var toggle = document.getElementById('navToggle');
+  var nav = document.getElementById('topnav');
+  if (!toggle || !nav) return;
+  toggle.addEventListener('click', function () {
+    var open = nav.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  // Click a link closes the menu (on mobile)
+  nav.addEventListener('click', function (e) {
+    if (e.target.closest('a') && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+  // Click outside closes
+  document.addEventListener('click', function (e) {
+    if (!nav.contains(e.target) && !toggle.contains(e.target) && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+})();
+</script>
+
+<!-- ======== Hero ======== -->
+<section id="top" class="hero">
+  <div class="hero-bg"></div>
+  <div class="container hero-inner">
+    <div class="hero-eyebrow">โอเพนซอร์ส · ไม่ใช้คลาวด์ · ทำงานในห้องเซิร์ฟเวอร์ของคุณเอง</div>
+    <h1 class="hero-title">
+      เลิกอัปโหลดเอกสารของบริษัทไปยังเครื่องมือ PDF ออนไลน์<br>
+      <span class="hero-title-accent">เครื่องมือ 55 ตัวที่นี่: ติดตั้งใช้งานเอง โอเพนซอร์ส อยู่ในการควบคุมของคุณ</span>
+    </h1>
+    <p class="hero-lead">
+      กรอกแบบฟอร์มอัตโนมัติ ตราประทับและลายมือชื่อ ลายน้ำ การปกปิดข้อมูลส่วนบุคคล การเข้ารหัส PDF การลบข้อมูลเมตา การสแกนเนื้อหาที่ซ่อนอยู่ การเปรียบเทียบเอกสาร การแก้ไขหน้า…
+      พร้อมการยืนยันตัวตนผ่าน LDAP / AD (ไม่บังคับ) การลงชื่อเข้าใช้ครั้งเดียว (OIDC / SAML / Kerberos) สิทธิ์ตามบทบาท การตรวจสอบ และการส่งต่อบันทึก<br>
+      <b>ทุกไฟล์ประมวลผลบนเซิร์ฟเวอร์ของคุณเอง และซอร์สโค้ดเปิดเผยทั้งหมด</b>
+    </p>
+    <div class="hero-cta">
+      <a class="btn btn-primary btn-lg" href="#install">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+        ติดตั้งด้วยคำสั่งบรรทัดเดียว
+      </a>
+      <a class="btn btn-ghost btn-lg" href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">
+        ดูบน GitHub
+      </a>
+    </div>
+    <div class="hero-shot">
+      <img src="screenshots/th/index.png" alt="หน้าจอหลักของ Jason Tools Document Toolbox: เครื่องมือทั้ง 55 ตัว" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<!-- ======== Why self-host ======== -->
+<section id="why" class="section section-why">
+  <div class="container">
+    <div class="section-eyebrow">ทำไมต้องติดตั้งใช้งานเอง?</div>
+    <h2 class="section-title">ประมวลผลเอกสารโดยไม่ต้องอัปโหลดไปยังบริการออนไลน์ภายนอก</h2>
+    <p class="section-lead">
+      บนอินเทอร์เน็ตมีเครื่องมือ PDF / รูปภาพ / Office "ฟรี" มากมาย: กรอกแบบฟอร์ม ประทับตรา รวมไฟล์ บีบอัด ลงลายมือชื่อ เข้ารหัส…<br>
+      คลิกสองครั้งก็เสร็จ แต่<b>ไฟล์ของคุณถูกอัปโหลดไปยังเซิร์ฟเวอร์ของผู้อื่นแล้ว</b> สัญญา ข้อมูลบุคลากร การเงิน ข้อมูลลูกค้า เลขประจำตัว บัญชีธนาคาร สิ่งเหล่านี้ควรส่งไปยังบริการภายนอกจริงหรือ
+    </p>
+
+    <div class="why-grid">
+      <div class="why-col why-col-bad">
+        <div class="why-h">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          ข้อกังวลเกี่ยวกับเครื่องมือ PDF ออนไลน์
+        </div>
+        <ul>
+          <li>ไฟล์ถูกส่งไปยังเซิร์ฟเวอร์ของบุคคลที่สาม และ<b>คุณยืนยันไม่ได้ว่าถูกลบจริงเมื่อใด</b></li>
+          <li>ส่วนใหญ่ไม่เปิดเผยซอร์สโค้ด <b>คุณจึงไม่รู้ว่าเซิร์ฟเวอร์ทำอะไรกับข้อมูลของคุณ</b></li>
+          <li>บริการฟรีมักมาพร้อม<b>การเปลี่ยนนโยบายความเป็นส่วนตัว</b>และข้อกำหนดที่อนุญาตให้<b>นำไฟล์ของคุณไปฝึก AI</b></li>
+          <li>การอัปโหลดเลขประจำตัว บัญชีธนาคาร รายชื่อลูกค้า หรือสัญญา = <b>ความเสี่ยงด้านกฎหมายคุ้มครองข้อมูลส่วนบุคคล / GDPR</b></li>
+          <li>ระบบตรวจสอบเครือข่ายของคุณมองไม่เห็นอะไร และ SIEM ไม่ได้รับข้อมูลใดเลย จึง<b>ไม่มีร่องรอยสำหรับการปฏิบัติตามข้อกำหนด</b></li>
+          <li>การส่งข้อมูลข้ามประเทศหรือข้ามสถานที่ก่อให้เกิดคำถามเรื่องถิ่นที่อยู่ของข้อมูล</li>
+        </ul>
+      </div>
+
+      <div class="why-col why-col-good">
+        <div class="why-h">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          การติดตั้งใช้งานเองและเป็นโอเพนซอร์สคือทางเดียวที่มั่นใจได้
+        </div>
+        <ul>
+          <li><b>ไฟล์ไม่ออกจากเซิร์ฟเวอร์ของคุณ</b> ไม่มี API ของบุคคลที่สาม ไม่มีการส่งข้อมูลการใช้งาน</li>
+          <li><b>โอเพนซอร์ส</b> (AGPL-3.0) ตรวจสอบได้ทุกส่วนตามต้องการ</li>
+          <li><b>บันทึกการตรวจสอบเขียนลง SQLite ของคุณเอง</b> และส่งต่อไปยัง SIEM ภายในแบบเรียลไทม์ได้</li>
+          <li><b>บทบาทและตารางสิทธิ์</b>: องค์กรของคุณเป็นผู้กำหนดว่าใครใช้เครื่องมือใดได้</li>
+          <li><b>การปฏิบัติตามกฎหมายข้อมูลส่วนบุคคล / GDPR</b>: ข้อมูลอยู่ในห้องเซิร์ฟเวอร์หรือเครือข่ายของคุณเอง</li>
+          <li><b>ติดตั้งด้วยคำสั่งเดียว</b> ทำงานบนเครื่อง Linux, macOS หรือ Windows ที่คุณมีอยู่แล้ว ไม่มีค่าสัญญาอนุญาต</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Features ======== -->
+<section id="features" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ฟีเจอร์หลัก</div>
+    <h2 class="section-title">เครื่องมือ 55 ตัวใน 5 หมวด</h2>
+    <p class="section-lead">เครื่องมือแต่ละตัวมีหน้าของตัวเอง เปิดได้ในคลิกเดียวจากแถบด้านข้าง ทุกผลลัพธ์ดาวน์โหลดเป็น PDF หรือรูปภาพได้</p>
+    <div class="ofc-callout">
+      <span class="ofc-callout-ic">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      </span>
+      <div class="ofc-callout-body">
+        <b>คำเรียกรูปแบบไฟล์</b>: ในเว็บไซต์นี้ <b>ไฟล์ประมวลผลคำ</b> หมายถึง .docx / .odt <b>สเปรดชีต</b> หมายถึง .xlsx / .ods <b>งานนำเสนอ</b> หมายถึง .pptx / .odp <b>PDF</b> หมายถึง .pdf และ<b>เอกสารสำนักงาน</b> เป็นคำเรียกรวมของทั้งสี่ประเภท <b>เป็นคำเรียกรวม</b> เป็นคำที่ใช้เรียกเมื่อเครื่องมือรับไฟล์ได้หลายรูปแบบพร้อมกัน
+      </div>
+    </div>
+
+    <div class="ofc-callout">
+      <span class="ofc-callout-ic">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      </span>
+      <div class="ofc-callout-body">
+        <b>เครื่องมือที่ต้องใช้เอนจิน Office</b>จะมีไอคอนประแจกำกับ เครื่องมือเหล่านี้จัดการ <b>Word / Excel / PowerPoint / ODF</b> โดยใช้ <b>OxOffice</b> หรือ <b>LibreOffice</b> (OxOffice มาก่อน ซึ่งเป็น fork ที่ปรับให้เหมาะกับไต้หวันและดูแลโดย OSSII รองรับ CJK ได้ดีกว่า) เครื่องมืออีก 28 ตัวจัดการเฉพาะ PDF ข้อความล้วน และรูปภาพ และ <b>ไม่ต้องใช้</b> เอนจิน Office สคริปต์ติดตั้งจะตรวจหาและติดตั้ง OxOffice ให้คุณ
+      </div>
+    </div>
+
+    <div class="feat-grid">
+      <article class="feat-card">
+        <div class="feat-ic feat-ic-1">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>
+        </div>
+        <h3>แบบฟอร์มและตราประทับ</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><path d="m9 14 2 2 4-4"/></svg></span>
+            <div class="fl-text"><span class="fn">กรอกแบบฟอร์มอัตโนมัติ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">อัปโหลดแบบฟอร์มของคู่ค้า ระบบจะตรวจหาช่องและกรอกจากข้อมูลบริษัทของคุณ (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 4.4 3.4 7.6 8 8 4.6-.4 8-3.6 8-8V7l-8-4z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <div class="fl-text"><span class="fn">ประทับตราและลงลายมือชื่อ</span><span class="fd">ประทับตรา ลายมือชื่อ หรือโลโก้ รองรับการทำทีละหลายไฟล์และการจัดตำแหน่งอย่างละเอียด</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6 5.6 6 10.3a6 6 0 0 1-12 0c0-4.7 6-10.3 6-10.3z"/></svg></span>
+            <div class="fl-text"><span class="fn">ลายน้ำ</span><span class="fd">ความโปร่งใส มุม วางเรียงทั่วหน้าหรือวางในตำแหน่งที่เลือก</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>
+            <div class="fl-text"><span class="fn">ตราประทับคร่อมรอยต่อ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แบ่งตราประทับหนึ่งดวงคร่อมหลายหน้าต่อเนื่อง ทำให้เห็นได้ชัดหากมีการสลับหรือดึงหน้าออก ตั้งค่าช่วงหน้า ตำแหน่ง และมุมได้ทั้งหมด (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <article class="feat-card">
+        <div class="feat-ic feat-ic-2">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/></svg>
+        </div>
+        <h3>การแก้ไข</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg></span>
+            <div class="fl-text"><span class="fn">ตัวแก้ไข PDF</span><span class="fd">เพิ่มข้อความ รูปภาพ รูปทรง การลบด้วยสีขาว และคำอธิบายประกอบ</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M20 9V5a1 1 0 0 0-1-1h-4"/><path d="M4 15v4a1 1 0 0 0 1 1h4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/></svg></span>
+            <div class="fl-text"><span class="fn">บีบอัด PDF</span><span class="fd">ค่าสำเร็จรูปสามระดับ หรือปรับ DPI และการตัดชุดแบบอักษร (font subsetting) เอง</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+            <div class="fl-text"><span class="fn">รวมหลายหน้าในแผ่นเดียว <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">วาง 2/4/6/8/9/16 หน้าบนกระดาษแผ่นเดียว</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4a1 1 0 0 1-1 1H3"/><path d="M16 3v4a1 1 0 0 0 1 1h4"/><path d="M8 21v-4a1 1 0 0 0-1-1H3"/><path d="M16 21v-4a1 1 0 0 1 1-1h4"/><path d="M12 8v8"/><path d="M9 12h6"/></svg></span>
+            <div class="fl-text"><span class="fn">รวมไฟล์ / แยกหน้า</span><span class="fd">งาน PDF ประจำวัน</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+            <div class="fl-text"><span class="fn">หมุนหน้า / จัดระเบียบหน้า / เลขหน้า</span><span class="fd">การปรับเค้าโครง</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg></span>
+            <div class="fl-text"><span class="fn">ใส่กรอบหน้า <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">วาดกรอบรอบทุกหน้า: ความกว้าง สี รูปแบบ มุมโค้ง เส้นคู่ และเงา เหมาะเป็นพิเศษกับงานนำเสนอ (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+            <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg></span>
+            <div class="fl-text"><span class="fn">ปรับแก้ภาพสแกน<span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ปรับเอกสารที่ถ่ายหรือสแกนเอียงให้ตรง ตัดขอบดำ และปรับพื้นหลังให้สม่ำเสมอ สำหรับภาพถ่ายจากโทรศัพท์จะหามุมทั้งสี่และแก้มุมมองให้ถูกต้อง พร้อมรายงานมุมที่แก้และความเอียงที่เหลืออยู่ของทุกหน้า รับ PDF รูปภาพ และเอกสารสำนักงาน (เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h13"/><path d="M3 12h13"/><path d="M3 18h13"/><path d="M19 4v16l3-3"/></svg></span>
+            <div class="fl-text"><span class="fn">บุ๊กมาร์กและสารบัญ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">เพิ่มบุ๊กมาร์ก (แถบนำทางด้านข้างของโปรแกรมอ่าน) และหน้าสารบัญที่คลิกได้ อัปโหลดหลายไฟล์แล้วจะรวมกันโดยใช้ชื่อไฟล์เป็นบุ๊กมาร์กระดับบนสุด และเลื่อนบุ๊กมาร์กเดิมลงหนึ่งระดับ มีประโยชน์มากสำหรับเอกสารประกวดราคาและรายงานประจำปี (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="16" rx="1"/><rect x="9" y="3" width="12" height="12" rx="1"/></svg></span>
+            <div class="fl-text"><span class="fn">ปรับขนาดหน้าให้เท่ากัน <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ปรับหน้าที่มีหลายขนาดให้เป็นกระดาษขนาดเดียว (A4 / A3 / กำหนดเอง): ย่อขยายให้พอดี จัดกึ่งกลางโดยไม่ย่อขยาย หรือครอบตัดให้เต็ม หน้าที่วางแนวต่างกันจะหมุนให้อัตโนมัติ และเนื้อหายังคงเป็นเวกเตอร์ จึงยังเลือกข้อความได้ (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></span>
+            <div class="fl-text"><span class="fn">ทำให้คำอธิบายประกอบแบนราบ</span><span class="fd">ฝังคำอธิบายประกอบลงในหน้าเพื่อไม่ให้ผู้รับลบออกได้ ช่องแบบฟอร์มยังกรอกได้</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg></span>
+            <div class="fl-text"><span class="fn">ต่อภาพสแกน</span><span class="fd">รวมภาพสแกนหลายภาพ เช่น บัตรประจำตัวทั้งสองด้าน: ตรวจหาบริเวณที่มีเนื้อหา คงสีเดิม และจัดวางลงบนกระดาษ A4 สีขาวแผ่นเดียวในตำแหน่งเดิม ลากเพื่อปรับละเอียดได้ และพื้นหลังสีเทาอ่อนจะถูกทำให้ขาวโดยอัตโนมัติ</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M13 3v5h5"/><path d="M13 3l5 5"/><path d="M18 8v2"/><path d="M8 12h5"/><path d="M8 16h3"/><path d="M14 21l.8-3.2 5.4-5.4a1.6 1.6 0 0 1 2.3 2.3l-5.4 5.4z"/></svg></span>
+            <div class="fl-text"><span class="fn">ตัวแก้ไขเอกสารสำนักงาน</span><span class="fd">ดูและแก้ไขเอกสาร สเปรดชีต และงานนำเสนอในพื้นที่ทำงานได้ในเบราว์เซอร์ การบันทึกจะเขียนกลับไปยังพื้นที่ทำงาน ต้องติดตั้งเซิร์ฟเวอร์ Office บนเว็บแยกต่างหาก (Collabora Online, OxOOL หรือ NCODS) ปิดไว้ตามค่าเริ่มต้น</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <article class="feat-card">
+        <div class="feat-ic feat-ic-3">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </div>
+        <h3>เนื้อหา</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg></span>
+            <div class="fl-text"><span class="fn">ดึงข้อความ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ส่งออกเป็น TXT / Markdown / Word / ODT (ผลลัพธ์ Word และ ODT ต้องใช้เอนจินแปลง) และจัดย่อหน้าใหม่ด้วย LLM ได้ (ไม่บังคับ)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>
+            <div class="fl-text"><span class="fn">ดึงรูปภาพ</span><span class="fd">รูปภาพที่ฝังอยู่จะถูกตัดรายการซ้ำโดยอัตโนมัติ ติ๊กเลือกรูปที่ต้องการแล้วดาวน์โหลดเป็น ZIP</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 12-9.5 9.5a5 5 0 0 1-7-7l9.5-9.5a3.5 3.5 0 0 1 5 5L9.5 19.5a2 2 0 0 1-3-3L15 8"/></svg></span>
+            <div class="fl-text"><span class="fn">ดึงไฟล์แนบจาก PDF</span><span class="fd">ดึงไฟล์ที่ฝังอยู่ใน PDF (EmbeddedFiles)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="4" width="3" height="14"/></svg></span>
+            <div class="fl-text"><span class="fn">นับคำ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">คำ อักขระ ย่อหน้า และประโยค พร้อมแผนภูมิแบบโต้ตอบสี่แบบ และส่งออกเป็น CSV / JSON / Markdown รับไฟล์ PDF เอกสารสำนักงาน และข้อความล้วน (เอกสารสำนักงานจะแปลงเป็น PDF ก่อน)</span></div>
+          </li>
+          <li><span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 6H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/></svg></span><div class="fl-text"><span class="fn">สรุปการประชุม<span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลงบันทึกถอดเสียง (.vtt / .srt / .json / .txt / .docx / .odt) เป็นบทสรุป ข้อตัดสินใจ รายการที่ต้องดำเนินการ ความเสี่ยง และหมวด ทุกรายการชี้กลับไปยังช่วงที่มาและผู้พูด และคลิกเพื่อข้ามไปที่นั่นได้ (การส่งออก PDF / Word / ODF ต้องใช้เอนจิน)</span></div></li>
+          <li><span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8V4z"/></svg></span><div class="fl-text"><span class="fn">ถอดเสียงบันทึกการประชุม</span><span class="fd">แปลงไฟล์บันทึกเสียงหรือวิดีโอเป็นบันทึกถอดเสียงพร้อมเวลาและผู้พูด ส่งต่อให้สรุปการประชุมได้ทันที การรู้จำเสียงทำงานบนบริการเสียง (JTLW) ซึ่งผู้ดูแลระบบต้องตั้งค่าก่อน</span></div></li>
+          <li><span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v2.5"/><path d="M14 3v5h5"/><line x1="8" y1="9" x2="11" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/><line x1="8" y1="17" x2="10.5" y2="17"/><path d="M20.3 12.7a1.6 1.6 0 0 1 0 2.3L15 20.3l-3 .7.7-3 5.3-5.3a1.6 1.6 0 0 1 2.3 0z"/></svg></span><div class="fl-text"><span class="fn">ร่างหนังสือราชการ (ไต้หวัน) <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลงคำขอที่เขียนด้วยภาษาธรรมดาเป็นบันทึกเสนอขออนุมัติ หนังสือราชการ หรือข้อเสนอการดำเนินการ บริษัทที่ทำหนังสือถึงหน่วยงานก็ใช้ได้ จำนวนเงิน วันที่ และกฎหมายจะตรวจเทียบกับข้อมูลที่คุณให้ไว้ และสิ่งที่ไม่มีที่มาจะถูกระบุไว้ (การส่งออก Word / PDF ต้องใช้เอนจิน)</span></div></li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11l5-5V5a2 2 0 0 0-2-2h-3.5"/><path d="M15 3v6h6"/><path d="M9 12h4M9 16h2"/></svg></span>
+            <div class="fl-text"><span class="fn">รายงานคำอธิบายประกอบ</span><span class="fd">ดึงคำอธิบายประกอบใน PDF ออกมาเป็นรายการทั้งหมด รายงานการตรวจทาน หรือรายการสิ่งที่ต้องทำ (CSV / JSON / Markdown) กรองตามประเภทหรือผู้เขียนได้</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg></span>
+            <div class="fl-text"><span class="fn">แปลทีละประโยค <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลทีละประโยคด้วย LLM ภายในองค์กร แสดงต้นฉบับและคำแปลเคียงข้างกัน วางข้อความหรืออัปโหลด PDF / DOCX / TXT ภาษาปลายทางค่าเริ่มต้นเป็นภาษาจีนตัวเต็ม</span></div>
+          </li>
+<li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg></span>
+            <div class="fl-text"><span class="fn">แปลเอกสาร <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลเอกสารสำนักงานทั้งไฟล์เป็นอีกภาษาหนึ่ง ได้รูปแบบและเค้าโครงเดิม เปลี่ยนเฉพาะข้อความ ใช้ได้กับ Word, Excel, PowerPoint และ ODF และแสดงตัวอย่างหกหน้าแรก</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13l5 5v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 4v5h5"/><path d="m7 14 3 3 5-5"/></svg></span>
+            <div class="fl-text"><span class="fn">OCR รู้จำข้อความ</span><span class="fd">แปลง PDF ที่สแกนและรูปภาพเป็นข้อความที่เลือกได้ด้วยสองเอนจิน (EasyOCR เป็นค่าเริ่มต้น Tesseract เป็นตัวสำรอง) แม่นยำสูงกับภาษาจีน ญี่ปุ่น และเกาหลี และแก้คำผิดด้วย LLM ได้ (ไม่บังคับ) <b>รองรับเซิร์ฟเวอร์รู้จำข้อความด้วย GPU ภายนอก</b> (DGX Spark / H100 / 4090 …) ซึ่ง <b>เร็วกว่า 10× ขึ้นไป</b></span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>
+            <div class="fl-text"><span class="fn">จัดการรายการ</span><span class="fd">วางข้อความหรืออัปโหลดไฟล์ (txt / csv / xlsx / docx / pdf …) หนึ่งรายการต่อบรรทัด: เรียงลำดับ ตัดรายการซ้ำ กรอง เลือกบรรทัดแรกหรือบรรทัดท้าย เปลี่ยนตัวพิมพ์ใหญ่เล็ก รวมหลายขั้นตอนได้ แล้วคัดลอกผลลัพธ์หรือดาวน์โหลดเป็น txt / csv / xlsx</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><line x1="14" y1="14" x2="14" y2="14.01"/><line x1="17" y1="14" x2="17" y2="14.01"/><line x1="20" y1="14" x2="20" y2="14.01"/><line x1="14" y1="17" x2="17" y2="17"/><line x1="20" y1="17" x2="20" y2="17.01"/><line x1="14" y1="20" x2="14" y2="20.01"/><line x1="17" y1="20" x2="20" y2="20"/></svg></span>
+            <div class="fl-text"><span class="fn">จัดการใบแจ้งหนี้อิเล็กทรอนิกส์ (ไต้หวัน)</span><span class="fd">สแกน QR Code ของใบแจ้งหนี้อิเล็กทรอนิกส์ไต้หวันเพื่ออ่านเลขที่ใบแจ้งหนี้ วันที่ จำนวนเงิน และเลขประจำตัวผู้เสียภาษี แล้วเติมผู้ขาย ประเภทธุรกิจ และหมวดบัญชี (ด้วยกฎและ LLM ที่ไม่บังคับ) มีการตรวจสอบค่าใช้จ่ายและงวด และส่งออกได้เจ็ดรูปแบบ</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.2"/><line x1="14" y1="10" x2="18" y2="10"/><line x1="14" y1="14" x2="18" y2="14"/></svg></span>
+            <div class="fl-text"><span class="fn">อ่านนามบัตร</span><span class="fd">นำเข้าภาพถ่ายหรือภาพสแกนนามบัตรได้ครั้งละหลายใบ แยกภาพที่มีหลายใบอัตโนมัติ ตรวจทานแต่ละช่องเทียบกับภาพ แล้วส่งออกเป็นสเปรดชีตหรือสมุดที่อยู่ (VCF) เก็บไว้ในสมุดนามบัตรส่วนตัวหรือที่ใช้ร่วมกันเพื่อค้นหาภายหลัง และรวมกับไฟล์ที่ส่งออกไว้ก่อนหน้าหรือรายชื่อผู้ติดต่อที่มีอยู่โดยตัดรายการซ้ำออก (Beta)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><line x1="4" y1="10" x2="20" y2="10"/><circle cx="8" cy="15" r="1.2"/><circle cx="16" cy="15" r="1.2"/></svg></span>
+            <div class="fl-text"><span class="fn">จัดการใบรับรองการเดินทาง</span><span class="fd">รวบรวมใบรับรองการเดินทางของรถไฟไต้หวัน (Taiwan Railway) THSR และ Uber หลายใบเป็นตารางเดียว ได้แก่ วันที่ ยานพาหนะ เส้นทาง และค่าโดยสาร ปรับคอลัมน์ได้ และส่งออกได้เจ็ดรูปแบบสำหรับการเบิกค่าใช้จ่าย</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+            <div class="fl-text"><span class="fn">ค้นหาเลขประจำตัวผู้เสียภาษีนิติบุคคล (ไต้หวัน)</span><span class="fd">ค้นหาด้วยเลขประจำตัวผู้เสียภาษี 8 หลัก หรือค้นหาชื่อบริษัท หน่วยงาน และโรงเรียน ที่อยู่ และประเภทธุรกิจ มีตัวกรองตามหมวดหมู่ การค้นหาเป็นชุด และส่งออก CSV</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg></span>
+            <div class="fl-text"><span class="fn">สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</span><span class="fd">เพิ่มเครื่องถ่ายเอกสารมัลติฟังก์ชันเพื่อทดสอบการเชื่อมต่อและระบุรุ่นพร้อมการวินิจฉัยทีละขั้น เครื่องที่รองรับ eSCL สแกนเข้าพื้นที่ทำงานได้โดยตรง ผู้ดูแลระบบตั้งค่าเครื่องที่ใช้ร่วมกันได้ และแต่ละเครื่องจัดคิวให้อัตโนมัติ การดึงเอกสารจากกล่องเก็บเอกสารของ FUJIFILM ตรวจสอบกับเครื่องจริงแล้ว (Apeos C5571 และรุ่นในซีรีส์เดียวกัน) ส่วนการแชร์ไฟล์ของ Canon / Konica / SHARP และการดึงโดยตรงของ KYOCERA / RICOH เป็นฟีเจอร์ทดลอง (ยังไม่ได้ตรวจสอบกับเครื่องจริง)</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <article class="feat-card">
+        <div class="feat-ic feat-ic-4">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        </div>
+        <h3>การแปลง</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg></span>
+            <div class="fl-text"><span class="fn">เอกสารสำนักงานเป็น PDF <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลง Word / Excel / PowerPoint / ODF เป็น PDF ครั้งละหลายไฟล์</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/></svg></span>
+            <div class="fl-text"><span class="fn">แปลงรูปแบบเอกสารสำนักงาน <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลงระหว่างรูปแบบประเภทเดียวกัน ได้แก่ เอกสาร สเปรดชีต และงานนำเสนอ โดย.docx /.xlsx /.pptx ระบุเวอร์ชันเป้าหมายได้</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 13-5-5L5 17"/><path d="M12 21v-4"/><path d="m9 18 3 3 3-3"/></svg></span>
+            <div class="fl-text"><span class="fn">เอกสารเป็นรูปภาพ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แต่ละหน้าเป็น PNG / WebP / JPEG ตาม DPI หรือตามความกว้างคงที่</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 13-5-5L5 17"/><path d="M14 22h8"/><path d="M18 18v8"/><path d="m15 25 3 3 3-3"/></svg></span>
+            <div class="fl-text"><span class="fn">รูปภาพเป็น PDF</span><span class="fd">ใส่รูปภาพหลายรูป จัดลำดับ หมุน หรือนำหน้าออก แล้วส่งออกเป็น PDF ไฟล์เดียว เลือกขนาดหน้าได้</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15V9l3 3 3-3v6"/><path d="M16 9v4"/><path d="m14.5 11.5 1.5 1.5 1.5-1.5"/></svg></span>
+            <div class="fl-text"><span class="fn">PDF เป็น Markdown</span><span class="fd">แปลง PDF เป็น Markdown ที่มีโครงสร้าง คงหัวข้อ ตาราง และตัวหนาไว้ เหมาะสำหรับไปป์ไลน์ LLM และ RAG</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg></span>
+            <div class="fl-text"><span class="fn">Markdown เป็นเอกสารสำนักงาน <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">วางหรือลาก Markdown มาวาง เลือกธีม แล้วส่งออกเป็น PDF / DOCX / ODT พร้อมตัวอย่างทุกหน้า</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 18 3-3 3 3"/><path d="M12 15v6"/></svg></span>
+            <div class="fl-text"><span class="fn">PDF เป็นเอกสาร Word <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลง PDF กลับเป็น Word (.docx) หรือ OpenDocument (.odt) โดยเลือกได้สามเอนจิน ได้แก่ pdf2docx, jtdt-reform ที่พัฒนาเอง และ jtdt-layout ที่จำลองเค้าโครงได้ใกล้เคียง 1:1 คืนเค้าโครง ตาราง และรูปภาพ</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/><path d="m8 11 2.5 2.5L16 8"/></svg></span>
+            <div class="fl-text"><span class="fn">PDF เป็นงานนำเสนอ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">แปลง PDF เป็น PowerPoint (.pptx) หรืองานนำเสนอ OpenDocument (.odp) หนึ่งหน้าต่อหนึ่งสไลด์ โดยคงขนาดสไลด์เดิมไว้</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <article class="feat-card">
+        <div class="feat-ic feat-ic-5">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>ความปลอดภัย</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+            <div class="fl-text"><span class="fn">ตรวจสอบก่อนยื่นเอกสาร <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ตรวจสอบอัตโนมัติก่อนส่ง: ขนาดหน้า แบบอักษรที่ฝัง ช่องที่กรอกครบ ข้อมูลส่วนบุคคลที่หลงเหลือ และเนื้อหาที่ซ่อนอยู่ (ไฟล์เอกสารสำนักงานต้องใช้เอนจินแปลง)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/></svg></span>
+            <div class="fl-text"><span class="fn">ปกปิดข้อมูลในเอกสาร <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ค้นหาเลขประจำตัว หมายเลขโทรศัพท์ อีเมล เลขประจำตัวผู้เสียภาษี เลขบัญชี และข้อมูลลักษณะเดียวกัน แล้วปกปิดหรือพรางข้อมูล</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></span>
+            <div class="fl-text"><span class="fn">ปกปิดข้อมูลในข้อความ <span class="ofc-mark" title="ต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">ฉบับข้อความล้วน: วางข้อความหรืออัปโหลด .txt / .md / .docx และยังหาข้อมูลด้านไอที (ที่อยู่ IP ชื่อโฮสต์ AD DN API Token …) เพื่อล้างบันทึก (log) ก่อนส่งให้ AI</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            <div class="fl-text"><span class="fn">ป้องกัน / ปลดล็อก PDF</span><span class="fd">การเข้ารหัส AES-256 และการควบคุมสิทธิ์</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+            <div class="fl-text"><span class="fn">ล้างข้อมูลเมตา</span><span class="fd">ล้างผู้เขียน ชื่อเรื่อง XMP และประวัติการแก้ไขในคลิกเดียว</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/></svg></span>
+            <div class="fl-text"><span class="fn">สแกนเนื้อหาที่ซ่อนอยู่</span><span class="fd">ค้นหาและล้าง JavaScript ไฟล์ที่ฝังไว้ ข้อความที่ซ่อนอยู่ และลิงก์ภายนอก</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h8l4 4v5"/><path d="M14 2v4h4"/><rect x="8" y="6" width="3" height="3"/><rect x="8" y="12" width="3" height="3"/><rect x="13" y="16" width="8" height="6" rx="1"/><path d="M15 16v-2a2 2 0 0 1 4 0v2"/></svg></span>
+            <div class="fl-text"><span class="fn">สำรองข้อมูลแบบกระดาษเข้ารหัส</span><span class="fd">เข้ารหัสข้อมูลลับสำคัญลงบนกระดาษ QR และแบ่งกุญแจให้ผู้เก็บรักษาหลายคน การสร้างและการกู้คืนทำในเบราว์เซอร์ พร้อมเครื่องมือกู้คืนแบบออฟไลน์</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/></svg></span>
+            <div class="fl-text"><span class="fn">เปรียบเทียบเอกสาร <span class="ofc-mark" title="การป้อนเอกสารสำนักงานต้องใช้ OxOffice / LibreOffice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span></span><span class="fd">เปรียบเทียบเอกสารสองฉบับเคียงข้างกัน: มุมมองข้อความแสดงสิ่งที่เปลี่ยน มุมมองหน้าทำเครื่องหมายความแตกต่างบนหน้าต้นฉบับ รองรับ PDF / Word / Excel / PowerPoint / ODF (ไฟล์เอกสารสำนักงานจะแปลงเป็น PDF ก่อน)</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/><path d="M5 8h4M5 12h4M15 8h4M15 14h4"/></svg></span>
+            <div class="fl-text"><span class="fn">เปรียบเทียบข้อความ</span><span class="fd">วางข้อความสองชุดแล้วเปรียบเทียบได้ทันที: ไม่ต้องอัปโหลด หาความต่างได้รวดเร็วสำหรับบันทึก (log) โค้ด และฉบับร่าง</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></span>
+            <div class="fl-text"><span class="fn">ลบคำอธิบายประกอบ</span><span class="fd">ลบคำอธิบายประกอบใน PDF ทั้งหมด หรือกรองตามผู้เขียนหรือประเภท</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <article class="feat-card feat-card-accent">
+        <div class="feat-ic feat-ic-6">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <h3>ทีมและองค์กร</h3>
+        <ul class="feat-list">
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2"/><path d="M15.5 7.5 19 4"/><circle cx="11" cy="13" r="6"/><path d="m12.5 11.5 2.5 2.5"/></svg></span>
+            <div class="fl-text"><span class="fn">หลายขอบเขตการยืนยันตัวตน (realm)</span><span class="fd">ภายในเครื่อง / LDAP / AD ชื่อผู้ใช้เดียวกันอยู่ได้ในหลาย realm (<code>username@realm</code>）</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <div class="fl-text"><span class="fn">บทบาทและตารางสิทธิ์ (RBAC)</span><span class="fd">บทบาทในตัว 6 แบบ และบทบาทที่สร้างเอง สำหรับผู้ใช้ กลุ่ม และ OU</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+            <div class="fl-text"><span class="fn">บันทึกการตรวจสอบและการส่งต่อบันทึก</span><span class="fd">syslog / CEF / GELF พร้อมส่งเข้า SIEM</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.5-3.5L12 17"/></svg></span>
+            <div class="fl-text"><span class="fn">โลโก้และชื่อบริษัท</span><span class="fd">เปลี่ยนโลโก้และชื่อเป็นของคุณเอง ทั้งในหน้าเข้าสู่ระบบและแถบด้านข้าง แถบด้านข้างมีให้เลือก 12 ชุดสี</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15 1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+            <div class="fl-text"><span class="fn">API Token · การจัดการแบบอักษร · การเก็บรักษาไฟล์</span><span class="fd">อินเทอร์เฟซผู้ดูแลระบบครบถ้วน</span></div>
+          </li>
+          <li>
+            <span class="fl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></span>
+            <div class="fl-text"><span class="fn">MCP (เชื่อมต่อ AI)</span><span class="fd">Claude Code / Codex / OpenCode เรียกใช้เครื่องมือที่ไม่ต้องใช้ LLM ได้ ปิดไว้ตามค่าเริ่มต้น และใช้สิทธิ์ของผู้ใช้ที่โทเค็นผูกไว้ การประทับตราโดย AI ต้องอนุมัติตราประทับทีละดวง และกำหนดให้เจ้าของยืนยันได้</span></div>
+          </li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ======== User Workspace (v1.11) ======== -->
+<section id="workspace" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ใหม่ใน v1.11</div>
+    <h2 class="section-title">พื้นที่ทำงานของฉัน: เก็บไฟล์และใช้ซ้ำข้ามเครื่องมือ</h2>
+    <p class="section-lead">เก็บ PDF หรือ PNG ที่เครื่องมือใดก็ได้สร้างไว้บนเซิร์ฟเวอร์ในคลิกเดียว มองเห็นได้เฉพาะบัญชีของคุณ และดึงกลับเข้าช่องอัปโหลดของเครื่องมือใดก็ได้โดยไม่ต้องตามหาไฟล์หรืออัปโหลดใหม่ ผู้ดูแลระบบเปิดหรือปิดฟีเจอร์นี้ และกำหนดโควตาและระยะเวลาเก็บรักษาได้จากส่วนกลาง</p>
+
+    <div class="ent-grid ent-grid-2x2">
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        </div>
+        <h3>บันทึกลงพื้นที่ทำงาน</h3>
+        <p>ผลลัพธ์ <b>PDF / PNG</b> ของเครื่องมือใดก็ได้เก็บไว้บนเซิร์ฟเวอร์ได้ในคลิกเดียว <b>แยกตามบัญชี</b>และมองเห็นได้เฉพาะคุณ ลากไฟล์ใส่หน้า "พื้นที่ทำงานของฉัน" ได้โดยตรง ดูภาพย่อบนหน้าแรก และลบทีละหลายไฟล์ได้</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+        </div>
+        <h3>โหลดจากพื้นที่ทำงาน</h3>
+        <p>ดึงไฟล์กลับมายังช่องอัปโหลดของเครื่องมือใดก็ได้ในคลิกเดียว และ<b>ส่งต่อจากเครื่องมือหนึ่งไปอีกเครื่องมือหนึ่ง</b> (OCR → ประทับตรา → ปกปิดข้อมูล …) โดยไม่ต้องดาวน์โหลดแล้วอัปโหลดไฟล์เดิมซ้ำไปซ้ำมา</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fff7ed;color:#c2410c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>
+        </div>
+        <h3>การควบคุมโดยผู้ดูแลระบบ</h3>
+        <p><b>ปิดทั้งฟีเจอร์ได้</b> (เมื่อปิดจะซ่อนทั้งหมด) และผู้ดูแลระบบกำหนด<b>โควตาต่อคน</b> ขนาดสูงสุดต่อไฟล์ และระยะเวลาเก็บรักษาได้ รวมถึงล้างไฟล์ที่ผู้ใช้เก็บไว้ได้ หากปิดการยืนยันตัวตน จะกลายเป็นพื้นที่ทำงานร่วมกันหนึ่งเดียวของเครื่อง</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#f0fdfa;color:#0f766e;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        </div>
+        <h3>การแชร์และการแก้ไขร่วมกัน</h3>
+        <p>แชร์ไฟล์กับ<b>ผู้ใช้ กลุ่ม หรือหน่วยองค์กร</b>ได้โดยไม่ต้องคัดลอก ไฟล์ Office ที่ตั้งเป็น "แก้ไขได้" จะ<b>แก้ไขร่วมกันพร้อมกันได้</b> และมีการเก็บ<b>ประวัติเวอร์ชัน</b>ไว้ก่อนบันทึก ปิดไว้ตามค่าเริ่มต้น และต้องเปิดการเข้าสู่ระบบก่อน <a href="#workspace-share">ดูตัวอย่าง</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Seal requests (v1.17) ======== -->
+<section id="seal-request" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ใหม่ใน v1.17</div>
+    <h2 class="section-title">คำขอใช้ตราประทับ: ผู้เก็บรักษาประทับตราหลังได้รับอนุมัติ</h2>
+    <p class="section-lead">ตราประทับทางการไม่เปิดให้ทุกคนใช้อีกต่อไป: ยื่นคำขอใช้ตราประทับ ให้พิจารณาอนุมัติทีละขั้น แล้วผู้เก็บรักษาตราประทับจึงยืนยันและประทับตรา ฟีเจอร์นี้ปิดไว้ตามค่าเริ่มต้นและมีผลเมื่อผู้ดูแลระบบเปิดใช้เท่านั้น โดยต้องเปิดการเข้าสู่ระบบด้วยบัญชีก่อน ตราที่ประทับเป็นรูปภาพ ไม่ใช่ลายเซ็นดิจิทัล</p>
+
+    <div class="ent-grid">
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>ควบคุมตราประทับแต่ละดวง</h3>
+        <p>ตราประทับของบริษัทหรือของผู้แทนตั้งเป็น<b>เฉพาะคำขอที่อนุมัติแล้ว</b>ได้ โดยมีผู้ยื่นคำขอและผู้เก็บรักษาของตนเอง (ผู้ใช้ กลุ่ม หน่วยองค์กร) หลังจากนั้นจะใช้ตราประทับนั้นโดยตรงจากการประทับตรา ตราประทับคร่อมรอยต่อ หรือตัวแก้ไขหน้าไม่ได้</p>
+      </div>
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </div>
+        <h3>พิจารณาทีละขั้น</h3>
+        <p>ผู้ดูแลระบบกำหนดขั้นตอนการพิจารณา แต่ละขั้นต้องได้รับการอนุมัติจาก<b>คนใดคนหนึ่ง ทุกคน หรือตามจำนวนที่กำหนด</b> ผู้ยื่นคำขออนุมัติหรือประทับตราคำขอของตนเองไม่ได้ คำขอที่ถูกส่งกลับแล้วยื่นใหม่จะเป็นเวอร์ชันใหม่และเริ่มจากขั้นแรกอีกครั้ง</p>
+      </div>
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fff7ed;color:#c2410c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="12" cy="15" r="3"/></svg>
+        </div>
+        <h3>ผู้เก็บรักษาประทับตรา บันทึกครบทุกขั้นตอน</h3>
+        <p>เมื่อทุกขั้นอนุมัติแล้ว <b>ผู้เก็บรักษาจะยืนยันตำแหน่งและประทับตรา</b> ก่อนประทับ ระบบตรวจว่าเอกสารและรูปตราประทับไม่ถูกเปลี่ยนแปลง ทุกเวอร์ชันของเอกสาร การอนุมัติ การประทับตรา และการดาวน์โหลดถูกบันทึกและเขียนลงบันทึกการตรวจสอบ ผู้ดูแลระบบมองไม่เห็นเอกสาร</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="paper-backup" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ใหม่ใน v1.17</div>
+    <h2 class="section-title">สำรองข้อมูลแบบกระดาษเข้ารหัส: ข้อมูลลับสำคัญบนกระดาษ แบ่งกุญแจให้ผู้เก็บรักษาหลายคน</h2>
+    <p class="section-lead">กุญแจกู้คืน รหัสผ่านใบรับรองราก และข้อมูลอื่นที่ต้องใช้เฉพาะเมื่อเกิดเหตุ จะถูกเข้ารหัสและพิมพ์เป็นกระดาษ QR กุญแจถูกแบ่งเป็นส่วนย่อย และต้องมีส่วนย่อยครบจำนวนจึงกู้คืนได้ การสร้างและการกู้คืนทำในเบราว์เซอร์ เซิร์ฟเวอร์จึงไม่เห็นเนื้อหา กุญแจ หรือส่วนย่อย ปัจจุบันระบุเป็น Beta</p>
+
+    <div class="ent-grid">
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>เอกสารหลัก + ส่วนย่อย</h3>
+        <p>เนื้อหาถูกเข้ารหัสด้วย <b>AES-256-GCM</b> เป็นเอกสารหลัก กุญแจถูกแบ่งด้วย<b>การแบ่งความลับแบบมีเกณฑ์ (threshold sharing)</b> ให้ผู้เก็บรักษาหลายคน เช่น ใช้ 2 ใน 3 ส่วนก็เปิดได้ เอกสารหลักหรือส่วนย่อยเพียงชิ้นเดียวไม่เปิดเผยข้อมูลใด</p>
+      </div>
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </div>
+        <h3>ทั้งหมดในเบราว์เซอร์</h3>
+        <p>การเข้ารหัส การแบ่งกุญแจ การสร้าง PDF การสแกน และการกู้คืน ทำในเบราว์เซอร์ของผู้ใช้ทั้งหมด <b>เซิร์ฟเวอร์ไม่เห็นเนื้อหา กุญแจ หรือส่วนย่อย</b> และบันทึกการตรวจสอบเก็บเพียงรหัสการสำรอง เกณฑ์ และจำนวนส่วนย่อย ส่วนย่อยยังมีรหัสสำรองแบบพิมพ์ด้วยมือไว้ใช้เมื่อ QR Code เสียหาย</p>
+      </div>
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fff7ed;color:#c2410c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></svg>
+        </div>
+        <h3>เครื่องมือกู้คืนแบบออฟไลน์และหน้าทดสอบการพิมพ์</h3>
+        <p>เครื่องมือกู้คืนแบบออฟไลน์เป็นไฟล์ HTML ไฟล์เดียวที่<b>ใช้งานได้ด้วยการดับเบิลคลิก ไม่ต้องใช้เครือข่ายและไม่ต้องใช้เซิร์ฟเวอร์นี้</b> และตรวจ SHA-256 ของโค้ดที่ฝังอยู่เมื่อเริ่มทำงาน มีสำเนาเก็บไว้ใน <a href="https://github.com/jasoncheng7115/jt-doc-tools/tree/main/paper-backup-offline" target="_blank" rel="noopener"><code>paper-backup-offline/</code></a> ในที่เก็บซอร์สโค้ดด้วย ดาวน์โหลดได้ด้วยคำสั่งหรือเบราว์เซอร์ หน้าทดสอบการพิมพ์มี QR Code สามความหนาแน่น ไม้บรรทัด 50 mm และข้อมูลสำรองสาธิตที่กู้คืนได้จริงเมื่อสแกน</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="jobs" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ใหม่ใน v1.14</div>
+    <h2 class="section-title">งานเบื้องหลังและการแจ้งเมื่อเสร็จ: ปิดหน้าได้หลังส่งงาน และรับการแจ้งเตือนเมื่อเสร็จ</h2>
+    <p class="section-lead">งานที่ใช้เวลานาน ได้แก่ การแปลงไฟล์ OCR และการแปลทีละประโยค จะทำงานบนเซิร์ฟเวอร์ คุณจึงไม่ต้องคอยดูแถบความคืบหน้า ระบบจะแจ้งเมื่อเสร็จ และผลลัพธ์จะเก็บไว้ใน “พื้นที่ทำงานของฉัน” ผู้ดูแลระบบเห็นคิวทั้งหมดและการใช้ทรัพยากร และปรับขีดจำกัดการทำงานพร้อมกันได้ทุกรายการ</p>
+
+    <div class="ent-grid">
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </div>
+        <h3>เครื่องมือ 31 ตัวทำงานเป็นงานเบื้องหลัง</h3>
+        <p>PDF เป็นเอกสารสำนักงานหรืองานนำเสนอ OCR แปลทีละประโยค บีบอัด รวมไฟล์ ใส่ลายน้ำ ประทับตรา… <b>ปิดแท็บได้ทันทีที่ส่งงาน</b> หน้า "งานของฉัน" แสดงความคืบหน้า ลำดับคิว และเวลาที่ใช้ไป และยกเลิกงานที่กำลังทำอยู่ได้ เครื่องมือที่ผลลัพธ์ไม่ใช่ไฟล์เดียว (เช่น แปลทีละประโยค) จะ<b>พากลับไปยังหน้าที่ใช้อยู่</b></p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        </div>
+        <h3>แจ้งให้ทราบเมื่อเสร็จ</h3>
+        <p>การแจ้งเตือนภายในแอปแสดงจำนวนที่ยังไม่อ่าน ข้อความ<b>อีเมล</b>มีโลโก้ของเว็บไซต์และไอคอนของเครื่องมือ รองรับ Telegram, Slack, Teams, Discord, LINE, webhook และอีกสองช่องทางด้วย (ปัจจุบันระบุว่า<b>อยู่ระหว่างพัฒนา</b> ยังไม่ได้ตรวจสอบกับบริการจริง) ข้อความมีชื่อเครื่องมือ ชื่อไฟล์ และสถานะ <b>ไม่มีเนื้อหาของไฟล์เลย</b></p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fff7ed;color:#c2410c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2 6 4-14 2 8h6"/></svg>
+        </div>
+        <h3>การตอบสนองของหน้าเว็บมาก่อนเสมอ</h3>
+        <p>โปรเซสการแปลงทำงานด้วยลำดับความสำคัญที่ต่ำกว่า และ<b>จำกัดให้ใช้คอร์ CPU เพียงบางส่วน</b> (ตามค่าเริ่มต้นสงวนไว้หนึ่งคอร์สำหรับเว็บอินเทอร์เฟซ) อินเทอร์เฟซจึงยังตอบสนองได้ดีขณะแปลงไฟล์ขนาดใหญ่ ส่วนการแปลงเองช้าลงเพียงเล็กน้อย ระบบประเมินหน่วยความจำก่อนส่งงาน หากไม่พอ งานจะ<b>รอในคิว</b>แทนที่จะถูกบังคับให้ทำจนเครื่องล่ม สถานะงานเก็บอยู่ในฐานข้อมูล จึงไม่มีอะไรหายไปเมื่อบริการรีสตาร์ต</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h6l-1 7 9-11h-6z"/></svg>
+        </div>
+        <h3>จัดลำดับความสำคัญในการส่งงาน</h3>
+        <p>ผู้ดูแลระบบระบุผู้ใช้<b>จำนวนไม่มาก</b>ได้ เช่น ผู้บริหารระดับสูง หรืองานที่เร่งด่วนจริง ซึ่งงานของผู้ใช้เหล่านี้จะ<b>ขึ้นไปอยู่หน้าคิวทันที</b> เพื่อส่งทำเป็นลำดับถัดไป <b>งานที่กำลังทำอยู่จะไม่ถูกขัดจังหวะ</b> (การหยุดการแปลงกลางคันได้แค่ไฟล์ที่ทำไม่เสร็จ) ผลจึงเป็น "คุณเป็นคิวถัดไป" ไม่ใช่ "คุณได้ทำทันที" ผู้ที่อยู่ในรายชื่อยังต่อคิวกันเองตามลำดับ และหากหน่วยความจำไม่พอก็ยังต้องรอ</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#e0e7ff;color:#3730a3;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18"/><path d="M3 12h18"/><path d="M3 19h18"/><circle cx="7" cy="5" r="1.6"/><circle cx="14" cy="12" r="1.6"/><circle cx="10" cy="19" r="1.6"/></svg>
+        </div>
+        <h3>ผู้ดูแลระบบเห็นทุกอย่าง</h3>
+        <p>งานทุกงานในระบบในมุมมองเดียว: <b>ใครส่ง ใช้เครื่องมือใด ไฟล์ใด ลำดับคิว และทำงานมานานเท่าใด</b> กรองให้เหลือเฉพาะงานที่กำลังทำได้ และ<b>ยกเลิกได้โดยตรง</b>ทุกงาน ก่อนบำรุงรักษาสามารถ<b>หยุดการส่งงานชั่วคราว</b> ให้งานปัจจุบันทำจนเสร็จโดยไม่เริ่มงานใหม่ (การแปลงที่กำลังทำงานเป็นโปรเซสลูกแยกต่างหากและหยุดค้างไว้ไม่ได้ อินเทอร์เฟซบอกเรื่องนี้ไว้ตรง ๆ แทนที่จะให้เข้าใจว่าหยุดแล้ว)</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+        </div>
+        <h3>เห็นประสิทธิภาพได้ และปรับขีดจำกัดได้</h3>
+        <p>จำนวนงานที่กำลังทำและที่รอคิว การใช้งานการแปลง Office ซีพียู และหน่วยความจำ อยู่ในหน้าเดียว และ<b>คลิกเดียวก็ดูแนวโน้มตามช่วงเวลาได้</b> ตัวเลขหน่วยความจำ<b>วัดจากโปรเซสลูก</b> (soffice คือตัวที่ใช้จริง) ขีดจำกัดการทำงานพร้อมกันทั้งห้ารายการปรับได้ และ<b>ไม่ว่าจะพิมพ์ตัวเลขมากเท่าใด หน่วยความจำที่ใช้ได้จริงก็ยังเป็นเพดาน</b></p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ======== AD / LDAP directory management (v1.14.16) ======== -->
+<section id="directory" class="section">
+  <div class="container">
+    <div class="section-eyebrow">ใหม่ใน v1.14</div>
+    <h2 class="section-title">การเชื่อมต่อไดเรกทอรี AD / LDAP: สลับตัวควบคุมโดเมนเมื่อขัดข้อง และการจัดการบัญชีแบบรวมศูนย์</h2>
+    <p class="section-lead">หลังเชื่อมต่อบริการไดเรกทอรีแล้ว ปัญหาที่พบในการใช้งานจริงได้แก่ domain controller หลักรีสตาร์ต สิทธิ์ที่กำหนดให้ primary group ไม่มีผล บัญชีของผู้ที่ลาออกไปแล้วยังใช้งานได้ และบัญชีถูกผู้อื่นนำไปใช้ กลไกด้านล่างแก้ปัญหาเหล่านี้ทีละข้อ</p>
+
+    <div class="ent-grid">
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v6H4z"/><path d="M4 14h16v6H4z"/><path d="M8 7h.01"/><path d="M8 17h.01"/></svg>
+        </div>
+        <h3>สลับการทำงาน (failover) ระหว่าง domain controller หลายเครื่อง</h3>
+        <p>ช่องเซิร์ฟเวอร์รับ<b>โฮสต์ได้หลายรายการ</b> (คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่) โดยลองตามลำดับ เมื่อ DC หลักอยู่ระหว่างบำรุงรักษาหรือรีสตาร์ต การเข้าสู่ระบบจะย้ายไปยังเครื่องถัดไปแทนที่จะทำให้ทั้งบริษัทเข้าระบบไม่ได้ ทั้งการเชื่อมต่อและการค้นหามีกำหนดเวลาหมด DC ที่ติดต่อไม่ได้จึง<b>แจ้งข้อความที่ชัดเจนภายในไม่กี่วินาที</b> แทนที่จะปล่อยให้ผู้ใช้สงสัยว่าระบบล่มหรือไม่ DC ที่กลับมาใช้งานได้จะถูกนำกลับเข้ารอบการใช้งานโดยอัตโนมัติ</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11h5"/><path d="M18.5 8.5 21 11l-2.5 2.5"/></svg>
+        </div>
+        <h3>กลุ่มหลักของ AD นับรวมด้วย</h3>
+        <p>ใน AD <b>กลุ่มหลัก (primaryGroupID) ไม่ปรากฏใน memberOf</b> นี่คือกับดักคลาสสิกของการเชื่อมต่อ AD: บริษัทตั้งแผนกหนึ่งเป็นกลุ่มหลักแล้วให้สิทธิ์แก่กลุ่มนั้น แต่ไม่มีสมาชิกคนใดได้รับสิทธิ์เลย และแท็บ "Member Of" ของผู้ใช้ก็ <b>ไม่มีเบาะแสว่าเพราะอะไร</b> ปัจจุบันกลุ่มหลักถูกนับรวมเมื่อคำนวณสิทธิ์ OpenLDAP ไม่มีแนวคิดนี้จึงไม่ได้รับผลกระทบ</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fef2f2;color:#b91c1c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg>
+        </div>
+        <h3>มองเห็นผู้ที่ลาออกและบัญชีที่ถูกปิดใช้งาน</h3>
+        <p>เดิมการซิงค์ไดเรกทอรี<b>เพิ่มได้อย่างเดียว</b>: หลังจากมีผู้ถูกปิดใช้งานหรือลบใน AD บัญชีของเขาที่นี่ การกำหนดบทบาท และการเป็นสมาชิกกลุ่มยังคงอยู่ทั้งหมด และคำถาม "ใครยังอยู่ในระบบนี้" ไม่มีคำตอบ ตอนนี้รายชื่อผู้ใช้มีมุมมองและป้าย <b>"หายไปจากไดเรกทอรี"</b> และ <b>"ถูกปิดใช้งานใน AD"</b> การตัดสิน<b>นับเฉพาะการสแกนแบบเต็ม</b> เพราะการซิงค์ที่กรองตามชื่อเห็นเพียงบางส่วนของไดเรกทอรี หากใช้เป็นเกณฑ์จะทำให้ทั้งองค์กรถูกระบุว่าออกไปแล้ว</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fff7ed;color:#c2410c;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M8 7l4-4 4 4"/><path d="M4 15h16v6H4z"/></svg>
+        </div>
+        <h3>ปิดใช้แบบกลุ่ม พร้อมกลไกป้องกัน</h3>
+        <p>"หายไปจากไดเรกทอรี" อาจมีหลายร้อยคนกระจายอยู่หลายสิบหน้า <b>ปิดใช้งานทั้งหมด</b>ได้ในคลิกเดียว โดยทดลองรันก่อนเพื่อบอกว่า<b>จะมีผู้ได้รับผลกระทบจริงกี่คน</b> และยังตั้งให้<b>ทำงานอัตโนมัติหลังซิงค์</b>ได้ (<b>ปิดไว้ตามค่าเริ่มต้น</b>) สิ่งสำคัญคือกลไกป้องกัน: หากการทำงานครั้งหนึ่งจะกระทบบัญชีในไดเรกทอรีเกิน 20% ระบบจะ<b>ยกเลิกทั้งหมดและไม่เปลี่ยนแปลงสิ่งใด</b> เพราะรหัสผ่านบัญชีบริการหมดอายุหรือ search base ถูกแก้ไขล้วนทำให้ "ทุกคนหายไป" และในกรณีนั้นการไม่ทำอะไรคือคำตอบที่ถูกต้อง อีกทั้งยัง<b>ปิดใช้งานแทนการลบ</b>: บัญชีและสิทธิ์ยังคงอยู่ เมื่อมีผู้กลับมาก็กู้คืนได้ในคลิกเดียว</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#e0e7ff;color:#3730a3;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>
+        </div>
+        <h3>ใครกำลังเข้าสู่ระบบอยู่ตอนนี้</h3>
+        <p>รายชื่อผู้ใช้แสดง<b>จำนวนผู้ที่ออนไลน์อยู่</b> (หนึ่งคนที่ใช้สามเบราว์เซอร์นับเป็นหนึ่ง) และแต่ละบัญชีแสดง<b>อุปกรณ์ที่เข้าสู่ระบบอยู่</b>: เบราว์เซอร์และระบบปฏิบัติการ ที่อยู่ต้นทาง กิจกรรมล่าสุด ซึ่ง<b>ออกจากระบบทีละเครื่องหรือทั้งหมดพร้อมกันได้</b> โดยบันทึกการกระทำไว้ในบันทึกการตรวจสอบ หากบัญชีอาจถูกเจาะ ก็เตะทุกอุปกรณ์ออกได้ก่อนจะเปลี่ยนรหัสผ่านเสียอีก</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#f5f3ff;color:#6d28d9;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/></svg>
+        </div>
+        <h3>กำหนดสิทธิ์ได้ก่อนผู้ใช้จะเข้าสู่ระบบครั้งแรก</h3>
+        <p>คลิกผู้ใช้คนใดก็ได้ในตัวเรียกดูไดเรกทอรีเพื่อ<b>กำหนดบทบาทโดยตรง</b> โดยไม่ต้องรอให้เข้าสู่ระบบครั้งแรก พนักงานใหม่จึงเริ่มงานได้ตั้งแต่วันแรก แต่ละแถวใต้ "เป็นสมาชิกของ" ยังกำหนดสิทธิ์ของกลุ่มนั้นได้ทันทีด้วย เดิมกำหนดได้เฉพาะทั้ง OU แต่กรณี "ใน OU นี้มีเพียงสองคนนี้ที่อยู่ฝ่ายการเงิน" พบบ่อยกว่ามาก</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M11 8v3l2 1"/></svg>
+        </div>
+        <h3>ดูได้ทันทีว่าแต่ละคนใช้อะไรได้จริง</h3>
+        <p>สิทธิ์มาจากสี่แหล่ง (บทบาทที่กำหนดโดยตรง กลุ่มรวมถึง<b>กลุ่มแม่ที่ซ้อนกันหลายชั้น</b> OU และการให้สิทธิ์เครื่องมือโดยตรง) ซึ่งอธิบายได้ยากเมื่อเกิดปัญหา ตอนนี้เมื่อแก้ไขผู้ใช้จะเปิดแผง<b>สิทธิ์ที่มีผลจริง</b>: ผู้ใช้นี้ใช้เครื่องมือใดได้บ้าง และ<b>กฎใดให้สิทธิ์แต่ละรายการ</b> ใช้ตอบการตรวจสอบและเขียนบันทึกส่งมอบงานได้โดยตรง</p>
+      </div>
+
+      <div class="ent-card">
+        <div style="width:44px;height:44px;border-radius:12px;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </div>
+        <h3>เห็นรหัสผ่านที่ใกล้หมดอายุก่อนจะเกิดปัญหา</h3>
+        <p>สำหรับผู้ใช้ รหัสผ่านที่หมดอายุจะปรากฏเป็น "<b>จู่ ๆ ก็เข้าสู่ระบบไม่ได้</b>" แล้วจึงค่อยไปถามผู้ดูแลระบบ ตอนนี้รายชื่อจะแสดง<b>จำนวนวันก่อนหมดอายุ</b> (ที่หมดอายุแล้วแสดงแยกต่างหาก) เพื่อให้แจ้งเตือนล่วงหน้าได้ วันที่นี้<b>อ่านจากค่าที่ AD คำนวณเอง</b> ผู้ที่อยู่ภายใต้นโยบายรหัสผ่านแบบละเอียด (PSO) หรือตั้งเป็น "รหัสผ่านไม่มีวันหมดอายุ" จึงถูกต้อง หากคำนวณจากการตั้งค่าระดับโดเมนจะผิด</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ======== Screenshots showcase ======== -->
+<section id="screenshots" class="section section-dark">
+  <div class="container">
+    <div class="section-eyebrow eyebrow-light">หน้าจอจริง</div>
+    <h2 class="section-title section-title-light">สิ่งที่เห็นคือสิ่งที่ได้</h2>
+    <p class="section-lead section-lead-light">เครื่องมือแต่ละตัวมีหน้าของตัวเอง เปิดได้ในคลิกเดียวจากแถบด้านข้าง ด้านล่างคือภาพหน้าจอจริงของเครื่องมือหลัก</p>
+
+    <div class="ss-grid">
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">01</div>
+          <h3>ประทับตราและลงลายมือชื่อ</h3>
+          <p>ลากตราประทับ ลายมือชื่อ หรือโลโก้ไปวางบน PDF ตรงตำแหน่งที่จะพิมพ์ออกมา โหมดแก้ไขลากได้แบบสด โหมดผสมแสดงตัวอย่างทีละหน้า (ตัวเลือกหน้า ปุ่มก่อนหน้า/ถัดไป ปุ่มลูกศร) รองรับการทำทีละหลายไฟล์</p>
+          <div class="ss-tags">
+            <span class="tag">ลากเพื่อจัดตำแหน่ง</span>
+            <span class="tag">ตัวอย่างทีละหน้า</span>
+            <span class="tag">ทีละหลายไฟล์</span>
+            <span class="tag">การจัดการทรัพยากร</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/stamp.png" alt="ประทับตราและลงลายมือชื่อ: ลากเพื่อจัดตำแหน่งพร้อมตัวอย่างแบบสด" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">02</div>
+          <h3>ลายน้ำ</h3>
+          <p>ลายน้ำแบบรูปภาพหรือข้อความ ปรับความโปร่งใส มุม และขนาดได้ทั้งหมด วางเรียงทั่วหน้าหรือวางในตำแหน่งที่เลือก ลายน้ำเขียนลงในสตรีมเนื้อหาของหน้า ผู้รับจึงลบออกง่าย ๆ ไม่ได้</p>
+          <div class="ss-tags">
+            <span class="tag">ลายน้ำรูปภาพ</span>
+            <span class="tag">ลายน้ำข้อความ</span>
+            <span class="tag">วางเรียงทั่วหน้า</span>
+            <span class="tag">ความโปร่งใส</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/watermark.png" alt="ลายน้ำ: ความโปร่งใส มุม การวางเรียงทั่วหน้า" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">03</div>
+          <h3>ปกปิดข้อมูลในเอกสาร </h3>
+          <p>ตรวจหาเลขประจำตัว หมายเลขโทรศัพท์มือถือ อีเมล เลขประจำตัวผู้เสียภาษี บัตรเครดิต บัญชีธนาคาร ชื่อบริษัท และชื่อบุคคลโดยอัตโนมัติ รองรับสองวิธีจัดการ: <b>การลบข้อมูลจริง (redaction)</b> ซึ่งลบออกจากสตรีมเนื้อหาของ PDF จริงและกู้คืนไม่ได้ และ<b>การพรางข้อมูล (masking)</b> ซึ่งคงรูปร่างไว้แต่ซ่อนเนื้อหา เหมาะกับเอกสารที่ส่งออกภายนอก</p>
+          <div class="ss-tags">
+            <span class="tag tag-danger">กฎหมายคุ้มครองข้อมูลส่วนบุคคล</span>
+            <span class="tag">Redaction</span>
+            <span class="tag">Masking</span>
+            <span class="tag">8 หมวดหมู่ขึ้นไป</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/deident-1.png" alt="ปกปิดข้อมูลในเอกสาร: ตรวจพบข้อมูลอ่อนไหวแปดประเภท" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">04</div>
+          <h3>ปกปิดข้อมูลในเอกสาร: ตัวอย่างผลลัพธ์</h3>
+          <p>ต่อจากนั้น <b>ปกปิดข้อมูลในเอกสาร</b>ให้ติ๊กเลือกแต่ละรายการที่ตรวจพบว่าจะเก็บหรือลบ และดูตัวอย่างผลลัพธ์ได้ทันที ผลลัพธ์เป็น PDF ที่ลบจริง (<b>ลบออกจากสตรีมเนื้อหาจริง</b> กู้คืนไม่ได้) หรือฉบับพรางข้อมูล (คงเค้าโครงไว้ เหมาะกับเอกสารที่ส่งออกภายนอก) ทั้งหมดเกิดขึ้น<b>บนเซิร์ฟเวอร์ของคุณเอง</b> ไม่มีข้อมูลอ่อนไหวใดส่งไปคลาวด์</p>
+          <div class="ss-tags">
+            <span class="tag tag-danger">กฎหมายคุ้มครองข้อมูลส่วนบุคคล</span>
+            <span class="tag">ควบคุมทีละรายการ</span>
+            <span class="tag">ตัวอย่างแบบสด</span>
+            <span class="tag">ไม่ออกจากเครื่อง</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/deident-2.png" alt="ปกปิดข้อมูลในเอกสาร: ตัวอย่างผลลัพธ์ที่เสร็จสมบูรณ์" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">05</div>
+          <h3>ตัวแก้ไข PDF (เบา แต่เพียงพอ)</h3>
+          <p><b>ตำแหน่งของเครื่องมือ: เบา ใช้งานได้เพียงพอ ไม่ใช่ตัวแก้ไขระดับ Acrobat</b> ใช้แบบจำลองกรอบที่ได้แรงบันดาลใจจาก Scribus: PDF ต้นฉบับเป็นพื้นหลัง แล้ววางข้อความ รูปภาพ รูปทรง การลบด้วยสีขาว และเครื่องหมายต่าง ๆ ซ้อนทับ หรือ <b>ลบข้อความและรูปภาพที่มีอยู่ใน PDF</b> มีการจัดการแบบอักษรในตัว (14 แบบมาตรฐาน + Source Han ภาษาจีนตัวเต็ม + แบบอักษรของระบบ + แบบอักษรที่คุณอัปโหลด) เพียงพอเกินสำหรับการประทับตรา ปะแก้ ลบให้ว่าง และใส่คำอธิบายประกอบในงานประจำวัน แต่การจัดหน้าใหม่ที่ซับซ้อนและการไหลข้อความข้ามหน้าอัตโนมัติอยู่นอกขอบเขต</p>
+          <div class="ss-tags">
+            <span class="tag">เบาแต่เพียงพอ</span>
+            <span class="tag">ซ้อนทับ</span>
+            <span class="tag">ลบเนื้อหาเดิม</span>
+            <span class="tag">การจัดการแบบอักษร</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/pdf-editor.png" alt="ตัวแก้ไข PDF: วางซ้อน แก้ไข แบบอักษร" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">06</div>
+          <h3>เอกสารเป็นรูปภาพ </h3>
+          <p>แปลงแต่ละหน้าของ PDF หรือเอกสาร Office เป็น <b>PNG, WebP หรือ JPEG</b> เลือกได้ <b>5 ระดับ DPI</b> (100 สำหรับฉบับร่าง ถึง 400 สำหรับงานพิมพ์) หรือ<b>กำหนดความกว้างคงที่</b> (เช่น 1920 หรือ 480 px สำหรับเว็บไซต์) ให้ทุกหน้าออกมากว้างเท่ากัน การอัปโหลดแสดงความคืบหน้าเป็นไบต์จริง หลังเสร็จจะแสดงขนาดหน้าและขนาดไฟล์ของแต่ละหน้า และหลายหน้าจะรวมเป็น ZIP</p>
+          <div class="ss-tags">
+            <span class="tag">PNG / WebP / JPEG</span>
+            <span class="tag">ความกว้างคงที่</span>
+            <span class="tag">DPI ห้าระดับ</span>
+            <span class="tag">ความคืบหน้าเป็น % จริง</span>
+            <span class="tag">ขนาดของแต่ละหน้า</span>
+            <span class="tag">รวมเป็นไฟล์ ZIP</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/pdf-to-image.png" alt="เอกสารเป็นรูปภาพ: เลือก DPI และดูภาพย่อทุกหน้าเรียงกัน" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">07</div>
+          <h3>OCR รู้จำข้อความ (ภาพสแกนเลือกข้อความได้)</h3>
+          <p>แปลง<b>PDF ที่สแกนหรือรูปภาพเป็น PDF ที่เลือกและค้นหาข้อความได้</b> แนวคิดเดียวกับ Live Text ของ macOS แต่ทำงานในห้องเซิร์ฟเวอร์ของคุณเอง มีสองเอนจิน (<b>EasyOCR</b> เป็นค่าเริ่มต้น <b>Tesseract</b> เป็นตัวสำรอง) แม่นยำสูงกับภาษาจีน ญี่ปุ่น และเกาหลี และเลือกข้อความบนตัวอย่างหน้าเพื่อตรวจสอบได้<br><br><b>เซิร์ฟเวอร์รู้จำข้อความด้วย GPU ภายนอก</b>: ดาวน์โหลด install.sh จากอินเทอร์เฟซผู้ดูแลระบบแล้วติดตั้งบนโฮสต์ที่มี GPU (DGX Spark / H100 / 4090 …) ลดเวลาต่อหน้าจาก <b>8-15 วินาที</b>บน CPU เหลือ <b>0.3-0.8 วินาที</b>บน GPU (<b>เร็วกว่า 10×</b>) หากติดต่อไม่ได้จะกลับไปประมวลผลบนเครื่องเดิม</p>
+          <div class="ss-tags">
+            <span class="tag">ภาพสแกนกลายเป็นข้อความที่เลือกได้</span>
+            <span class="tag">EasyOCR + Tesseract</span>
+            <span class="tag">รองรับ CJK ได้ดี</span>
+            <span class="tag">เร็วขึ้น 10× ขึ้นไปด้วย GPU ภายนอก</span>
+            <span class="tag">ตัวอย่าง PDF ในหน้า</span>
+            <span class="tag">แก้ไขด้วย LLM ได้ (ไม่บังคับ)</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/pdf-ocr.png" alt="OCR รู้จำข้อความ: PDF ที่สแกนและรูปภาพกลายเป็นข้อความที่เลือกได้ แสดงตัวอย่างในหน้าด้วย PDF.js" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">08</div>
+          <h3>บัญชีจากหลาย realm อยู่เคียงข้างกัน</h3>
+          <p>ชื่อเดียวกันมีอยู่ได้ในหลายแหล่งยืนยันตัวตน: <code>jason@local</code> (สำหรับกรณีฉุกเฉิน) คู่กับ <code>jason@ldap</code> (สำหรับเข้าสู่ระบบประจำวัน) แต่ละบัญชีมีบทบาทและสิทธิ์ของตัวเอง <b>ป้ายแหล่งที่มามีสีต่างกัน</b> (local สีเทา ldap สีน้ำเงิน ad สีม่วง) ผู้ดูแลระบบจึงแยกได้ในพริบตา เรียงลำดับคอลัมน์ได้ และมีทั้งการค้นหาและตัวกรองแหล่งที่มา</p>
+          <div class="ss-tags">
+            <span class="tag">ชื่อเดียวกันต่าง realm</span>
+            <span class="tag">ป้ายแหล่งที่มา</span>
+            <span class="tag">เรียงลำดับ / กรอง</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/users-multi-realm.png" alt="การจัดการผู้ใช้: “jason” ชื่อเดียวกันอยู่ได้ทั้งใน realm local และ ldap" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">09</div>
+          <h3>ตารางสิทธิ์ (RBAC)</h3>
+          <p>รายชื่อผู้ได้รับสิทธิ์อยู่ทางซ้าย (ค้นหาได้ พร้อมแท็บ ทั้งหมด / ผู้ใช้ / กลุ่ม) แก้ไขบทบาทและสิทธิ์เครื่องมือแบบสดทางขวา มีบทบาทในตัวหกแบบ (ผู้ดูแลระบบ ผู้ใช้ทั่วไป งานเอกสาร การเงิน ฝ่ายขาย กฎหมายและความปลอดภัย) และสร้างบทบาทเองเพื่อกำหนดให้ผู้ใช้ได้</p>
+          <div class="ss-tags">
+            <span class="tag">RBAC</span>
+            <span class="tag">บทบาทในตัว 6 แบบ</span>
+            <span class="tag">ผู้ใช้ / กลุ่ม / OU</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/premissions.png" alt="ตารางสิทธิ์: บทบาท RBAC และสิทธิ์เครื่องมือ" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">10</div>
+          <h3>การจัดการแบบอักษร</h3>
+          <p>รวมแบบอักษรจากหลายแหล่งไว้ในที่เดียว: <b>แบบอักษรมาตรฐาน 14 แบบ</b> (เข้ากันได้กับ PDF ทุกที่) <b>แบบอักษร CJK ที่มาพร้อมโปรแกรม</b> (Source Han Sans / Serif จีนตัวเต็ม) <b>แบบอักษรของระบบ</b> (สแกนขณะทำงาน) และ<b>แบบอักษรที่อัปโหลดเอง</b> (.ttf / .otf ของบริษัท) กำหนดแบบอักษรเริ่มต้นแยกกันได้สำหรับตัวแก้ไข PDF การกรอกแบบฟอร์ม และลายน้ำ</p>
+          <div class="ss-tags">
+            <span class="tag">มาตรฐาน 14 แบบ</span>
+            <span class="tag">Source Han TC</span>
+            <span class="tag">การสแกนแบบอักษรของระบบ</span>
+            <span class="tag">แบบอักษรที่อัปโหลดเอง</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/fonts.png" alt="การจัดการแบบอักษร: มาตรฐาน ในตัว ของระบบ และที่อัปโหลด" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">11</div>
+          <h3>แปลทีละประโยค (LLM ภายในองค์กร)</h3>
+          <p>แบ่งข้อความยาว PDF DOCX หรือ TXT เป็นประโยค แล้วส่งไปยังเซิร์ฟเวอร์ LLM ในเครือข่ายของคุณเอง (Ollama / vLLM / LM Studio …) แสดงต้นฉบับทางซ้ายและคำแปลทางขวา แปลใหม่ได้ทีละประโยค <b>ไม่มีสิ่งใดส่งไปคลาวด์ และไม่มีเนื้อหาเอกสารใดหลุดออกไป</b> สอดคล้องกับกฎหมายคุ้มครองข้อมูลส่วนบุคคล ความลับทางการค้า และ NDA กับลูกค้า การแปลแบบขนาน (ค่าเริ่มต้นครั้งละ 4) ทำให้งานจำนวนมากเร็วขึ้น 4-8× ทุกช่องมีปุ่มคัดลอกเล็ก ๆ แถวจะไฮไลต์เมื่อชี้เมาส์ และส่วนหัวแสดงภาษาต้นทางกับภาษาปลายทางและจำนวนอักขระ</p>
+          <div class="ss-tags">
+            <span class="tag">LLM ภายในองค์กร</span>
+            <span class="tag">ต้นฉบับและคำแปลเคียงข้างกัน</span>
+            <span class="tag">แปลแบบขนาน</span>
+            <span class="tag">แปลประโยคใหม่</span>
+            <span class="tag">PDF / DOCX / TXT</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/translate-doc.png" alt="แปลทีละประโยค: เคียงข้างกันด้วย LLM ภายในองค์กร เนื้อหาไม่ออกไปภายนอก" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">12</div>
+          <h3>PDF เป็นเอกสาร Word </h3>
+          <p>แปลง PDF กลับเป็น <b>Word (.docx)</b> หรือ <b>OpenDocument (.odt)</b> พร้อมแก้ไขแบบอักษร ย่อหน้า และตารางอย่างชาญฉลาด เลือกได้สามเอนจิน: <b>pdf2docx</b> (แบบดั้งเดิม เสถียร เข้ากันได้กว้าง และรวดเร็ว) <b>jtdt-reform</b> ที่พัฒนาเอง (สร้างเนื้อหาแบบไหลต่อเนื่องที่แก้ไขได้จากพิกัดเค้าโครงจริงด้วยกฎเชิงเรขาคณิต) และ <b>jtdt-layout</b> ที่พัฒนาเอง (ใกล้เคียงต้นฉบับที่สุด: เนื้อหาแต่ละหน้าใส่ในกล่องข้อความที่ยึดกับหน้า ณ พิกัดเดิม คงตำแหน่ง รูปภาพ และเส้นขอบไว้เกือบ 1:1 เหมาะที่สุดกับแบบฟอร์ม หน้าหลายคอลัมน์ และตารางมีเส้นขอบ โดยธรรมชาติเป็นกล่องข้อความลอย ไม่ใช่ข้อความไหลต่อเนื่อง) เปรียบเทียบผลลัพธ์ทีละหน้าก่อนดาวน์โหลด</p>
+          <div class="ss-tags">
+            <span class="tag">Word / ODT</span>
+            <span class="tag">สามเอนจิน</span>
+            <span class="tag">การจำลองเค้าโครง</span>
+            <span class="tag">ก่อนและหลัง</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/pdf-to-office.png" alt="PDF เป็นเอกสาร Word มีสามเอนจิน (pdf2docx / jtdt-reform / jtdt-layout) พร้อมเปรียบเทียบทีละหน้า" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">13</div>
+          <h3>สรุปการประชุม</h3>
+          <p>ใส่บันทึกถอดเสียงเข้าไป แล้วได้บทสรุปพร้อมเหตุการณ์และผลกระทบ ข้อตัดสินใจ รายการที่ต้องดำเนินการ ความเสี่ยง และคำถามที่ยังค้างออกมา <b>ทุกรายการมีหมายเลขช่วงและผู้พูด และคลิกเพื่อข้ามไปยังบรรทัดนั้นในบันทึกถอดเสียงได้</b>: โหนดของแผนผังความคิดและไทม์ไลน์ก็คลิกได้ เพราะแผนภูมิเหล่านั้น<b>ประกอบขึ้นจากรายการที่ตรวจสอบการอ้างอิงแล้ว ไม่ได้สร้างขึ้นใหม่</b> หากไม่พบสิ่งใดจะบอกตรง ๆ แทนที่จะสรุปแทนที่ประชุม เวลาพูดและสัดส่วนหัวข้อคำนวณจากเวลาประทับ ไม่ได้ให้โมเดลเดา ส่งออกเป็น PDF / Word / ODF / Markdown / PNG ของแผนภูมิ / JSON</p>
+          <div class="ss-tags">
+            <span class="tag">ทุกรายการตรวจย้อนได้</span>
+            <span class="tag">ข้อตัดสินใจ / การดำเนินการ / ความเสี่ยง</span>
+            <span class="tag">ไทม์ไลน์หัวข้อ</span>
+            <span class="tag">สัดส่วนการพูด</span>
+            <span class="tag">ส่งออกได้หกรูปแบบ</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/meeting-summary.png" alt="สรุปการประชุม: ทุกข้อตัดสินใจและรายการที่ต้องดำเนินการมีหมายเลขช่วงที่คลิกกลับไปได้ พร้อมไทม์ไลน์หัวข้อและแผนภูมิสัดส่วน" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">14</div>
+          <h3>ร่างหนังสือราชการ (ไต้หวัน)</h3>
+          <p><b>ข้าราชการ</b>เขียนสิ่งที่ต้องดำเนินการด้วยภาษาธรรมดา แล้วได้บันทึกเสนอขออนุมัติหรือหนังสือราชการ หรือข้อเสนอการดำเนินการที่ร่างจากหนังสือรับเข้าและแนวทางที่เลือก <b>บริษัทที่ทำหนังสือถึงหน่วยงานราชการ</b>ก็ใช้ได้ (ยื่นเอกสาร ขอตรวจรับ ขอขยายเวลา เบิกเงิน) โดยคำขึ้นต้นและคำลงท้ายจะปรับให้เหมาะกับผู้รับ โปรแกรมจัดชื่อส่วน เลขลำดับ และคำลงท้ายให้ จำนวนเงิน วันที่ กฎหมาย และเลขที่หนังสือจะตรวจเทียบกับข้อมูลที่คุณให้ไว้ สิ่งที่ไม่มีที่มาจะถูกระบุไว้ และสิ่งที่คุณไม่ได้ให้ไว้จะทำเครื่องหมายว่ายังต้องกรอก ตัวอย่างที่จัดรูปแบบแล้วอยู่ข้างฉบับร่าง และส่งออกเป็น ODT, Word, PDF หรือรูปภาพได้ ต้องใช้ LLM ของคุณเอง และผลลัพธ์เป็นฉบับร่างที่ต้องให้คนตรวจก่อนส่งออกไป</p>
+          <div class="ss-tags">
+            <span class="tag">บันทึกเสนอขออนุมัติ / หนังสือราชการ / ข้อเสนอการดำเนินการ</span>
+            <span class="tag">หนังสือของบริษัทถึงหน่วยงาน</span>
+            <span class="tag">ตรวจทุกข้อเท็จจริงเทียบกับต้นทาง</span>
+            <span class="tag">เขียนใหม่ทีละส่วน</span>
+            <span class="tag">ตัวอย่างแบบสด</span>
+            <span class="tag">ส่งออกไฟล์ DI ของหนังสืออิเล็กทรอนิกส์</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/official-doc.png" alt="ร่างหนังสือราชการ: คำขอภาษาธรรมดาถูกแปลงเป็นบันทึกเสนอขออนุมัติ พร้อมตัวอย่างอยู่ข้างกัน และผลการตรวจสอบระบุสิ่งที่ไม่มีที่มา" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row">
+        <div class="ss-text">
+          <div class="ss-num">15</div>
+          <h3>สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</h3>
+          <p>ไม่ต้องใช้ USB และไม่ต้องส่งอีเมลถึงตัวเอง: <b>สั่งสแกนบนเครื่องถ่ายเอกสารจากเว็บไซต์นี้</b> (รุ่นที่รองรับ eSCL) หรือ<b>ดึงเอกสารที่เก็บไว้ในเครื่องถ่ายเอกสาร</b> (กล่องเก็บเอกสารของ FUJIFILM, RICOH Document Server, กล่องเอกสารของ KYOCERA และการแชร์ไฟล์บน Canon, Konica Minolta และ SHARP) เข้าพื้นที่ทำงานของคุณโดยตรงเพื่อทำ OCR รวมไฟล์ หรือบีบอัด ผู้ดูแลระบบตั้งค่า<b>เครื่องถ่ายเอกสารที่ใช้ร่วมกัน</b>และเลือกสมาชิก (ผู้ใช้ กลุ่ม หน่วยองค์กร) แต่ละเครื่องให้บริการทีละคนและคนอื่นจะเข้าคิวอัตโนมัติ ผู้ดูแลระบบยังอนุญาตให้ผู้ใช้เพิ่มเครื่องเองโดยป้อนที่อยู่ IP ได้ (ปิดได้) การทดสอบการเชื่อมต่ออ่านเฉพาะหน้าแรกและไม่ส่งข้อมูลรับรอง และไม่มีการเก็บข้อมูลรับรอง การดึงเอกสารเป็นแบบอ่านอย่างเดียว โดยมีตัวเลือกลบหลังดึงสำหรับ FUJIFILM</p>
+          <div class="ss-tags">
+            <span class="tag">การสแกน eSCL</span>
+            <span class="tag">ดึงเอกสารจากกล่องเก็บเอกสารและ Document Server</span>
+            <span class="tag">เครื่องถ่ายเอกสารที่ใช้ร่วมกันและสมาชิก</span>
+            <span class="tag">จัดคิวอัตโนมัติ</span>
+            <span class="tag">รุ่นที่ตรวจสอบกับเครื่องจริงแล้ว</span>
+            <span class="tag">บันทึกโปรโตคอลที่คัดลอกได้</span>
+          </div>
+          <p class="ss-more"><a href="mfp-fetch-th.html">อ่านคู่มือฉบับเต็ม (ขั้นตอนและภาพหน้าจอ) →</a></p>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/mfp-fetch.png" alt="สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร: รายการเครื่องถ่ายเอกสารของฉันซึ่งมีทั้งเครื่องที่ใช้ร่วมกันและเครื่องส่วนตัว ความเข้ากันได้ และปุ่มสแกน / ดึงเอกสาร โดยมีการสแกนและการดึงเอกสารล่าสุดอยู่ด้านล่าง" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row reverse">
+        <div class="ss-text">
+          <div class="ss-num">16</div>
+          <h3>อ่านนามบัตร (Beta)</h3>
+          <p>มีนามบัตรกองหนึ่งจากงานแสดงสินค้าหรือการเยี่ยมลูกค้าใช่ไหม <b>วางบนโต๊ะแล้วถ่ายภาพเดียว</b>: นามบัตรทุกใบจะถูกค้นพบและใส่หมายเลขอัตโนมัติ (แนวตั้ง เอียง หรือถ่ายเฉียงก็ได้) ลากมุมหากกรอบไม่ตรง แล้วรู้จำทั้งหมดในครั้งเดียว ถ่ายภาพละใบหรือถ่ายต่อเนื่องบนโทรศัพท์ก็ได้ ระบบอ่านชื่อ บริษัท ตำแหน่ง โทรศัพท์ เบอร์ต่อ อีเมล เลขประจำตัวผู้เสียภาษี และที่อยู่ (ภาษาจีนตัวเต็ม + อังกฤษ <b>รวมถึงนามบัตรภาษาญี่ปุ่น</b>) และ<b>ตรวจทานทีละช่องเทียบกับภาพ</b> แล้วส่งออกเป็นสเปรดชีตหรือสมุดที่อยู่ (VCF) เก็บไว้ใน<b>สมุดนามบัตรส่วนตัวหรือที่ใช้ร่วมกัน</b>เพื่อค้นหาภายหลัง หรือรวมกับไฟล์ที่ส่งออกไว้ก่อนหน้าโดยตัดรายการซ้ำออก ไม่ต้องใช้ AI (มี AI ช่วยให้เลือกใช้ได้)</p>
+          <div class="ss-tags">
+            <span class="tag">หลายใบในภาพเดียว</span>
+            <span class="tag">นามบัตรภาษาจีนตัวเต็ม / ภาษาญี่ปุ่น</span>
+            <span class="tag">แยกและใส่หมายเลขนามบัตรอัตโนมัติ</span>
+            <span class="tag">ตรวจทานทีละช่องเทียบกับภาพ</span>
+            <span class="tag">XLSX / ODS / CSV / VCF / JSON</span>
+            <span class="tag">สมุดนามบัตรส่วนตัวและที่ใช้ร่วมกัน</span>
+            <span class="tag">รวมโดยไม่มีรายการซ้ำ</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/th/business-card.png" alt="อ่านนามบัตร: นามบัตร 6 ใบในภาพเดียวถูกตีกรอบและใส่หมายเลขอัตโนมัติ ด้านขวาเพิ่ม หมุน หรือลบกรอบได้ และด้านล่างคือ "รู้จำทั้งหมด 6 ใบ"" loading="lazy">
+        </div>
+      </figure>
+
+      <figure class="ss-row" id="office-editor">
+        <div class="ss-text">
+          <div class="ss-num">17</div>
+          <h3>ตัวแก้ไขเอกสารสำนักงาน</h3>
+          <p>เปิดเอกสาร สเปรดชีต และงานนำเสนอจากพื้นที่ทำงานของคุณในเบราว์เซอร์เพื่อดูและแก้ไข <b>การบันทึกจะเขียนกลับไปยังพื้นที่ทำงาน</b> โดยไม่ต้องดาวน์โหลดแล้วอัปโหลดใหม่ ตัวแก้ไขมาจากเซิร์ฟเวอร์ Office บนเว็บที่ติดตั้งแยกต่างหาก รองรับ <b>Collabora Online, OxOffice Online และ Nextcloud Office Document Server (NCODS)</b> หลายเซิร์ฟเวอร์แบ่งภาระงานตามกลยุทธ์ได้ พร้อมสลับอัตโนมัติเมื่อเครื่องหนึ่งติดต่อไม่ได้ ผู้ดูแลระบบดูได้ว่าใครกำลังแก้ไขไฟล์ใด และบังคับหยุดเซสชันได้เมื่อจำเป็น การอ่านและเขียนทุกครั้งจะตรวจลายเซ็นของเซิร์ฟเวอร์และโทเค็นการเข้าถึง และผู้ใช้เปิดได้เฉพาะไฟล์ของตนเอง</p>
+          <div class="ss-tags">
+            <span class="tag">DOCX / XLSX / PPTX / ODF</span>
+            <span class="tag">DOC / XLS / PPT รุ่นเก่า</span>
+            <span class="tag">เซิร์ฟเวอร์ Office บนเว็บสามแบบ</span>
+            <span class="tag">หลายเซิร์ฟเวอร์และการสลับเมื่อขัดข้อง</span>
+            <span class="tag">ใครกำลังแก้ไข และการบังคับหยุด</span>
+            <span class="tag">ติดตั้งเซิร์ฟเวอร์ด้วยคำสั่งบรรทัดเดียว</span>
+            <span class="tag">ติดตั้งเซิร์ฟเวอร์แบบออฟไลน์ได้</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/en/office-editor-cool.png" alt="ตัวแก้ไขเอกสารสำนักงาน: แก้ไขเอกสารด้วย Collabora Online ภายในหน้าเครื่องมือ โดยแถบด้านข้างยังแสดงอยู่ และมีปุ่มขยายเต็มหน้าต่างและปิดที่มุมขวาบน" loading="lazy">
+        </div>
+      </figure>
+
+      <div class="ss-engines">
+        <h4 class="ss-engines-title">เซิร์ฟเวอร์ Office บนเว็บสามแบบ</h4>
+        <p class="ss-engines-lede">หน้าเครื่องมือเดียวกัน ตัวแก้ไขขึ้นอยู่กับเซิร์ฟเวอร์ที่ตั้งค่าไว้ เมื่อกดขยายเต็มหน้าต่าง ตัวแก้ไขจะเต็มพื้นที่ทั้งหมดยกเว้นแถบด้านข้าง</p>
+        <div class="ss-engines-grid">
+          <div class="ss-engine">
+            <div class="ss-engine-name">Collabora Online (COOL)</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-cool.png" alt="แก้ไขเอกสารใน Collabora Online" loading="lazy"></div>
+            <div class="ss-engine-cap">ขยายเต็มหน้าต่าง</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-cool-max.png" alt="Collabora Online ขยายเต็มหน้าต่าง" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">OxOffice Online (OxOOL)</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-oxool.png" alt="แก้ไขสเปรดชีตใน OxOffice Online" loading="lazy"></div>
+            <div class="ss-engine-cap">ขยายเต็มหน้าต่าง</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-oxool-max.png" alt="OxOffice Online ขยายเต็มหน้าต่าง" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">Nextcloud Office Document Server (NCODS)</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-ncods.png" alt="แก้ไขงานนำเสนอใน NCODS" loading="lazy"></div>
+            <div class="ss-engine-cap">ขยายเต็มหน้าต่าง</div>
+            <div class="ss-img"><img src="screenshots/en/office-editor-ncods-max.png" alt="NCODS ขยายเต็มหน้าต่าง" loading="lazy"></div>
+          </div>
+        </div>
+      </div>
+
+      <figure class="ss-row reverse" id="workspace-share">
+        <div class="ss-text">
+          <div class="ss-num">18</div>
+          <h3>การแชร์ไฟล์ในพื้นที่ทำงานและการแก้ไขร่วมกัน</h3>
+          <p>ไฟล์ในพื้นที่ทำงานของคุณ<b>แชร์กับผู้ใช้ กลุ่ม หรือหน่วยองค์กร (OU)</b>ได้ ไฟล์ยังอยู่ในพื้นที่ทำงานของคุณเองโดยไม่มีการส่งสำเนาให้ ผู้รับแต่ละรายมีการตั้งค่า<b>ดาวน์โหลดได้</b>และ<b>แก้ไขได้</b>ของตนเอง: หากไม่มีสิทธิ์ดาวน์โหลด จะดูได้เฉพาะเนื้อหาที่แสดงเป็นรูปภาพบนหน้าเว็บและไม่ได้รับไฟล์ต้นฉบับเลย สำหรับไฟล์ Office ที่ตั้งเป็น "แก้ไขได้" ผู้รับจะใช้<b>ตัวแก้ไขเอกสารสำนักงานแก้ไขไฟล์เดียวกันพร้อมกับคุณ</b> และหน้าเว็บแสดงว่าใครกำลังแก้ไข การแชร์มีวันหมดอายุ (สูงสุด 30 วัน) และเพิกถอนได้ทุกเมื่อ ผู้รับจะได้รับการแจ้งเตือนและพบไฟล์ในแท็บ "แชร์กับฉัน" ฟีเจอร์นี้ปิดไว้ตามค่าเริ่มต้น ต้องเปิดการเข้าสู่ระบบ และผู้ดูแลระบบเป็นผู้เปิดใช้</p>
+          <div class="ss-tags">
+            <span class="tag">ผู้ใช้ / กลุ่ม / OU</span>
+            <span class="tag">ดาวน์โหลดได้ / แก้ไขได้</span>
+            <span class="tag">ดูได้โดยไม่ต้องส่งมอบไฟล์</span>
+            <span class="tag">การหมดอายุและการเพิกถอน</span>
+            <span class="tag">แก้ไขพร้อมกัน</span>
+            <span class="tag">ประวัติเวอร์ชัน</span>
+            <span class="tag">ส่งไปยังเครื่องมือ</span>
+          </div>
+        </div>
+        <div class="ss-img">
+          <img src="screenshots/en/workspace-coedit.png" alt="การแก้ไขร่วมกัน: สองบัญชีแก้ไขเอกสารเดียวกันพร้อมกันในตัวแก้ไขเอกสารสำนักงาน แถบด้านบนระบุชื่อผู้ที่กำลังแก้ไขร่วมกัน และเคอร์เซอร์กับชื่อของอีกฝ่ายแสดงอยู่ในเอกสาร" loading="lazy">
+        </div>
+      </figure>
+
+      <div class="ss-engines">
+        <h4 class="ss-engines-title">การแชร์ แชร์กับฉัน ประวัติเวอร์ชัน</h4>
+        <p class="ss-engines-lede">เมื่อบันทึกไฟล์จากตัวแก้ไขเอกสารสำนักงาน เนื้อหาก่อนหน้าจะถูกเก็บไว้ก่อนการบันทึกครั้งแรกของการแก้ไขแต่ละรอบ ผู้ดูแลระบบกำหนดจำนวนเวอร์ชันและจำนวนวันที่เก็บ และเจ้าของดาวน์โหลดหรือกู้คืนเวอร์ชันใดก็ได้ ปุ่ม "ส่งไปยังเครื่องมือ" บนการ์ดไฟล์จะนำไฟล์ไปยังเครื่องมือที่ประมวลผลได้โดยตรง</p>
+        <div class="ss-engines-grid">
+          <div class="ss-engine">
+            <div class="ss-engine-name">แชร์ไฟล์</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-share-dialog.png" alt="หน้าต่างแชร์ไฟล์: ผู้รับสองราย รายหนึ่งแก้ไขได้ อีกรายดาวน์โหลดได้ โดยมีวันหมดอายุและลิงก์การแชร์อยู่ด้านล่าง" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">แชร์กับฉัน</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-shared-with-me.png" alt="แท็บแชร์กับฉัน: ไฟล์ที่ผู้อื่นแชร์ให้ ผู้แชร์ สิทธิ์ และวันหมดอายุ ไฟล์ที่กำลังถูกแก้ไขจะแสดงว่าใครกำลังแก้ไข" loading="lazy"></div>
+          </div>
+          <div class="ss-engine">
+            <div class="ss-engine-name">ประวัติเวอร์ชัน</div>
+            <div class="ss-img"><img src="screenshots/en/workspace-versions.png" alt="หน้าต่างประวัติเวอร์ชัน: เวลาของแต่ละเวอร์ชัน เหตุผลที่เก็บไว้ ผู้บันทึก และขนาด พร้อมปุ่มดาวน์โหลด กู้คืน และลบ" loading="lazy"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ======== LLM AI 加值 ======== -->
+<section id="llm" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ส่วนเสริม AI (ไม่บังคับ)</div>
+    <h2 class="section-title">เครื่องมือ 15 ตัวรองรับความสามารถเสริมด้วย LLM AI</h2>
+    <p class="section-lede">
+      เชื่อมต่อ LLM ของคุณเอง (Ollama ภายในเครื่อง, LLM gateway เช่น LiteLLM, vLLM, LM Studio หรือ DGX Spark) เพื่อเปิดตัวเลือกอัจฉริยะในเครื่องมือ 15 ตัวนี้ <b>เครื่องมือหลักไม่ขึ้นกับ LLM เลย</b> และทำงานได้ 100% โดยไม่ต้องมี LLM
+    </p>
+
+    <div class="llm-grid">
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>แปลทีละประโยค </h3>
+        <p>ส่งประโยคไปยัง LLM แสดงต้นฉบับและคำแปลเคียงข้างกัน แปลใหม่ได้ทีละประโยค มีรายการศัพท์ไอทีแบบไต้หวันในตัว และระบุ “สาขาของเอกสาร” (กฎหมาย / การแพทย์ / เทคนิค) เพิ่มเติมได้เพื่อให้ใช้คำศัพท์ได้แม่นยำขึ้น</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: สำหรับสัญญาและเอกสารยาว การแปลประโยคแบบขนานดีกว่าการแปลด้วยมือ</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9"/><path d="M8.5 5v2c0 3-1.8 5.5-4.5 7"/><path d="M6 11c1.6 2.4 3.7 4 6 5"/><path d="M13.5 20l4-9 4 9"/><path d="M15 17h5"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>แปลเอกสาร (เอกสารสำนักงานทั้งไฟล์)</h3>
+        <p>แปลไฟล์ Word, Excel หรือ PowerPoint ทั้งไฟล์เป็นอีกภาษาหนึ่ง และ<b>ได้ไฟล์รูปแบบเดิมที่มีเค้าโครงเดิม</b>: เปลี่ยนเฉพาะข้อความ ส่วนเส้นขอบ ตาราง หัวกระดาษ ท้ายกระดาษ และรูปภาพอยู่ที่เดิมทั้งหมด ย่อหน้าจะถูกส่งให้ LLM เป็นหน่วย และ 6 หน้าแรกจะแสดงเป็นตัวอย่างแบบเคียงข้างกัน</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ได้สัญญาหรือเอกสารนโยบายที่แปลแล้วทันที โดยไม่ต้องจัดหน้าใหม่</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14H3"/><path d="M21 18H3"/><path d="M21 6H3"/><path d="M21 10H3"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>ดึงข้อความ (จัดย่อหน้าใหม่)</h3>
+        <p>หลัง PyMuPDF ดึงข้อความออกมา แต่ละบล็อกจะถูกส่งให้ LLM เชื่อมประโยคที่ถูกตัดด้วยการขึ้นบรรทัดใหม่กลับเข้าด้วยกัน ส่งออกเป็น TXT / Markdown / DOCX / ODT</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: เนื้อความที่ถูกเค้าโครง PDF ตัดเป็นท่อน ๆ กลับมาอ่านได้ลื่นไหล</p>
+      </article>
+
+      <article class="llm-card llm-card-vision">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <div class="llm-tag">vision</div>
+        </div>
+        <h3>กรอกแบบฟอร์มอัตโนมัติ (การตรวจสอบ)</h3>
+        <p>หลังกรอกเสร็จ LLM จะตรวจผลที่เรนเดอร์ (PNG) ทีละช่อง หาค่าที่วางผิดตำแหน่งหรือถูกตัด และช่องทำเครื่องหมายที่ติ๊กผิด</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: แบบฟอร์มผู้ขาย 30 ช่องไม่ต้องพิสูจน์อักษรทีละช่อง ดูเฉพาะช่องที่ LLM ทำเครื่องหมายไว้</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>ปกปิดข้อมูลในเอกสาร (การตรวจหาเพิ่มเติม)</h3>
+        <p>Regex จับรูปแบบตายตัว (เลขประจำตัว หมายเลขโทรศัพท์ บัญชีธนาคาร เลขประจำตัวผู้เสียภาษี) ส่วน LLM ช่วยจับกรณีที่ต้องอาศัยบริบท เช่น “รหัสลูกค้า A-2024-0815” หรือ “ผู้จัดการหวัง”</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: LLM ตรวจพบรูปแบบที่ไม่เป็นมาตรฐานและช่องที่ขึ้นกับบริบทซึ่ง regex ตรวจไม่ได้</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11h6"/><path d="M9 7h6"/><path d="M9 15h4"/><path d="M3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2Z"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>ปกปิดข้อมูลในข้อความ (การตรวจหาเพิ่มเติม)</h3>
+        <p>เหมือนกันแต่สำหรับข้อความล้วน: บทสนทนากับฝ่ายบริการ บันทึก (log) เนื้อหาอีเมล วางข้อความหรืออัปโหลด.txt /.md</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ข้อความธรรมดาได้รับการตรวจหาซ้อนสองชั้นด้วย regex + LLM เช่นเดียวกัน</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>นับคำ (สรุป / คำสำคัญ)</h3>
+        <p>หลังนับเสร็จ LLM เพิ่มบทสรุปและรายการแนวคิดสำคัญได้ (ไม่บังคับ ปิดไว้ตามค่าเริ่มต้น)</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: เมื่อเจอเอกสารยาวที่ไม่คุ้นเคย ให้อ่านสรุปจาก LLM ก่อน แล้วจึงตัดสินใจว่าจะอ่านอย่างละเอียดหรือไม่</p>
+      </article>
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 6H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>สรุปการประชุม</h3>
+        <p>แปลงบันทึกถอดเสียงการประชุมเป็นบทสรุป ข้อตัดสินใจ รายการที่ต้องดำเนินการ ความเสี่ยง และหมวด ทุกรายการมีหมายเลขช่วง คลิกเพื่อกลับไปยังบรรทัดนั้น รายงานการประชุมใช้เป็นหลักฐานว่าตกลงอะไรกันไว้ ข้อตัดสินใจที่ไม่มีที่มาจึงแย่กว่าไม่มีข้อตัดสินใจเลย</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: สำหรับการประชุมสองชั่วโมง ข้อตัดสินใจและรายการที่ต้องดำเนินการจะแสดงทีละรายการ และตรวจดูได้ว่าแต่ละรายการใครพูดและพูดตรงไหน</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v2.5"/><path d="M14 3v5h5"/><line x1="8" y1="9" x2="11" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/><line x1="8" y1="17" x2="10.5" y2="17"/><path d="M20.3 12.7a1.6 1.6 0 0 1 0 2.3L15 20.3l-3 .7.7-3 5.3-5.3a1.6 1.6 0 0 1 2.3 0z"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>ร่างหนังสือราชการ (บันทึกเสนอขออนุมัติ หนังสือราชการ และข้อเสนอการดำเนินการ)</h3>
+        <p>แปลงคำขอที่เขียนด้วยภาษาธรรมดาเป็นบันทึกเสนอขออนุมัติหรือหนังสือราชการ หรือร่างข้อเสนอการดำเนินการจากหนังสือรับเข้า บริษัทที่ทำหนังสือถึงหน่วยงานก็ใช้ได้ จำนวนเงิน วันที่ กฎหมาย และเลขที่หนังสือจะตรวจเทียบกับข้อมูลที่คุณให้ไว้ และสิ่งที่ไม่มีที่มาจะถูกระบุไว้</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ไม่ต้องจัดชื่อส่วน เลขลำดับ และคำลงท้ายเองอีกต่อไป เจ้าหน้าที่ผู้รับผิดชอบเพียงตรวจเนื้อหาและจุดที่การตรวจสอบระบุไว้</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>รายงานคำอธิบายประกอบ (จัดกลุ่มอัตโนมัติ)</h3>
+        <p>ดึงคำอธิบายประกอบทุกรายการใน PDF ออกมา แล้วให้ LLM จัดกลุ่มตามหัวข้อ (ข้อความที่ต้องแก้ ปัญหาการจัดรูปแบบ คำถามที่ยังค้าง ที่ตกลงแล้ว … LLM ตัดสินใจเองได้อิสระ)</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ในเอกสารยาวที่ตรวจทานโดยหลายคน จัดกลุ่มข้อเสนอแนะที่คล้ายกันได้ด้วยคลิกเดียว</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="3"/><path d="M5 9v6"/><circle cx="5" cy="18" r="3"/><path d="M12 3h3a2 2 0 0 1 2 2v6"/><polyline points="14 9 17 12 20 9"/><circle cx="19" cy="18" r="3"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>เปรียบเทียบเอกสาร (สรุปการเปลี่ยนแปลง)</h3>
+        <p>หลังจากเปรียบเทียบความต่างทีละบรรทัด LLM จะเพิ่มคำอธิบายสามถึงห้าประโยคว่าโดยรวมมีอะไรเปลี่ยนไป (ไม่บังคับ ปิดไว้ตามค่าเริ่มต้น)</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: หลังแก้ไขสัญญา ร่าง หรือข้อกำหนด ให้อ่านสรุปจาก LLM ก่อนตัดสินใจว่าจะไล่ดูทีละข้อหรือไม่</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13l5 5v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 4v5h5"/><path d="m7 14 3 3 5-5"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>OCR รู้จำข้อความ (แก้คำผิด)</h3>
+        <p>หลังจาก EasyOCR หรือ Tesseract ทำงานแล้ว LLM จะใช้บริบทรอบข้างแก้ข้อผิดพลาดที่พบบ่อยของ OCR มีกลไกป้องกันการหลอนในตัว: การแก้ไขจะมีผลเฉพาะเมื่อจำนวนคำก่อนและหลังเท่ากัน LLM จึงเขียนใหม่ตามใจไม่ได้</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ผลลัพธ์ OCR จากภาพสแกนที่สะอาดขึ้น พร้อมค้นหาหรือแก้ไข</p>
+      </article>
+
+      <article class="llm-card llm-card-vision">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+          <div class="llm-tag">text + vision</div>
+        </div>
+        <h3>ตรวจสอบก่อนยื่นเอกสาร (ความหมาย + ภาพ)</h3>
+        <p>หลังการตรวจสอบโครงสร้าง (ขนาดหน้า แบบอักษรที่ฝัง) LLM จะตรวจความหมายของเนื้อหา (ช่องที่จำเป็นกรอกจริงหรือไม่ ถ้อยคำสอดคล้องกันหรือไม่) และโมเดลภาพจะตรวจ PNG (ตราประทับทับข้อความหรือไม่ เค้าโครงเสียหรือไม่)</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: ตรวจพบกรณี "ตัวอักษรถูกแต่ความหมายผิด" และ "ดูผิดปกติ" ที่ regex และการตรวจโครงสร้างตรวจไม่พบ</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><line x1="14" y1="14" x2="14" y2="14.01"/><line x1="17" y1="14" x2="17" y2="14.01"/><line x1="20" y1="14" x2="20" y2="14.01"/><line x1="14" y1="17" x2="17" y2="17"/></svg></span>
+          <div class="llm-tag">text</div>
+        </div>
+        <h3>จัดการใบแจ้งหนี้อิเล็กทรอนิกส์ (หมวดบัญชี)</h3>
+        <p>หลังสแกน ใบแจ้งหนี้จะถูกส่งให้ LLM เป็นชุด โดยใช้เลขประจำตัวผู้เสียภาษีของผู้ขาย ชื่อบริษัท และประเภทธุรกิจ เพื่อตัดสินหมวดบัญชี (น้ำมัน ค่าอาหาร ค่าไปรษณีย์ …) กฎจะทำงานก่อน แล้ว LLM เติมส่วนที่ขาด และกฎที่ตั้งเองมีผลเหนือทั้งสองอย่าง</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: จัดหมวดหมู่อัตโนมัติก่อนยื่นเบิกค่าใช้จ่าย โดยไม่ต้องเลือกบัญชีเอง</p>
+      </article>
+
+      <article class="llm-card">
+        <div class="llm-card-head">
+          <span class="llm-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M13 10h5"/><path d="M13 14h3"/></svg></span>
+          <div class="llm-tag">text + vision</div>
+        </div>
+        <h3>อ่านนามบัตร (AI ช่วยได้ ไม่บังคับ)</h3>
+        <p>ตามค่าเริ่มต้นใช้เพียง OCR และกฎ เมื่อผู้ดูแลระบบเปิดให้ AI ช่วย: ขณะรวมรายชื่อผู้ติดต่อ AI จะตัดสินว่าสองรายการที่กฎตัดสินไม่ได้เป็นบุคคลเดียวกันหรือไม่ (ส่งเฉพาะข้อความในช่องของสองรายการนั้น) และขณะตรวจทานจะเสนอว่าแต่ละรายการควรอยู่ในช่องใด (โหมดข้อความส่งเฉพาะข้อความ OCR ของนามบัตรใบนั้น โหมดรูปภาพส่งเฉพาะภาพนามบัตรใบนั้นที่ครอบตัดแล้ว)</p>
+        <p class="llm-effect"><b>ผลลัพธ์</b>: AI ทำได้เพียงเสนอแนะ คนเป็นผู้ยืนยันเสมอ และสิ่งที่ต่างจากข้อความ OCR จะถูกระบุไว้</p>
+      </article>
+
+    </div>
+
+    <div class="llm-deploy">
+      <h3 class="llm-deploy-title">ตัวเลือกการติดตั้งใช้งาน</h3>
+      <ul class="llm-deploy-list">
+        <li><b>Ollama ในเครื่อง</b> · สำหรับบุคคลและทีมขนาดเล็ก GPU ระดับผู้บริโภคใช้ gemma3:4b ได้</li>
+        <li><b>DGX Spark / เวิร์กสเตชัน</b> · เซิร์ฟเวอร์ LLM เครื่องเดียวภายในบริษัท ใช้ gemma4:26b (ค่าเริ่มต้น รองรับทั้งภาพและข้อความ)</li>
+        <li><b>LLM gateway เช่น LiteLLM / vLLM / SGLang / llama.cpp / LM Studio / jan.ai</b> · แบ็กเอนด์ใดก็ได้ที่เข้ากันได้กับ OpenAI และ "การคิด" ของโมเดลจะปิดให้อัตโนมัติ</li>
+      </ul>
+      <p class="llm-deploy-note">
+        ปิดไว้ตามค่าเริ่มต้น เมื่อเปิดใช้ที่ <code>/admin/llm-settings</code> จะมีการป้องกัน SSRF ในตัว (รายการ URL ที่อนุญาต และรายการบล็อกโฮสต์ข้อมูลเมตาของคลาวด์): อนุญาตที่อยู่ LAN ส่วนตัว และปฏิเสธที่อยู่ข้อมูลเมตาของคลาวด์ ดูได้ที่
+        <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/LLM.md">LLM.md</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Speech (jtlw) integration ======== -->
+<section id="speech" class="section section-speech">
+  <div class="container">
+    <div class="section-eyebrow">การเชื่อมต่อบริการเสียง ไม่บังคับ (v1.15.94)</div>
+    <h2 class="section-title">แปลงบันทึกเสียงการประชุมเป็นบันทึกถอดเสียงและรายงานการประชุม</h2>
+    <p class="section-lead">
+      ไฟล์บันทึกเสียงจะส่งไปยัง <a href="https://jasoncheng7115.github.io/jt-live-whisper/" target="_blank" rel="noopener">JTLW</a>
+      (jt-live-whisper <b>ซึ่งติดตั้งในเครือข่ายของคุณเองได้</b>) เพื่อรู้จำเสียงและแยกผู้พูด
+      <b>บทสรุป ข้อตัดสินใจ รายการที่ต้องดำเนินการ แผนผังความคิด และการแปล ล้วนอยู่ในระบบนี้</b>
+      <b>ไฟล์บันทึกเสียงสำคัญของคุณไม่ออกจากเครือข่ายของคุณ</b>
+    </p>
+
+    <div class="sp-steps">
+      <div class="sp-step">
+        <div class="sp-head"><span class="sp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg></span><span class="sp-n">1</span></div>
+        <h3 class="sp-title">ตั้งค่าเพียงครั้งเดียว</h3>
+        <p class="sp-body">กรอกปลายทาง (endpoint) และคีย์ API ในส่วนผู้ดูแลระบบ หากเป็นใบรับรองแบบลงนามเอง ให้วางใบรับรองลงไป: <b>อย่าปิดการตรวจสอบ</b> ระหว่างที่ยังไม่ได้ตั้งค่า เครื่องมือจะแสดงเป็นสีเทาใช้ไม่ได้</p>
+      </div>
+      <div class="sp-step">
+        <div class="sp-head"><span class="sp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l3-3 3 3" /><path d="M12 11v10" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /><path d="M16 7l-4-4-4 4" /><path d="M12 3v8" /></svg></span><span class="sp-n">2</span></div>
+        <h3 class="sp-title">อัปโหลดไฟล์บันทึกเสียง</h3>
+        <p class="sp-body">รับทั้งเสียงและวิดีโอ เมื่อเสร็จแล้ว <b>ส่งต่อให้สรุปการประชุมได้ในคลิกเดียว</b> หรือผ่าน API เพื่อให้ระบบอื่นนำไปใช้</p>
+      </div>
+      <div class="sp-step">
+        <div class="sp-head"><span class="sp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8V4z" /></svg></span><span class="sp-n">3</span></div>
+        <h3 class="sp-title">ฟังและอ่านไปพร้อมกัน</h3>
+        <p class="sp-body">บันทึกถอดเสียงมีเวลาและผู้พูด: คลิกรูปคลื่นเสียงเพื่อเล่นจากจุดนั้น บรรทัดที่ตรงกันจะเรืองขึ้นขณะเล่น และ
+        คลิกรหัสผู้พูดเพื่อเปลี่ยนชื่อได้</p>
+      </div>
+    </div>
+
+    <div class="spf">
+      <h3 class="spf-title">ทั้งสองเชื่อมต่อกันอย่างไร</h3>
+      <p class="spf-sub">JTDT ดูแลบัญชี สิทธิ์ ไฟล์ และหน้าผลลัพธ์ ส่วน JTLW แปลงเสียงเป็นข้อความเท่านั้น ไฟล์บันทึกเสียงส่งมอบผ่าน URL ที่มีอายุสั้น และเมื่อบันทึกถอดเสียงบันทึกกลับมาที่นี่แล้ว JTLW ลบสำเนาของตนได้</p>
+      <div class="spf-net">
+        <span class="spf-net-tag">เครือข่ายภายในของคุณ (ติดตั้งเองได้ทั้งสองระบบ)</span>
+        <div class="spf-lanes">
+          <div class="spf-lane"><span class="spf-name">JTDT</span><span class="spf-role">ระบบนี้: บัญชี สิทธิ์ ไฟล์ หน้าผลลัพธ์</span></div>
+          <div class="spf-lane"><span class="spf-name">JTLW</span><span class="spf-role">บริการเสียง: การรู้จำเสียง การแยกผู้พูด การแก้ไข (GPU)</span></div>
+        </div>
+        <ol class="spf-rows">
+          <li class="spf-row spf-act spf-at-a"><span class="spf-dir">JTDT</span><div class="spf-card"><span class="spf-n">1</span><div><b>อัปโหลดไฟล์บันทึกเสียง</b><span class="spf-d">เก็บเสียงหรือวิดีโอไว้ที่นี่ พร้อมข้อมูลผู้อัปโหลด</span></div></div></li>
+          <li class="spf-row spf-msg spf-to-b"><div class="spf-label"><span class="spf-n">2</span><div><b>ส่ง</b><span class="spf-d">ตัวเลือกต่าง ๆ เช่น ภาษาและจำนวนผู้พูด พร้อม URL สำหรับดาวน์โหลดไฟล์บันทึกเสียง (ยืนยันตัวตนด้วยคีย์ API)</span></div></div><span class="spf-dir">JTDT → JTLW</span><div class="spf-line"></div></li>
+          <li class="spf-row spf-msg spf-to-b"><div class="spf-label"><span class="spf-n">3</span><div><b>JTLW ดึงไฟล์บันทึกเสียง</b><span class="spf-d">ดาวน์โหลดผ่าน URL แบบลงนามที่มีอายุสั้น: ไม่ต้องใช้บัญชี หมดอายุหลัง 2 ชั่วโมง</span></div></div><span class="spf-dir">JTDT → JTLW</span><div class="spf-line"></div></li>
+          <li class="spf-row spf-act spf-at-b"><span class="spf-dir">JTLW</span><div class="spf-card"><span class="spf-n">4</span><div><b>การรู้จำเสียง</b><span class="spf-d">เข้าคิวก่อน (GPU รับทีละงาน)</span><span class="spf-d">จากนั้นรู้จำเสียง แยกตามผู้พูด และแก้ไข</span></div></div></li>
+          <li class="spf-row spf-msg spf-both"><div class="spf-label"><span class="spf-n">5</span><div><b>ตรวจความคืบหน้า</b><span class="spf-d">สอบถามทุก 3 ถึง 15 วินาที หน้าเว็บแสดง "อยู่ในคิว (ก่อนหน้า N งาน)" หรือความคืบหน้าการรู้จำเสียง</span></div></div><span class="spf-dir">JTDT ⇄ JTLW</span><div class="spf-line"></div></li>
+          <li class="spf-row spf-msg spf-to-a"><div class="spf-label"><span class="spf-n">6</span><div><b>ดึงบันทึกถอดเสียง</b><span class="spf-d">ข้อความ เวลา และผู้พูด จัดเรียงตามหมายเลขช่วง</span></div></div><span class="spf-dir">JTLW → JTDT</span><div class="spf-line"></div></li>
+          <li class="spf-row spf-msg spf-to-b"><div class="spf-label"><span class="spf-n">7</span><div><b>ยืนยันการได้รับ</b><span class="spf-d">ส่งภายใน 24 ชั่วโมงหลังบันทึกบันทึกถอดเสียง (ระหว่างนั้นเพิ่มคำศัพท์ได้และรันใหม่เฉพาะขั้นตอนแก้ไข) จากนั้น JTLW จะลบสำเนาของตน (หากไม่ได้รับ JTLW จะล้างงานเองหลัง 7 วัน)</span></div></div><span class="spf-dir">JTDT → JTLW</span><div class="spf-line"></div></li>
+          <li class="spf-row spf-act spf-at-a"><span class="spf-dir">JTDT</span><div class="spf-card"><span class="spf-n">8</span><div><b>ฟังไปอ่านไป แล้วส่งต่อให้สรุปการประชุม</b><span class="spf-d">เปลี่ยนชื่อผู้พูด</span><span class="spf-d">บทสรุป ข้อตัดสินใจ รายการที่ต้องดำเนินการ และแผนผังความคิด ล้วนสร้างขึ้นในระบบนี้</span></div></div></li>
+        </ol>
+        <p class="spf-note">ลูกศรแสดงทิศทางของข้อมูล JTDT เป็นฝ่ายเปิดการเชื่อมต่อทั้งหมด ยกเว้นขั้นตอนที่ 3 ที่ JTLW เชื่อมต่อกลับมาเพื่อดาวน์โหลดไฟล์บันทึกเสียง</p>
+      </div>
+    </div>
+
+    <div class="sp-facts">
+      <div class="sp-fact"><span class="sp-ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 18a9 9 0 1 1 17 0" /><path d="M12 18l4.8-5.4" /><circle cx="12" cy="18" r="1.3" fill="currentColor" stroke="none" /><path d="M4.6 12.4l1.6.9M12 6.5V8.4M19.4 12.4l-1.6.9" /></svg></span><div><b>28.3 นาทีใน 112 วินาที</b><span class="sp-fdesc">เร็วกว่าเวลาจริง 15 เท่า (วัดจริง)</span></div></div>
+      <div class="sp-fact"><span class="sp-ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" /><rect x="12" y="8" width="3" height="10" /><rect x="17" y="4" width="3" height="14" /></svg></span><div><b>ต่างกันเพียง 0.12 จุดเปอร์เซ็นต์</b><span class="sp-fdesc">วัดเทียบกับคำตอบอ้างอิงของคลังข้อมูลสาธารณะ ผลของทั้งไปป์ไลน์ของเราแทบไม่ต่างจากตัวเลขของบริการเสียงเอง</span></div></div>
+      <div class="sp-fact"><span class="sp-ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span><div><b>URL แบบลงนามที่มีอายุสั้น</b><span class="sp-fdesc">นี่คือวิธีส่งมอบไฟล์บันทึกเสียง: ไม่มีการให้บัญชีหรือข้อมูลรับรองแก่อีกฝ่าย และลิงก์หมดอายุเอง</span></div></div>
+      <div class="sp-fact"><span class="sp-ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10.5L12 19.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3L15 6" /></svg></span><div><b>การอ้างอิงผูกกับหมายเลขช่วง</b><span class="sp-fdesc">หลังรันขั้นตอนแก้ไขใหม่หรืออัปเดตอภิธานศัพท์ ข้อตัดสินใจและรายการที่ต้องดำเนินการที่สร้างไว้แล้วยังชี้กลับไปยังเสียงช่วงเดิม</span></div></div>
+    </div>
+
+    <p class="sp-foot">หากไม่ตั้งค่าก็ไม่มีอะไรเปลี่ยน: <b>เครื่องมืออีก 50 ตัวไม่ได้รับผลกระทบใด ๆ</b></p>
+  </div>
+</section>
+
+<!-- ======== Enterprise features ======== -->
+<section id="enterprise" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">การบริหารจัดการสำหรับองค์กร</div>
+    <h2 class="section-title">ไม่ใช่แค่กล่องเครื่องมือ แต่เป็นแพลตฟอร์มที่คุณควบคุมได้</h2>
+    <p class="section-lead">เมื่อเปิดการยืนยันตัวตน ความสามารถด้านการจัดการที่องค์กรต้องการมีครบทั้งหมด (โอเพนซอร์สทั้งหมด ไม่มีรุ่นเสียเงิน)</p>
+
+    <div class="ent-grid">
+      <div class="ent-card">
+        <div class="ent-num">A</div>
+        <h3>หลายขอบเขตการยืนยันตัวตน (realm)</h3>
+        <p>รองรับ<b>บัญชีภายในเครื่อง</b> <b>LDAP</b> และ <b>Active Directory</b> พร้อมกัน ชื่อเดียวกันมีอยู่ได้ใน realm ต่างกันเคียงข้างกัน (<code>jason@local</code> + <code>jason@ldap</code>) โดยเลือกแหล่งที่มาจากเมนูแบบเลื่อนลงตอนเข้าสู่ระบบ การตั้งค่า LDAP มีปุ่ม "ทดสอบการเชื่อมต่อเซิร์ฟเวอร์" และ "ทดสอบการเข้าสู่ระบบของบัญชี" เพื่อตรวจสอบการตั้งค่าในคลิกเดียว</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">B</div>
+        <h3>การลงชื่อเข้าใช้ครั้งเดียว (SSO)</h3>
+        <p><b>OIDC</b> และ <b>SAML</b> สำหรับ Microsoft 365 / Entra ID, Google Workspace, Keycloak, Okta, Authentik และอื่น ๆ <b>ใช้ร่วมกัน</b> กับการเข้าสู่ระบบแบบภายใน / LDAP / AD ได้ (มีบัญชีภายในสำรองสำหรับกรณีฉุกเฉิน) สร้างบัญชีเมื่อเข้าสู่ระบบครั้งแรก จับคู่กลุ่มของ IdP กับบทบาท และรองรับการออกจากระบบครั้งเดียว (SLO)</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">C</div>
+        <h3>Reverse Proxy SSO</h3>
+        <p><b>Kerberos / SPNEGO</b>: ผู้ใช้ที่เข้าร่วมโดเมน AD และเข้าสู่ระบบ Windows แล้วจะ <b>เข้าสู่ระบบโดยอัตโนมัติ</b> เมื่อ Nginx ด้านหน้ายืนยันตัวตนแล้ว โดยไม่ต้องพิมพ์ชื่อผู้ใช้หรือรหัสผ่าน เครื่องที่อยู่นอกโดเมนยังคงเห็นหน้าเข้าสู่ระบบและใช้วิธีอื่นได้ ใช้การค้นหา LDAP / AD บทบาท การตรวจสอบ และ 2FA ที่มีอยู่เดิม และป้องกันการปลอมแปลงด้วยที่อยู่พร็อกซีย้อนกลับที่เชื่อถือร่วมกับการเขียนทับส่วนหัว ดูที่ <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/reverse_proxy_sso.md" target="_blank" rel="noopener">reverse_proxy_sso.md</a></p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">D</div>
+        <h3>บทบาทและสิทธิ์</h3>
+        <p>บทบาทในตัวเจ็ดแบบ ได้แก่ <b>ผู้ดูแลระบบ</b> <b>ผู้ตรวจสอบ</b> <b>ผู้ใช้ทั่วไป</b> <b>เจ้าหน้าที่ธุรการเอกสาร</b> <b>การเงิน</b> <b>ฝ่ายขาย</b> และ <b>กฎหมายและความปลอดภัย</b> คุณสร้างบทบาทเองและกำหนดสิทธิ์ใช้เครื่องมือให้ผู้ใช้ กลุ่ม หรือ OU ได้ แคชในหน่วยความจำช่วยให้การค้นหาสิทธิ์ไม่ถ่วงการทำงานหลัก</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">E</div>
+        <h3>บันทึกการตรวจสอบ</h3>
+        <p>การเข้าสู่ระบบ การออกจากระบบ การล็อกหลังล้มเหลว การเปลี่ยนสิทธิ์ การเปลี่ยนการตั้งค่า และ<b>การเรียกใช้เครื่องมือพร้อมชื่อไฟล์ที่อัปโหลด</b>ถูกบันทึกไว้ทั้งหมด การเขียนลง SQLite (WAL) ทำแบบอะซิงโครนัสจึงไม่กระทบบริการ กรองบันทึกและส่งออกเป็น CSV ได้ และเก็บไว้ 90 วันตามค่าเริ่มต้นก่อนล้างอัตโนมัติ</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">F</div>
+        <h3>การส่งต่อบันทึก</h3>
+        <p>รองรับสามรูปแบบ: <b>syslog</b> (RFC 5424 UDP/TCP) <b>CEF</b> (ArcSight) และ <b>GELF</b> (Graylog) ส่งไปหลายปลายทางพร้อมกันได้ และหากลองใหม่ล้มเหลว 3 ครั้ง เหตุการณ์จะถูกลดระดับไปเก็บเป็นบันทึกการตรวจสอบในเครื่อง ใช้ได้กับ Splunk, Graylog, ArcSight และระบบ SIEM อื่น ๆ</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">G</div>
+        <h3>บันทึกการอัปโหลด</h3>
+        <p>หน้า “บันทึกการอัปโหลด” แยกต่างหากแสดงทุกไฟล์ที่อัปโหลดผ่านเครื่องมือ: ใคร เมื่อใด เครื่องมือใด ชื่อไฟล์อะไร ขนาดเท่าใด และสถานะ HTTP ตรวจย้อนได้ครบถ้วน</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">H</div>
+        <h3>การเก็บรักษาและล้างไฟล์</h3>
+        <p>ตั้งระยะเวลาเก็บรักษาแยกกันได้สำหรับประวัติการกรอกแบบฟอร์ม การประทับตรา และลายน้ำ ไฟล์อัปโหลดชั่วคราว ผลลัพธ์ของงาน และบันทึกการตรวจสอบ พร้อมล้างตามกำหนดเวลา (ตอนเริ่มระบบและทุก 6 ชั่วโมง) และเลือก “เก็บตลอดไป” (-1) ได้</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">I</div>
+        <h3>สำรองและนำเข้าการตั้งค่า</h3>
+        <p>การตั้งค่าของผู้ดูแลระบบทั้งหมด (การยืนยันตัวตน สิทธิ์ของบทบาท การแจ้งเตือน การทำงานพร้อมกัน ระยะเวลาเก็บรักษา ข้อมูลบริษัท คำพ้องความหมาย …) <b>ส่งออกเป็นไฟล์ zip ไฟล์เดียว</b>ได้ และนำเข้าเครื่องใหม่หรือเครื่องที่สร้างใหม่ได้ทันที <b>การสำรองตามกำหนดเวลา</b> (รายวันหรือรายสัปดาห์) ยังเขียนลงไดเรกทอรีที่เลือกและหมุนเวียนลบไฟล์เก่าได้ด้วย</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">J</div>
+        <h3>การตรวจสอบไฟล์ที่อัปโหลด</h3>
+        <p>ไฟล์ที่อัปโหลดจะถูกตรวจสอบก่อนเครื่องมือประมวลผล <b>ไม่บังคับและปิดไว้ตามค่าเริ่มต้น</b> <b>การสแกนไวรัส</b>: ใช้ ClamAV บน Linux / macOS (บน Ubuntu / Debian ใช้คำสั่งบรรทัดเดียว: <code>sudo jtdt av install</code>) และ Microsoft Defender ที่มีในตัวบน Windows ไฟล์ที่พบมัลแวร์จะถูกปฏิเสธ และหากติดต่อตัวสแกนไม่ได้ ไฟล์จะผ่านไปได้โดยบันทึกไว้และแจ้งผู้ดูแลระบบ <b>กฎเอกสาร</b> (YARA-X ติดตั้งแยกต่างหาก) ระบุ JavaScript ใน PDF มาโครของ Office และสิ่งที่คล้ายกัน เมื่อตรงกับกฎจะบันทึกไว้เท่านั้นโดยไม่บล็อกไฟล์</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">K</div>
+        <h3>การแยกกระบวนการ (Linux)</h3>
+        <p>การแปลง Office การบีบอัด PDF และการแยกวิเคราะห์ PDF ทำงานในแซนด์บ็อกซ์ <b>bubblewrap</b>: <b>ไม่มีเครือข่าย</b> ไดเรกทอรีข้อมูลและไฟล์ชั่วคราวของผู้อื่นถูกซ่อน และไดเรกทอรีของระบบเป็นแบบอ่านอย่างเดียว แม้ไฟล์อันตรายจะเจาะตัวแยกวิเคราะห์ได้ ก็เข้าถึงไฟล์หรือการตั้งค่าของผู้อื่น หรือเครือข่ายภายในไม่ได้ ตั้งค่าให้อัตโนมัติเมื่อติดตั้งและอัปเกรด ตรวจสอบด้วย <code>jtdt sandbox status</code> เมื่อใช้ไม่ได้ การประมวลผลจะทำงานเหมือนเดิม และหน้าแพ็กเกจที่ต้องใช้จะแสดงสาเหตุ</p>
+      </div>
+
+      <div class="ent-card">
+        <div class="ent-num">L</div>
+        <h3>การเข้ารหัสข้อมูลขณะจัดเก็บ</h3>
+        <p>หากต้องการให้ไฟล์ที่อัปโหลด พื้นที่ทำงาน และฐานข้อมูลเป็นไปตามข้อกำหนดด้านการเข้ารหัส ให้วางไดเรกทอรีข้อมูลบนดิสก์ที่ใช้<b>การเข้ารหัสทั้งดิสก์</b> (LUKS บน Linux, BitLocker บน Windows, FileVault บน macOS) รหัสผ่านบัญชีบริการ LDAP / AD และโทเค็นของเซิร์ฟเวอร์ OCR ระยะไกลเก็บแบบ<b>เข้ารหัส</b>ได้ในการตั้งค่าการยืนยันตัวตน (ปิดไว้ตามค่าเริ่มต้น) ดูได้ที่ <a href="compliance-th.html">การคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Separation of Duties + 2FA (v1.5.0) ======== -->
+<section id="audit" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">การปฏิบัติตามข้อกำหนดและการแบ่งแยกหน้าที่ (v1.5.0)</div>
+    <h2 class="section-title">บทบาทผู้ตรวจสอบและการยืนยันตัวตนสองขั้นตอนแบบบังคับ: การแบ่งแยกหน้าที่เพื่อการปฏิบัติตามข้อกำหนด</h2>
+    <p class="section-lead">เมื่อเปิดการยืนยันตัวตน ระบบจะสร้างบัญชีในตัวสองบัญชี ได้แก่ <code>jtdt-admin</code> และ <code>jtdt-auditor</code> ในบทบาทต่างกัน: "ผู้ที่ดูแลระบบ" กับ "ผู้ที่อ่านบันทึก" แยกจากกันโดยสมบูรณ์ ตามที่ ISO 27001:2022 และมาตรฐานลักษณะเดียวกันกำหนด</p>
+
+    <div class="sod-table-wrap">
+      <table class="sod-table">
+        <thead>
+          <tr><th>สิทธิ์</th><th><code>jtdt-admin</code><br><span class="muted">ผู้ดูแลระบบ</span></th><th><code>jtdt-auditor</code><br><span class="muted">ผู้ตรวจสอบการปฏิบัติตามข้อกำหนด</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><td>ใช้เครื่องมือใดก็ได้</td><td><span class="ok">✓ ทั้งหมด</span></td><td><span class="no">✗</span></td></tr>
+          <tr><td>เปลี่ยนการตั้งค่า (ผู้ใช้ / บทบาท / การยืนยันตัวตน / แบบอักษร / API Token)</td><td><span class="ok">✓</span></td><td><span class="no">✗</span></td></tr>
+          <tr><td>ดูบันทึกการตรวจสอบและสถานะระบบ</td><td><span class="ok">✓</span></td><td><span class="ok">✓ อ่านอย่างเดียว</span></td></tr>
+          <tr><td>ดูหน้าความเป็นส่วนตัวของผู้ใช้ 4 หน้า<br><span class="muted">บันทึกการอัปโหลด / การกรอกแบบฟอร์ม / ตราประทับและลายมือชื่อ / ประวัติลายน้ำ</span></td><td><span class="no"><b>✗ (เสริมความปลอดภัยใน v1.5.0)</b></span></td><td><span class="ok">✓ อ่านอย่างเดียว</span></td></tr>
+          <tr><td>บังคับใช้ 2FA</td><td><span class="muted">ไม่บังคับ</span></td><td><span class="ok"><b>บังคับ (ปิดใช้ไม่ได้)</b></span></td></tr>
+          <tr><td>ลบได้</td><td><span class="no">✗ ป้องกันด้วย <code>is_admin_seed</code></span></td><td><span class="no">✗ ป้องกันด้วย <code>is_audit_seed</code></span></td></tr>
+          <tr><td>เปลี่ยนบทบาทหรือเครื่องมือได้ในตารางสิทธิ์</td><td><span class="no">✗ ล็อกไว้</span></td><td><span class="no">✗ ล็อกไว้</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sod-grid">
+      <div class="sod-card">
+        <h3>ทำไมต้องมีสองบัญชี</h3>
+        <p>มาตรฐานการปฏิบัติตามข้อกำหนดกำหนดให้แบ่งแยกหน้าที่ระหว่าง "<b>ผู้ที่ดูแลระบบ</b>" กับ "<b>ผู้ที่อ่านบันทึก</b>" ผู้ดูแลระบบไม่ควรแอบดูสิ่งที่ผู้ใช้อัปโหลดจริง และผู้ตรวจสอบไม่ควรเปลี่ยนการตั้งค่าระบบ ไม่มีฝ่ายใดถือสิทธิ์เข้าถึงครบทั้งหมด นั่นคือการแบ่งแยกหน้าที่</p>
+      </div>
+      <div class="sod-card">
+        <h3>บังคับใช้ TOTP 2FA</h3>
+        <p>เมื่อผู้ตรวจสอบเข้าสู่ระบบครั้งแรก ระบบจะพาไปที่ <code>/2fa-verify</code> เพื่อตั้งค่าโดยอัตโนมัติ (แสดง QR Code) → สแกนด้วย Google Authenticator, Microsoft Authenticator, Authy หรือ 1Password → ป้อนตัวเลข 6 หลักก็เสร็จ ผู้ตรวจสอบปิด 2FA ของตัวเองไม่ได้ และผู้ดูแลระบบยกเลิกข้อบังคับนี้ให้ผู้ใดในบทบาทผู้ตรวจสอบไม่ได้</p>
+      </div>
+      <div class="sod-card">
+        <h3>ผู้ตรวจสอบหลายคน</h3>
+        <p>นอกจาก <code>jtdt-auditor</code> ที่มีในตัว ผู้ดูแลระบบเพิ่มผู้ตรวจสอบได้ตามต้องการด้วย <code>sudo jtdt audit-user create &lt;name&gt;</code> (มีประโยชน์ในบริษัทขนาดใหญ่ที่ฝ่ายไอที ฝ่ายกฎหมาย และฝ่ายตรวจสอบภายในตรวจสอบแยกกัน) ผู้ตรวจสอบแต่ละคนมี 2FA ของตัวเอง</p>
+      </div>
+      <div class="sod-card">
+        <h3>การกระทำของผู้ตรวจสอบก็ถูกบันทึกเช่นกัน</h3>
+        <p>การดูทุกครั้งของผู้ตรวจสอบจะเขียนเหตุการณ์การตรวจสอบ <code>auditor_view</code> (path / method / IP) ผู้ดูแลระบบจึงเห็นได้ว่าผู้ตรวจสอบดูอะไรไปบ้าง ขณะที่ผู้ตรวจสอบลบไม่ได้ (อินเทอร์เฟซไม่มีปลายทางสำหรับลบ บทบาทนี้ออกแบบให้อ่านได้อย่างเดียว)</p>
+      </div>
+      <div class="sod-card">
+        <h3>ทุกคนใช้ 2FA ได้</h3>
+        <p>ไม่ใช่เฉพาะผู้ตรวจสอบ ผู้ใช้ทุกคน (รวมบัญชี LDAP / AD) เปิดใช้ TOTP 2FA เองได้จากหน้าต่าง “บัญชีของฉัน” และปิดภายหลังได้ (ยกเว้นบทบาทผู้ตรวจสอบ)</p>
+      </div>
+      <div class="sod-card">
+        <h3>การกู้คืนฉุกเฉินผ่าน CLI</h3>
+        <p>ผู้ดูแลระบบกู้คืนได้แบบออฟไลน์: <code>jtdt auth show / disable / set-local</code>, <code>jtdt reset-password &lt;user&gt;</code>, <code>jtdt audit-user create</code> ลืมรหัสผ่านหรือตั้งค่า LDAP ผิดก็ไม่ต้องติดตั้งใหม่และข้อมูลไม่สูญหาย</p>
+      </div>
+    </div>
+    <div class="cp-cta">
+      <div>
+        <h3>การคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</h3>
+        <p>เอกสารของคุณอยู่ที่ใด เครื่องมือเชื่อมต่อภายนอกเมื่อใด มีการควบคุมอะไรให้ และองค์กรของคุณต้องทำอะไร โดยเทียบกับ Personal Data Protection Act ของไต้หวัน, GDPR และข้อกำหนดและมาตรการควบคุมของ ISO/IEC 27001:2022 และ ISO/IEC 42001:2023</p>
+      </div>
+      <a class="btn btn-primary" href="compliance-th.html">อ่านเรื่องการคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</a>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Privacy ======== -->
+<section class="section section-privacy">
+  <div class="container privacy-inner">
+    <div class="privacy-icon">
+      <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+    </div>
+    <h2 class="section-title">ไม่ใช้คลาวด์ ข้อมูลอยู่กับคุณ</h2>
+    <p class="privacy-lead">
+      ทุกไฟล์ประมวลผลบนเซิร์ฟเวอร์ของคุณเอง<br>
+      ใช้บน Linux สำหรับทั้งสำนักงานผ่านเครือข่ายภายใน หรือบนเครื่องเดียวแบบโลคัล <b>ไม่มีการอัปโหลดไปยังบริการคลาวด์ใด ๆ</b>
+    </p>
+    <div class="privacy-points">
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></svg></span>
+        <strong>ไม่ใช้คลาวด์</strong>
+        <p>ไฟล์ไม่ออกจากเซิร์ฟเวอร์ของคุณ: ไม่มี API ของบุคคลที่สาม ไม่มีระบบวิเคราะห์ภายนอก และไม่มีการส่งสถิติการใช้งานกลับไป</p>
+      </div>
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+        <strong>ไดเรกทอรีข้อมูลแยกต่างหาก</strong>
+        <p>ข้อมูลทั้งหมดอยู่ในไดเรกทอรีข้อมูลของระบบ (<code>data/</code>) ยกเว้นไฟล์ส่วนตัวของผู้ใช้ จึงมีที่เดียวที่ต้องสำรองข้อมูล</p>
+      </div>
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>
+        <strong>ส่งต่อบันทึกการตรวจสอบได้</strong>
+        <p>เมื่อเปิดการเข้าสู่ระบบ การกระทำที่อ่อนไหวจะถูกบันทึก และส่งต่อแบบเรียลไทม์ไปยัง SIEM ภายในองค์กรเพื่อการตรวจสอบการปฏิบัติตามข้อกำหนดได้</p>
+      </div>
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m5.6 18.4 2.8-2.8"/><path d="m15.6 8.4 2.8-2.8"/></svg></span>
+        <strong>ฟีเจอร์ AI ไม่บังคับ</strong>
+        <p>เชื่อมต่อ LLM ภายในองค์กร (เช่น Ollama) เพื่อเพิ่ม AI ให้การแปล การสรุป การตรวจแบบฟอร์ม และอื่น ๆ ปิดไว้ตามค่าเริ่มต้น และทุกอย่างทำงานได้แม้ไม่มี</p>
+      </div>
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+        <strong>โอเพนซอร์ส ตรวจสอบได้ทุกบรรทัด</strong>
+        <p>เผยแพร่ภายใต้สัญญาอนุญาต AGPL-3.0 พร้อมซอร์สโค้ดบน <a href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">GitHub</a> คุณ ลูกค้าของคุณ ผู้ตรวจสอบภายใน หรือที่ปรึกษาด้านความปลอดภัยตรวจทานได้ทุกบรรทัด ไม่มีไบนารีที่ถูกทำให้อ่านยาก และไม่มีส่วนประกอบแบบปิด</p>
+      </div>
+      <div class="privacy-point">
+        <span class="pp-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+        <strong>สร้างตามแนวทางด้านความปลอดภัย</strong>
+        <p>ทุกข้อของ OWASP Top 10 (2025) มีการทดสอบอัตโนมัติที่สอดคล้องกัน (<a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>) มีส่วนหัวด้านความปลอดภัย การแฮชรหัสผ่านด้วย scrypt และการยืนยันตัวตนสองขั้นตอนในตัว พร้อมการสแกนช่องโหว่อัตโนมัติทุกสัปดาห์</p>
+      </div>
+    </div>
+
+    <div class="privacy-callout">
+      <div class="privacy-callout-h"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>ก่อนติดตั้งใช้งาน</div>
+      <ul>
+        <li><b>ใช้งานในเครือข่ายภายในหรือผ่าน VPN เท่านั้น</b> ผู้ใช้จะประมวลผลสัญญา ใบเสนอราคา ข้อมูลส่วนบุคคล และเอกสารลับอื่น ๆ ด้วยระบบนี้ บนอินเทอร์เน็ตสาธารณะ ใครก็ลองเข้าสู่ระบบหรืออัปโหลดไฟล์ที่ประดิษฐ์ขึ้นได้ ส่วนในเครือข่ายภายใน มีเพียงเพื่อนร่วมงานที่เข้าถึงได้ และต้องเข้าสู่ระบบก่อน</li>
+        <li><b>หากไม่ใช่การใช้งานคนเดียวบนเครื่องเดียวกัน ให้วางไว้หลัง reverse proxy</b> ตามค่าเริ่มต้นแอปรับการเชื่อมต่อเฉพาะที่ <code>127.0.0.1:8765</code> (HTTP ธรรมดา) สำหรับผู้ใช้หลายคนหรือการเข้าถึงจากคอมพิวเตอร์เครื่องอื่น ให้ reverse proxy เช่น nginx หรือ Caddy ให้บริการ HTTPS และอย่าเปิด <code>:8765</code> สู่เครือข่ายโดยตรง</li>
+        <li><b>หากจำเป็นต้องเปิดสู่สาธารณะ ความเสี่ยงเป็นของคุณเอง</b> อย่างน้อยต้องเพิ่มการเข้าสู่ระบบพร้อมการยืนยันตัวตนสองขั้นตอนแบบบังคับ WAF หรือการจำกัดอัตรา และอัปเดตแพ็กเกจที่ต้องใช้อยู่เสมอ ตัวอย่างการตั้งค่าสำหรับ reverse proxy ที่ใช้กันทั่วไปอยู่ใน<a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">ส่วน reverse proxy ของ OPS.md</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Install ======== -->
+<section id="install" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">การติดตั้งใช้งาน</div>
+    <h2 class="section-title">ติดตั้งด้วยคำสั่งบรรทัดเดียวได้ทั้งสามแพลตฟอร์ม</h2>
+    <p class="section-lead">ต้องใช้สิทธิ์ผู้ดูแลระบบ ตัวติดตั้งจะตรวจหาและติดตั้ง OxOffice หรือ LibreOffice ดาวน์โหลด Python แบบติดตั้งในตัว ลงทะเบียนบริการของระบบ และตั้งให้เริ่มทำงานเมื่อเปิดเครื่อง</p>
+
+    <div class="mode-band">
+      <div class="mode-band-card">
+        <div class="mode-band-h">โหมดเครื่องเดียว (ใช้ส่วนตัว)</div>
+        <div class="mode-band-d">ติดตั้งเสร็จใช้งานได้ทันที <b>การยืนยันตัวตนปิดไว้ตามค่าเริ่มต้น</b>ทุกคนจึงเปิดเบราว์เซอร์ไปที่ <code>127.0.0.1:8765</code> ใช้ได้ทั้งหมด เหมาะกับการทำงานบนเดสก์ท็อปของคนคนเดียว</div>
+      </div>
+      <div class="mode-band-card">
+        <div class="mode-band-h">โหมดเซิร์ฟเวอร์ (ทีม / องค์กร)</div>
+        <div class="mode-band-d">ติดตั้งบนเซิร์ฟเวอร์ Linux แล้วเปิดใช้ <b>บัญชีภายในเครื่อง / LDAP / AD</b> ใน “การตั้งค่าการยืนยันตัวตน” ร่วมกับบทบาทและตารางสิทธิ์ การตรวจสอบ และการส่งต่อบันทึก ใช้ร่วมกันผ่านเครือข่ายภายในและควบคุมได้<br><br><b style="color:#b91c1c;">⚠ การเข้าถึงจากภายนอกต้องผ่าน nginx reverse proxy ที่ใช้ HTTPS เสมอ</b>: เราแนะนำ <code>:8765</code> ให้รับการเชื่อมต่อเฉพาะที่ <code>127.0.0.1</code>และให้ nginx หรือ Caddy reverse proxy ให้บริการ HTTPS (TLS termination, HSTS, ใบรับรอง) <b>อย่า</b>โดยตรง <code>bind 0.0.0.0</code> เปิด HTTP ธรรมดาสู่เครือข่าย (ส่งข้อมูลรับรองแบบไม่เข้ารหัส) การตั้งค่า reverse proxy ดูได้ที่ <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">OPS.md</a>。<br><br>(หากเครือข่ายภายในเชื่อถือได้และจำเป็นต้องเปิดให้เข้าถึงจากภายในชั่วคราว <code>jtdt bind 0.0.0.0</code> จะอัปเดตการตั้งค่า systemd / launchd / Windows Service แล้วรีสตาร์ต หากต้องการผูกพอร์ตเฉพาะ เช่น <code>jtdt bind 0.0.0.0:9999</code>. บน Linux และ macOS ให้นำหน้าด้วย <code>sudo</code>และบน Windows ให้เรียกใช้ PowerShell ในฐานะผู้ดูแลระบบ)</div>
+      </div>
+    </div>
+
+    <div class="install-grid">
+      <div class="install-card">
+        <div class="install-os">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 1c-2 0-4 2-4 4v2c-.5.5-1 1.2-1 2.5 0 1 .3 1.7.7 2.3l-.4.7c-.6 1.1-1.3 2.4-1.3 4 0 1.5.5 2.4 1.2 3-.4.4-.7.9-.7 1.5 0 .8.7 1.5 1.5 1.5.5 0 .9-.1 1.3-.3.5-.2.9-.1 1.2.2.6.6 1.4 1 2.3 1h2.4c.9 0 1.7-.4 2.3-1 .3-.3.7-.4 1.2-.2.4.2.8.3 1.3.3.8 0 1.5-.7 1.5-1.5 0-.6-.3-1.1-.7-1.5.7-.6 1.2-1.5 1.2-3 0-1.6-.7-2.9-1.3-4l-.4-.7c.4-.6.7-1.3.7-2.3 0-1.3-.5-2-1-2.5V5c0-2-2-4-4-4zm-1.5 4c.6 0 1 .4 1 1s-.4 1-1 1-1-.4-1-1 .4-1 1-1zm3 0c.6 0 1 .4 1 1s-.4 1-1 1-1-.4-1-1 .4-1 1-1zm-1.5 4.5c.8 0 1.5.5 1.5 1l-1 .5 1 .5c0 .5-.7 1-1.5 1s-1.5-.5-1.5-1l1-.5-1-.5c0-.5.7-1 1.5-1z"/></svg>
+          Linux
+          <span class="install-os-sub">Ubuntu / Debian / Fedora และอื่น ๆ</span>
+        </div>
+        <div class="install-cmd-wrap">
+          <pre><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.sh | sudo bash</code></pre>
+          <button type="button" class="copy-btn" data-target="cmd-linux" aria-label="คัดลอกคำสั่ง">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="copy-label">คัดลอก</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="install-card">
+        <div class="install-os">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+          macOS
+          <span class="install-os-sub">12+ (Apple Silicon)</span>
+        </div>
+        <div class="install-cmd-wrap">
+          <pre><code id="cmd-mac">curl -fsSL https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.sh | sudo bash</code></pre>
+          <button type="button" class="copy-btn" data-target="cmd-mac" aria-label="คัดลอกคำสั่ง">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="copy-label">คัดลอก</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="install-card">
+        <div class="install-os">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M0 3.45L9.75 2.1v9.45H0M10.95 1.95L24 0v11.55H10.95M0 12.6h9.75v9.45L0 20.7M10.95 12.6H24V24l-12.95-1.85"/></svg>
+          Windows
+          <span class="install-os-sub">10 / 11 (x64 / ARM64)</span>
+        </div>
+        <!-- 一鍵安裝檔：按兩下即可,不必開 PowerShell 貼指令（給非技術使用者） -->
+        <div class="install-dl">
+          <a class="install-dl-btn"
+             href="https://github.com/jasoncheng7115/jt-doc-tools/releases/latest"
+             rel="noopener">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            ดาวน์โหลดตัวติดตั้ง
+          </a>
+          <span class="install-dl-txt">
+            ดาวน์โหลดจาก GitHub Releases <b>jt-doc-tools-x.y.z-setup.exe</b>，<b>ดับเบิลคลิกเพื่อติดตั้ง</b>โดยไม่ต้องเปิด PowerShell เพื่อวางคำสั่ง ตัวช่วยติดตั้งเป็นภาษาจีนตัวเต็มและมีตัวถอนการติดตั้งในตัว
+            <br>
+            <b>เลขเวอร์ชันในชื่อไฟล์ที่เก่ากว่าไม่เป็นปัญหา</b> ตัวติดตั้งเป็นเพียงตัวเริ่มต้น (bootstrapper) ส่วนโค้ดจริงจะ<b>ดาวน์โหลดจาก GitHub ขณะติดตั้ง</b>จึงได้เวอร์ชันล่าสุดเสมอ
+          </span>
+        </div>
+        <p class="install-or">หรือติดตั้งด้วยคำสั่ง PowerShell คำสั่งเดียว (เรียกใช้ในฐานะผู้ดูแลระบบ):</p>
+        <div class="install-cmd-wrap">
+          <pre><code id="cmd-win">$f="$env:TEMP\jtdt-install.ps1"; try { Invoke-WebRequest 'https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install.ps1' -OutFile $f -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File $f } catch { Write-Host "[X] ดาวน์โหลดสคริปต์ติดตั้งไม่สำเร็จ: $($_.Exception.Message)" -ForegroundColor Red; Write-Host "ตรวจสอบเครือข่าย (VPN / ไฟร์วอลล์ / DNS) แล้วลองอีกครั้ง" -ForegroundColor Yellow }; Read-Host 'กด Enter เพื่อปิด'</code></pre>
+          <button type="button" class="copy-btn" data-target="cmd-win" aria-label="คัดลอกคำสั่ง">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="copy-label">คัดลอก</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <p class="install-after">เมื่อติดตั้งเสร็จ เปิด <code>http://127.0.0.1:8765/</code> ในเบราว์เซอร์แล้วเริ่มใช้งานได้เลย</p>
+
+    <div class="offline-note">
+      <b>เครือข่ายบริษัทเชื่อมต่อ GitHub หรือ PyPI ไม่ได้?</b>
+      ใช้ได้ทั้งสองวิธี: ① บนเครื่องที่เชื่อมต่ออินเทอร์เน็ตได้ ให้สร้าง <b>อิมเมจ Docker</b>，
+      <code>docker save</code> รวมเป็นไฟล์เดียว (ประมาณ 940 MB) แล้วนำเข้าเครือข่ายภายใน
+      <code>docker load</code> แล้วก็ใช้งานได้ ② หากมี<b>พร็อกซี PyPI ของบริษัท</b>ให้ติดตั้งตามปกติแล้วชี้ไปที่พร็อกซี (การอัปเดตหลังจากนั้นก็ทำแบบเดียวกัน <code>jtdt update</code>) ขั้นตอนอยู่ใน <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md" target="_blank" rel="noopener">OFFLINE.md</a>。
+      <br>ส่วน <b>เซิร์ฟเวอร์ Office บนเว็บ</b> สำหรับตัวแก้ไขเอกสารสำนักงานก็ติดตั้งแบบออฟไลน์ได้: บนเครื่องที่เชื่อมต่ออินเทอร์เน็ตได้ ให้เรียกใช้ตัวติดตั้งแบบบรรทัดเดียวพร้อม <code>--make-bundle</code> เพื่อสร้างชุดติดตั้ง นำเข้าเครือข่ายภายใน แล้วติดตั้งด้วย <code>--bundle</code>.
+    </div>
+
+    <div class="install-meta">
+      <div>
+        <strong>ความต้องการของระบบ</strong>
+        Ubuntu 20.04+ / Debian 11+ / macOS 12+ / Windows 10 1809+ /
+        <b>ดิสก์ 12 GB</b> สำหรับเครื่อง VM หรือคอนเทนเนอร์ (ขั้นต่ำ แนะนำ 20 GB ขึ้นไป: ระบบปฏิบัติการประมาณ 2 GB ช่วงติดตั้งสูงสุด 8 GB และพื้นที่เผื่อ หลังติดตั้งใช้ประมาณ 3 GB) /
+        <b>RAM 2 GB</b> (แนะนำ 4 GB ขึ้นไป) /
+        x86_64 หรือ arm64 (รองรับทั้ง Apple Silicon และ Windows 11 ARM)
+        <b>ไม่ต้องติดตั้ง Python</b> (uv ดาวน์โหลด 3.12 แบบติดตั้งในตัวให้)
+        การติดตั้งใช้เวลา 5-15 นาที (ส่วนใหญ่เป็น PyTorch ขนาด 700 MB ขึ้นอยู่กับความเร็วการเชื่อมต่อ)
+      </div>
+      <div>
+        <strong>อัปเกรด / ถอนการติดตั้ง</strong>
+        <p class="upg-warn"><b>⚠ ติดตั้งด้วย git ก่อนวันที่ 2026-09-13 หรือไม่ ให้เรียกใช้คำสั่งหนึ่งบรรทัดก่อนอัปเกรดเป็นเวอร์ชันนี้</b>
+        ประวัติ git ของโปรเจกต์ถูกเขียนใหม่ (เพื่อลบข้อมูลที่ไม่ควรถูกคอมมิตตั้งแต่แรก) <code>jtdt update</code> รุ่นเก่าจึง
+        ล้มเหลวที่ <code>git fetch --tags</code> (<code>would clobber existing tag</code>)
+        และรายงานเพียง <code>git fetch failed</code> การเรียกใช้
+        <code>git -C &lt;install dir&gt; fetch --tags --force origin</code> หนึ่งครั้งจะแก้ได้ถาวร
+        (<b><code>-C</code> ตัวนั้นเป็นตัวพิมพ์ใหญ่</b> <code>-c</code> ตัวพิมพ์เล็กคือแฟล็ก config git จึงไม่เคยเปลี่ยน
+        เข้าไปยังไดเรกทอรีนั้น และตอบว่า “<code>not a git repository</code>”
+        ซึ่งอ่านแล้วเหมือนการติดตั้งเสีย ทั้งที่พิมพ์ผิดไปเพียงตัวอักษรเดียว)
+        การติดตั้งแบบ tarball และตัวติดตั้งบน Windows ไม่ได้รับผลกระทบ แก้ไขแล้วตั้งแต่ v1.15.41</p>
+        <div class="cmd-block">
+          <div class="cmd-os">Linux / macOS</div>
+          <div><code>sudo jtdt update</code></div>
+          <div><code>sudo jtdt uninstall</code></div>
+          <div class="cmd-os">Windows <span class="cmd-note">(เรียกใช้ PowerShell ในฐานะผู้ดูแลระบบ)</span></div>
+          <div><code>jtdt update</code></div>
+          <div><code>jtdt uninstall</code></div>
+        </div>
+        เพิ่ม <code>--purge</code> ลบข้อมูลไปพร้อมกันด้วย
+      </div>
+      <div>
+        <strong>พร็อกซีย้อนกลับ (Reverse proxy)</strong>
+        ตัวอย่างสำหรับ nginx / Caddy / Apache / HAProxy / Traefik / IIS / F5 อยู่ใน <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">OPS.md</a>โดยระบุจุดที่มักผิดพลาดไว้สามจุด
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Disclaimer ======== -->
+<section id="disclaimer" class="section section-light">
+  <div class="container">
+    <div class="section-eyebrow">ข้อจำกัดความรับผิดชอบ</div>
+    <h2 class="section-title">ข้อกำหนดการใช้งาน</h2>
+    <div class="disclaimer-box">
+      <p><b>ซอฟต์แวร์นี้ให้มา "ตามสภาพ" (AS IS) โดยไม่มีการรับประกันใด ๆ ทั้งโดยชัดแจ้งหรือโดยนัย</b> รวมถึงแต่ไม่จำกัดเพียงความสามารถในเชิงพาณิชย์ ความเหมาะสมกับวัตถุประสงค์เฉพาะ และการไม่ละเมิดสิทธิ์</p>
+      <ul>
+        <li>ผู้ใช้<b>รับความเสี่ยงทั้งหมด</b>จากการใช้ซอฟต์แวร์นี้เอง</li>
+        <li>ผู้เขียนและผู้ร่วมพัฒนา<b>ไม่รับผิดชอบใด ๆ</b> ต่อ<b>ความเสียหายทางตรง ทางอ้อม โดยบังเอิญ ที่เป็นผลสืบเนื่อง หรือเชิงลงโทษ</b>ที่เกิดจากซอฟต์แวร์นี้ (รวมถึงข้อมูลสูญหาย ธุรกิจหยุดชะงัก การสูญเสียรายได้ หรือชื่อเสียงเสียหาย)</li>
+        <li>เมื่อประมวลผลข้อมูลส่วนบุคคลหรือเอกสารธุรกิจที่อ่อนไหว ผู้ใช้ต้อง<b>ตรวจสอบด้วยตนเอง</b>ว่าปฏิบัติตามกฎหมายคุ้มครองข้อมูลในพื้นที่ นโยบายความปลอดภัยของบริษัท และข้อบังคับที่เกี่ยวข้อง</li>
+        <li>ฟีเจอร์ตรวจสอบด้วย LLM / AI เป็น<b>ฟีเจอร์ที่ไม่บังคับและปิดไว้ตามค่าเริ่มต้น</b> หากเปิดใช้กับผู้ให้บริการโมเดลภายนอก ความเสี่ยงด้านการส่งข้อมูลเป็นของคุณเอง</li>
+        <li>ผลลัพธ์จากซอฟต์แวร์นี้ (การกรอกแบบฟอร์มอัตโนมัติ การปกปิดข้อมูล OCR การพิสูจน์อักษรด้วย LLM) มีไว้<b>เพื่อช่วยเหลือเท่านั้น</b> ผู้ใช้ต้องยืนยันความถูกต้องขั้นสุดท้ายเอง และเอกสารสำคัญควรตรวจกับต้นฉบับเสมอ</li>
+        <li>ซอฟต์แวร์นี้<b>ไม่มีความเกี่ยวข้อง ไม่ได้รับการสนับสนุน หรือการรับรองจาก</b> Adobe, Microsoft, OSSII, The Document Foundation หรือบุคคลที่สามอื่นใด</li>
+      </ul>
+      <p class="disclaimer-foot">การใช้งานต่อถือว่าคุณยอมรับข้อความข้างต้น สัญญาอนุญาตฉบับเต็มดูได้ที่ <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/LICENSE" target="_blank" rel="noopener">GNU Affero General Public License v3.0</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ======== Footer ======== -->
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">Jason Tools กล่องเครื่องมือเอกสาร</div>
+      <p class="footer-tag">แพลตฟอร์มเอกสาร PDF และเอกสารสำนักงานแบบครบวงจร: ไม่ใช้คลาวด์ ข้อมูลอยู่กับคุณ</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ลิงก์</div>
+      <a href="api-th.html">คู่มือ API</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">ที่เก็บซอร์สโค้ด</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md" target="_blank" rel="noopener">การติดตั้งแบบออฟไลน์</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="troubleshooting-th.html">การแก้ไขปัญหาการติดตั้งและอัปเกรด</a>
+      <a href="compliance-th.html">การคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</a>
+      <a href="mfp-fetch-th.html">คู่มือสแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/issues" target="_blank" rel="noopener">รายงานปัญหา</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/SECURITY.md" target="_blank" rel="noopener">แจ้งช่องโหว่</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ผู้เขียน</div>
+      <p>
+        <strong>Jason Cheng</strong><br>
+        <a href="https://www.jason.tools" target="_blank" rel="noopener">Jason Tools</a>
+      </p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">สัญญาอนุญาต</div>
+      <p>GNU Affero General Public License v3.0</p>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="container">
+      © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">ชื่อบริษัท ชื่อผลิตภัณฑ์ และเครื่องหมายการค้าที่กล่าวถึงในที่นี้เป็นของเจ้าของแต่ละราย และใช้เพื่ออธิบายความเข้ากันได้เท่านั้น โครงการนี้ไม่มีความเกี่ยวข้อง ไม่ได้รับการสนับสนุน หรือการรับรองจากบริษัทเหล่านั้น</div>
+      <div style="margin-top:6px;font-size:12px;opacity:.85;">Free code signing on Windows provided by <span style="white-space:nowrap"><a href="https://signpath.io" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath.io</a>,</span> certificate by <span style="white-space:nowrap"><a href="https://signpath.org" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">SignPath Foundation</a>.</span></div>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Copy install command on click; brief "已複製" feedback.
+document.querySelectorAll('.copy-btn').forEach(function (btn) {
+  btn.addEventListener('click', async function () {
+    var target = document.getElementById(btn.dataset.target);
+    if (!target) return;
+    var text = target.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      // Fallback: legacy execCommand
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+    }
+    var label = btn.querySelector('.copy-label');
+    var orig = label.textContent;
+    label.textContent = '已複製 ✓';
+    btn.classList.add('copied');
+    setTimeout(function () {
+      label.textContent = orig;
+      btn.classList.remove('copied');
+    }, 1500);
+  });
+});
+</script>
+
+<!-- 截圖放大 lightbox -->
+<div class="lightbox" id="lightbox" aria-hidden="true">
+  <button class="lightbox-close" id="lightboxClose" type="button" aria-label="ปิด">&times;</button>
+  <img class="lightbox-img" id="lightboxImg" src="" alt="">
+</div>
+<script>
+(function () {
+  var box = document.getElementById('lightbox');
+  var boxImg = document.getElementById('lightboxImg');
+  var closeBtn = document.getElementById('lightboxClose');
+  if (!box || !boxImg) return;
+  // 可放大的圖：截圖牆 + hero 主圖
+  var imgs = document.querySelectorAll('.ss-img img, .hero-shot img');
+  imgs.forEach(function (im) {
+    im.classList.add('zoomable');
+    im.addEventListener('click', function () {
+      boxImg.src = im.currentSrc || im.src;
+      boxImg.alt = im.alt || '';
+      box.classList.add('open');
+      box.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    });
+  });
+  function closeBox() {
+    box.classList.remove('open');
+    box.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    boxImg.src = '';
+  }
+  box.addEventListener('click', function (e) {
+    if (e.target === box || e.target === boxImg || e.target === closeBtn) closeBox();
+  });
+  closeBtn.addEventListener('click', closeBox);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && box.classList.contains('open')) closeBox();
+  });
+})();
+</script>
+
+</body>
+</html>

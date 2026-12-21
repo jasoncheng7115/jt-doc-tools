@@ -6712,6 +6712,16 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 > 「**繁體中文底下完全沒有變化**」，而不是「英文看起來對不對」。
 > 本專案以繁體中文為主，英文是附加。
 
+### 6.192 v1.17.85 — 泰文說明文件與介紹站（issue #63 第 2 版，**每次發版必過**）
+
+- [ ] `ui_locale.DOC_LOCALES` 有 `th`：`README_th.md`、`CHANGELOG_th.md`、`docs/{index,api,troubleshooting,compliance,mfp-fetch,mfp-fetch-standalone}-th.html` 都由產生器產出、0 條漏翻；各頁語言下拉、hreflang、sitemap 都列到泰文（`tests/test_docs_english_pages.py` 逐語言檢查）
+- [ ] `CHANGELOG_th.md` 開頭寫的版本總數對得上中文版（`tests/test_docs_numeric_claims.py`）
+- [ ] 泰文頁用 `screenshots/th/` 的泰文介面截圖；只有 `build-i18n-page.py` 的 `SCREENSHOT_FALLBACK_EN` 明列的可以暫時用英文那張，補拍之後要從清單拿掉（測試兩個方向都擋，變異驗證）
+- [ ] 介紹站泰文頁：泰文字型排在前面、行高 1.75、字距一律正常（加寬會拆開字母）；導覽列、左右邊距、語言下拉的真瀏覽器檢查逐語言都過
+- [ ] 加密紙本備份離線還原包有泰文版，`SHA256SUMS` / `pack.json` 一起更新；資料夾 README 每種語言一段下載說明（`tests/test_paper_backup_offline_published.py`）
+- [ ] 截圖工具：泰文介面的文件 / 文字去識別化素材用泰國格式的杜撰資料（`seed_demo_data.DEIDENT_LINES_TH`，Office 引擎轉 PDF，抽出的泰文才不會歪）
+- [ ] 作業耗時、作業管理的工具名稱、系統狀態頁使用者用量表在非中文介面不顯示中文（有作業資料時跑 `tools/i18n_untranslated_scan.py`；空資料庫看不到這幾處）
+
 ### 6.191 v1.17.84 — 泰文介面（issue #63，**每次發版必過**）
 
 - [ ] 介面語言清單（`ui_locale.SUPPORTED`）有 `th`、選單顯示「ไทย」、`Accept-Language: th-TH` 選到泰文；文件語言清單（`ui_locale.DOC_LOCALES`）還沒有泰文，文件產生器與文件檢查都讀這一份（`tests/test_i18n_thai.py`）

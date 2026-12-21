@@ -296,7 +296,16 @@ def test_translated_page_uses_that_language_screenshots(lang: str):
     html = (DOCS / f"index-{lang}.html").read_text(encoding="utf-8")
     refs = sorted(set(re.findall(r'screenshots/[\w./-]+\.png', html)))
     assert refs, f"{lang} 版頁面一張截圖都沒有"
-    zh = [r for r in refs if not r.startswith(f"screenshots/{lang}/")]
+    # 暫時例外：產生器的 `SCREENSHOT_FALLBACK_EN` 明列、而且該語言那張還沒拍的，可以用英文那張
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("_b18n", DOCS.parent / "build-i18n-page.py")
+    _b = _u.module_from_spec(spec); spec.loader.exec_module(_b)
+    allowed = {f"screenshots/en/{n}" for n in _b.SCREENSHOT_FALLBACK_EN.get(lang, ())
+               if not (DOCS / "screenshots" / lang / n).is_file()}
+    stale = [n for n in _b.SCREENSHOT_FALLBACK_EN.get(lang, ())
+             if (DOCS / "screenshots" / lang / n).is_file()]
+    assert not stale, f"{lang} 這幾張已經補拍了，把它們從 SCREENSHOT_FALLBACK_EN 拿掉：{stale}"
+    zh = [r for r in refs if not r.startswith(f"screenshots/{lang}/") and r not in allowed]
     assert not zh, f"{lang} 版還在用中文介面的截圖：{zh}"
     for r in refs:
         p = DOCS / r

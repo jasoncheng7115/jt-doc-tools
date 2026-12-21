@@ -1,15 +1,30 @@
-[繁體中文](CHANGELOG.md) ｜ **English** ｜ [日本語](CHANGELOG_ja.md)
+[繁體中文](CHANGELOG.md) ｜ **English** ｜ [日本語](CHANGELOG_ja.md) ｜ [ไทย](CHANGELOG_th.md)
 
 # Change log (English)
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1013 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1014 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.85] - 2026-12-21
+
+### Added
+
+- **Thai documentation and website** (issue #63, part 2): `README_th.md`, `CHANGELOG_th.md` (summary of recent releases), the website home page, API manual, troubleshooting, compliance page and the MFP scan & fetch guides (multi-user and single-user) now have Thai versions, and the language menu lists "ไทย"; the search-engine language links (hreflang) and the sitemap include them. The Thai pages use screenshots of the Thai interface.
+- The encrypted paper backup's offline restore program now has a Thai version (`paper-backup-offline/jtdt-paper-backup-offline-th.html`).
+
+### Fixed
+
+- Job durations ("9 s", "1 min 05 s") in My jobs and the job manager, tool names in the job manager list, the column hints and the "(untracked temp files)" / "(anonymous)" rows of the system status user-usage table, and its load-error and cache-age messages were shown in Chinese in the English / Japanese / Thai interface.
+
+### Known limitations
+
+- On the Thai website, the 10 screenshots of the Office Editor and workspace sharing / co-editing still show the English interface for now; Thai-interface screenshots will follow.
 
 ## [1.17.84] - 2026-12-20
 

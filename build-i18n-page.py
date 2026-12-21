@@ -139,6 +139,12 @@ _CMD_TRANSLATIONS: dict[str, dict[str, str]] = {
             "ネットワーク（VPN / ファイアウォール / DNS）を確認してからやり直してください。",
         "按 Enter 關閉": "Enter キーで閉じる",
     },
+    "th": {
+        "[X] 下載安裝腳本失敗：": "[X] ดาวน์โหลดสคริปต์ติดตั้งไม่สำเร็จ: ",
+        "請檢查網路（VPN？防火牆？DNS？）後重試。":
+            "ตรวจสอบเครือข่าย (VPN / ไฟร์วอลล์ / DNS) แล้วลองอีกครั้ง",
+        "按 Enter 關閉": "กด Enter เพื่อปิด",
+    },
 }
 
 
@@ -187,6 +193,18 @@ def _drop_hidden_tool_shots(html: str, lang: str) -> str:
     return re.sub(r'<div class="ss-num">\d+</div>', renum, html)
 
 
+#: 還沒拍該語言介面、**暫時**用英文介面截圖的（使用者 2026-12-21 選的做法）。
+#: 泰文：辦公文件編輯器與工作區分享 / 共編那 10 張要在接了網頁 Office 伺服器的測試機上拍，
+#: 這一版先用英文的。補拍之後把這裡清掉 —— `tests/test_docs_english_pages.py` 只放行這份清單。
+SCREENSHOT_FALLBACK_EN: dict[str, tuple[str, ...]] = {
+    "th": ("office-editor-cool.png", "office-editor-cool-max.png",
+           "office-editor-oxool.png", "office-editor-oxool-max.png",
+           "office-editor-ncods.png", "office-editor-ncods-max.png",
+           "workspace-share-dialog.png", "workspace-shared-with-me.png",
+           "workspace-coedit.png", "workspace-versions.png"),
+}
+
+
 def _localised_screenshots(html: str, docs_dir, lang: str) -> str:
     """某語言版指到該語言介面的截圖（`screenshots/<語言>/…`）。
 
@@ -196,9 +214,13 @@ def _localised_screenshots(html: str, docs_dir, lang: str) -> str:
     """
     def rep(m):
         name = m.group(1)
-        return (f"screenshots/{lang}/{name}"
-                if (docs_dir / "screenshots" / lang / name).is_file()
-                else m.group(0))
+        if (docs_dir / "screenshots" / lang / name).is_file():
+            return f"screenshots/{lang}/{name}"
+        # 該語言還沒拍、而且列在暫時例外裡的，先用英文介面那張（比中文介面接近讀者看得懂的畫面）
+        if name in SCREENSHOT_FALLBACK_EN.get(lang, ()) and \
+                (docs_dir / "screenshots" / "en" / name).is_file():
+            return f"screenshots/en/{name}"
+        return m.group(0)
     # 可以帶子資料夾（`screenshots/mfp-guide/01-list.png`，使用說明頁一組一個資料夾）
     return re.sub(r"screenshots/((?:[\w.-]+/)*[\w.-]+\.png)", rep, html)
 
@@ -281,9 +303,10 @@ def build(src: Path, cat_path: Path, dst: Path, lang: str = "en") -> int:
     # 語言切換：列出**其他所有語言**（三語之後「切換」這個形狀就不成立了）。
     out = re.sub(r'<select id="langSwitch"[^>]*>.*?</select>',
                  lang_group(src.stem, lang), out, count=1, flags=re.S)
-    # **只有英文需要在行內標籤旁補空白**（英文詞之間要空格，日文不要 ——
-    # 補了會變成「設定 を 保存」）。安裝指令與截圖則是逐語言各自一份。
-    if lang == "en":
+    # **英文與泰文要在行內標籤旁補空白**（英文詞之間要空格；泰文的英數字前後也空一格，
+    # 補的判準是標籤旁邊是英數字，泰文字旁邊不會補）。日文不要 ——
+    # 補了會變成「設定 を 保存」。安裝指令與截圖則是逐語言各自一份。
+    if lang in ("en", "th"):
         out = _space_around_inline_tags(out)
     elif lang == "ja":
         out = _tighten_cjk_spaces(out)

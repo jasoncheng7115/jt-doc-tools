@@ -9301,5 +9301,14 @@
   "uv sync（一般會自動安裝）": "uv sync (normally installed automatically)",
   "工具首頁": "Home",
   "兩步驟驗證": "Two-step verification",
-  "送件檢核儀表板": "Pre-submission dashboard"
+  "送件檢核儀表板": "Pre-submission dashboard",
+  "{0} 分 {1} 秒": "{0} min {1} s",
+  "目前 disk 上的檔案數": "Number of files currently on disk",
+  "目前 disk 佔用": "Disk space currently used",
+  "近 30 天透過 audit_events 紀錄的工具呼叫次數": "Tool calls recorded in audit_events over the last 30 days",
+  "近 30 天上傳總位元組（即使檔案已被排程清掉也會看到，自 audit 還原）": "Total bytes uploaded in the last 30 days (restored from the audit log, so files that have already been cleaned up still count)",
+  "按目前容量與近 30 天上傳量取最大值排序，與長條圖長度一致": "Sorted by the larger of the current size and the 30-day upload volume, matching the bar length",
+  "(未追蹤暫存)": "(untracked temp files)",
+  "取得使用者統計失敗：HTTP {0}": "Could not load user statistics: HTTP {0}",
+  "資料時間：{0} 秒前（快取）": "Data from {0} s ago (cached)"
 }

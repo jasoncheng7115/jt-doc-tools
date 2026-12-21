@@ -5,6 +5,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
   </url>
   <url>
@@ -12,6 +13,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
   </url>
   <url>
@@ -19,6 +21,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/index-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/index-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/index-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/index-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/"/>
   </url>
   <url>
@@ -26,6 +37,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/api-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/api-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/api-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
   </url>
   <url>
@@ -33,6 +45,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/api-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/api-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/api-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
   </url>
   <url>
@@ -40,6 +53,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/api-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/api-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/api-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/api-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/api-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/api-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/api-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/api.html"/>
   </url>
   <url>
@@ -47,6 +69,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
   </url>
   <url>
@@ -54,6 +77,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
   </url>
   <url>
@@ -61,6 +85,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/troubleshooting.html"/>
   </url>
   <url>
@@ -68,6 +101,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
   </url>
   <url>
@@ -75,6 +109,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
   </url>
   <url>
@@ -82,6 +117,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/compliance-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/compliance.html"/>
   </url>
   <url>
@@ -89,6 +133,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
   </url>
   <url>
@@ -96,6 +141,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
   </url>
   <url>
@@ -103,6 +149,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch.html"/>
   </url>
   <url>
@@ -110,6 +165,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
   </url>
   <url>
@@ -117,6 +173,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
   </url>
   <url>
@@ -124,6 +181,15 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-en.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
+  </url>
+  <url>
+    <loc>https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-en.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-ja.html"/>
+    <xhtml:link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html"/>
   </url>
 </urlset>

@@ -159,7 +159,8 @@
   function fmtElapsed(s) {
     s = Math.max(0, Math.round(s || 0));
     const m = Math.floor(s / 60);
-    return m ? `${m} 分 ${String(s % 60).padStart(2, '0')} 秒` : `${s} 秒`;
+    return m ? tr('{0} 分 {1} 秒').replace('{0}', m).replace('{1}', String(s % 60).padStart(2, '0'))
+             : tr('{0} 秒').replace('{0}', s);
   }
 
   function fmtWhen(ts) { return jtTime.dt(ts); }

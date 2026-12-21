@@ -37,6 +37,16 @@
                "Source Code Pro", monospace;
 }
 
+/* 泰文頁：系統泰文字型放在中文字型前面（Windows 的 Leelawadee UI、macOS 的 Thonburi、
+   Linux 的 Noto Sans Thai），泰文的上下標母音與聲調要比中文多一點行高才不會撞到上一行 */
+html[lang="th"] {
+  --font-zh: -apple-system, BlinkMacSystemFont, "Segoe UI", "Leelawadee UI", "Thonburi",
+             "Noto Sans Thai", "Sarabun", "Helvetica Neue", Arial, "Noto Sans TC", sans-serif;
+}
+html[lang="th"] body { line-height: 1.75; }
+/* 泰文不調字距：加寬會把字母拆開、聲調離開它的字；縮窄會讓上下標疊到隔壁的字 */
+html[lang="th"] * { letter-spacing: normal !important; }
+
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {

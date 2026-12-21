@@ -1,10 +1,25 @@
-**繁體中文** ｜ [English](CHANGELOG_en.md) ｜ [日本語](CHANGELOG_ja.md)
+**繁體中文** ｜ [English](CHANGELOG_en.md) ｜ [日本語](CHANGELOG_ja.md) ｜ [ไทย](CHANGELOG_th.md)
 
 # 更新記錄
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號採 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
 ---
+
+## [1.17.85] - 2026-12-21
+
+### 新增
+
+- **說明文件與介紹站的泰文版**（issue #63 第 2 版）：`README_th.md`、`CHANGELOG_th.md`（近期版本摘要）、介紹站首頁、API 手冊、疑難排解、合規說明、事務機掃描取件使用說明（多人版與單機版）都有泰文版，語言選單多了「ไทย」；搜尋引擎的語言對照（hreflang）與 sitemap 一併列入。介紹站的泰文頁用泰文介面的截圖。
+- 加密紙本備份的離線還原程式多了泰文版（`paper-backup-offline/jtdt-paper-backup-offline-th.html`）。
+
+### 修正
+
+- 「我的作業」與作業管理的耗時（「9 秒」「1 分 05 秒」）、作業管理清單的工具名稱、系統狀態頁使用者用量表的欄位說明與「(未追蹤暫存)」「(匿名)」兩列名稱、讀取失敗與快取時間的訊息，在英文 / 日文 / 泰文介面原本顯示中文。
+
+### 已知限制
+
+- 泰文介紹站的辦公文件編輯器與工作區分享 / 共編截圖（10 張）暫時是英文介面的畫面，之後補拍泰文介面。
 
 ## [1.17.84] - 2026-12-20
 

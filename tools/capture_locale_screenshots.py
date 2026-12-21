@@ -199,7 +199,17 @@ RECIPES: dict[str, dict] = {
     "deident-2": {"before": """(() => {
         const box = document.getElementById('srcText');
         if (!box) return false;
-        box.value = [
+        // 泰文介面預設的文件語言是泰文（泰國的式子），英文範例會一筆都偵測不到 →
+        // 換成同一批杜撰的泰文資料（`seed_demo_data.DEIDENT_LINES_TH`）。
+        const th = document.documentElement.lang === 'th';
+        box.value = th ? [
+          'ประวัติพนักงาน (ตัวอย่าง ข้อมูลทั้งหมดเป็นข้อมูลสมมติ)', '',
+          'ชื่อ: นายสมชาย ตัวอย่างดี',
+          'เลขประจำตัวประชาชน: 1-1017-00000-12-5',
+          'โทรศัพท์มือถือ: 089-000-1234',
+          'โทรศัพท์สำนักงาน: 02-000-5678',
+          'อีเมล: somchai@example.com',
+        ].join('\n') : [
           'Employee record (sample \u2014 every value here is made up)', '',
           'Name: John Doe',
           'SSN: 900-12-3456',

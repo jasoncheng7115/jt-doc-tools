@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="วิธีใช้ สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร ใน Jason Tools แบบผู้ใช้คนเดียว (ไม่ได้เปิดการเข้าสู่ระบบ): สิ่งที่ต้องตรวจสอบก่อน การเพิ่มเครื่องถ่ายเอกสาร การสแกนจากไซต์นี้ การดึงเอกสารที่จัดเก็บไว้บนเครื่องถ่ายเอกสาร และเหตุผลที่ต้องเปิดการเข้าสู่ระบบก่อนให้หลายคนใช้งาน">
+<title>คู่มือผู้ใช้คนเดียว สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร | Jason Tools</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="lang-switch.js" defer></script>
+<!-- hreflang:start -->
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-en.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-ja.html">
+<link rel="alternate" hreflang="th" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone-th.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-doc-tools/mfp-fetch-standalone.html">
+<!-- hreflang:end -->
+</head>
+<body>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="index-th.html#top">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">Jason Tools</div>
+        <div class="brand-sub">กล่องเครื่องมือเอกสาร</div>
+      </div>
+    </a>
+    <nav class="topnav" id="topnav">
+      <a href="index-th.html#features" class="nav-link">ฟีเจอร์</a>
+      <a href="index-th.html#install" class="nav-link">ติดตั้ง</a>
+      <a href="api-th.html" class="nav-link">API</a>
+      <a href="troubleshooting-th.html" class="nav-link">การแก้ไขปัญหา</a>
+      <a href="compliance-th.html" class="nav-link">การปฏิบัติตามข้อกำหนด</a>
+      <select id="langSwitch" class="nav-lang" aria-label="Language"><option value="mfp-fetch-standalone.html" lang="zh-Hant">繁體中文</option><option value="mfp-fetch-standalone-en.html" lang="en">English</option><option value="mfp-fetch-standalone-ja.html" lang="ja">日本語</option><option value="mfp-fetch-standalone-th.html" lang="th" selected>ไทย</option></select>
+      <a class="btn btn-outline nav-github" href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+        GitHub
+      </a>
+    </nav>
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="เปิดเมนู" aria-controls="topnav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<script>
+/* 手機的漢堡選單。這一頁（與借它版面的合規頁）原本少了這一段，
+   按了選單按鈕什麼都不會發生（2026-10-10 量導覽列時才發現）。 */
+(function () {
+  var toggle = document.getElementById('navToggle');
+  var nav = document.getElementById('topnav');
+  if (!toggle || !nav) return;
+  toggle.addEventListener('click', function () {
+    var open = nav.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  nav.addEventListener('click', function (e) {
+    if (e.target.closest('a') && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!nav.contains(e.target) && !toggle.contains(e.target) && nav.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+})();
+</script>
+<main class="cp-main mg-main">
+<header class="cp-hero"><div class="container">
+<span class="cp-eyebrow">คู่มือผู้ใช้คนเดียว</span>
+<h1 class="cp-title"><svg class="mg-title-ic" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร (ผู้ใช้คนเดียว)</h1>
+<div class="mg-danger" role="note"><svg class="mg-danger-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><b>หน้านี้ใช้ได้เฉพาะเมื่อมีผู้ใช้เพียงคนเดียวบนคอมพิวเตอร์ของตนเอง (โหมดผู้ใช้คนเดียว ไม่ได้เปิดการเข้าสู่ระบบ)</b><p>เมื่อไม่มีการเข้าสู่ระบบ ทุกคนจะใช้พื้นที่ทำงานเดียวกัน หากระบบนี้ทำงานเป็นเซิร์ฟเวอร์ให้หลายคนใช้โดยไม่มีการเข้าสู่ระบบ ใครก็ตามที่เข้าถึงไซต์ได้จะเห็นไฟล์ที่สแกนและดึงมา เอกสารที่มีข้อมูลลับหรือข้อมูลส่วนบุคคลจึงเท่ากับถูกเปิดเผย หากมีผู้ใช้หลายคน ให้เปิดการเข้าสู่ระบบก่อน</p></div></div>
+<div class="mg-modes"><div class="mg-mode"><div class="mg-mode-h"><svg class="mg-mode-ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><b>ผู้ใช้หลายคน (เปิดการเข้าสู่ระบบแล้ว)</b></div><p>แต่ละคนมีรายการเครื่องถ่ายเอกสารและพื้นที่ทำงานของตนเอง ผู้ดูแลระบบตั้งค่าเครื่องที่ใช้ร่วมกันและเลือกสมาชิกได้</p><a class="mg-mode-btn" href="mfp-fetch-th.html">อ่านคู่มือ<svg class="mg-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></div><div class="mg-mode is-on"><div class="mg-mode-h"><svg class="mg-mode-ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><b>ผู้ใช้คนเดียว (คนเดียวบนคอมพิวเตอร์ของตนเอง)</b></div><p>ไม่ได้เปิดการเข้าสู่ระบบ บริการรับการเชื่อมต่อเฉพาะบนคอมพิวเตอร์เครื่องนี้ (<code>127.0.0.1</code>) และมีเพียงคุณที่ใช้งาน</p><span class="mg-mode-here"><svg class="mg-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>หน้านี้</span></div></div>
+<p class="cp-lead">สั่งสแกนบนเครื่องถ่ายเอกสารจากคอมพิวเตอร์ของคุณ หรือดึงเอกสารที่จัดเก็บไว้บนเครื่องถ่ายเอกสาร เข้าสู่พื้นที่ทำงานบนคอมพิวเตอร์เครื่องนี้ ไม่ต้องมีบัญชีและไม่ต้องให้ผู้ดูแลระบบตั้งค่า</p>
+</div></header>
+<nav class="cp-pagenav mg-pagenav" aria-label="ในหน้านี้"><div class="container cp-pagenav-in"><div class="cp-pagenav-links">
+<a href="#before">ก่อนเริ่มใช้งาน</a>
+<a href="#add">เพิ่มเครื่องถ่ายเอกสาร</a>
+<a href="#scan">สแกน</a>
+<a href="#fetch">ดึงเอกสาร</a>
+<a href="#files">ไฟล์ไปอยู่ที่ใด</a>
+<a href="#multi">ผู้ใช้หลายคน</a>
+<a href="#faq">คำถามที่พบบ่อย</a>
+</div></div></nav>
+<section id="before" class="cp-sec"><div class="container"><h2 class="cp-sec-title">ก่อนเริ่มใช้งาน</h2><p class="cp-sec-lead">ตรวจสอบสี่ข้อนี้ก่อนเริ่มใช้งาน</p><div class="mg-cards">
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><b>มีเพียงคุณที่ใช้คอมพิวเตอร์เครื่องนี้</b><p>เมื่อไม่มีการเข้าสู่ระบบ พื้นที่ทำงานจะไม่แยกตามบัญชี ผู้อื่นที่ใช้คอมพิวเตอร์เครื่องนี้จะเห็นไฟล์ที่คุณสแกนและดึงมาได้</p></div>
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><b>บริการรับการเชื่อมต่อเฉพาะบนคอมพิวเตอร์เครื่องนี้</b><p>ระหว่างติดตั้ง ให้เลือกไม่เปิดบริการสู่เครือข่ายภายใน (บริการจะรับการเชื่อมต่อเฉพาะที่ <code>127.0.0.1</code>) หากเปิดไว้แล้ว ให้รัน <code>sudo jtdt bind 127.0.0.1</code> (บน Windows ให้รัน <code>jtdt bind 127.0.0.1</code> ในฐานะผู้ดูแลระบบ)</p></div>
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg><b>เปิดในเบราว์เซอร์บนคอมพิวเตอร์เครื่องนี้</b><p>ที่อยู่คือ <code>http://127.0.0.1:8765/tools/mfp-fetch/</code> เมื่อไม่มีการเข้าสู่ระบบ เครื่องมือนี้ใช้ได้เฉพาะบนคอมพิวเตอร์เครื่องนี้ การเชื่อมต่อจากคอมพิวเตอร์เครื่องอื่นจะถูกปฏิเสธ</p></div>
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><b>อยู่ในเครือข่ายภายในเดียวกับเครื่องถ่ายเอกสาร</b><p>คอมพิวเตอร์เครื่องนี้ต้องเข้าถึง IP address หรือชื่อโฮสต์ของเครื่องถ่ายเอกสารได้ ไซต์จะเชื่อมต่อเฉพาะที่อยู่ในเครือข่ายภายในเท่านั้น</p></div>
+</div><figure class="mg-shot"><a href="screenshots/th/mfp-standalone/00-warn.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-standalone/00-warn.png" alt="คำเตือนสีแดงด้านบนหน้าเครื่องมือ: เมื่อไม่มีการเข้าสู่ระบบ พื้นที่ทำงานจะใช้ร่วมกัน" width="1112" height="123" loading="lazy"></a><figcaption>คำเตือนสีแดงด้านบนหน้าเครื่องมือ: เมื่อบริการรับการเชื่อมต่อเฉพาะบนคอมพิวเตอร์เครื่องนี้ จะเตือนให้ตรวจสอบว่าไม่มีผู้อื่นใช้คอมพิวเตอร์ร่วมกัน เมื่อบริการรับการเชื่อมต่อจากเครือข่าย จะเตือนโดยตรงและให้คำสั่งสำหรับจำกัดกลับมาเฉพาะคอมพิวเตอร์เครื่องนี้</figcaption></figure></div></section>
+<section id="add" class="cp-sec cp-sec-alt"><div class="container"><h2 class="cp-sec-title">เพิ่มเครื่องถ่ายเอกสาร</h2><p class="cp-sec-lead">กรอกที่อยู่ของเครื่องถ่ายเอกสาร บันทึกหลังจากทดสอบการเชื่อมต่อผ่านแล้ว เครื่องจะปรากฏใน เครื่องถ่ายเอกสารของฉัน</p><ol class="mg-steps">
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">1</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div><h4>กรอกที่อยู่</h4><p>ที่ เพิ่มเครื่องถ่ายเอกสาร ให้กรอก IP address หรือชื่อโฮสต์ ปล่อยการเชื่อมต่อไว้ที่ อัตโนมัติ เมื่อใช้ได้ทั้ง HTTPS 443 และ HTTP 80 จะใช้ 443</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">2</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div><h4>ทดสอบการเชื่อมต่อ</h4><p>กด ทดสอบการเชื่อมต่อ ระบบจะอ่านเฉพาะหน้าแรกและความสามารถในการสแกน และไม่ส่งข้อมูลรับรองใด ๆ ผลลัพธ์จะแสดงยี่ห้อ รุ่น และสิ่งที่เครื่องถ่ายเอกสารนี้ทำได้</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">3</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div><h4>บันทึก</h4><p>ตรวจสอบรุ่น แล้วกด บันทึกเครื่องถ่ายเอกสารนี้</p></li>
+</ol><figure class="mg-shot"><a href="screenshots/th/mfp-standalone/01-add.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-standalone/01-add.png" alt="เพิ่มเครื่องถ่ายเอกสาร: กรอก IP address หรือชื่อโฮสต์ เลือกการเชื่อมต่อ แล้วกด ทดสอบการเชื่อมต่อ" width="1112" height="206" loading="lazy"></a><figcaption>เพิ่มเครื่องถ่ายเอกสาร: การทดสอบการเชื่อมต่อจะอ่านเฉพาะหน้าแรกของเว็บและความสามารถในการสแกน และไม่ส่งข้อมูลรับรองใด ๆ</figcaption></figure><figure class="mg-shot"><a href="screenshots/th/mfp-guide/02-test.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-guide/02-test.png" alt="ผลการทดสอบการเชื่อมต่อ: การวินิจฉัยทีละขั้น การตรวจจับรุ่น ความเข้ากันได้ และสิ่งที่ทำได้" width="1112" height="781" loading="lazy"></a><figcaption>ผลการทดสอบการเชื่อมต่อ: สถานะของแต่ละขั้น รุ่นที่ตรวจพบ และความเข้ากันได้</figcaption></figure><figure class="mg-shot"><a href="screenshots/th/mfp-standalone/02-list.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-standalone/02-list.png" alt="เครื่องถ่ายเอกสารของฉัน: เครื่องที่เพิ่มไว้บนคอมพิวเตอร์เครื่องนี้ พร้อมปุ่มสแกนและดึงเอกสาร" width="1112" height="340" loading="lazy"></a><figcaption>เครื่องถ่ายเอกสารของฉัน: สแกน ดึงเอกสาร ทดสอบอีกครั้ง เปลี่ยนชื่อ หรือลบ</figcaption></figure></div></section>
+<section id="scan" class="cp-sec"><div class="container"><h2 class="cp-sec-title">สแกนจากเว็บไซต์นี้</h2><p class="cp-sec-lead">เครื่องถ่ายเอกสารที่รองรับ eSCL (ความเข้ากันได้แสดงว่า สแกนได้) สามารถสั่งสแกนได้โดยตรงจากไซต์นี้</p><ol class="mg-steps">
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">1</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div><h4>วางเอกสาร</h4><p>วางเอกสารบนกระจกหรือในถาดป้อนเอกสารของเครื่องถ่ายเอกสาร</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">2</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></div><h4>เลือกการตั้งค่าแล้วสแกน</h4><p>เลือก “สแกน” ในรายการ เลือกแหล่งที่มา สี ความละเอียด กระดาษ และรูปแบบไฟล์ แล้วเลือก “เริ่มสแกน” เครื่องถ่ายเอกสารแต่ละเครื่องทำงานครั้งละหนึ่งงาน งานอื่นจะเข้าคิวโดยอัตโนมัติ</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">3</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div><h4>ดูตัวอย่างและสแกนต่อ</h4><p>เมื่อบันทึกเป็น PDF หน้าที่สแกนแล้วจะถูกวางไว้ใน “การสแกนครั้งนี้” ก่อน คุณจัดลำดับใหม่หรือลบหน้าได้ วางแผ่นถัดไปบนกระจกสแกนแล้วเลือก “เริ่มสแกน” อีกครั้ง</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">4</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div><h4>บันทึกเป็น PDF ฉบับเดียว</h4><p>เลือก “บันทึกเป็น PDF ฉบับเดียว” เพื่อรวมทุกหน้าเป็นไฟล์เดียวในพื้นที่ทำงานของคุณ เมื่อบันทึกเป็น JPEG แต่ละหน้าจะเข้าสู่พื้นที่ทำงานของคุณโดยตรง</p></li>
+</ol><div class="mg-shots2"><figure class="mg-shot"><a href="screenshots/th/mfp-guide/03-scan.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-guide/03-scan.png" alt="แผงการสแกน: แหล่งป้อนกระดาษ สี ความละเอียด ขนาดกระดาษ และรูปแบบไฟล์" width="1112" height="291" loading="lazy"></a><figcaption>แผงการสแกน: เลือกแหล่งป้อนกระดาษ สี ความละเอียด ขนาดกระดาษ และรูปแบบ</figcaption></figure><figure class="mg-shot"><a href="screenshots/th/mfp-guide/04-scan-tray.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-guide/04-scan-tray.png" alt="การสแกนครั้งนี้: ภาพย่อของหน้าที่พักไว้ ซึ่งจัดลำดับใหม่หรือลบได้ก่อนบันทึกเป็น PDF ฉบับเดียว" width="1074" height="386" loading="lazy"></a><figcaption>การสแกนครั้งนี้: หน้าต่าง ๆ จะพักไว้ที่นี่ แล้วบันทึกเป็น PDF ฉบับเดียว</figcaption></figure></div></div></section>
+<section id="fetch" class="cp-sec cp-sec-alt"><div class="container"><h2 class="cp-sec-title">ดึงเอกสารที่เก็บไว้ในเครื่องถ่ายเอกสาร</h2><p class="cp-sec-lead">ขั้นแรกให้เก็บเอกสารไว้ในกล่องเอกสาร Document Server หรือกล่องเก็บเอกสารจากแผงควบคุมของเครื่องถ่ายเอกสาร แล้วกด "ดึงเอกสาร" ที่นี่ (บน FUJIFILM คือ "ดึงเอกสารจากกล่องเอกสาร")</p><ol class="mg-steps">
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">1</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></div><h4>เก็บไว้ในเครื่องถ่ายเอกสาร</h4><p>บนแผงควบคุม ให้บันทึกลงกล่องเอกสาร Document Server หรือกล่อง (Box) ตามยี่ห้อ</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">2</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><h4>ป้อนข้อมูลเข้าสู่ระบบ</h4><p>ป้อนหมายเลขกล่องเอกสาร บัญชี หรือ User Code ตามที่แผงควบคุมกำหนด ข้อมูลจะถูกส่งเพียงครั้งเดียว หากไม่ถูกต้องจะหยุดที่ขั้นนั้น</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">3</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div><h4>แสดงรายการและเลือกตำแหน่ง</h4><p>กด "แสดงรายการไฟล์" สลับโฟลเดอร์ได้ใน "ตำแหน่ง" และสำหรับโฟลเดอร์ที่มีรหัสผ่าน ให้ป้อนรหัสผ่านแล้วกด "เปิดโฟลเดอร์"</p></li>
+<li class="mg-step"><div class="mg-step-head"><span class="mg-step-n">4</span><svg class="mg-step-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div><h4>เลือกและดึงเอกสาร</h4><p>เลือกเอกสารที่ต้องการ เลือก PDF (แนะนำ) แล้วกด "ดึงเอกสาร" ไฟล์จะถูกบันทึกลงพื้นที่ทำงานของคุณ</p></li>
+</ol><div class="mg-shots2"><figure class="mg-shot"><a href="screenshots/th/mfp-guide/05-box.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-guide/05-box.png" alt="การดึงเอกสารจากกล่องเอกสารของ FUJIFILM: หมายเลขกล่องเอกสาร รายการเอกสาร ดึงเอกสาร และดึงเอกสารและลบ" width="1112" height="590" loading="lazy"></a><figcaption>การดึงเอกสารจากกล่องเอกสารของ FUJIFILM: "ดึงเอกสารและลบ" จะลบต้นฉบับออกจากเครื่องถ่ายเอกสารหลังยืนยันว่าบันทึกแล้วเท่านั้น</figcaption></figure><figure class="mg-shot"><a href="screenshots/th/mfp-guide/06-share.png" target="_blank" rel="noopener"><img src="screenshots/th/mfp-guide/06-share.png" alt="การดึงเอกสารจาก Document Server ของ RICOH: วิธีเข้าสู่ระบบ การเลือกโฟลเดอร์ รหัสผ่านโฟลเดอร์ และรายการเอกสาร" width="1112" height="671" loading="lazy"></a><figcaption>Document Server ของ RICOH: สลับระหว่างโฟลเดอร์ที่ใช้ร่วมกันและโฟลเดอร์ของอุปกรณ์ได้ที่ ตำแหน่ง</figcaption></figure></div><p class="mg-note">สำหรับการดึงเอกสารตามยี่ห้อและรุ่นที่ตรวจสอบแล้ว โปรดดู <a href="mfp-fetch-th.html#brands">คู่มือ สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</a></p></div></section>
+<section id="files" class="cp-sec"><div class="container"><h2 class="cp-sec-title">ไฟล์ไปอยู่ที่ใด</h2><p class="cp-sec-lead">ไฟล์ที่สแกนและดึงมาจะอยู่ในพื้นที่ทำงาน ซึ่งเปิดหรือดาวน์โหลด หรือเลือกใช้โดยตรงในเครื่องมืออื่นได้</p><div class="mg-cards">
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><b>จัดเก็บในพื้นที่ทำงานบนคอมพิวเตอร์เครื่องนี้</b><p>ไฟล์ที่สแกนและดึงมาจะจัดเก็บบนคอมพิวเตอร์เครื่องนี้ และไม่ผ่านบริการคลาวด์ใด ๆ</p></div>
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><b>เก็บไว้ 24 ชั่วโมงตามค่าเริ่มต้น</b><p>ไฟล์จะถูกลบโดยอัตโนมัติเมื่อหมดอายุ เปลี่ยนระยะเวลาเก็บรักษาและโควตาได้ที่ การตั้งค่า → การตั้งค่าพื้นที่ทำงาน และลบไฟล์ก่อนกำหนดได้เมื่อใช้เสร็จแล้ว</p></div>
+<div class="mg-card"><svg class="mg-card-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><b>การดึงเอกสารเป็นแบบอ่านอย่างเดียว</b><p>การแสดงรายการและการดึงเอกสารจะไม่เปลี่ยนแปลงต้นฉบับบนเครื่องถ่ายเอกสาร ยกเว้นเมื่อเลือก ดึงเอกสารและลบ บน FUJIFILM ต้นฉบับจึงจะถูกลบ และจะลบหลังยืนยันว่าบันทึกสำเนาสำเร็จแล้วเท่านั้น</p></div>
+</div></div></section>
+<section id="multi" class="cp-sec cp-sec-alt"><div class="container"><h2 class="cp-sec-title">เมื่อมีผู้ใช้หลายคน</h2><p class="cp-sec-lead">โหมดผู้ใช้คนเดียวไม่มีบัญชี จึงไม่เหมาะกับการใช้งานหลายคน</p><div class="mg-danger" role="note"><svg class="mg-danger-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><b>ก่อนให้หลายคนใช้งาน ให้เปิดการเข้าสู่ระบบที่ การตั้งค่า → การตั้งค่าการยืนยันตัวตน</b><p>เมื่อเปิดการเข้าสู่ระบบ แต่ละคนจะมีรายการเครื่องถ่ายเอกสารและพื้นที่ทำงานของตนเอง และผู้ดูแลระบบสามารถตั้งค่าเครื่องถ่ายเอกสารที่ใช้ร่วมกันและเลือกสมาชิกได้ ดูวิธีตั้งค่าได้ที่ <a href="mfp-fetch-th.html">คู่มือ สแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</a></p></div></div></div></section>
+<section id="faq" class="cp-sec"><div class="container"><h2 class="cp-sec-title">คำถามที่พบบ่อย</h2><p class="cp-sec-lead">หากยังเกิดปัญหา ให้เริ่มที่นี่</p><div class="mg-faq">
+<details><summary>เปิดจากคอมพิวเตอร์เครื่องอื่นแล้วแจ้งว่าใช้ได้เฉพาะบนโฮสต์นี้</summary><p>เมื่อไม่มีการเข้าสู่ระบบ เครื่องมือนี้ใช้ได้เฉพาะบนคอมพิวเตอร์ที่ติดตั้งระบบ (ที่อยู่ต้องเป็น <code>127.0.0.1</code> หรือ <code>localhost</code>) หากต้องการใช้จากคอมพิวเตอร์เครื่องอื่น ให้เปิดการเข้าสู่ระบบก่อน</p></details>
+<details><summary>คำเตือนสีแดงแจ้งว่าบริการรับการเชื่อมต่อจากเครือข่าย</summary><p>บริการผูกอยู่กับที่อยู่เครือข่าย (เช่น <code>0.0.0.0</code>) คอมพิวเตอร์เครื่องอื่นจึงเข้าถึงไซต์นี้และพื้นที่ทำงานได้ หากมีเพียงคุณที่ใช้ ให้รัน <code>sudo jtdt bind 127.0.0.1</code> (บน Windows ให้รัน <code>jtdt bind 127.0.0.1</code> ในฐานะผู้ดูแลระบบ) หากมีผู้ใช้หลายคน ให้เปิดการเข้าสู่ระบบก่อน</p></details>
+<details><summary>การทดสอบการเชื่อมต่อล้มเหลวหรือแสดงรายการไฟล์ไม่ได้</summary><p>ดูการวินิจฉัยทีละขั้นของการทดสอบการเชื่อมต่อ แล้วเริ่มจากขั้นที่ล้มเหลว และดาวน์โหลดรายงานการวินิจฉัยได้ด้วย KYOCERA ต้องเปิดบริการเอกสารที่พอร์ต 9091 หรือ 9090 บนเครื่องถ่ายเอกสาร หากพอร์ตของ FUJIFILM ตอบกลับ 406 ให้เปลี่ยนไปใช้การเชื่อมต่ออีกแบบหนึ่ง</p></details>
+<details><summary>โฟลเดอร์ของ RICOH ต้องใช้รหัสผ่าน</summary><p>เลือกโฟลเดอร์ใน "ตำแหน่ง" ป้อนรหัสผ่านโฟลเดอร์แล้วกด "เปิดโฟลเดอร์" รหัสผ่านที่ไม่ถูกต้องจะไม่ถูกลองใหม่อัตโนมัติ ให้ตรวจสอบแล้วป้อนใหม่</p></details>
+<details><summary>การรายงานปัญหา</summary><p>เปิด รายละเอียดทางเทคนิค กด คัดลอกบันทึกโปรโตคอล แล้วแนบไปเมื่อเปิด issue บน GitHub บันทึกโปรโตคอลไม่มีบัญชี รหัสผ่าน หรือเนื้อหาเอกสาร รายงานได้ที่: <a href="https://github.com/jasoncheng7115/jt-doc-tools/issues" target="_blank" rel="noopener">GitHub Issues</a></p></details>
+</div></div></section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">Jason Tools กล่องเครื่องมือเอกสาร</div>
+      <p class="footer-tag">แพลตฟอร์มเอกสาร PDF และเอกสารสำนักงานแบบครบวงจร: ไม่ใช้คลาวด์ ข้อมูลอยู่กับคุณ</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ลิงก์</div>
+      <a href="index-th.html">หน้าแรก</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools" target="_blank" rel="noopener">ที่เก็บซอร์สโค้ด</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="troubleshooting-th.html">การแก้ไขปัญหาการติดตั้งและอัปเกรด</a>
+      <a href="compliance-th.html">การคุ้มครองข้อมูลและการปฏิบัติตามข้อกำหนด</a>
+      <a href="mfp-fetch-th.html">คู่มือสแกนและดึงเอกสารจากเครื่องถ่ายเอกสาร</a>
+      <a href="https://github.com/jasoncheng7115/jt-doc-tools/issues" target="_blank" rel="noopener">รายงานปัญหา</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">ผู้เขียน</div>
+      <p>
+        <strong>Jason Cheng</strong><br>
+        <a href="https://www.jason.tools" target="_blank" rel="noopener">Jason Tools</a>
+      </p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-h">สัญญาอนุญาต</div>
+      <p>GNU Affero General Public License v3.0</p>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="container">
+      © 2026 Jason Tools · Built with HTML & CSS, hosted on GitHub Pages
+      <div class="footer-tm">ชื่อบริษัท ชื่อผลิตภัณฑ์ และเครื่องหมายการค้าที่กล่าวถึงในที่นี้เป็นของเจ้าของแต่ละราย และใช้เพื่ออธิบายความเข้ากันได้เท่านั้น โครงการนี้ไม่มีความเกี่ยวข้อง ไม่ได้รับการสนับสนุน หรือการรับรองจากบริษัทเหล่านั้น</div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

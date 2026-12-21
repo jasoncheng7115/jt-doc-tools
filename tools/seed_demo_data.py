@@ -241,6 +241,39 @@ DEIDENT_LINES_EN = [
 ]
 
 
+#: 泰文版的去識別化素材（泰文介面預設的文件語言是泰文，用泰國的式子）。
+#: 姓名虛構；身分證號碼是**湊出檢查碼**的假號碼；電話用 example 風格的號段。
+DEIDENT_LINES_TH = [
+    "ประวัติพนักงาน (ตัวอย่าง ข้อมูลทั้งหมดเป็นข้อมูลสมมติ)",
+    "",
+    "ชื่อ: นายสมชาย ตัวอย่างดี",
+    "เลขประจำตัวประชาชน: 1-1017-00000-12-5",
+    "โทรศัพท์มือถือ: 089-000-1234",
+    "โทรศัพท์สำนักงาน: 02-000-5678",
+    "อีเมล: somchai@example.com",
+    "ที่อยู่: 99 ถนนตัวอย่าง แขวงตัวอย่าง กรุงเทพมหานคร 10100",
+]
+
+
+def make_deident_doc_th(dst: Path) -> Path:
+    """泰文素材**用 Office 引擎轉 PDF**：PyMuPDF 寫泰文要走 HTML 排版，抽出文字時
+    部分聲調會變成別的字元（已知限制），去識別化讀回來的姓名就會歪掉。"""
+    import html as _html
+    import tempfile
+    from app.core.office_convert import convert_to_pdf
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "deident-th.html"
+        body = "".join(
+            (f"<h2>{_html.escape(t)}</h2>" if i == 0 else f"<p>{_html.escape(t) or '&nbsp;'}</p>")
+            for i, t in enumerate(DEIDENT_LINES_TH))
+        src.write_text('<html lang="th"><head><meta charset="utf-8"><style>'
+                       'body{font-family:"Noto Sans Thai";font-size:13pt}</style></head>'
+                       f"<body>{body}</body></html>", encoding="utf-8")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        convert_to_pdf(src, dst)
+    return dst
+
+
 def make_deident_doc(dst: Path, lines=None) -> Path:
     import fitz
 
@@ -618,6 +651,7 @@ def main() -> int:
     print(f"報價單：{zh.name} / {en.name}")
     print(f"去識別化素材：{make_deident_doc(demo / 'deident.zh-Hant.pdf').name}"
           f" / {make_deident_doc(demo / 'deident.pdf', DEIDENT_LINES_EN).name}")
+    print(f"泰文去識別化素材：{make_deident_doc_th(demo / 'deident.th.pdf').name}")
     print(f"掃描件：{make_scan(demo / 'scan.pdf', en).name}")
     print(f"會議逐字稿：{make_meeting_transcript(demo / 'meeting.vtt').name}")
     print(f"名片照片：{make_card_photo(demo / 'cards.jpg').name}（6 張杜撰的名片）")

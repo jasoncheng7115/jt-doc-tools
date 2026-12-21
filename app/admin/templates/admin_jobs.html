@@ -449,7 +449,8 @@
   function fmtElapsed(s) {
     s = Math.max(0, Math.round(s || 0));
     const m = Math.floor(s / 60);
-    return m ? `${m} 分 ${String(s % 60).padStart(2, '0')} 秒` : `${s} 秒`;
+    return m ? tr('{0} 分 {1} 秒').replace('{0}', m).replace('{1}', String(s % 60).padStart(2, '0'))
+             : tr('{0} 秒').replace('{0}', s);
   }
 
   function stat(n, label, warn, metric) {
@@ -594,7 +595,7 @@
       if (j.queue_pos) cell.appendChild(el('span', 'aj-qpos', String(j.queue_pos)));
       const tile = toolTile(j.tool_id);
       if (tile) cell.appendChild(tile);
-      cell.appendChild(el('span', null, j.tool_name || j.tool_id));
+      cell.appendChild(el('span', null, j.tool_name ? tr(j.tool_name) : j.tool_id));
       // 這個作業會跟別人搶哪些共用資源 —— 「為什麼排這麼久」的答案通常在這
       (j.resources || []).forEach((r) => {
         const t = RES_LABEL[r];

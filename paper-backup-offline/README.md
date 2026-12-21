@@ -1,6 +1,6 @@
 # 加密紙本備份：離線還原程式
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [ไทย](#ไทย)
 
 「加密紙本備份」印出來的主文件與金鑰分片，用這裡的離線還原程式就能還原：一個 HTML 檔，**用 Chrome 打開就能用，不需連網，也不需要原本那台 Jason Tools 文件工具箱主機**。打開時會先核對內嵌程式的 SHA-256，對不上就不執行；另附自我測試。
 
@@ -11,7 +11,8 @@
 | `jtdt-paper-backup-offline-zh-Hant.html` | 繁體中文 |
 | `jtdt-paper-backup-offline-en.html` | English |
 | `jtdt-paper-backup-offline-ja.html` | 日本語 |
-| `SHA256SUMS` | 三個檔的 SHA-256 |
+| `jtdt-paper-backup-offline-th.html` | ไทย |
+| `SHA256SUMS` | 四個檔的 SHA-256 |
 | `pack.json` | 產生這份程式的版本與 SHA-256 |
 
 ## 用瀏覽器下載
@@ -28,13 +29,13 @@
 
 ```bash
 base=https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/paper-backup-offline
-for f in jtdt-paper-backup-offline-zh-Hant.html jtdt-paper-backup-offline-en.html jtdt-paper-backup-offline-ja.html SHA256SUMS; do
+for f in jtdt-paper-backup-offline-zh-Hant.html jtdt-paper-backup-offline-en.html jtdt-paper-backup-offline-ja.html jtdt-paper-backup-offline-th.html SHA256SUMS; do
   curl -fLO "$base/$f"
 done
 sha256sum -c SHA256SUMS          # macOS 改用：shasum -a 256 -c SHA256SUMS
 ```
 
-三行都顯示 `OK` 才算下載完整。只要一種語言時，`for` 那行只留那個檔與 `SHA256SUMS`，核對時改用 `sha256sum -c --ignore-missing SHA256SUMS`。
+四行都顯示 `OK` 才算下載完整。只要一種語言時，`for` 那行只留那個檔與 `SHA256SUMS`，核對時改用 `sha256sum -c --ignore-missing SHA256SUMS`。
 
 **Windows（PowerShell）**
 
@@ -127,3 +128,35 @@ Select-String -Path SHA256SUMS -Pattern $f
 最後に表示される 2 つのハッシュが一致すれば正常です。
 
 **使い方**：Chrome でファイルを開きます（「セルフテストを実行」でツール自体を確認できます）。主文書と分割鍵をスキャンした PDF や写真（PNG、JPG）をドロップします。複数まとめて、順不同で構いません。QR が読めない分割鍵は、紙に印刷されたバックアップコードを入力します。主文書のブロックがそろい、分割鍵がしきい値に達したら「復元」を押します。復号はこのブラウザ内だけで行われ、どこにも送信されません。最新版は常に同じアドレスにあり、生成したバージョンは `pack.json` に記録されています。新しい版は旧版で作成したバックアップを必ず復元できます（フォーマット第 1 版）。
+
+---
+
+## ไทย
+
+เครื่องมือกู้คืนแบบออฟไลน์ของ **สำรองข้อมูลแบบกระดาษเข้ารหัส**: เป็นไฟล์ HTML ไฟล์เดียว **เปิดด้วย Chrome ก็ใช้ได้ทันที ไม่ต้องใช้เครือข่ายและไม่ต้องใช้เซิร์ฟเวอร์ Jason Tools เครื่องเดิม** เมื่อเปิดจะตรวจ SHA-256 ของโค้ดที่ฝังอยู่ก่อน หากไม่ตรงกันจะไม่ทำงาน และมีการทดสอบตัวเองมาให้ด้วย แนะนำให้เก็บสำเนาไว้คู่กับเอกสารกระดาษ (เช่น ในแฟลชไดรฟ์ USB) หรือมอบให้ผู้เก็บรักษาส่วนแบ่งกุญแจคนละหนึ่งชุด
+
+**ดาวน์โหลดด้วยเบราว์เซอร์**: เปิด <https://github.com/jasoncheng7115/jt-doc-tools/tree/main/paper-backup-offline> คลิกไฟล์ `jtdt-paper-backup-offline-th.html` แล้วคลิก "Download raw file" หากเปิดที่อยู่ `raw.githubusercontent.com` โดยตรง เบราว์เซอร์จะแสดงเพียงซอร์สโค้ด ให้คลิกขวาแล้วเลือก "บันทึกลิงก์เป็น" แทน
+
+**ดาวน์โหลดด้วยคำสั่ง (Linux / macOS)**
+
+```bash
+base=https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/paper-backup-offline
+curl -fLO "$base/jtdt-paper-backup-offline-th.html"
+curl -fLO "$base/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS     # macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
+```
+
+**Windows (PowerShell)**
+
+```powershell
+$base = "https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/paper-backup-offline"
+$f = "jtdt-paper-backup-offline-th.html"
+Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing -TimeoutSec 60
+Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing -TimeoutSec 60
+(Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+Select-String -Path SHA256SUMS -Pattern $f
+```
+
+ค่าแฮชสองค่าที่แสดงในตอนท้ายต้องตรงกัน
+
+**วิธีใช้**: เปิดไฟล์ด้วย Chrome (ปุ่ม "เรียกใช้การทดสอบตัวเอง" ใช้ตรวจตัวเครื่องมือเอง) ลากไฟล์ PDF ที่สแกนหรือรูปถ่าย (PNG, JPG) ของเอกสารหลักและส่วนแบ่งกุญแจมาวาง ใส่ได้หลายไฟล์พร้อมกันและไม่ต้องเรียงลำดับ ส่วนแบ่งที่อ่าน QR ไม่ได้ให้พิมพ์รหัสสำรองที่พิมพ์ไว้บนกระดาษ เมื่อได้บล็อกของเอกสารหลักครบและส่วนแบ่งถึงเกณฑ์แล้วให้คลิก "กู้คืน" การถอดรหัสทำในเบราว์เซอร์นี้เท่านั้น ไม่มีการส่งข้อมูลออกไป รุ่นล่าสุดอยู่ที่ที่อยู่เดิมเสมอ และรุ่นที่ใช้สร้างบันทึกไว้ใน `pack.json` รุ่นใหม่กู้คืนข้อมูลสำรองที่สร้างด้วยรุ่นเก่าได้เสมอ (รูปแบบรุ่นที่ 1)
