@@ -270,6 +270,7 @@
             <a class="nav-ep" href="#系統相依套件狀態">系統相依套件狀態</a>
             <a class="nav-ep" href="#企業-logo-狀態">企業 logo 狀態</a>
             <a class="nav-ep" href="#左側選單配色與內建-logo">左側選單配色與內建 Logo</a>
+            <a class="nav-ep" href="#預設介面語言">預設介面語言</a>
             <a class="nav-ep" href="#用印申請管理員">用印申請（管理員）</a>
             <a class="nav-ep" href="#名片簿管理員">名片簿（管理員）</a>
             <a class="nav-ep" href="#設定匯出清單">設定匯出清單</a>
@@ -2080,6 +2081,15 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;sidebar_theme&quot;: &quot;ocean&quot;, &quot;builtin_logo&quot;: &quot;doc&quot;}&#x27;</span></code></pre>
 <p>送 <code>sidebar_theme</code>、<code>builtin_logo</code>、<code>hero_glow</code>、<code>hero_title</code> 其中一項或幾項，代號見上一節的清單；有一項不認得就回 <strong>400</strong>，一項都不改。回改完之後的設定，加上 <code>sidebar_tone</code>（<code>dark</code> / <code>light</code>）與側欄、頁籤圖示現在該用的 Logo 網址（<code>sidebar_logo</code>、<code>icon_logo</code>）。上傳過企業 Logo 時一律用那一張，內建 Logo 的選擇在還原預設之後才生效。改了寫一筆稽核記錄（<code>settings_change</code>，對象 <code>branding</code>）。</p>
+      </section>
+      <section class="doc-section" data-sec="預設介面語言" data-title="預設介面語言" hidden>
+<div class="doc-crumb">11. 管理端 API</div>
+<h4 id="預設介面語言">預設介面語言</h4>
+<pre><code class="lang-text"><span class="hl-method">POST</span> /admin/branding/default-locale</code></pre>
+<pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/admin/branding/default-locale</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;locale&quot;: &quot;zh-Hant&quot;}&#x27;</span></code></pre>
+<p>設定沒有選過語言的人看到的介面語言。<code>locale</code> 是 <code>zh-Hant</code>、<code>en</code>、<code>ja</code>、<code>th</code> 其中一個（固定用那一種），或 <code>browser-zh</code> / <code>browser</code>（跟著瀏覽器語言，語言清單裡沒有中文、日文、泰文時用繁中 / 英文）；不認得的值回 <strong>400</strong>。目前的值在 <code>GET /admin/api/branding</code> 的 <code>default_locale</code>。改了寫一筆稽核記錄（<code>settings_change</code>，對象 <code>branding</code>）。</p>
       </section>
       <section class="doc-section" data-sec="用印申請管理員" data-title="用印申請（管理員）" hidden>
 <div class="doc-crumb">11. 管理端 API</div>

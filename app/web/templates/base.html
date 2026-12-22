@@ -54,6 +54,15 @@
       width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px;
       background: var(--sb-item-bg); color: inherit; cursor: pointer; }
     .sb-menu-btn:hover { background: var(--sb-item-bg-hover); }
+    .sb-lang-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px;
+      border: 0; border-radius: 7px; background: var(--sb-item-bg); color: inherit;
+      font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+    .sb-lang-btn:hover { background: var(--sb-item-bg-hover); }
+    .sb-lang-btn svg { flex: none; }
+    .sb-lang-btn::after { content: ""; width: 5px; height: 5px; margin: -3px 1px 0 1px; flex: none;
+      border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .75; }
+    .user-bar-anon .sb-anon-label { margin-left: auto; }
+    .user-bar-anon .sb-bell-wrap { margin-left: 0; }
     .sb-menu { position: fixed; z-index: 200; width: 208px; padding: 6px;
       background: #fff; color: #0f172a; border: 1px solid #e2e8f0;
       border-radius: 10px; box-shadow: 0 18px 40px rgba(0,0,0,0.28); }
@@ -147,11 +156,33 @@
            沒有這個退路的話那一列不會有方塊，文字往左跑、整份清單看起來是歪的。 #}
         <span data-tool="__generic__" data-color="0">{{ icon('tool', size=15) }}</span>
       </div>
+      {# 語言清單：有登入的帳號功能表與單機模式的語言按鈕共用這一份 #}
+      {% macro lang_items() %}
+              <input type="hidden" name="next" value="{{ request.url.path }}">
+              {% for code, name in ui_locales() %}
+              <button type="submit" name="locale" value="{{ code }}"
+                      class="sb-menu-item is-sub{% if ui_locale(request) == code %} is-on{% endif %}">
+                <span class="sb-menu-tick">{% if ui_locale(request) == code %}{{ icon('check', size=13) }}{% endif %}</span>{{ name }}
+              </button>
+              {% endfor %}
+      {% endmacro %}
       {% set _cur = current_user(request) %}
       {% if not _cur %}
       {# 認證關閉時沒有帳號列，但單機使用者一樣需要看到作業完成通知 —— 給一列
-         只有通知按鈕的窄列，位置與有帳號時一致（都在側欄左上）。 #}
+         只有語言與通知按鈕的窄列，位置與有帳號時一致（都在側欄左上）。
+         語言選單原本只放在帳號功能表裡，單機模式沒有那個表，介面語言就換不了（v1.17.86）。 #}
       <div class="user-bar user-bar-anon" data-s="s332db6db">
+        <div class="sb-menu-wrap">
+          <button type="button" class="sb-lang-btn" id="sbLangTopBtn" title="{{ tr('介面語言') }}"
+                  aria-label="{{ tr('介面語言') }}" aria-haspopup="true" aria-expanded="false">
+            {{ icon('globe', size=15) }}
+            <span>{% for code, name in ui_locales() %}{% if ui_locale(request) == code %}{{ name }}{% endif %}{% endfor %}</span>
+          </button>
+          <form class="sb-menu" id="sbLangTopMenu" hidden method="post" action="/ui-locale">
+            <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+            {{ lang_items() }}
+          </form>
+        </div>
         <span class="sb-anon-label">{{ tr('通知') }}</span>
         <div class="sb-bell-wrap">
           <button type="button" class="sb-bell" id="sbBell" title="{{ tr('作業完成通知') }}" aria-label="{{ tr('通知') }}">
@@ -168,6 +199,24 @@
           </div>
         </div>
       </div>
+      <script nonce="{{ request.state.csp_nonce }}">
+        (function(){
+          var btn = document.getElementById('sbLangTopBtn'), menu = document.getElementById('sbLangTopMenu');
+          if (!btn || !menu) return;
+          function close(){ menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+          btn.addEventListener('click', function(ev){
+            ev.stopPropagation();
+            if (!menu.hidden) { close(); return; }
+            var r = btn.getBoundingClientRect();
+            menu.style.top = Math.round(r.bottom + 6) + 'px';
+            menu.style.left = Math.round(Math.max(8, r.left)) + 'px';
+            menu.hidden = false;
+            btn.setAttribute('aria-expanded', 'true');
+          });
+          document.addEventListener('click', function(ev){ if (!menu.hidden && !menu.contains(ev.target)) close(); });
+          document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape') close(); });
+        })();
+      </script>
       {% endif %}
       {% if _cur %}
       <div class="user-bar" data-s="s332db6db">
@@ -217,13 +266,7 @@
             </button>
             <form class="sb-submenu" id="sbLangMenu" hidden method="post" action="/ui-locale">
               <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-              <input type="hidden" name="next" value="{{ request.url.path }}">
-              {% for code, name in ui_locales() %}
-              <button type="submit" name="locale" value="{{ code }}"
-                      class="sb-menu-item is-sub{% if ui_locale(request) == code %} is-on{% endif %}">
-                <span class="sb-menu-tick">{% if ui_locale(request) == code %}{{ icon('check', size=13) }}{% endif %}</span>{{ name }}
-              </button>
-              {% endfor %}
+              {{ lang_items() }}
             </form>
             <div class="sb-menu-sep"></div>
             <form id="logoutForm" method="post" action="/logout">

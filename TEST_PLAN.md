@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **629 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **631 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -972,6 +972,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_kb_named_for_official_doc.py` | 知識庫改名「公文知識庫」（2026-10-08 使用者：「知識庫功能 是針對公文用的吧」「這樣名稱是不是要換」） |
 | `test_kb_search_highlight.py` | 公文知識庫「檢索測試」把符合處標出來（2026-10-09 使用者：「下面有檢索符合的 |
 | `test_kb_vector_scale.py` | 公文知識庫的向量檢索在大量資料下撐得住（2026-10-09 使用者問「全部匯入做向量索引會不會有 |
+| `test_language_and_upload_scan_browser.py` | 單機模式的語言按鈕、站台預設語言、上傳檔案檢查頁 —— 在真的瀏覽器裡操作（v1.17.86） |
 | `test_latin_ext_garbled_recovery.py` | 擷取結果被映到拉丁擴充區、而且每個 span 都很短 —— 舊的判準抓不到 |
 | `test_layout_measured_in_browser.py` | 版面在**真的瀏覽器**裡量：欄位寬度、字有沒有被拆成兩行、該看得到的看不看得到 |
 | `test_ldap_attribute_portability.py` | LDAP 查詢的屬性清單不可以夾帶 AD 專屬屬性 |
@@ -1270,6 +1271,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_sidebar_theme_browser.py` | 左側選單配色與內建 Logo —— 真的在瀏覽器裡量（2026-10-11 加入） |
 | `test_signpath_notes_are_private.py` | SignPath 的往來筆記不可以出現在公開版（v1.15.27） |
 | `test_single_web_process.py` | 這個服務只能用**單一 Web 行程**跑，被開成多 worker 時要講出來（稽核 F11） |
+| `test_site_default_locale.py` | 站台預設語言（v1.17.86） |
 | `test_smoke_routes.py` | Smoke tests: every public page renders 200, no 500s. |
 | `test_smtp_relay_modes.py` | 通知信的三種寄送方式 |
 | `test_soffice_calls_go_through_office_convert.py` | 所有 soffice 轉檔都要走 `app/core/office_convert.py`；Windows 上不可以執行 |
@@ -3264,6 +3266,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 #### 品牌外觀（`/admin/branding/*`）
 
 - [ ] `/admin/branding/appearance`（v1.16.78：左側選單配色與內建 Logo；不認得的代號 400、寫稽核記錄）
+- [ ] `/admin/branding/default-locale`（v1.17.86：沒選過語言的人看到的語言；不認得的值 400、寫稽核記錄）
 - [ ] `/admin/branding/reset`
 - [ ] `/admin/branding/site-name`
 - [ ] `/admin/branding/upload`
@@ -6722,6 +6725,17 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 截圖工具：泰文介面的文件 / 文字去識別化素材用泰國格式的杜撰資料（`seed_demo_data.DEIDENT_LINES_TH`，Office 引擎轉 PDF，抽出的泰文才不會歪）
 - [ ] 作業耗時、作業管理的工具名稱、系統狀態頁使用者用量表在非中文介面不顯示中文（有作業資料時跑 `tools/i18n_untranslated_scan.py`；空資料庫看不到這幾處）
 
+### 6.193 v1.17.86 — 升級後介面語言不可以變、單機模式要切得了語言（**每次發版必過**）
+
+- [ ] **拿有資料的既有站台實際升級**（不可以只測全新安裝）：英文優先的瀏覽器、沒選過語言，升級前後看到的介面語言一樣（繁中）；日文 / 泰文瀏覽器看到自己的語言；`data/branding/ui_language.txt` 是 `browser-zh`
+- [ ] 瀏覽器語言清單有中文 / 日文 / 泰文就用它，**不管英文排第幾**（`en-US,en;q=0.9,zh-TW;q=0.8` → 繁中）；粵語、閩南語、客語代碼也算中文；`*` 不算任何語言（`tests/test_ui_locale_browser_default.py`）
+- [ ] 全新安裝：`ui_language.txt` 是 `browser`，英文瀏覽器看到英文；重啟之後不會變成 `browser-zh`
+- [ ] **未啟用登入**：側欄左上角有語言按鈕，切成任一種語言都切得回來、換頁仍記得；四種語言那一列都不折行（`tests/test_language_and_upload_scan_browser.py`）
+- [ ] 啟用登入：帳號功能表的語言選單照常
+- [ ] 企業 Logo / 識別 →「預設介面語言」改了之後，沒選過語言的人（含登入頁）立刻照新的設定
+- [ ] 上傳檔案檢查頁：指令區塊複製的內容只有指令本身（沒有 `$`、沒有標籤）；390 寬不橫向捲動；四種語言都看過
+- 改預設值（語言、排序、開關…）一律先想「既有站台升級後看到的會不會跟昨天不一樣」，會的話既有站台維持原樣、只有全新安裝用新預設
+
 ### 6.191 v1.17.84 — 泰文介面（issue #63，**每次發版必過**）
 
 - [ ] 介面語言清單（`ui_locale.SUPPORTED`）有 `th`、選單顯示「ไทย」、`Accept-Language: th-TH` 選到泰文；文件語言清單（`ui_locale.DOC_LOCALES`）還沒有泰文，文件產生器與文件檢查都讀這一份（`tests/test_i18n_thai.py`）
@@ -6732,7 +6746,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 文件去識別化的泰文格式：13 碼身分證（檢查碼）、手機 / 市話、稱謂＋姓名；文件語言「ไทย」只在選泰文時套用，介面是泰文時預設選泰文；繁中預設行為不變（`tests/test_doc_deident_thai.py`）
 - [ ] 已知限制：用 htmlbox 寫入的泰文，複製出來部分聲調會變成逗號（PDF 裡看起來正確）；OCR 文字層與 Office 引擎的輸出沒有這個問題
 - [ ] 新相依 pythainlp：pyproject、requirements、uv.lock（revision 3）、install.sh / setup-python.cmd / `jtdt update` 的 import 檢查、相依套件頁都有
-- [ ] 介面語言預設跟著瀏覽器語言（使用者 2026-12-20）：沒選過的人，中文（含簡中）→ 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文，照偏好順序挑第一個有的；選單選過（cookie）一律優先，選了繁中也要記住；沒有語言標頭維持繁中（`tests/test_ui_locale_browser_default.py`，三處變異驗證）
+- [ ] 介面語言預設跟著瀏覽器語言（使用者 2026-12-20）：沒選過的人，中文（含簡中）→ 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文，清單裡有中 / 日 / 泰就用它（v1.17.86 起不看英文排第幾）；選單選過（cookie）一律優先，選了繁中也要記住；沒有語言標頭維持繁中（`tests/test_ui_locale_browser_default.py`，三處變異驗證）
 - [ ] 測試與截圖工具的無頭 Chromium 一律帶 `--accept-lang=zh-TW`（Chromium 預設送 en-US，LANG / LANGUAGE 環境變數改不了）；漏帶會被 `test_every_test_browser_asks_for_traditional_chinese` 抓到（變異驗證）
 - [ ] 頁面標題（`{% block title %}` 與 `<title>`）不寫死中文、要有英日泰譯文；樣板沒有 NUL 字元（`tests/test_page_titles_are_translated.py`，變異驗證）
 

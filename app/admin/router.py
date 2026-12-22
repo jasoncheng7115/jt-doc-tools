@@ -1704,7 +1704,7 @@ def build_router(templates) -> APIRouter:
 
     @router.get("/branding", response_class=HTMLResponse)
     async def branding_page(request: Request):
-        from ..core import branding
+        from ..core import branding, ui_locale
         return templates.TemplateResponse(request, 
             "admin_branding.html",
             {
@@ -1721,6 +1721,7 @@ def build_router(templates) -> APIRouter:
                 "builtin_logos": branding.builtin_logo_list(),
                 "hero_glows": branding.hero_glow_list(),
                 "hero_titles": branding.hero_title_list(),
+                "site_locale": ui_locale.site_default(),
             },
         )
 
@@ -1780,8 +1781,9 @@ def build_router(templates) -> APIRouter:
 
     @router.get("/api/branding")
     async def branding_api():
-        from ..core import branding
+        from ..core import branding, ui_locale
         return {
+            "default_locale": ui_locale.site_default(),
             "has_custom": branding.has_custom_logo(),
             "logo_url": branding.custom_logo_url(),
             "site_name": branding.get_site_name(default=_br_default_app_name()),
@@ -1792,6 +1794,26 @@ def build_router(templates) -> APIRouter:
             "hero_glows": branding.hero_glow_list(),
             "hero_titles": branding.hero_title_list(),
         }
+
+    @router.post("/branding/default-locale")
+    async def branding_default_locale(request: Request):
+        """站台預設語言：`browser-zh` / `browser`（跟著瀏覽器，看不出來時用繁中 / 英文）或語言代碼。自己選過語言的人不受影響。"""
+        from ..core import audit_db, ui_locale
+        from ..core import client_ip as _cip
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        value = str(body.get("locale") or "") if isinstance(body, dict) else ""
+        try:
+            ui_locale.set_site_default(value)
+        except ValueError:
+            raise HTTPException(400, "不認得的語言代碼")
+        user = getattr(request.state, "user", None)
+        audit_db.log_event("settings_change", username=(user or {}).get("username", ""),
+                           ip=_cip.real_client_ip(request), target="branding",
+                           details={"default_locale": value})
+        return {"ok": True, "default_locale": value}
 
     @router.post("/branding/site-name")
     async def branding_site_name(request: Request):

@@ -7,7 +7,8 @@
 * **使用者在語言選單選過，就記住它選的**（cookie 優先於瀏覽器語言）
 
 另外兩條是我補的、跟使用者講過：沒有語言標頭（API、命令列工具）維持繁中；
-照瀏覽器偏好順序挑第一個中文 / 日文 / 泰文 / 英文，都沒有才落到英文。
+語言清單裡有中文 / 日文 / 泰文就用它，**不管英文排第幾**（v1.17.86：英文版系統預設就把英文
+放第一，「英文、繁中」的人看到英文介面）；同時有好幾種照偏好順序。
 """
 from __future__ import annotations
 
@@ -40,10 +41,19 @@ ROOT = Path(__file__).resolve().parents[1]
     ("fr-FR,fr;q=0.9", "en"),              # 其他語言 → 英文
     ("de-DE,de;q=0.9,fr;q=0.8", "en"),
     ("ko-KR", "en"),
-    ("*", "en"),
-    # 照偏好順序：第一個我們有的語言勝出
+    # 英文排在前面不代表想看英文：清單裡有中 / 日 / 泰就用它
     ("fr-FR,zh-TW;q=0.9", "zh-Hant"),
-    ("en-US,en;q=0.9,zh-TW;q=0.8", "en"),
+    ("en-US,en;q=0.9,zh-TW;q=0.8", "zh-Hant"),
+    ("en-US,en;q=0.9,zh-TW;q=0.8,zh;q=0.7", "zh-Hant"),
+    ("en-US,en;q=0.9,zh-CN;q=0.8", "zh-Hant"),
+    ("en,ja;q=0.5", "ja"),
+    ("en-US,th;q=0.1", "th"),
+    ("ja,zh-TW;q=0.9,en;q=0.8", "ja"),     # 好幾種都有 → 照偏好順序
+    ("en,zh-TW;q=0.8,ja;q=0.7", "zh-Hant"),
+    ("yue-HK,en;q=0.9", "zh-Hant"),        # 粵語、閩南語、客語也是中文
+    ("nan-TW", "zh-Hant"),
+    ("hak-TW,en", "zh-Hant"),
+    ("*,zh-TW;q=0.5", "zh-Hant"),
     ("ko,th;q=0.5", "th"),
     # q 值比順序重要；q=0 是「不要」
     ("en;q=0.5,ja;q=0.9", "ja"),
@@ -54,9 +64,18 @@ def test_browser_language_rule(header, want):
     assert from_accept_language(header) == want
 
 
-@pytest.mark.parametrize("header", [None, "", "   "])
+@pytest.mark.parametrize("header", [None, "", "   ", "*", "zh-TW;q=0"])
 def test_no_header_means_no_browser_preference(header):
     assert from_accept_language(header) is None
+
+
+@pytest.fixture(autouse=True)
+def _follow_browser():
+    """這支驗的是「跟著瀏覽器」；站台固定語言的行為在 test_site_default_locale.py。"""
+    before = ui_locale.site_default()
+    ui_locale.set_site_default(ui_locale.FOLLOW_BROWSER)
+    yield
+    ui_locale.set_site_default(before)
 
 
 class _Req:

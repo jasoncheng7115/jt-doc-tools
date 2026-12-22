@@ -270,6 +270,7 @@
             <a class="nav-ep" href="#系統相依套件狀態">System dependency status</a>
             <a class="nav-ep" href="#企業-logo-狀態">Company logo status</a>
             <a class="nav-ep" href="#左側選單配色與內建-logo">Sidebar colours and built-in logo</a>
+            <a class="nav-ep" href="#預設介面語言">Default interface language</a>
             <a class="nav-ep" href="#用印申請管理員">Seal requests (administrators)</a>
             <a class="nav-ep" href="#名片簿管理員">Card books (administrators)</a>
             <a class="nav-ep" href="#設定匯出清單">Settings export list</a>
@@ -2080,6 +2081,15 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;sidebar_theme&quot;: &quot;ocean&quot;, &quot;builtin_logo&quot;: &quot;doc&quot;}&#x27;</span></code></pre>
 <p>Send one or more of <code>sidebar_theme</code>, <code>builtin_logo</code>, <code>hero_glow</code> and <code>hero_title</code>, using the IDs from the lists in the previous section; if any ID is unknown the call returns <strong>400</strong> and nothing is changed. Returns the updated settings plus <code>sidebar_tone</code> (<code>dark</code> / <code>light</code>) and the logo URLs the sidebar and browser tab should now use (<code>sidebar_logo</code>, <code>icon_logo</code>). An uploaded company logo always wins; the built-in logo choice applies once it is reset. Each change writes an audit record (<code>settings_change</code>, target <code>branding</code>).</p>
+      </section>
+      <section class="doc-section" data-sec="預設介面語言" data-title="Default interface language" hidden>
+<div class="doc-crumb">11. Administration API</div>
+<h4 id="預設介面語言">Default interface language</h4>
+<pre><code class="lang-text"><span class="hl-method">POST</span> /admin/branding/default-locale</code></pre>
+<pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/admin/branding/default-locale</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;locale&quot;: &quot;zh-Hant&quot;}&#x27;</span></code></pre>
+<p>Sets the interface language for people who have not picked one. <code>locale</code> is one of <code>zh-Hant</code>, <code>en</code>, <code>ja</code> or <code>th</code> (always that language), or <code>browser-zh</code> / <code>browser</code> to follow the browser's language list, using Traditional Chinese / English when it has no Chinese, Japanese or Thai; an unknown value returns <strong>400</strong>. The current value is <code>default_locale</code> in <code>GET /admin/api/branding</code>. Each change writes one audit record (<code>settings_change</code>, target <code>branding</code>).</p>
       </section>
       <section class="doc-section" data-sec="用印申請管理員" data-title="Seal requests (administrators)" hidden>
 <div class="doc-crumb">11. Administration API</div>

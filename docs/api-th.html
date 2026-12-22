@@ -270,6 +270,7 @@
             <a class="nav-ep" href="#系統相依套件狀態">สถานะแพ็กเกจที่ต้องใช้ของระบบ</a>
             <a class="nav-ep" href="#企業-logo-狀態">สถานะโลโก้บริษัท</a>
             <a class="nav-ep" href="#左側選單配色與內建-logo">สีแถบด้านข้างและโลโก้ในตัว</a>
+            <a class="nav-ep" href="#預設介面語言">ภาษาเริ่มต้นของหน้าจอ</a>
             <a class="nav-ep" href="#用印申請管理員">คำขอใช้ตราประทับ (ผู้ดูแลระบบ)</a>
             <a class="nav-ep" href="#名片簿管理員">สมุดนามบัตร (ผู้ดูแลระบบ)</a>
             <a class="nav-ep" href="#設定匯出清單">รายการที่ส่งออกได้ของการตั้งค่า</a>
@@ -2080,6 +2081,15 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;sidebar_theme&quot;: &quot;ocean&quot;, &quot;builtin_logo&quot;: &quot;doc&quot;}&#x27;</span></code></pre>
 <p>ส่ง <code>sidebar_theme</code>, <code>builtin_logo</code>, <code>hero_glow</code> และ <code>hero_title</code> อย่างน้อยหนึ่งรายการ โดยใช้ ID จากรายการในหัวข้อก่อนหน้า ถ้ามี ID ใดที่ไม่รู้จัก การเรียกจะได้ <strong>400</strong> และไม่มีสิ่งใดเปลี่ยนแปลง ส่งการตั้งค่าที่อัปเดตแล้วกลับมาพร้อม <code>sidebar_tone</code> (<code>dark</code> / <code>light</code>) และ URL ของโลโก้ที่แถบด้านข้างและแท็บเบราว์เซอร์ควรใช้ (<code>sidebar_logo</code>, <code>icon_logo</code>) โลโก้บริษัทที่อัปโหลดมีลำดับความสำคัญสูงกว่าเสมอ ตัวเลือกโลโก้ในตัวจะมีผลเมื่อรีเซ็ตโลโก้นั้นแล้ว ทุกการเปลี่ยนแปลงจะบันทึกการตรวจสอบ (<code>settings_change</code> เป้าหมาย <code>branding</code>)</p>
+      </section>
+      <section class="doc-section" data-sec="預設介面語言" data-title="ภาษาเริ่มต้นของหน้าจอ" hidden>
+<div class="doc-crumb">11. API การดูแลระบบ</div>
+<h4 id="預設介面語言">ภาษาเริ่มต้นของหน้าจอ</h4>
+<pre><code class="lang-text"><span class="hl-method">POST</span> /admin/branding/default-locale</code></pre>
+<pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/admin/branding/default-locale</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;locale&quot;: &quot;zh-Hant&quot;}&#x27;</span></code></pre>
+<p>กำหนดภาษาของหน้าจอสำหรับผู้ที่ยังไม่ได้เลือกภาษา <code>locale</code> เป็น <code>zh-Hant</code>, <code>en</code>, <code>ja</code>, <code>th</code> อย่างใดอย่างหนึ่ง (ใช้ภาษานั้นเสมอ) หรือ <code>browser-zh</code> / <code>browser</code> (ตามรายการภาษาของเบราว์เซอร์ หากไม่มีภาษาจีน ญี่ปุ่น หรือไทย จะใช้ภาษาจีนตัวเต็ม / อังกฤษ) ค่าที่ไม่รู้จักจะตอบ <strong>400</strong> ค่าปัจจุบันอยู่ที่ <code>default_locale</code> ใน <code>GET /admin/api/branding</code> เมื่อเปลี่ยนจะเขียนบันทึกการตรวจสอบหนึ่งรายการ (<code>settings_change</code> เป้าหมาย <code>branding</code>)</p>
       </section>
       <section class="doc-section" data-sec="用印申請管理員" data-title="คำขอใช้ตราประทับ (ผู้ดูแลระบบ)" hidden>
 <div class="doc-crumb">11. API การดูแลระบบ</div>

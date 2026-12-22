@@ -6,7 +6,14 @@
 """
 from __future__ import annotations
 
+import logging
+import os
+import threading
+import time
+from pathlib import Path
 from typing import Iterable
+
+log = logging.getLogger(__name__)
 
 #: 預設（也是主要）介面語言。**本專案以繁體中文為主**，英文是附加：
 #: 查不到翻譯時一律回退成中文，而不是顯示 key 或空白。
@@ -120,15 +127,20 @@ def _accept_language_tags(header: str) -> list[str]:
     return [tag for _q, _i, tag in sorted(items)]
 
 
+#: 中文各語言的主語言碼（粵語、閩南語、客語、吳語、文言…），瀏覽器與系統會送這些。
+_CHINESE_PRIMARY = frozenset(("zh", "cmn", "yue", "nan", "hak", "wuu", "gan", "hsn", "lzh"))
+
+
 def from_accept_language(header: str | None) -> str | None:
     """沒選過語言的人，依瀏覽器語言決定介面語言（使用者 2026-12-20 定的規則）。
 
     * 中文（含簡體中文）→ 繁體中文；日文 → 日文；泰文 → 泰文；
     * 其他語言 → 英文。
 
-    照瀏覽器的偏好順序往下看，**第一個**是中文 / 日文 / 泰文 / 英文的就用它；
-    都不是（例如只有法文、德文）才落到英文。所以偏好「法文、繁中」的人看到繁中，
-    「英文、繁中」的人看到英文 —— 跟瀏覽器本身的排序一致。
+    **清單裡有中文 / 日文 / 泰文就用它，不管英文排第幾**（v1.17.86；同時有好幾種照偏好
+    順序取第一個）。英文不能當成「想看英文」的證據：英文版系統與瀏覽器預設就把英文放第一，
+    幾乎每個人的清單裡都有英文；中文 / 日文 / 泰文則是看得懂的人才會出現。原本照順序取
+    第一個，「英文、繁中」的臺灣使用者就看到英文。
 
     簡體中文在這裡算中文：本站沒有簡中介面，簡中使用者看繁中比看英文好讀。
     （`normalise()` 仍然不收簡中 —— 那是 cookie 與選單用的，不能讓人以為選得到簡中。）
@@ -137,14 +149,87 @@ def from_accept_language(header: str | None) -> str | None:
     """
     if not header or not header.strip():
         return None
-    for tag in _accept_language_tags(header):
-        t = tag.strip().lower().replace("_", "-")
-        if t.split("-")[0] == "zh":
+    tags = [t.lower().replace("_", "-") for t in _accept_language_tags(header)]
+    tags = [t for t in tags if t != "*"]              # `*` 是「都可以」，不是一種語言
+    if not tags:
+        return None
+    for t in tags:
+        if t.split("-")[0] in _CHINESE_PRIMARY:
             return "zh-Hant"
         got = normalise(t)
-        if got:
+        if got and got != "en":
             return got
     return "en"
+
+
+# ----- 站台預設語言（v1.17.86）-----
+# v1.17.84 起沒選過語言的人看瀏覽器語言。瀏覽器語言順序是英文優先的人在既有站台升級後，
+# 介面從繁中變成英文，好幾個客戶反映。所以預設語言改成站台設定：
+# 瀏覽器有中文 / 日文 / 泰文就用它；**看不出來的（只有英文或其他語言），既有站台升級後
+# 維持繁體中文（跟升級前一樣），全新安裝才用英文**。
+
+#: 站台預設語言的特殊值：跟著瀏覽器語言。其他值就是 `SUPPORTED` 裡的語言代碼。
+FOLLOW_BROWSER = "browser"             # 看不出來時用英文
+FOLLOW_BROWSER_ZH = "browser-zh"       # 看不出來時用繁體中文
+SITE_DEFAULTS: tuple[str, ...] = (FOLLOW_BROWSER_ZH, FOLLOW_BROWSER, *SUPPORTED)
+_CACHE_S = 1.0
+_site_lock = threading.Lock()
+_site_cache: tuple[str, float, str] | None = None      # (路徑, 讀取時間, 值)
+
+
+def _site_default_path() -> Path:
+    from ..config import settings
+    return settings.branding_dir / "ui_language.txt"
+
+
+def site_default() -> str:
+    """站台預設語言：`SITE_DEFAULTS` 裡的一個值。沒設過就是跟著瀏覽器。
+
+    一頁會呼叫幾百次（每個 `tr()` 一次），所以記一秒；設定還原、直接改檔一秒後就生效。"""
+    global _site_cache
+    path = _site_default_path()
+    now = time.monotonic()
+    hit = _site_cache
+    if hit and hit[0] == str(path) and now - hit[1] < _CACHE_S:
+        return hit[2]
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        value = ""
+    if value not in SITE_DEFAULTS:
+        value = FOLLOW_BROWSER
+    _site_cache = (str(path), now, value)
+    return value
+
+
+def set_site_default(value: str) -> str:
+    """存站台預設語言；不認得的值丟 ValueError。"""
+    global _site_cache
+    if value not in SITE_DEFAULTS:
+        raise ValueError("unknown locale")
+    path = _site_default_path()
+    with _site_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(value + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+        _site_cache = None
+    return value
+
+
+def init_site_default() -> None:
+    """啟動時呼叫一次，**要在建立任何資料庫之前**：還沒有這份設定時，
+    資料目錄裡已經有資料庫（＝既有站台升級上來）時，瀏覽器看不出語言就用繁體中文，
+    全新安裝用英文。"""
+    if _site_default_path().exists():
+        return
+    from ..config import settings
+    existing = any((settings.data_dir / n).exists()
+                   for n in ("auth.sqlite", "audit.sqlite", "jobs.sqlite"))
+    try:
+        set_site_default(FOLLOW_BROWSER_ZH if existing else FOLLOW_BROWSER)
+    except OSError:
+        log.exception("站台預設語言寫不進去")
 
 
 def resolve(request) -> str:
@@ -152,13 +237,13 @@ def resolve(request) -> str:
 
     1. **選過的優先**：語言選單選過就記在 cookie，之後一律照它（使用者 2026-12-20：
        「使用者有選過的話 就記住它選的」）。
-    2. **沒選過看瀏覽器語言**：中文 → 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文
-       （`from_accept_language()`，使用者 2026-12-20 定的規則；原本刻意不看瀏覽器語言，
+    2. **沒選過看站台預設語言**（`site_default()`）：固定某一種語言就用它；
+       設成跟著瀏覽器時：中文 → 繁中、日文 → 日文、泰文 → 泰文，其他 → 英文
+       （既有站台升級上來的是繁中）（`from_accept_language()`，使用者 2026-12-20 定的規則；原本刻意不看瀏覽器語言，
        issue #63 泰國據點的同仁第一次進來要直接是泰文才改）。
     3. **沒有語言標頭**（API、命令列工具）→ 繁體中文。
 
-    切成非中文介面時，台灣專用的工具會從側欄拿掉 —— 系統設成英文的台灣使用者
-    第一次進來會看到英文、少那幾支工具，在語言選單選一次繁中就會記住。
+    切成非中文介面時，台灣專用的工具會從側欄拿掉；在語言選單選一次繁中就會記住。
 
     沒有帳號設定也要能用 —— 單機模式（未啟用認證）根本沒有「使用者」這回事，
     所以用 cookie；之後要加「跟著帳號走」再疊上去即可。
@@ -175,4 +260,10 @@ def resolve(request) -> str:
         header = headers.get("accept-language")
     except Exception:
         header = None
-    return from_accept_language(header) or DEFAULT_LOCALE
+    from_browser = from_accept_language(header)
+    if from_browser is None:
+        return DEFAULT_LOCALE
+    fixed = site_default()
+    if fixed == FOLLOW_BROWSER_ZH:
+        return DEFAULT_LOCALE if from_browser == "en" else from_browser
+    return from_browser if fixed == FOLLOW_BROWSER else fixed

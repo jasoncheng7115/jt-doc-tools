@@ -95,6 +95,19 @@
   <div id="nameStatus" data-s="sf14019df"></div>
 </div>
 
+<div class="panel" id="localePanel">
+  <h3 class="br-h3">{{ icon('globe', size=18) }} {{ tr('預設介面語言') }}</h3>
+  <p class="muted br-lead">{{ tr('沒有在語言選單選過語言的人看到的語言，登入頁也一樣。選過的人照自己選的，不受影響。') }}</p>
+  <div class="br-chips" role="radiogroup" aria-label="{{ tr('預設介面語言') }}">
+    {% for code, name in [('browser-zh', tr('跟著瀏覽器，其他用繁體中文')), ('browser', tr('跟著瀏覽器，其他用英文'))] + ui_locales() %}
+    <button type="button" class="br-chip{% if code == site_locale %} is-on{% endif %}" data-site-locale="{{ code }}"
+            role="radio" aria-checked="{{ 'true' if code == site_locale else 'false' }}"><span class="br-chip-name">{{ name }}</span></button>
+    {% endfor %}
+  </div>
+  <p class="muted br-note">{{ tr('跟著瀏覽器：瀏覽器的語言清單裡有中文、日文或泰文就用那一種，都沒有（例如只有英文）才用「其他」那一種。') }}</p>
+  <div class="br-status" id="localeStatus" aria-live="polite"></div>
+</div>
+
 <div class="panel" id="builtinLogoPanel">
   <h3 class="br-h3">{{ icon('image', size=18) }} {{ tr('內建 Logo') }}</h3>
   <p class="muted br-lead">{{ tr('沒有上傳企業 Logo 時使用；上傳了就以上傳的為準。側欄、瀏覽器頁籤、首頁、登入頁與通知信一起換。') }}</p>
@@ -772,6 +785,22 @@ const heroPrev = document.getElementById('heroPrev');
   });
   btns.forEach(function (btn) { btn.addEventListener('click', function () { pick(btn); }); });
 });
+
+// 預設介面語言：只影響沒選過語言的人，所以自己這一頁不會跟著換
+const localeBtns = Array.from(document.querySelectorAll('[data-site-locale]'));
+const pickLocale = oneAtATime(async function (btn) {
+  if (btn.classList.contains('is-on')) return;
+  const el = document.getElementById('localeStatus');
+  el.textContent = tr('儲存中…');
+  const r = await fetch('/admin/branding/default-locale', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({locale: btn.dataset.siteLocale}),
+  });
+  if (!r.ok) { el.textContent = await window.friendlyServerError(r, tr('儲存失敗')); return; }
+  markOn(localeBtns, btn);
+  el.textContent = tr('已套用：') + btn.querySelector('.br-chip-name').textContent.trim();
+});
+localeBtns.forEach(function (btn) { btn.addEventListener('click', function () { pickLocale(btn); }); });
 
 btnReset.addEventListener('click', async () => {
   if (!await showConfirm(tr('確定要還原為內建預設 Logo？'), {okText: tr('還原'), kind:'danger'})) return;

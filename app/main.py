@@ -28,7 +28,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.85"
+VERSION = "1.17.86"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -624,7 +624,7 @@ templates.env.globals["nav_settings"] = [
      "keywords": "asset assets stamp signature logo image upload 圖片 印章 簽名 浮水印"},
     {"icon": "image", "name": "企業 Logo / 識別", "description": "更換 topbar、favicon、首頁 logo",
      "url": "/admin/branding",
-     "keywords": "branding logo favicon enterprise corporate identity custom 企業 識別 標誌 標識 公司"},
+     "keywords": "language locale default 介面 語言 預設 語系 英文 中文 日文 泰文 branding logo favicon enterprise corporate identity custom 企業 識別 標誌 標識 公司"},
     {"icon": "archive", "name": "設定備份 / 匯入", "description": "全站 admin 設定打包匯出 / 匯入",
      "url": "/admin/settings-export",
      "keywords": "backup export import zip migrate move config settings restore 備份 匯出 匯入 還原 搬遷"},
@@ -2869,6 +2869,9 @@ async def _startup():
         _bc_threading.Thread(target=_bc_resume, name="bizcard-resume", daemon=True).start()
     except Exception:                                    # noqa: BLE001
         logger.exception("名片辨識：排程恢復背景工作失敗")
+    # 站台預設語言：靠「資料庫在不在」分辨既有站台與全新安裝，一定要在下面建資料庫之前
+    from .core import ui_locale as _ui_locale
+    _ui_locale.init_site_default()
     # Initialise auth + audit DBs (idempotent; applies pending migrations).
     # We do this even when auth is disabled so that turning auth on later
     # has the schema ready.

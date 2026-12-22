@@ -3462,6 +3462,20 @@ curl -X POST http://localhost:8765/admin/branding/appearance \
 
 送 `sidebar_theme`、`builtin_logo`、`hero_glow`、`hero_title` 其中一項或幾項，代號見上一節的清單；有一項不認得就回 **400**，一項都不改。回改完之後的設定，加上 `sidebar_tone`（`dark` / `light`）與側欄、頁籤圖示現在該用的 Logo 網址（`sidebar_logo`、`icon_logo`）。上傳過企業 Logo 時一律用那一張，內建 Logo 的選擇在還原預設之後才生效。改了寫一筆稽核記錄（`settings_change`，對象 `branding`）。
 
+### 預設介面語言
+
+```text
+POST /admin/branding/default-locale
+```
+
+```bash
+curl -X POST http://localhost:8765/admin/branding/default-locale \
+  -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"locale": "zh-Hant"}'
+```
+
+設定沒有選過語言的人看到的介面語言。`locale` 是 `zh-Hant`、`en`、`ja`、`th` 其中一個（固定用那一種），或 `browser-zh` / `browser`（跟著瀏覽器語言，語言清單裡沒有中文、日文、泰文時用繁中 / 英文）；不認得的值回 **400**。目前的值在 `GET /admin/api/branding` 的 `default_locale`。改了寫一筆稽核記錄（`settings_change`，對象 `branding`）。
+
 ### 用印申請（管理員）
 
 功能開關，以及每顆印章 / 簽名的管制設定。功能預設不啟用；啟用前要先啟用帳號登入；還有「僅限核准案件使用」的章時不能停用（回 409 `STILL_CONTROLLED`，`detail.assets` 列出是哪幾顆）。沒有啟用時也可以先設定保管人、可申請對象、用印流程與保留期限；只有把章改成 `approval` 要等啟用之後（否則回 409 `NOT_ENABLED`）。

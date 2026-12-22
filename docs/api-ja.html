@@ -270,6 +270,7 @@
             <a class="nav-ep" href="#系統相依套件狀態">システムの依存パッケージの状態</a>
             <a class="nav-ep" href="#企業-logo-狀態">企業ロゴの状態</a>
             <a class="nav-ep" href="#左側選單配色與內建-logo">サイドバーの配色と内蔵ロゴ</a>
+            <a class="nav-ep" href="#預設介面語言">既定の表示言語</a>
             <a class="nav-ep" href="#用印申請管理員">押印申請（管理者）</a>
             <a class="nav-ep" href="#名片簿管理員">名刺帳（管理者）</a>
             <a class="nav-ep" href="#設定匯出清單">設定エクスポートの一覧</a>
@@ -2080,6 +2081,15 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
   <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;sidebar_theme&quot;: &quot;ocean&quot;, &quot;builtin_logo&quot;: &quot;doc&quot;}&#x27;</span></code></pre>
 <p><code>sidebar_theme</code>、<code>builtin_logo</code>、<code>hero_glow</code>、<code>hero_title</code> のうち 1 つ以上を送ります。ID は前の節の一覧のとおりで、知らない ID が 1 つでもあれば <strong>400</strong> を返し、何も変更しません。変更後の設定に加えて、<code>sidebar_tone</code>（<code>dark</code> / <code>light</code>）と、サイドバーとタブのアイコンにいま使うロゴの URL（<code>sidebar_logo</code>、<code>icon_logo</code>）を返します。企業ロゴをアップロードしているときは常にそれを使い、内蔵ロゴの選択は既定に戻したあとに有効になります。変更するたびに監査ログ（<code>settings_change</code>、対象 <code>branding</code>）を記録します。</p>
+      </section>
+      <section class="doc-section" data-sec="預設介面語言" data-title="既定の表示言語" hidden>
+<div class="doc-crumb">11. 管理側 API</div>
+<h4 id="預設介面語言">既定の表示言語</h4>
+<pre><code class="lang-text"><span class="hl-method">POST</span> /admin/branding/default-locale</code></pre>
+<pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/admin/branding/default-locale</span> \
+  <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer ADMIN_TOKEN&quot;</span> <span class="hl-flag">-H</span> <span class="hl-str">&quot;Content-Type: application/json&quot;</span> \
+  <span class="hl-flag">-d</span> <span class="hl-str">&#x27;{&quot;locale&quot;: &quot;zh-Hant&quot;}&#x27;</span></code></pre>
+<p>言語を選んでいない人に表示する画面の言語を設定します。<code>locale</code> は <code>zh-Hant</code>、<code>en</code>、<code>ja</code>、<code>th</code> のいずれか（その言語に固定）、または <code>browser-zh</code> / <code>browser</code>（ブラウザーの言語一覧に従い、中国語、日本語、タイ語がない場合は繁体字中国語 / 英語）です。不明な値は <strong>400</strong> を返します。現在の値は <code>GET /admin/api/branding</code> の <code>default_locale</code> です。変更すると監査記録（<code>settings_change</code>、対象 <code>branding</code>）を 1 件書き込みます。</p>
       </section>
       <section class="doc-section" data-sec="用印申請管理員" data-title="押印申請（管理者）" hidden>
 <div class="doc-crumb">11. 管理側 API</div>

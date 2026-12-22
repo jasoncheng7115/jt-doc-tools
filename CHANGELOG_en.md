@@ -5,11 +5,26 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1014 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1015 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.86] - 2026-12-22
+
+### Fixed
+
+- **The interface changed from Traditional Chinese to English after an update**: since v1.17.84, people who had never picked a language got their browser's language, so existing sites turned English for browsers that prefer English. Two things changed: Chinese, Japanese or Thai anywhere in the browser's language list is now used, wherever English is ranked; and when the list has only English or other languages, existing sites stay in Traditional Chinese as before while new installations use English. Sites already on v1.17.84 / v1.17.85 return to Traditional Chinese with this version. A language you picked yourself is kept.
+- **No way to switch language when sign-in is off**: the language menu was only in the account menu, which single-user installations do not have. The sidebar now has a language button at the top left, next to the notification button, and it remembers your choice.
+
+### Added
+
+- Settings → Company logo / branding has a new "Default interface language": always use Traditional Chinese, English, Japanese or Thai, or follow the browser (with Traditional Chinese or English when the browser lists no Chinese, Japanese or Thai). API: `POST /admin/branding/default-locale`.
+
+### Changed
+
+- The "Upload file checks" settings page has a new layout: current status at the top, four short notes, install / status / remove commands in command blocks with a copy button each, and the built-in rules as cards. It also fits phone widths.
 
 ## [1.17.85] - 2026-12-21
 

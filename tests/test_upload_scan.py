@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import re
 import json
 import os
 import socket
@@ -290,4 +291,5 @@ def test_settings_validation_and_admin_api(admin_session, cfg_file, clamd, monke
     t = c.post("/admin/upload-scan/api/test").json()
     assert t["av"]["detected"] is True and t["av"]["signature"] == "Eicar-Test-Signature"
     page = c.get("/admin/upload-scan").text
-    assert "上傳檔案檢查" in page and "pdf_javascript" in page and "jtdt rules install" in page
+    shown = re.sub(r"<[^>]+>", "", page)          # 指令有語法上色，去掉標籤才是使用者看到、複製到的字
+    assert "上傳檔案檢查" in page and "pdf_javascript" in page and "jtdt rules install" in shown
