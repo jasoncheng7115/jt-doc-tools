@@ -59,9 +59,12 @@ def test_switch_language_without_login(live):
         for loc in LOCALES:                       # 每種語言那一列都不折行、不超出側欄
             t.send("Network.setCookie", {"name": "jtdt_locale", "value": loc, "url": base})
             _go(t, base + "/")
-            fit = t.js("(() => { const b = document.querySelector('.user-bar-anon');"
-                       " return [b.scrollWidth <= b.clientWidth + 1, Math.round(b.getBoundingClientRect().height)]; })()")
-            assert fit[0] and fit[1] < 50, (loc, fit)
+            # 沒有泰文字型的電腦（CI 就是）每個字變成較寬的方框，「通知」折成兩行；拉開字距重現那個寬度
+            for gap in ("0px", "8px"):
+                fit = t.js("(() => { const b = document.querySelector('.user-bar-anon');"
+                           f" document.querySelector('.sb-anon-label').style.letterSpacing = '{gap}';"
+                           " return [b.scrollWidth <= b.clientWidth + 1, Math.round(b.getBoundingClientRect().height)]; })()")
+                assert fit[0] and fit[1] < 50, (loc, gap, fit)
         assert not t.errs, t.errs
 
 

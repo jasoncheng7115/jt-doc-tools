@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1015 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1016 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.87] - 2026-12-22
+
+### Fixed
+
+- Sidebar row with the language button: with the Thai interface on a computer without a Thai font, the notifications label wrapped onto two lines and made the row taller. It now stays on one line and is truncated when it does not fit.
 
 ## [1.17.86] - 2026-12-22
 
