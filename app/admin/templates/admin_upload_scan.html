@@ -222,7 +222,7 @@
     avOn = !!s.av.enabled;
     const ready = !!av.available;
     const name = av.engine === 'defender' ? 'Microsoft Defender' : 'ClamAV';
-    setState($('usAvState'), ready, name + (ready ? tr('：可以使用') : tr('：無法使用')) + (av.detail && av.detail !== name ? '（' + av.detail + '）' : ''), avOn);
+    setState($('usAvState'), ready, (ready ? tr('{0}：可以使用', name) : tr('{0}：無法使用', name)) + (av.detail && av.detail !== name ? tr('（') + av.detail + tr('）') : ''), avOn);
     pill($('usStAv'), avOn ? (ready ? 'ok' : 'bad') : 'off', avOn ? tr('已啟用') : tr('未啟用'));
     $('usStEngine').textContent = name;
     pill($('usStReady'), ready ? 'ok' : (avOn ? 'bad' : 'off'), ready ? tr('可以使用') : tr('無法使用'));
@@ -247,7 +247,7 @@
     $('usStExtra').textContent = extra ? tr('自訂規則檔：') + extra : '';
     const errs = r.errors || [];
     $('usRuleErrors').hidden = !errs.length;
-    $('usRuleErrors').textContent = errs.map((e) => tr('無法使用的規則檔：') + e.file + '：' + e.error).join('\n');
+    $('usRuleErrors').textContent = errs.map((e) => tr('無法使用的規則檔：') + e.file + tr('：') + tr(e.error)).join('\n');
   }
 
   async function load() {
@@ -320,7 +320,7 @@
     else line(avOn || !av.unscanned ? 'bad' : 'off', avOn || !av.unscanned ? tr('沒有通過') : tr('未啟用'),
       tr('病毒碼掃描沒有抓到測試字串：') + (av.unscanned || tr('掃描結果是乾淨的')));
     const ru = d.rules || {};
-    if ((ru.hits || []).length) line('ok', tr('通過'), tr('文件規則命中範例 PDF：') + ru.hits.join('、'));
+    if ((ru.hits || []).length) line('ok', tr('通過'), tr('文件規則命中範例 PDF：') + ru.hits.join(tr('、')));
     else if (!installed) line('off', tr('沒有安裝'), tr('文件規則（YARA-X）'));
     else line('bad', tr('沒有通過'), tr('文件規則沒有命中範例 PDF：') + (ru.error || ''));
     $('usTestPanel').hidden = false;

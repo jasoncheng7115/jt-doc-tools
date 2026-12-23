@@ -195,6 +195,14 @@ def _due(cfg: dict, now: float) -> bool:
     return (now - float(cfg.get("last_run") or 0.0)) >= period
 
 
+def _audit_scheduled(details: dict) -> None:
+    try:
+        from . import audit_db
+        audit_db.log_event("settings_export", username="system", target="schedule", details=details)
+    except Exception:  # noqa: BLE001
+        logger.warning("排程匯出的稽核紀錄寫入失敗", exc_info=True)
+
+
 def _loop() -> None:
     # Small initial delay so startup isn't slowed by a first export.
     if _SCHED_STOP.wait(60):
@@ -208,12 +216,14 @@ def _loop() -> None:
                 cur["last_run"] = time.time()
                 cur["last_result"] = f"OK: {res['file_count']} 檔"
                 _write(cur)
+                _audit_scheduled({"ok": True, "file": res["file"], "file_count": res["file_count"]})
                 # 只記檔案數（int，非使用者可控），不把檔名塞進 log → 徹底無 log
                 # injection 疑慮（CodeQL 不認 re.sub 為 sanitizer，改從源頭不記 tainted 值）。
                 logger.info("scheduled settings export done: %d files",
                             int(res["file_count"]))
-        except Exception:
+        except Exception as e:  # noqa: BLE001
             logger.exception("scheduled export failed")
+            _audit_scheduled({"ok": False, "error": type(e).__name__})
             try:
                 cur = {k: get_settings()[k] for k in _DEFAULTS}
                 cur["last_result"] = "FAILED（見 server log）"

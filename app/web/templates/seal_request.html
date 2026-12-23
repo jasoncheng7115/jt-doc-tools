@@ -519,7 +519,7 @@
     $('srStamp').hidden = !c.can_stamp;
     if (c.can_stamp) initStamp();
     $('srStampError').hidden = !(c.can_stamp && c.state === 'stamp_failed' && c.stamp_error);
-    $('srStampError').textContent = c.stamp_error ? tr('上次用印失敗：{0}').replace('{0}', c.stamp_error) : '';
+    $('srStampError').textContent = c.stamp_error ? tr('上次用印失敗：{0}').replace('{0}', tr(c.stamp_error)) : '';
     $('srDone').hidden = !c.has_result;
     if (c.has_result) {
       $('srDoneMeta').textContent = tr('保管人：{0} · 完成時間：{1}').replace('{0}', c.stamped_by_label || '').replace('{1}', fmt(c.done_at));
@@ -753,7 +753,7 @@
     $('srDocMsg').textContent = tr('上傳中：{0}').replace('{0}', file.name);
     const fd = new FormData(); fd.append('file', file);
     const res = await api('POST', '/cases/' + seg(cur.id) + '/documents', fd, true);
-    if (!res.ok) { $('srDocMsg').textContent = file.name + '：' + res.message; return false; }
+    if (!res.ok) { $('srDocMsg').textContent = file.name + tr('：') + res.message; return false; }
     cur = res.case; curDoc = (cur.docs || []).length ? cur.docs[cur.docs.length - 1].id : null; page = 1;
     renderCase();
     return true;
@@ -771,7 +771,7 @@
       for (const f of (Array.isArray(files) ? files : [files])) {
         const fd = new FormData(); fd.append('file', f);
         const res = await api('POST', '/cases/' + seg(cur.id) + '/attachments', fd, true);
-        if (!res.ok) { showAlert(f.name + '：' + res.message); break; }
+        if (!res.ok) { showAlert(f.name + tr('：') + res.message); break; }
         cur.attachments = res.attachments; renderAtts($('srAttList'), true);
       }
       attUp.reset();

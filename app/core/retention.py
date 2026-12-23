@@ -548,8 +548,10 @@ def sweep_all() -> dict[str, Any]:
     # 跟著清理一起跑也不要另外多一個可能沒起來的背景執行緒。
     try:
         report["db_backup"] = _maybe_backup_dbs()
-    except Exception:
+    except Exception as e:  # noqa: BLE001
         logger.exception("database backup failed")
+        from . import db_health
+        db_health.audit_backup_failed("", type(e).__name__)
     # Expired sessions
     report["sessions"] = sessions.cleanup_expired()
     logger.info("retention sweep report: %s", report)
@@ -581,16 +583,24 @@ def stop_scheduler() -> None:
         _SCHED_THREAD.join(timeout=5)
 
 
+def _scheduled_sweep() -> None:
+    """排程的清理。刪掉稽核紀錄時自己留一筆，否則看的人分不出是到期還是被動過。"""
+    n = sweep_all().get("audit") or 0
+    if n > 0:
+        audit_db.log_event("retention_sweep", username="system", target="audit",
+                           details={"audit": n})
+
+
 def _loop() -> None:
     # Run once immediately on startup
     try:
-        sweep_all()
+        _scheduled_sweep()
     except Exception:
         logger.exception("initial sweep failed")
     while not _SCHED_STOP.is_set():
         if _SCHED_STOP.wait(_INTERVAL):
             break
         try:
-            sweep_all()
+            _scheduled_sweep()
         except Exception:
             logger.exception("scheduled sweep failed")

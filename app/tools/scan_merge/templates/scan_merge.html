@@ -336,7 +336,7 @@ async function uploadOne(file) {
   document.getElementById('stage-info').textContent = tr('處理中：') + file.name + ' …';
   try {
     const r = await fetch('/tools/scan-merge/upload', {method: 'POST', body: fd});
-    if (!r.ok) { alert(tr('上傳失敗：') + file.name + ' — ' + await r.text()); return; }
+    if (!r.ok) { alert(tr('上傳失敗：') + file.name + tr('：') + await jtdtError(r)); return; }
     const j = await r.json();
     for (const s of (j.sources || [])) sources.push(s);
     for (const c of (j.crops || [])) {
@@ -397,7 +397,7 @@ async function applyLayout() {
     });
     render();
   } catch (e) {
-    alert(tr('自動排列失敗') + '：' + (e.message || ''));
+    alert(tr('自動排列失敗') + tr('：') + (e.message || ''));
   }
 }
 
@@ -437,18 +437,18 @@ function render() {
   ul.hidden = sources.length === 0;
   document.getElementById('upload-actions').hidden = sources.length === 0 && crops.length === 0;
   ul.innerHTML = sources.map(s => {
-    const title = `${s.filename} · 第 ${s.page} 頁`;
+    const title = tr('{0} · 第 {1} 頁', s.filename, s.page);
     return `<div class="sm-upcard" title="${escapeHtml(title)}">
       <div class="sm-upthumb"><img src="${s.url}" alt=""></div>
       <div class="sm-upcaption">${escapeHtml(s.filename)}</div>
-      <div class="sm-upmeta">第 ${s.page} 頁 · ${s.natural_w}×${s.natural_h} px</div>
+      <div class="sm-upmeta">${tr('第 {0} 頁 · {1}×{2} px', s.page, s.natural_w, s.natural_h)}</div>
     </div>`;
   }).join('');
   const byFile = new Map();
   sources.forEach(s => byFile.set(s.filename, (byFile.get(s.filename) || 0) + 1));
   document.getElementById('upload-count').textContent =
     sources.length
-      ? `已載入 ${byFile.size} 個檔、${sources.length} 頁、偵測 ${crops.length} 塊`
+      ? tr('已載入 {0} 個檔、{1} 頁、偵測 {2} 塊', byFile.size, sources.length, crops.length)
       : '';
 }
 
@@ -543,8 +543,8 @@ document.getElementById('btn-preview-toggle').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   btn.classList.toggle('is-active', previewMode);
   btn.innerHTML = previewMode
-    ? '{{ icon("eye-off", size=14) }} 結束預覽'
-    : '{{ icon("eye", size=14) }} 預覽結果';
+    ? '{{ icon("eye-off", size=14) }} ' + tr('結束預覽')
+    : '{{ icon("eye", size=14) }} ' + tr('預覽結果');
 });
 
 const jp = new JobProgress(document.getElementById('jp'));
@@ -559,7 +559,7 @@ document.getElementById('btn-generate').addEventListener('click', async () => {
   const btn = document.getElementById('btn-generate');
   const orig = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span data-s="sc89ef25c"></span>送出中…';
+  btn.innerHTML = `<span data-s="sc89ef25c"></span>${tr('送出中…')}`;
   try {
     const r = await fetch('/tools/scan-merge/generate', {
       method: 'POST', headers: {'Content-Type': 'application/json'},

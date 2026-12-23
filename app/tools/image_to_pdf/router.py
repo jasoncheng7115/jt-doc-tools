@@ -14,6 +14,7 @@ PDF generation time, so the image bytes themselves are never modified on disk.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import re
 import time
@@ -116,69 +117,72 @@ async def upload(request: Request, file: UploadFile = File(...)):
     if ext not in _ALLOWED_EXT:
         raise HTTPException(400, f"不支援的圖片格式：{ext}")
     raw = await file.read()
-    if not raw:
-        raise HTTPException(400, "空檔")
-    # Cap upload size at 50 MB per image so a malicious / mistake upload
-    # can't DoS the server. Adjust if customers complain.
-    if len(raw) > 50 * 1024 * 1024:
-        raise HTTPException(413, "圖片過大（單檔上限 50 MB）")
+    def work():
+        if not raw:
+            raise HTTPException(400, "空檔")
+        # Cap upload size at 50 MB per image so a malicious / mistake upload
+        # can't DoS the server. Adjust if customers complain.
+        if len(raw) > 50 * 1024 * 1024:
+            raise HTTPException(413, "圖片過大（單檔上限 50 MB）")
 
-    try:
-        opened = Image.open(io.BytesIO(raw))
-    except Exception as e:
-        raise _decode_error(e, getattr(file, "filename", ""))
-
-    # 多頁處理 — TIFF / GIF / animated WEBP 等格式可能含多 frame，要逐頁拆。
-    # 之前只開第一張，使用者反映 .tiff 內 3 張只轉出 1 張（v1.4.98 修）。
-    n_frames = getattr(opened, "n_frames", 1) or 1
-    items: list[dict] = []
-    from ...core import upload_owner as _uo
-    base_stem = Path(name).stem
-    for i in range(n_frames):
         try:
-            opened.seek(i)
-        except (EOFError, OSError):
-            break
-        # Convert to RGB once per frame; .copy() before manipulation so
-        # subsequent seek() on `opened` doesn't disturb our processing.
-        img = opened.copy()
-        # EXIF orientation only applies to first frame (multi-page TIFF
-        # rarely has per-frame EXIF, but exif_transpose handles missing tags)
-        if i == 0:
-            img = ImageOps.exif_transpose(img)
-        # Convert palette / CMYK / RGBA-with-alpha to RGB so PDF embed works
-        if img.mode not in ("RGB", "L"):
-            if img.mode == "RGBA":
-                bg = Image.new("RGB", img.size, "white")
-                bg.paste(img, mask=img.split()[3])
-                img = bg
-            else:
-                img = img.convert("RGB")
-        fid = uuid.uuid4().hex
-        _uo.record(fid, request)
-        img.save(str(_img_path(fid)), format="PNG", optimize=False)
-        thumb = img.copy()
-        thumb.thumbnail((_THUMB_MAX, _THUMB_MAX), Image.LANCZOS)
-        thumb.save(str(_thumb_path(fid)), format="PNG", optimize=True)
-        full = img.copy()
-        full.thumbnail((_FULL_MAX, _FULL_MAX), Image.LANCZOS)
-        full.save(str(_full_path(fid)), format="PNG", optimize=True)
-        # 為多頁檔加 frame 編號到 filename，方便使用者在介面上分辨
-        display_name = name if n_frames == 1 else f"{base_stem} ({i + 1}/{n_frames}){ext}"
-        items.append({
-            "file_id": fid,
-            "filename": display_name,
-            "width": img.width,
-            "height": img.height,
-            "thumb_url": f"/tools/image-to-pdf/thumb/{fid}",
-            "full_url": f"/tools/image-to-pdf/full/{fid}",
-        })
-    if not items:
-        raise HTTPException(400, "圖片無內容（無法讀出任何 frame）")
-    # 單張：回單個 dict（向下相容舊客戶端）。多張：回 list。
-    if len(items) == 1:
-        return items[0]
-    return items
+            opened = Image.open(io.BytesIO(raw))
+        except Exception as e:
+            raise _decode_error(e, getattr(file, "filename", ""))
+
+        # 多頁處理 — TIFF / GIF / animated WEBP 等格式可能含多 frame，要逐頁拆。
+        # 之前只開第一張，使用者反映 .tiff 內 3 張只轉出 1 張（v1.4.98 修）。
+        n_frames = getattr(opened, "n_frames", 1) or 1
+        items: list[dict] = []
+        from ...core import upload_owner as _uo
+        base_stem = Path(name).stem
+        for i in range(n_frames):
+            try:
+                opened.seek(i)
+            except (EOFError, OSError):
+                break
+            # Convert to RGB once per frame; .copy() before manipulation so
+            # subsequent seek() on `opened` doesn't disturb our processing.
+            img = opened.copy()
+            # EXIF orientation only applies to first frame (multi-page TIFF
+            # rarely has per-frame EXIF, but exif_transpose handles missing tags)
+            if i == 0:
+                img = ImageOps.exif_transpose(img)
+            # Convert palette / CMYK / RGBA-with-alpha to RGB so PDF embed works
+            if img.mode not in ("RGB", "L"):
+                if img.mode == "RGBA":
+                    bg = Image.new("RGB", img.size, "white")
+                    bg.paste(img, mask=img.split()[3])
+                    img = bg
+                else:
+                    img = img.convert("RGB")
+            fid = uuid.uuid4().hex
+            _uo.record(fid, request)
+            img.save(str(_img_path(fid)), format="PNG", optimize=False)
+            thumb = img.copy()
+            thumb.thumbnail((_THUMB_MAX, _THUMB_MAX), Image.LANCZOS)
+            thumb.save(str(_thumb_path(fid)), format="PNG", optimize=True)
+            full = img.copy()
+            full.thumbnail((_FULL_MAX, _FULL_MAX), Image.LANCZOS)
+            full.save(str(_full_path(fid)), format="PNG", optimize=True)
+            # 為多頁檔加 frame 編號到 filename，方便使用者在介面上分辨
+            display_name = name if n_frames == 1 else f"{base_stem} ({i + 1}/{n_frames}){ext}"
+            items.append({
+                "file_id": fid,
+                "filename": display_name,
+                "width": img.width,
+                "height": img.height,
+                "thumb_url": f"/tools/image-to-pdf/thumb/{fid}",
+                "full_url": f"/tools/image-to-pdf/full/{fid}",
+            })
+        if not items:
+            raise HTTPException(400, "圖片無內容（無法讀出任何 frame）")
+        # 單張：回單個 dict（向下相容舊客戶端）。多張：回 list。
+        if len(items) == 1:
+            return items[0]
+        return items
+
+    return await asyncio.to_thread(work)
 
 
 @router.get("/thumb/{fid}")
@@ -389,79 +393,83 @@ async def api_image_to_pdf(
 ):
     """One-shot conversion endpoint — accept image files in form-data, return
     the generated PDF directly. For scripted / API token usage."""
-    if not files:
-        raise HTTPException(400, "沒有圖片")
+    def work():
+        nonlocal filename
+        if not files:
+            raise HTTPException(400, "沒有圖片")
 
-    # Parse rotations list (default 0 per file)
-    rot_list: list[int] = []
-    if rotations.strip():
-        for r in rotations.split(","):
-            try:
-                v = int(r.strip()) % 360
-            except Exception:
-                v = 0
-            if v not in (0, 90, 180, 270):
-                v = 0
-            rot_list.append(v)
-    while len(rot_list) < len(files):
-        rot_list.append(0)
+        # Parse rotations list (default 0 per file)
+        rot_list: list[int] = []
+        if rotations.strip():
+            for r in rotations.split(","):
+                try:
+                    v = int(r.strip()) % 360
+                except Exception:
+                    v = 0
+                if v not in (0, 90, 180, 270):
+                    v = 0
+                rot_list.append(v)
+        while len(rot_list) < len(files):
+            rot_list.append(0)
 
-    if not filename.lower().endswith(".pdf"):
-        filename += ".pdf"
+        if not filename.lower().endswith(".pdf"):
+            filename += ".pdf"
 
-    bdir = _work_dir() / f"api_{uuid.uuid4().hex}"
-    bdir.mkdir(parents=True, exist_ok=True)
-    out_path = bdir / filename
+        bdir = _work_dir() / f"api_{uuid.uuid4().hex}"
+        bdir.mkdir(parents=True, exist_ok=True)
+        out_path = bdir / filename
 
-    doc = fitz.open()
-    try:
-        for idx, f in enumerate(files):
-            ext = Path(f.filename or "").suffix.lower()
-            if ext not in _ALLOWED_EXT:
-                raise HTTPException(400, f"不支援的圖片格式：{ext}")
-            raw = await f.read()
-            if not raw:
-                raise HTTPException(400, f"空檔：{f.filename}")
-            try:
-                src = Image.open(io.BytesIO(raw))
-                src = ImageOps.exif_transpose(src)
-                if src.mode not in ("RGB", "L"):
-                    if src.mode == "RGBA":
-                        bg = Image.new("RGB", src.size, "white")
-                        bg.paste(src, mask=src.split()[3])
-                        src = bg
-                    else:
-                        src = src.convert("RGB")
-            except Exception as e:
-                raise _decode_error(e, f.filename)
-            rot = rot_list[idx]
-            if rot:
-                src = src.rotate(-rot, expand=True)
-            img_w_pt = float(src.width)
-            img_h_pt = float(src.height)
-            page_w, page_h = _resolve_page_size(page_size, "fit", img_w_pt, img_h_pt)
-            margin_pt = max(0.0, min(50.0, margin_mm)) * 72.0 / 25.4
-            page = doc.new_page(width=page_w, height=page_h)
-            avail_w = max(page_w - 2 * margin_pt, 1.0)
-            avail_h = max(page_h - 2 * margin_pt, 1.0)
-            scale = min(avail_w / img_w_pt, avail_h / img_h_pt)
-            draw_w = img_w_pt * scale
-            draw_h = img_h_pt * scale
-            x0 = (page_w - draw_w) / 2
-            y0 = (page_h - draw_h) / 2
-            rect = fitz.Rect(x0, y0, x0 + draw_w, y0 + draw_h)
-            buf = io.BytesIO()
-            if src.mode != "RGB":
-                src = src.convert("RGB")
-            src.save(buf, format="JPEG", quality=85, optimize=True)
-            buf.seek(0)
-            page.insert_image(rect, stream=buf.read())
-        doc.save(str(out_path), garbage=3, deflate=True)
-    finally:
-        doc.close()
+        doc = fitz.open()
+        try:
+            for idx, f in enumerate(files):
+                ext = Path(f.filename or "").suffix.lower()
+                if ext not in _ALLOWED_EXT:
+                    raise HTTPException(400, f"不支援的圖片格式：{ext}")
+                raw = f.file.read()
+                if not raw:
+                    raise HTTPException(400, f"這個檔案是空的：{f.filename}")
+                try:
+                    src = Image.open(io.BytesIO(raw))
+                    src = ImageOps.exif_transpose(src)
+                    if src.mode not in ("RGB", "L"):
+                        if src.mode == "RGBA":
+                            bg = Image.new("RGB", src.size, "white")
+                            bg.paste(src, mask=src.split()[3])
+                            src = bg
+                        else:
+                            src = src.convert("RGB")
+                except Exception as e:
+                    raise _decode_error(e, f.filename)
+                rot = rot_list[idx]
+                if rot:
+                    src = src.rotate(-rot, expand=True)
+                img_w_pt = float(src.width)
+                img_h_pt = float(src.height)
+                page_w, page_h = _resolve_page_size(page_size, "fit", img_w_pt, img_h_pt)
+                margin_pt = max(0.0, min(50.0, margin_mm)) * 72.0 / 25.4
+                page = doc.new_page(width=page_w, height=page_h)
+                avail_w = max(page_w - 2 * margin_pt, 1.0)
+                avail_h = max(page_h - 2 * margin_pt, 1.0)
+                scale = min(avail_w / img_w_pt, avail_h / img_h_pt)
+                draw_w = img_w_pt * scale
+                draw_h = img_h_pt * scale
+                x0 = (page_w - draw_w) / 2
+                y0 = (page_h - draw_h) / 2
+                rect = fitz.Rect(x0, y0, x0 + draw_w, y0 + draw_h)
+                buf = io.BytesIO()
+                if src.mode != "RGB":
+                    src = src.convert("RGB")
+                src.save(buf, format="JPEG", quality=85, optimize=True)
+                buf.seek(0)
+                page.insert_image(rect, stream=buf.read())
+            doc.save(str(out_path), garbage=3, deflate=True)
+        finally:
+            doc.close()
 
-    from ...core.http_utils import content_disposition
-    return FileResponse(
-        str(out_path), media_type="application/pdf",
-        headers={"Content-Disposition": content_disposition(filename)},
-    )
+        from ...core.http_utils import content_disposition
+        return FileResponse(
+            str(out_path), media_type="application/pdf",
+            headers={"Content-Disposition": content_disposition(filename)},
+        )
+
+    return await asyncio.to_thread(work)

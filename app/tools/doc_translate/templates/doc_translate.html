@@ -95,9 +95,7 @@
 {% endblock %}
 {% block content %}
 <h1>{{ icon('translate', size=22) }} {{ tr('文件翻譯') }}</h1>
-<p class="muted">{{ tr('整份辦公文件翻成另一種語言，') }}<b>{{ tr('產出同格式、同版面的檔案') }}</b> {{ tr('——
-只把文字換成譯文，框線、表格、頁首頁尾、圖片都留在原位。
-支援 .doc / .docx / .odt、.xls / .xlsx / .ods、.ppt / .pptx / .odp。') }}</p>
+<p class="muted">{{ tr('整份辦公文件翻成另一種語言，**產出同格式、同版面的檔案**：只把文字換成譯文，框線、表格、頁首頁尾、圖片都留在原位。支援 .doc / .docx / .odt、.xls / .xlsx / .ods、.ppt / .pptx / .odp。')|marks }}</p>
 
 {{ llm_gate('doc-translate', llm_enabled, llm_model, mode='only', llm_url=llm_url) }}
 
@@ -165,9 +163,7 @@
   <p class="muted dt-note" id="dtSummary"></p>
   {# 下載走上面進度列那一排（「下載 .xlsx / 存至工作區 / 處理新檔案」），這裡不再放第二顆 ——
      兩顆拿到的是同一個檔，使用者會以為是兩種東西（v1.16.14）。預覽停下來那裡另有一顆，見下方 JS。 #}
-  <p class="muted dt-note" id="dtPrevNote"><b>{{ tr('以下只是預覽，不是完整內容') }}</b>{{ tr('——
-    為了讓你') }}<b>{{ tr('並排比對版面有沒有跑掉') }}</b>{{ tr('，這裡只算前幾頁的圖（左邊原文、右邊譯文，
-    點圖看大圖）。完整內容請按上面的下載鈕。') }}<span id="dtPrevCount"></span></p>
+  <p class="muted dt-note" id="dtPrevNote">{{ tr('**以下只是預覽，不是完整內容。**為了讓你**並排比對版面有沒有跑掉**，這裡只算前幾頁的圖（左邊原文、右邊譯文，點圖看大圖）。完整內容請按上面的下載鈕。')|marks }}<span id="dtPrevCount"></span></p>
   <div class="dt-prev" id="dtPrev"></div>
 </div>
 
@@ -290,7 +286,7 @@ function pickedDomain() {
   const chips = [...document.querySelectorAll('.dt-chip.on')].map(c => c.dataset.domain);
   const extra = (document.getElementById('dtDomain').value || '').trim();
   if (extra) chips.push(extra);
-  return chips.join('、');
+  return chips.join(tr('、'));
 }
 
 const fu = new FileUpload(document.getElementById('upDt'), async (_f, fs) => {
@@ -317,7 +313,7 @@ function showResult(job) {
     if (!m.download_url) return;
     const res = document.getElementById('dtResult');
     res.hidden = false;
-    let sum = `共 ${m.total || 0} 段，其中 ${m.translated || 0} 段換成了譯文。`;
+    let sum = tr('共 {0} 段，其中 {1} 段換成了譯文。', m.total || 0, m.translated || 0);
     // **整份有幾頁一定要講** —— 客戶回報過「只翻到第六頁」，其實是預覽只出
     // 前 6 頁，下載的檔案是完整的。畫面沒講清楚，使用者只能從預覽判斷。
     if (m.total_pages) {
@@ -325,9 +321,9 @@ function showResult(job) {
     }
     sum += tr('檔案格式與版面跟原稿相同。');
     if (m.llm_requests) {
-      sum += `（合併成 ${m.llm_requests} 次 LLM 請求`;
-      if (m.batch_fallbacks) sum += `，其中 ${m.batch_fallbacks} 批對切重試`;
-      sum += '）';
+      sum += m.batch_fallbacks
+        ? tr('（合併成 {0} 次 LLM 請求，其中 {1} 批對切重試）', m.llm_requests, m.batch_fallbacks)
+        : tr('（合併成 {0} 次 LLM 請求）', m.llm_requests);
     }
     document.getElementById('dtSummary').textContent = sum;
     const grid = document.getElementById('dtPrev');
@@ -342,7 +338,7 @@ function showResult(job) {
       const row = document.createElement('div');
       row.className = 'dt-pair';
       for (const side of ['src', 'out']) {
-        const label = side === 'src' ? '原文' : '譯文';
+        const label = side === 'src' ? tr('原文') : tr('譯文');
         const fig = document.createElement('figure');
         const img = document.createElement('img');
         img.src = `/tools/doc-translate/preview/${dtUpload}/${i}?side=${side}`;
@@ -357,7 +353,7 @@ function showResult(job) {
         // 放大要拿高解析度那張，縮圖放大只會糊掉
         const big = `/tools/doc-translate/preview/${dtUpload}/${i}`
                   + `?side=${side}&large=1`;
-        fig.addEventListener('click', () => openLightbox(big, `第 ${i} 頁 · ${label}`));
+        fig.addEventListener('click', () => openLightbox(big, tr('第 {0} 頁 · {1}', i, label)));
         row.appendChild(fig);
       }
       grid.appendChild(row);

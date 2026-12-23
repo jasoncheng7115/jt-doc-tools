@@ -1,6 +1,7 @@
 """Endpoints for PDF 註解清除."""
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import json
 import re
@@ -81,7 +82,7 @@ async def analyze(request: Request, file: UploadFile = File(...)):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(upload_id, request)
@@ -171,7 +172,7 @@ def _strip_pdf(src: Path, out: Path,
 
 
 @router.post("/strip")
-async def strip(
+def strip(
     request: Request,
     upload_id: str = Form(...),
     types: str = Form(""),
@@ -216,7 +217,7 @@ async def api_strip(
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     uid = uuid.uuid4().hex
     src = settings.temp_dir / f"strip_api_{uid}_in.pdf"
     out = settings.temp_dir / f"strip_api_{uid}_out.pdf"
@@ -227,7 +228,7 @@ async def api_strip(
         src.unlink(missing_ok=True)
         raise HTTPException(400, "篩選模式至少要勾選一個類型或作者")
     try:
-        removed = _strip_pdf(src, out, mode, type_set, author_set)
+        removed = await asyncio.to_thread(_strip_pdf, src, out, mode, type_set, author_set)
         base = Path(file.filename or "document.pdf").stem
         return FileResponse(
             str(out),

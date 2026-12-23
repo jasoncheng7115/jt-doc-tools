@@ -469,9 +469,7 @@ body.pe-pan-active { cursor: grabbing !important; }
    `test_template_css_is_effective` 當場抓到。 #}
 <div class="warn-box" id="peSigWarn" hidden>
   {{ icon('shield', size=16) }}
-  <b>{{ tr('這份 PDF 有數位簽章。') }}</b>
-  {{ tr('在這裡編輯並存成新檔之後，簽章會失去效力 —— 簽章涵蓋整份檔案，只要有任何改動就不再成立（即使只是重新存檔）。新檔案在閱讀器裡會顯示「簽章無效/文件已被變更」。') }}
-  {{ tr('需要保留簽章的話，請改用原檔，或在編輯完成後重新請人簽章。') }}
+  {{ tr('**這份 PDF 有數位簽章。**在這裡編輯並存成新檔之後，簽章會失去效力，因為簽章涵蓋整份檔案，只要有任何改動就不再成立（即使只是重新存檔）。新檔案在閱讀器裡會顯示「簽章無效 / 文件已被變更」。需要保留簽章的話，請改用原檔，或在編輯完成後重新請人簽章。')|marks }}
 </div>
 
 {# 上一次沒編輯完的草稿。**編輯狀態原本只活在這個分頁裡** —— 關掉分頁、
@@ -598,7 +596,7 @@ body.pe-pan-active { cursor: grabbing !important; }
       <div class="pe-shortcuts-pop" id="peShortcutsPop" hidden data-s="sf675fd80">
         <div class="pe-shortcuts-pop-head">{{ tr('編輯快捷鍵') }}</div>
         <div class="pe-shortcuts-pop-grid">
-          <div><kbd>V</kbd> {{ tr('選取') }}</div>
+          <div>{{ tr('`V` 選取')|marks }}</div>
           <div><kbd>S</kbd> {{ tr('選既有') }}</div>
           <div><kbd>T</kbd> {{ tr('文字') }}</div>
           <div><kbd>I</kbd> {{ tr('圖片') }}</div>
@@ -708,7 +706,7 @@ body.pe-pan-active { cursor: grabbing !important; }
       <div id="assetGrid" data-s="s294f0794">{{ tr('載入中…') }}</div>
     </div>
     <div id="apTabUpload" hidden data-s="s14c65843">
-      <p class="muted" data-s="s1d962ad0">{{ tr('支援 PNG / JPEG / WEBP / GIF。上傳的圖片只會嵌入這份 PDF，不會加到資產庫。如果要重複使用，請到「') }}<a href="/admin/assets" target="_blank">{{ tr('管理資產') }}</a>{{ tr('」上傳。') }}</p>
+      <p class="muted" data-s="s1d962ad0">{{ tr('支援 PNG / JPEG / WEBP / GIF。上傳的圖片只會嵌入這份 PDF，不會加到資產庫。如果要重複使用，請到「{link}」上傳。')|marks|replace('{link}', '<a href="/admin/assets" target="_blank">'|safe ~ tr('管理資產') ~ '</a>'|safe) }}</p>
       <label data-s="s2865cacb">
         <div data-s="s3d7dec0f">{{ tr('點此挑選圖片檔，或拖放到此') }}</div>
         <input type="file" id="apUploadInput" accept="image/png,image/jpeg,image/webp,image/gif" data-s="scb458930" />
@@ -968,7 +966,13 @@ async function handleUpload(file) {
     const r = await (peFu
       ? peFu.upload('/tools/pdf-editor/load', fd, {processingLabel: tr('渲染預覽中…')})
       : fetch('/tools/pdf-editor/load', {method:'POST', body: fd}));
-    if (!r.ok) { setStatus(await friendlyServerError(r, tr('上傳失敗')), 'error'); return; }
+    if (!r.ok) {
+      // 狀態列在編輯面板裡，第一次上傳時面板還沒顯示 —— 只寫在那裡等於沒講
+      const msg = await friendlyServerError(r, tr('上傳失敗'));
+      setStatus('');
+      (window.showAlert || alert)(msg);
+      return;
+    }
     const data = await r.json();
     uploadId = data.upload_id;
     originalFilename = data.filename || 'edited.pdf';
@@ -1764,7 +1768,7 @@ async function pickExistingObject(fc, p) {
       marker._origBbox = bb.slice();
       fc.add(marker);
       fc.setActiveObject(marker); fc.requestRenderAll();
-      setStatus(`已標記表單欄位「${data.field_name || tr('未命名')}」為刪除；儲存後會被移除。`);
+      setStatus(tr('已標記表單欄位「{0}」為刪除；儲存後會被移除。', data.field_name || tr('未命名')));
       setTool('select');
       return;
     }
@@ -1848,7 +1852,7 @@ async function pickExistingObject(fc, p) {
       } else if (data.ocr_used) {
         setStatus(tr('已用 OCR 自動辨識既有文字（此 PDF 字型缺 Unicode 對應表）。請檢查辨識結果是否正確。'));
       } else {
-        setStatus(`已擷取文字。原位置有虛線框表示儲存時會被真刪除。`);
+        setStatus(tr('已擷取文字。原位置有虛線框表示儲存時會被真刪除。'));
       }
       // v1.7.38：pick 完立刻 schedule 一個短延遲的 save（150ms）覆蓋掉
       // object:added 的 1500ms debounce — 否則 user 看到原 PDF 文字 +
@@ -1886,7 +1890,7 @@ async function pickExistingObject(fc, p) {
         fc.add(img);
         addRedactMarker(fc, bb, img);
         fc.setActiveObject(img); fc.requestRenderAll();
-        setStatus(`已擷取圖片。原位置有虛線框表示儲存時會被真刪除。`);
+        setStatus(tr('已擷取圖片。原位置有虛線框表示儲存時會被真刪除。'));
         // v1.7.41：圖片 pick 同 text — 一律 overlay 到 BG 重畫完
         showLoading(tr('重繪中…'));
         pickOverlayShown = true;
@@ -1929,14 +1933,14 @@ function updatePropsPanel() {
     const textKids = children.filter(o => o._peType === 'text');
     const count = children.length;
     const tCount = textKids.length;
-    let html = `<h3>多選（${count} 個物件）</h3>`;
+    let html = `<h3>${tr('多選（{0} 個物件）', count)}</h3>`;
     if (tCount > 0) {
       const first = textKids[0];
       const curFont = first._peFont || 'pymupdf:default';
       const curSize = Math.round(first.fontSize || 16);
       const curColor = colorToHex(first.fill, '#000000');
       html += `
-        <div class="muted" data-s="s84532722">其中 ${tCount} 個文字可批次變更屬性：</div>
+        <div class="muted" data-s="s84532722">${tr('其中 {0} 個文字可批次變更屬性：', tCount)}</div>
         <div class="row"><label>${tr('字型')}</label><select id="pfBatchFont"><option value="${curFont}" selected>${tr('載入字型清單中…')}</option></select></div>
         <div class="row"><label>${tr('字級')}</label><input type="number" id="pfBatchSize" value="${curSize}" step="1" min="6" max="96"></div>
         <div class="row"><label>${tr('顏色')}</label><div class="inline">
@@ -1948,7 +1952,7 @@ function updatePropsPanel() {
           <button type="button" id="pfBatchItalic"><i>I</i></button>
           <button type="button" id="pfBatchUnderline"><u>U</u></button>
         </div>
-        <div class="muted" data-s="sc73c4105">改動會套用到這 ${tCount} 個文字，不影響其他物件。</div>`;
+        <div class="muted" data-s="sc73c4105">${tr('改動會套用到這 {0} 個文字，不影響其他物件。', tCount)}</div>`;
     } else {
       html += `<div class="muted">${tr('選取的物件都不是文字，無可批次編輯的屬性。')}</div>`;
     }
@@ -1977,13 +1981,13 @@ function updatePropsPanel() {
         <button type="button" id="pfItalic" class="${active.fontStyle === 'italic' ? 'on':''}"><i>I</i></button>
         <button type="button" id="pfUnderline" class="${active.underline ? 'on':''}"><u>U</u></button>
       </div>
-      <div class="muted">位置 (pt)：x=${(active.left/PT2PX).toFixed(1)} y=${(active.top/PT2PX).toFixed(1)}</div>`;
+      <div class="muted">${tr('位置 (pt)：x={0} y={1}', (active.left/PT2PX).toFixed(1), (active.top/PT2PX).toFixed(1))}</div>`;
   } else if (t === 'whiteout') {
     html = `<h3>${tr('白底遮罩')}</h3>
       <div class="row muted">${(active.getScaledWidth()/PT2PX).toFixed(1)} × ${(active.getScaledHeight()/PT2PX).toFixed(1)} pt</div>
       <div class="muted">${tr('蓋掉底層內容。按 Delete 移除。')}</div>`;
   } else if (t === 'rect' || t === 'ellipse') {
-    html = `<h3>${t === 'rect' ? '矩形' : '橢圓'}</h3>
+    html = `<h3>${t === 'rect' ? tr('矩形') : tr('橢圓')}</h3>
       <div class="row"><label>${tr('描邊色')}</label><input type="color" id="pfStroke" value="${colorToHex(active.stroke, '#000000')}"></div>
       <div class="row"><label>${tr('線寬')}</label><input type="number" id="pfStrokeW" value="${active.strokeWidth || 1}" step="0.5" min="0" max="20"></div>
       <div class="row"><label>${tr('填色')}</label><div class="inline">
@@ -1991,14 +1995,14 @@ function updatePropsPanel() {
         <label><input type="checkbox" id="pfFillOn" ${active.fill && active.fill !== '' && active.fill !== 'transparent' ? 'checked':''}> ${tr('填色')}</label>
       </div></div>`;
   } else if (t === 'line' || t === 'arrow') {
-    html = `<h3>${t === 'arrow' ? '箭頭' : '線段'}</h3>
+    html = `<h3>${t === 'arrow' ? tr('箭頭') : tr('線段')}</h3>
       <div class="row"><label>${tr('色彩')}</label><input type="color" id="pfStroke" value="${colorToHex(active.stroke, '#000000')}"></div>
       <div class="row"><label>${tr('線寬')}</label><input type="number" id="pfStrokeW" value="${active.strokeWidth || 1}" step="0.5" min="0" max="20"></div>`;
   } else if (t === 'image') {
     html = `<h3>${tr('圖片')}</h3>
       <div class="row"><label>${tr('不透明度')}</label><input type="range" id="pfOpacity" min="0" max="100" value="${Math.round((active.opacity || 1)*100)}" data-s="s6d567387"></div>
       <div class="row"><label>${tr('旋轉')}</label><input type="number" id="pfAngle" value="${Math.round(active.angle || 0)}" step="15"></div>
-      <div class="muted">比例：${active.scaleX.toFixed(2)} × ${active.scaleY.toFixed(2)}</div>`;
+      <div class="muted">${tr('比例：{0} × {1}', active.scaleX.toFixed(2), active.scaleY.toFixed(2))}</div>`;
   } else if (t === 'pencil') {
     html = `<h3>${tr('手繪')}</h3>
       <div class="row"><label>${tr('色彩')}</label><input type="color" id="pfStroke" value="${colorToHex(active.stroke, '#000000')}"></div>
@@ -2940,7 +2944,7 @@ async function _doImageUpload(f) {
   if (!f) return;
   const status = $('apUploadStatus');
   if (!/^image\//.test(f.type)) {
-    status.textContent = `不支援的檔案類型：${f.type || tr('未知')}`;
+    status.textContent = tr('不支援的檔案類型：{0}', f.type || tr('未知'));
     return;
   }
   status.textContent = tr('上傳中：{0} …').replace('{0}', f.name);
@@ -3057,7 +3061,7 @@ $('gfGo').addEventListener('click', async () => {
     if (data.can_undo) {
       _showUndoReplaceFonts(data.replaced);
     } else {
-      setStatus(`已把 ${data.replaced} 段文字換成新字型。`);
+      setStatus(tr('已把 {0} 段文字換成新字型。', data.replaced));
     }
   } catch (e) {
     status.textContent = tr('錯誤：') + e.message;
@@ -3131,7 +3135,7 @@ function flattenEnd() {
 async function savePdf(isAuto, opts) {
   opts = opts || {};
   if (!uploadId) return;
-  setStatus(isAuto ? '重繪中…' : tr('儲存並重繪中…'));
+  setStatus(isAuto ? tr('重繪中…') : tr('儲存並重繪中…'));
   // Full-screen overlay only on manual save — auto-save shouldn't cover
   // the canvas because it hides the object the user is editing.
   if (!isAuto) showLoading(tr('儲存並重繪中…'));
@@ -3475,7 +3479,7 @@ async function savePdf(isAuto, opts) {
         });
       });
     }
-    setStatus(isAuto ? '已自動儲存。' : tr('已儲存。預覽已更新，點「下載 PDF」取回。'), 'saved');
+    setStatus(isAuto ? tr('已自動儲存。') : tr('已儲存。預覽已更新，點「下載 PDF」取回。'), 'saved');
     // **手動存檔成功就把草稿清掉**：已經有產出了，留著只會讓人下次開檔時
     // 看到一條「上次沒編輯完」的提示，而其實那一份已經存好了。
     // 自動預覽不算 —— 它每動一下就跑一次，那時編輯根本還沒完成。

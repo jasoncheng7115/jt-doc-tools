@@ -35,6 +35,7 @@ from ...core import upload_owner as _uo
 from ...core.http_utils import content_disposition
 from ...core.job_manager import job_manager
 from ...core.safe_paths import require_uuid_hex
+from ...core.user_errors import BROKEN_FILE_MESSAGE
 from .detector import crop_card, detect_regions, to_rgb
 from .layout import LayoutError, auto_layout
 
@@ -166,7 +167,7 @@ def _analyze_upload(raw: bytes, ext: str, name: str, request: Request) -> dict:
     try:
         pages = _render_pages(raw, ext)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, f"無法讀取檔案：{e}")
+        raise HTTPException(400, BROKEN_FILE_MESSAGE)
     if not pages:
         raise HTTPException(400, "檔案無內容")
 
@@ -370,7 +371,7 @@ def _api_bake(raws: list[tuple[str, str, bytes]], whiten: bool,
             try:
                 pages = _render_pages(raw, ext)
             except Exception as e:  # noqa: BLE001
-                raise HTTPException(400, f"無法讀取 {fname}：{e}")
+                raise HTTPException(400, f"{fname}：{BROKEN_FILE_MESSAGE}")
             for page_img in pages:
                 for r in detect_regions(page_img):
                     cid = uuid.uuid4().hex
@@ -426,7 +427,7 @@ async def api_scan_merge(
             raise HTTPException(400, f"不支援的檔案格式：{ext or '未知'}")
         raw = await f.read()
         if not raw:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         if len(raw) > _MAX_BYTES:
             raise HTTPException(413, f"檔案過大：{f.filename}")
         raws.append((f.filename or "", ext, raw))

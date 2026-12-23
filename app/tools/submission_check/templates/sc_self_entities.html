@@ -27,7 +27,7 @@
 {% block content %}
 <p class="muted" data-s="s730ec98e"><a href="." data-s="sd2abea56">{{ tr('← 送件前檢核') }}</a></p>
 <h1>{{ icon('id-card', size=22) }} {{ tr('我方資料管理') }}</h1>
-<p class="muted">{{ tr('預先登錄自家公司、子公司、客戶等常用實體 — 跨檔檢核時系統自動排除（不再誤標「非預期主體」），同時偵測是否打錯（漏字 / 統編位錯）。') }}<strong>{{ tr('支援多公司') }}</strong>。</p>
+<p class="muted">{{ tr('預先登錄自家公司、子公司、客戶等常用實體；跨檔檢核時系統自動排除（不再誤標「非預期主體」），同時偵測是否打錯（漏字 / 統編位錯）。**支援多公司**。')|marks }}</p>
 
 <details class="panel" {% if not entities %}open{% endif %}>
   <summary>{{ tr('新增 / 編輯實體') }}</summary>

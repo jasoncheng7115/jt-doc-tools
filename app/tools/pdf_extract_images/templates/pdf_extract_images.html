@@ -5,7 +5,7 @@
 <h1>{{ icon('image', size=22) }} {{ tr('擷取圖片') }}</h1>
 {# 一整句一個 tr()，粗體 / 程式碼用 **…** / `…` 標記（`marks` 濾鏡）：拆成片段分開翻，英日文的語序會錯 #}
 <p class="muted">{{ tr('把 PDF 中**嵌入的圖片**（照片、Logo、圖示等）擷取出來，可勾選想要的下載成 ZIP 或單張下載。')|marks }}<br>
-  <span class="muted" data-s="s6b9c179a">{{ tr('注意：這不是把 PDF 每一頁轉成圖片，那是「') }}<a href="/tools/pdf-to-image/">{{ tr('辦公文件轉圖片') }}</a>{{ tr('」工具。') }}</span>
+  <span class="muted" data-s="s6b9c179a">{{ tr('注意：這不是把 PDF 每一頁轉成圖片，那是「{link}」工具。')|marks|replace('{link}', '<a href="/tools/pdf-to-image/">'|safe ~ tr('辦公文件轉圖片') ~ '</a>'|safe) }}</span>
 </p>
 
 <div class="panel">
@@ -111,9 +111,10 @@ const fu = new FileUpload(document.getElementById('upE'), async (f) => {
   const fd = new FormData(); fd.append('file', f);
   const r = await fu.upload('/tools/pdf-extract-images/extract', fd, {processingLabel: tr('伺服器擷取圖片中…')});
   if (!r.ok) {
+    document.getElementById('extract-info').textContent = '';
     document.getElementById('img-grid').innerHTML =
-      '<p class="muted" data-s="s4a71db72">擷取失敗：' +
-      escapeHtmlPx(await r.text()) + '</p>';
+      `<p class="muted" data-s="s4a71db72">${tr('擷取失敗：')}` +
+      escapeHtmlPx(await jtdtError(r)) + '</p>';
     return;
   }
   const j = await r.json();
@@ -139,7 +140,7 @@ function renderExtracted() {
   grid.innerHTML = extractedItems.map(it => {
     const isPicked = picked.has(it.id);
     const sizeKB = (it.size / 1024).toFixed(1);
-    return `<label class="img-card ${isPicked ? 'picked' : ''}" data-id="${it.id}" title="點選勾選">
+    return `<label class="img-card ${isPicked ? 'picked' : ''}" data-id="${it.id}" title="${tr('點選勾選')}">
       <span class="pick" title="${tr('勾選 / 取消勾選')}">${isPicked ? '✓' : ''}</span>
       <a class="dl-link" href="${it.url}" download="${it.id}" data-stop-prop title="${tr('下載這張')}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>

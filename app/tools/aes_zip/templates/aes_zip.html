@@ -90,7 +90,7 @@ $('btnZip').addEventListener('click', async () => {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 500);
-    $('status').textContent = `完成 — ${name}（${fmt(blob.size)}）`;
+    $('status').textContent = tr('完成 — {0}（{1}）', name, fmt(blob.size));
   } catch (e) {
     $('status').textContent = tr('錯誤：') + e.message;
   } finally {

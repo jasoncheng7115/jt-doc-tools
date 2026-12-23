@@ -1,5 +1,5 @@
 // friendlyServerError — 把 fetch Response 轉成 user-friendly 中文錯誤訊息
-//   - JSON {detail / error / message}: 直接取
+//   - JSON {detail / error / message}: 直接取（400 只顯示它，不加「請求格式錯誤」）
 //   - FastAPI validation array: 取第一筆 msg
 //   - 純文字短回應: 直接用
 //   - HTML / stacktrace: 隱藏細節寫進 console,訊息列只顯示狀態碼
@@ -51,7 +51,7 @@
         }
       }
     } catch (_) {}
-    const codeTag = code ? `（${code}）` : '';
+    const codeTag = code ? `${tr('（')}${code}${tr('）')}` : '';
     // **檔案太大要說得出是哪一段擋的**（使用者 2026-10-02：300 MB 的錄音被網站前面的
     // 反向代理擋下，畫面只寫「檔案太大」，看不出該去哪裡改）。本系統回的 413 都帶
     // `x-jtdt-limit`（site＝全站上限、tool＝這項功能自己的上限，見 app/main.py）；
@@ -60,16 +60,18 @@
       const layer = (r.headers && r.headers.get && r.headers.get('x-jtdt-limit')) || '';
       if (layer === 'site') {
         const mb = (r.headers.get('x-jtdt-limit-mb') || '').replace(/[^0-9]/g, '');
-        return `${base}${codeTag}：` + tr('本系統的單次上傳上限是 {0} MB。請分批上傳，或請管理員到「系統狀態 → 可上傳的檔案大小」調整。').replace('{0}', mb || '?');
+        return `${base}${codeTag}${tr('：')}` + tr('本系統的單次上傳上限是 {0} MB。請分批上傳，或請管理員到「系統狀態 → 可上傳的檔案大小」調整。').replace('{0}', mb || '?');
       }
       if (layer === 'tool' || detail) {
         // 伺服器的說明一樣過 `tr()`（例：工作區的「錄音檔超過單檔上限 500 MB…」），不然英日介面是中文
-        return `${base}${codeTag}：` + tr('本系統這項功能的上限') + (detail ? ` —— ${tr(detail)}` : '');
+        return `${base}${codeTag}${tr('：')}` + tr('本系統這項功能的上限') + (detail ? tr('：') + tr(detail) : '');
       }
-      return `${base}${codeTag}：` + tr('這是網站前面的反向代理擋下的，不是本系統的上限。請管理員調高反向代理的上傳上限（nginx 是 client_max_body_size），目前的上限可以在「系統狀態 → 可上傳的檔案大小」實測。');
+      return `${base}${codeTag}${tr('：')}` + tr('這是網站前面的反向代理擋下的，不是本系統的上限。請管理員調高反向代理的上傳上限（nginx 是 client_max_body_size），目前的上限可以在「系統狀態 → 可上傳的檔案大小」實測。');
     }
+    // 400 而且說得出原因：原因本身就夠了，前面放「請求格式錯誤（400）」只會讓人以為是程式問題
+    if (code === 400 && detail) return tr(detail);
     // 伺服器的說明是中文原文 —— 語系檔裡有那一句的話照介面語言顯示（查不到 `tr` 原樣回傳）
-    return detail ? `${base}${codeTag}：${tr(detail)}` : `${base}${codeTag}`;
+    return detail ? `${base}${codeTag}${tr('：')}${tr(detail)}` : `${base}${codeTag}`;
   }
   window.friendlyServerError = friendlyServerError;
 })();

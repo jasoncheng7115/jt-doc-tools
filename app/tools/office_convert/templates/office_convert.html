@@ -3,9 +3,7 @@
 {% block title %}{{ tr('辦公文件格式互轉') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('swap', size=22) }} {{ tr('辦公文件格式互轉') }}</h1>
-<p class="muted">{{ tr('同一類文件之間互轉格式：') }}<b>{{ tr('文書檔') }}</b>、<b>{{ tr('試算表') }}</b>、<b>{{ tr('簡報') }}</b>{{ tr('各自互換。
-上傳之後會依副檔名判斷是哪一類，只顯示轉得過去的目標格式。
-要轉成 PDF 請用') }}<a href="/tools/office-to-pdf/">{{ tr('辦公文件轉 PDF') }}</a>。</p>
+<p class="muted">{{ tr('同一類文件之間互轉格式：**文書檔**、**試算表**、**簡報**各自互換。上傳之後會依副檔名判斷是哪一類，只顯示轉得過去的目標格式。要轉成 PDF 請用{link}。')|marks|replace('{link}', '<a href="/tools/office-to-pdf/">'|safe ~ tr('辦公文件轉 PDF') ~ '</a>'|safe) }}</p>
 
 <div class="panel">
   <h2 data-s="s_ofc_up">{{ tr('1. 上傳檔案（可多檔）') }}</h2>
@@ -93,7 +91,7 @@ function refreshTargets() {
   if (seen.size > 1) {
     panel.hidden = true;
     note.textContent = tr('同一批只能放同一類文件，目前混到了：')
-      + [...seen.keys()].map(g => g.dataset.name).join('、');
+      + [...seen.keys()].map(g => g.dataset.name).join(tr('、'));
     note.className = 'muted oc-warn';
     alert(note.textContent);
     return;
@@ -101,7 +99,7 @@ function refreshTargets() {
   const g = [...seen.keys()][0];
   g.hidden = false;
   panel.hidden = false;
-  note.textContent = tr('偵測到') + g.dataset.name + '，共 ' + files.length + ' 份。';
+  note.textContent = tr('偵測到{0}，共 {1} 份。', g.dataset.name, files.length);
   note.className = 'muted';
 }
 

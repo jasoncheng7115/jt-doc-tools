@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import os
 import re
@@ -64,7 +65,7 @@ async def index(request: Request):
                                        "dpi_notes": _DPI_NOTES})
 
 
-async def _to_pdf(data: bytes, filename: str, dst: Path, tag: str) -> None:
+def _to_pdf(data: bytes, filename: str, dst: Path, tag: str) -> None:
     """把一個上傳檔（PDF / 圖片 / 文書檔）轉成 PDF 放到 `dst`。
 
     `tag` 只是暫存檔名用的識別字，讓多檔同時處理時不會互相蓋掉。
@@ -118,7 +119,7 @@ async def _to_pdf(data: bytes, filename: str, dst: Path, tag: str) -> None:
 
 
 
-async def _stash(request: Request, uploads: list[tuple[bytes, str]]) -> dict:
+def _stash(request: Request, uploads: list[tuple[bytes, str]]) -> dict:
     """收下一批檔案，**每一個都要處理**，依上傳順序併成一份 PDF。
 
     使用者 2026-09-14 回報：拖兩個檔案進來只取了第一份。拉正的典型情境
@@ -141,7 +142,7 @@ async def _stash(request: Request, uploads: list[tuple[bytes, str]]) -> dict:
         for i, (data, filename) in enumerate(uploads):
             part = (dst if len(uploads) == 1
                     else settings.temp_dir / f"{_PREFIX}p{i}_{upload_id}.pdf")
-            await _to_pdf(data, filename, part, f"{upload_id}_{i}")
+            _to_pdf(data, filename, part, f"{upload_id}_{i}")
             parts.append(part)
             with fitz.open(str(part)) as one:
                 sources.append({"name": Path(filename or "document").name,
@@ -191,7 +192,7 @@ async def load(request: Request,
     if not got:
         raise HTTPException(422, "請選擇檔案")
     ups = [(await f.read(), f.filename or "") for f in got]
-    return await _stash(request, ups)
+    return await asyncio.to_thread(_stash, request, ups)
 
 
 @router.get("/thumb/{upload_id}/{page}")
@@ -542,7 +543,7 @@ async def api_doc_straighten(request: Request, file: UploadFile = File(...),
 
     `size_w` / `size_h` / `size_unit`（px / mm）：輸出每頁的尺寸，跟網頁一樣；沒填或不合法 ＝ 照拉正後的大小。
     """
-    info = await _stash(request, [(await file.read(), file.filename or "")])
+    info = await asyncio.to_thread(_stash, request, [(await file.read(), file.filename or "")])
     upload_id = info["upload_id"]
     src = _src_path(upload_id)
     out = settings.temp_dir / f"{_PREFIX}out_{upload_id}.pdf"

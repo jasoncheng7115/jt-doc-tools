@@ -4,8 +4,7 @@
 
 {% block content %}
 <h1>{{ icon('stamp', size=22) }} {{ tr('騎縫章') }}</h1>
-<p class="muted">{{ tr('一個印章切成數片，蓋在連續幾頁上 ——') }} <b>{{ tr('任何一頁被抽換或掉頁，那一片就對不起來') }}</b>{{ tr('。
-合約、標案防抽換頁的實務作法。印章可以從資產庫選、自己上傳，或由系統產生。') }}</p>
+<p class="muted">{{ tr('一個印章切成數片，蓋在連續幾頁上，**任何一頁被抽換或掉頁，那一片就對不起來**。合約、標案防抽換頁的實務作法。印章可以從資產庫選、自己上傳，或由系統產生。')|marks }}</p>
 
 {% include "components/cjk_font_notice.html" with context %}
 
@@ -65,8 +64,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="empty">{{ tr('資產庫裡還沒有印章 —— 請管理員到「') }}<a href="/admin/assets">{{ tr('資產管理') }}</a>{{ tr('」上傳，
-        或改用上面的「系統產生」/「自己上傳」。') }}</div>
+      <div class="empty">{{ tr('資產庫裡還沒有印章，請管理員到「{link}」上傳，或改用上面的「系統產生」/「自己上傳」。')|marks|replace('{link}', '<a href="/admin/assets">'|safe ~ tr('資產管理') ~ '</a>'|safe) }}</div>
       {% endif %}
     </div>
 
@@ -97,7 +95,7 @@
             <line x1="78" y1="34" x2="100" y2="34" class="fig-ink"/>
           </svg>
           <b>{{ tr('側邊騎縫') }}</b>
-          <small>{{ tr('紙張') }}<b>{{ tr('疊起來') }}</b>{{ tr('扇開，章蓋在整疊的側邊。每頁各拿一片，位置一律貼齊同一邊。合約最常用。') }}</small>
+          <small>{{ tr('紙張**疊起來**扇開，章蓋在整疊的側邊。每頁各拿一片，位置一律貼齊同一邊。合約最常用。')|marks }}</small>
         </span></label>
       <label class="sm-mode"><input type="radio" name="smmode" value="spread">
         <span class="sm-mode-box">
@@ -110,7 +108,7 @@
             <line x1="47" y1="39" x2="73" y2="39" class="fig-ink"/>
           </svg>
           <b>{{ tr('對開跨頁') }}</b>
-          <small>{{ tr('紙張') }}<b>{{ tr('並排攤開') }}</b>{{ tr('（裝訂成冊的樣子），章橫跨接縫。第一頁在右緣、最後一頁在左緣。') }}</small>
+          <small>{{ tr('紙張**並排攤開**（裝訂成冊的樣子），章橫跨接縫。第一頁在右緣、最後一頁在左緣。')|marks }}</small>
         </span></label>
     </div>
   </fieldset>
@@ -152,7 +150,7 @@
       <label class="af-field"><span class="af-label">{{ tr('角度') }}</span>
         <span class="af-ctl"><input class="field" type="number" id="smAngle" value="0" min="-45" max="45" step="1">
           <span class="af-unit">{{ tr('度') }}</span></span>
-        <small class="af-note">{{ tr('章會') }}<b>{{ tr('整個') }}</b>{{ tr('先轉好再切片，接縫才對得起來。') }}</small></label>
+        <small class="af-note">{{ tr('章會**整個**先轉好再切片，接縫才對得起來。')|marks }}</small></label>
       <label class="af-field"><span class="af-label">{{ tr('角度亂數') }}</span>
         <span class="af-ctl"><label class="chk"><input type="checkbox" id="smJA"> {{ tr('每組不同') }}</label>
           <input class="field af-mini" type="number" id="smJADeg" value="4" min="0" max="8" step="1">
@@ -175,21 +173,17 @@
   <h2>{{ tr('4. 預覽') }}</h2>
   <fieldset class="auth-section">
     <legend>{{ icon('eye', size=14) }} {{ tr('拼回去長這樣') }}</legend>
-    <p class="muted sm-hint">{{ tr('只看單頁只會看到一條細片，判斷不出對不對 ——
-      這裡把') }}<b>{{ tr('整組的片拼回去') }}</b>{{ tr('，看是不是一個完整的章（片與片之間的縫是刻意畫的，
-      讓你看得出切在哪裡）。') }}</p>
+    <p class="muted sm-hint">{{ tr('只看單頁只會看到一條細片，判斷不出對不對。這裡把**整組的片拼回去**，看是不是一個完整的章（片與片之間的縫是刻意畫的，讓你看得出切在哪裡）。')|marks }}</p>
     {# 頁數多的時候逐頁預覽要跑一陣子，使用者會以為「要等它全部好才能送出」。
        講清楚不必等 —— 送出走的是同一段程式，結果一樣。 #}
     <p class="muted sm-hint sm-hint-skip">{{ icon('info', size=13) }}
-      <span><b>{{ tr('不必等預覽跑完') }}</b> {{ tr('—— 上面那張「拼回去長這樣」確認過就夠了，
-      可以直接拉到最下面按「蓋上騎縫章」取回檔案。下面的逐頁預覽只是給你
-      核對用的，送出走的是同一段程式，結果完全一樣。') }}</span></p>
+      <span>{{ tr('**不必等預覽跑完。**上面那張「拼回去長這樣」確認過就夠了，可以直接拉到最下面按「蓋上騎縫章」取回檔案。下面的逐頁預覽只是給你核對用的，送出走的是同一段程式，結果完全一樣。')|marks }}</span></p>
     <div class="sm-assembled" data-lightbox><img id="smAsmImg" alt="{{ tr('拼回去的印章') }}" hidden></div>
     <div class="sm-pagepv">
       {# 一組的每一頁都要列出來 —— 只看一頁只有一條細片，看不出接縫連不連得起來 #}
       <label class="af-field sm-grouppick"><span class="af-label">{{ tr('預覽第幾組') }}</span>
         <span class="af-ctl"><input class="field af-mini" type="number" id="smPvGroup"
-          value="1" min="1"><span class="af-unit">{{ tr('組（') }}<span id="smPvRange">—</span>）</span></span></label>
+          value="1" min="1"><span class="af-unit">{{ tr('組（') }}<span id="smPvRange">—</span>{{ tr('）') }}</span></span></label>
       {# 逐頁預覽點下去看大圖。**這一區不用宣告式的 `data-lightbox`** ——
          預覽圖是 78 dpi 的縮圖，直接開起來跟縮圖一樣大，等於沒放大
          （第一版就是這樣，實測開出來 300×424）。要去跟伺服器要
@@ -401,7 +395,7 @@
     const shownGroups = new Set(pages.map(x => x.group)).size;
     $('smPvRange').textContent =
       tr('共 {0} 組、每組 {1} 頁；這裡顯示第 {2}-{3} 頁').replace('{0}', total).replace('{1}', per).replace('{2}', first).replace('{3}', last)
-      + (shownGroups > 1 ? `（第 ${gi}-${gi + shownGroups - 1} 組）` : '');
+      + (shownGroups > 1 ? tr('（第 {0}-{1} 組）', gi, gi + shownGroups - 1) : '');
     box.textContent = '';
     // **同一組的頁面要包在一起**：騎縫章要看的就是「相鄰兩頁接不接得起來」，
     // 讓它們被換行拆開等於把最該比對的兩張分到不同行。

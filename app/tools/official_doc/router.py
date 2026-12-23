@@ -43,7 +43,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from ...config import settings
-from ...core import atomic_json
+from ...core import access_audit, atomic_json
 from ...core import official_doc as od
 from ...core import safe_paths as _sp, upload_owner as _uo
 from ...core.http_utils import content_disposition
@@ -281,6 +281,9 @@ def _require_case(case_id: str, request: Request) -> Optional[dict]:
             return meta
     elif uid is not None and owner is not None and owner == uid and not deleted:
         return meta
+    elif uid is not None and owner is not None and owner != uid:
+        access_audit.mark_denied(request, "not_owner", resource=f"official-doc:{case_id}",
+                                 owner_id=owner)
     raise HTTPException(404, _NOT_FOUND)
 
 

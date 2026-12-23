@@ -128,7 +128,7 @@
   <div class="scd-stations" id="runningStations">
     {% for L, lbl in [('L1','規則'), ('L2','文字抽取'), ('L3','全頁 OCR'), ('L4','嵌入圖 OCR'), ('L5','LLM 文字'), ('L6','LLM 視覺')] %}
     <div class="scd-st pending" data-layer="{{ L }}">
-      <span class="dot"></span><b>{{ L }}</b><span class="lbl">{{ lbl }}</span>
+      <span class="dot"></span><b>{{ L }}</b><span class="lbl">{{ tr(lbl) }}</span>
     </div>
     {% if not loop.last %}<div class="scd-st-line"></div>{% endif %}
     {% endfor %}
@@ -162,7 +162,7 @@
         <div class="scd-st {{ st }}" title="{{ L }}: {{ st }}{% if extra %} — {{ extra }}{% endif %}">
           <span class="dot"></span>
           <b>{{ L }}</b>
-          <span class="lbl">{{ lbl }}</span>
+          <span class="lbl">{{ tr(lbl) }}</span>
           <span class="extra">{{ extra or '' }}</span>
         </div>
         {% if not loop.last %}<div class="scd-st-line"></div>{% endif %}
@@ -182,7 +182,7 @@
           <pre class="scd-evidence" data-s="scb458930">{{ fd.evidence|tojson(indent=2) }}</pre>
           {% endif %}
           {% if fd._override %}
-          <div class="scd-override-note">{{ fd._override.verdict }} — {{ fd._override.reason or '無註記' }} (by {{ fd._override.by_user or 'anonymous' }})</div>
+          <div class="scd-override-note">{{ fd._override.verdict }} — {{ fd._override.reason or tr('無註記') }} (by {{ fd._override.by_user or 'anonymous' }})</div>
           {% endif %}
           <div class="scd-finding-actions">
             {% set _files_in_evidence = (fd.evidence or {}).get('files', []) %}
@@ -226,7 +226,7 @@
             {% if fd.page %}<span class="muted" data-s="s8b685211">　p.{{ fd.page }}</span>{% endif %}
             <div class="scd-finding-detail">{{ fd.detail }}</div>
             {% if fd._override %}
-            <div class="scd-override-note">{{ fd._override.verdict }} — {{ fd._override.reason or '無註記' }} (by {{ fd._override.by_user or 'anonymous' }})</div>
+            <div class="scd-override-note">{{ fd._override.verdict }} — {{ fd._override.reason or tr('無註記') }} (by {{ fd._override.by_user or 'anonymous' }})</div>
             {% endif %}
             <div class="scd-finding-actions">
               {% if fd.page %}
@@ -371,7 +371,7 @@ if (_prevModal) _prevModal.addEventListener("click", function (e) {
       const r = await fetch("/api/jobs/" + jobId);
       if (!r.ok) return;
       const j = await r.json();
-      if (j.message) msgEl.textContent = j.message;
+      if (j.message) msgEl.textContent = tr(j.message);
       if (typeof j.progress === 'number') barEl.style.width = (j.progress * 100).toFixed(1) + '%';
       if (j.meta && j.meta.layers) setStations(j.meta.layers);
       if (j.status === 'done' || j.status === 'error') {

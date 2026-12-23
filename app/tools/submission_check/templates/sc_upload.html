@@ -187,13 +187,13 @@
     if (tn('deadline')) fd.append('deadline', tn('deadline'));
     try {
       const up = await fetch('upload', { method: 'POST', body: fd });
-      if (!up.ok) throw new Error(tr('上傳失敗：') + (await up.text()));
+      if (!up.ok) throw new Error(tr('上傳失敗：') + (await jtdtError(up)));
       const upJ = await up.json();
       const caseId = upJ.case_id;
       progressInner.style.width = '30%';
       statusEl.textContent = tr('上傳完成，開始檢核…');
       const run = await fetch('run/' + caseId, { method: 'POST' });
-      if (!run.ok) throw new Error(tr('觸發檢核失敗：') + (await run.text()));
+      if (!run.ok) throw new Error(tr('觸發檢核失敗：') + (await jtdtError(run)));
       const runJ = await run.json();
       progressInner.style.width = '50%';
       statusEl.textContent = tr('背景檢核中（可關閉視窗稍後從案件清單回看）…');
@@ -205,7 +205,7 @@
         if (!jr.ok) continue;
         const jj = await jr.json();
         progressInner.style.width = (50 + jj.progress * 50) + '%';
-        if (jj.message) statusEl.textContent = jj.message;
+        if (jj.message) statusEl.textContent = tr(jj.message);
         if (jj.meta && jj.meta.layers) setStations(jj.meta.layers);
         if (jj.status === 'done') {
           progressInner.style.width = '100%';
@@ -213,10 +213,10 @@
           setTimeout(() => window.location.href = 'case/' + caseId, 600);
           return;
         }
-        if (jj.status === 'error') throw new Error('檢核失敗：' + (jj.error || '未知錯誤'));
+        if (jj.status === 'error') throw new Error(tr('檢核失敗：{0}', tr(jj.error || '未知錯誤')));
         // 服務在檢核途中重新啟動（多半是升級）。少了這個分支會一直輪詢到逾時，
         // 使用者看到的是「檢核超時」這種會誤導人的訊息。
-        if (jj.status === 'interrupted') throw new Error('服務已重新啟動，這個作業被中斷，請重新送出');
+        if (jj.status === 'interrupted') throw new Error(tr('服務已重新啟動，這個作業被中斷，請重新送出'));
       }
       throw new Error(tr('檢核超時'));
     } catch (e) {

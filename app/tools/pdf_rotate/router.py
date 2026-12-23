@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 import re
 import time
 import uuid
@@ -47,7 +48,7 @@ async def load(request: Request, file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
-    if not data: raise HTTPException(400, "empty file")
+    if not data: raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(upload_id, request)
@@ -75,7 +76,7 @@ async def thumb(upload_id: str, page: int, request: Request, large: bool = False
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"rotL_{upload_id}.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload not found (expired?)")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     suffix = "_large" if large else ""
     base = settings.temp_dir / f"rotL_{upload_id}_thumb{suffix}_{page}.png"
     if not base.exists():
@@ -86,21 +87,23 @@ async def thumb(upload_id: str, page: int, request: Request, large: bool = False
                             headers={"Cache-Control": "max-age=300"})
     out = settings.temp_dir / f"rotL_{upload_id}_thumb{suffix}_{mode}_{page}.png"
     if not out.exists():
-        from PIL import Image
-        with Image.open(str(base)) as im:
-            if mode == "rotate-90":      # clockwise 90
-                im2 = im.transpose(Image.Transpose.ROTATE_270)
-            elif mode == "rotate-180":
-                im2 = im.transpose(Image.Transpose.ROTATE_180)
-            elif mode == "rotate-270":   # counter-clockwise 90
-                im2 = im.transpose(Image.Transpose.ROTATE_90)
-            elif mode == "flip-h":
-                im2 = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-            elif mode == "flip-v":
-                im2 = im.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-            else:
-                im2 = im
-            im2.save(str(out))
+        def work():
+            from PIL import Image
+            with Image.open(str(base)) as im:
+                if mode == "rotate-90":      # clockwise 90
+                    im2 = im.transpose(Image.Transpose.ROTATE_270)
+                elif mode == "rotate-180":
+                    im2 = im.transpose(Image.Transpose.ROTATE_180)
+                elif mode == "rotate-270":   # counter-clockwise 90
+                    im2 = im.transpose(Image.Transpose.ROTATE_90)
+                elif mode == "flip-h":
+                    im2 = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                elif mode == "flip-v":
+                    im2 = im.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                else:
+                    im2 = im
+                im2.save(str(out))
+        await asyncio.to_thread(work)
     return FileResponse(str(out), media_type="image/png",
                         headers={"Cache-Control": "max-age=300"})
 
@@ -196,7 +199,7 @@ async def submit(
         if not (f.filename or "").lower().endswith(".pdf"):
             raise HTTPException(400, f"只支援 PDF：{f.filename}")
         data = await f.read()
-        if not data: raise HTTPException(400, f"空檔：{f.filename}")
+        if not data: raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         sp = bdir / f"{i:03d}_{Path(f.filename).name}"
         sp.write_bytes(data); saved.append((sp, f.filename))
 
@@ -212,7 +215,7 @@ async def submit(
         else:
             suffix = "flipped"
         for fi, (sp, orig) in enumerate(saved):
-            job.message = f"處理 {orig}"; job.progress = (fi/len(saved)) * 0.95
+            job.message = f"正在處理：{orig}"; job.progress = (fi/len(saved)) * 0.95
             with fitz.open(str(sp)) as doc:
                 target = _parse_pages(pages, doc.page_count)
                 for i in range(doc.page_count):
@@ -339,7 +342,7 @@ _UPLOAD_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 
 
 @router.post("/finalize")
-async def finalize(
+def finalize(
     request: Request,
     upload_id: str = Form(...),
     per_page: str = Form(""),
@@ -383,9 +386,11 @@ async def finalize_png(
     per_page_map = _parse_per_page(per_page)
     # Bake rotation to a temp PDF, then render each page as PNG
     baked = settings.temp_dir / f"rotL_{upload_id}_baked_for_png.pdf"
-    with fitz.open(str(src)) as doc:
-        _apply_perpage(doc, per_page_map)
-        doc.save(str(baked), garbage=3, deflate=True)
+    def bake():
+        with fitz.open(str(src)) as doc:
+            _apply_perpage(doc, per_page_map)
+            doc.save(str(baked), garbage=3, deflate=True)
+    await asyncio.to_thread(bake)
     zip_path = settings.temp_dir / f"rotL_{upload_id}_pages.zip"
     import zipfile as _zf
     with _zf.ZipFile(zip_path, "w", _zf.ZIP_DEFLATED) as zf:
@@ -394,7 +399,7 @@ async def finalize_png(
                 png_path = settings.temp_dir / f"rotL_{upload_id}_pg_{i+1}.png"
                 # 150 DPI is a reasonable balance for "看得清楚 + 檔不太大"
                 await pdf_preview.render_page_png_async(baked, png_path, i, dpi=150)
-                zf.write(png_path, arcname=f"page_{i+1:03d}.png")
+                await asyncio.to_thread(zf.write, png_path, arcname=f"page_{i+1:03d}.png")
                 try:
                     png_path.unlink()
                 except Exception:

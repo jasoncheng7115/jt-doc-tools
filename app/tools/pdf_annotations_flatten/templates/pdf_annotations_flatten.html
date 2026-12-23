@@ -47,7 +47,7 @@
 {% endblock %}
 {% block content %}
 <h1>{{ icon('layers', size=22) }} {{ tr('註解平面化') }}</h1>
-<p class="muted">{{ tr('把 PDF 中的註解(螢光筆 / 文字註解 / 圖章 / 自由文字 …)燒進頁面內容流。視覺上完全一樣，但') }}<b>{{ tr('收件方無法移除、無法另存') }}</b>{{ tr('，適合對外定稿前的最後一步。') }}</p>
+<p class="muted">{{ tr('把 PDF 中的註解（螢光筆 / 文字註解 / 圖章 / 自由文字…）燒進頁面內容流。視覺上完全一樣，但**收件方無法移除、無法另存**，適合對外定稿前的最後一步。')|marks }}</p>
 <div class="info-box">
   {{ tr('表單欄位 (AcroForm widgets) 不會被平面化，使用者收到後仍可填表。') }}
 </div>
@@ -75,7 +75,7 @@
     <span id="flatStatus" class="muted" data-s="s414be724"></span>
   </div>
   <div class="af-warn" data-s="s5371db16">
-    <b>{{ tr('不可逆') }}</b>{{ tr('：輸出檔的註解已寫入頁面內容流，無法再透過 PDF 工具編輯或移除。建議保留原檔。') }}
+    {{ tr('**不可逆**：輸出檔的註解已寫入頁面內容流，無法再透過 PDF 工具編輯或移除。建議保留原檔。')|marks }}
   </div>
 </div>
 
@@ -127,7 +127,7 @@ const fu = new FileUpload($("afUp"), async (f) => {
   if (!resp.ok) {
     let msg = "HTTP " + resp.status;
     try { msg = (await resp.json()).detail || msg; } catch (e) {}
-    $("afError").textContent = tr("分析失敗:") + msg;
+    $("afError").textContent = tr("分析失敗：") + msg;
     $("afError").hidden = false;
     return;
   }
@@ -140,7 +140,7 @@ function render(r) {
   $("afFile").textContent = r.filename || "";
   $("aTotal").textContent   = fmt(r.total);
   $("aPages").textContent   = fmt(r.page_count);
-  $("aWidgets").textContent = r.has_widgets ? "有(會保留)" : "無";
+  $("aWidgets").textContent = r.has_widgets ? tr('有（會保留）') : tr('無');
 
   $("afTypes").innerHTML = r.by_type.map(t =>
     `<span class="pill">${escapeHtml(t.label)}<span class="ct">${fmt(t.count)}</span></span>`
@@ -203,12 +203,12 @@ $("btnFlatten").addEventListener("click", async () => {
 });
 
 function _renderBakedGrid(r) {
-  $("bakedSummary").textContent = `${r.filename || ""} · 共 ${fmt(r.page_count)} 頁`;
+  $("bakedSummary").textContent = tr('{0} · 共 {1} 頁', r.filename || "", fmt(r.page_count));
   let html = "";
   for (let p = 1; p <= r.page_count; p++) {
     html += `<div class="thumb">`;
     html += `<img loading="lazy" class="loading" src="/tools/pdf-annotations-flatten/baked-preview/${r.baked_uid}/${p}" alt="${tr('第 ${p} 頁')}" data-page="${p}">`;
-    html += `<div class="cap">第 ${p} 頁</div>`;
+    html += `<div class="cap">${tr('第 {0} 頁', p)}</div>`;
     html += `</div>`;
   }
   $("bakedGrid").innerHTML = html;

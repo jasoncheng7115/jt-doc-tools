@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 import zipfile
@@ -61,7 +62,7 @@ async def _stage(files: List[UploadFile], fam, request: Request):
         ext = Path(name).suffix.lower().lstrip(".")
         if not ext:
             raise HTTPException(400, f"檔名沒有副檔名，無法判斷格式：{name}")
-        src_fam = office_formats.family_for_ext(ext)
+        src_fam = await asyncio.to_thread(office_formats.family_for_ext, ext)
         if src_fam is None:
             raise HTTPException(400, f"不支援的檔案格式：.{ext}")
         if src_fam.id != fam.id:
@@ -71,7 +72,7 @@ async def _stage(files: List[UploadFile], fam, request: Request):
                 f"同一批請只放同一類文件。")
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{name}")
+            raise HTTPException(400, f"這個檔案是空的：{name}")
         if len(data) > _MAX_BYTES:
             raise HTTPException(
                 400, f"「{name}」超過 {_MAX_BYTES // (1024 * 1024)} MB 上限")
@@ -88,7 +89,7 @@ def _make_runner(bdir: Path, saved: list, target):
         outs: list[Path] = []
         used: set[str] = set()
         for fi, (sp, orig) in enumerate(saved):
-            job.message = f"轉換 {orig}"
+            job.message = f"正在轉換：{orig}"
             job.progress = (fi / len(saved)) * 0.95
 
             stem = Path(orig).stem
@@ -125,8 +126,8 @@ async def index(request: Request):
     templates = request.app.state.templates
     return templates.TemplateResponse(request, "office_convert.html", {
         "request": request,
-        "accept": _accept(),
-        "families": office_formats.catalogue(),
+        "accept": await asyncio.to_thread(_accept),
+        "families": await asyncio.to_thread(office_formats.catalogue),
     })
 
 
@@ -137,13 +138,13 @@ async def formats():
     **target_id 會因安裝而異**（沒裝 Impress 就不會有簡報那一組），所以走
     API 的人應該先問這裡，不要把 id 寫死在自己的程式裡。
     """
-    return {"families": office_formats.as_dict()}
+    return {"families": await asyncio.to_thread(office_formats.as_dict)}
 
 
 @router.post("/submit")
 async def submit(request: Request, target: str = Form(...),
                  file: List[UploadFile] = File(...)):
-    fam, tgt = _resolve_target(target)
+    fam, tgt = await asyncio.to_thread(_resolve_target, target)
     _bid, bdir, saved = await _stage(file or [], fam, request)
     job = job_manager.submit("office-convert", _make_runner(bdir, saved, tgt),
                              meta={"count": len(saved), "target": tgt.label})
@@ -154,7 +155,7 @@ async def submit(request: Request, target: str = Form(...),
 async def convert_api(request: Request, target: str = Form(...),
                       file: List[UploadFile] = File(...)):
     """對外 API：轉換辦公文件格式。"""
-    fam, tgt = _resolve_target(target)
+    fam, tgt = await asyncio.to_thread(_resolve_target, target)
     _bid, bdir, saved = await _stage(file or [], fam, request)
     job = job_manager.submit("office-convert", _make_runner(bdir, saved, tgt),
                              meta={"count": len(saved), "target": tgt.label})

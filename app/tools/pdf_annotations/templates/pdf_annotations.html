@@ -188,7 +188,7 @@ const fu = new FileUpload($("anUp"), async (f) => {
   if (!resp.ok) {
     let msg = "HTTP " + resp.status;
     try { msg = (await resp.json()).detail || msg; } catch (e) {}
-    $("anError").textContent = tr("分析失敗:") + msg;
+    $("anError").textContent = tr("分析失敗：") + msg;
     $("anError").hidden = false;
     return;
   }
@@ -248,11 +248,11 @@ function renderLlm(llm) {
   const card = document.createElement("div");
   card.id = "anLlmPanel";
   card.className = "an-llm-card";
-  let html = '<h3>' + '{{ icon("globe", size=14)|safe }} LLM 自動分組' +
-    (llm.model ? ' <span data-s="sc3db4d65">模型 ' + escapeHtml(llm.model) + '</span>' : '') +
+  let html = '<h3>' + '{{ icon("globe", size=14)|safe }} ' + tr('LLM 自動分組') +
+    (llm.model ? ` <span data-s="sc3db4d65">${tr('模型 {0}', escapeHtml(llm.model))}</span>` : '') +
     '</h3>';
   if (llm.error) {
-    html += '<div class="an-llm-err">LLM 處理失敗:' + escapeHtml(llm.error) + '</div>';
+    html += `<div class="an-llm-err">${tr('LLM 處理失敗：{0}', escapeHtml(tr(llm.error)))}</div>`;
   } else if (Array.isArray(llm.groups) && llm.groups.length) {
     for (const g of llm.groups) {
       const ids = (g.indices || []).slice(0, 30);
@@ -260,7 +260,7 @@ function renderLlm(llm) {
         '<div><span class="name">' + escapeHtml(g.name || tr("未分類")) + '</span>' +
         '<span class="count">' + (g.indices || []).length + '</span></div>' +
         (g.summary ? '<div class="desc">' + escapeHtml(g.summary) + '</div>' : '') +
-        (ids.length ? '<div class="ids">註解 #: ' + ids.join(", ") +
+        (ids.length ? `<div class="ids">${tr('註解編號：')}` + ids.join(", ") +
           ((g.indices || []).length > 30 ? "…" : "") + '</div>' : '') +
         '</div>';
     }
@@ -311,15 +311,15 @@ function _filteredAnnots() {
 function redrawList() {
   if (!lastResult) return;
   const annots = _filteredAnnots();
-  $("anCount").textContent = `(顯示 ${fmt(annots.length)} / ${fmt(lastResult.summary.total)})`;
+  $("anCount").textContent = tr('（顯示 {0} / {1}）', fmt(annots.length), fmt(lastResult.summary.total));
   $("anListEmpty").hidden = annots.length > 0;
   if (!annots.length) { $("anList").innerHTML = ""; return; }
 
   // group
   const buckets = new Map();
   const keyfn = a =>
-    groupBy === "page" ? `第 ${a.page} 頁` :
-    groupBy === "author" ? (a.author || "(未署名)") :
+    groupBy === "page" ? tr('第 {0} 頁', a.page) :
+    groupBy === "author" ? (a.author || tr('（未署名）')) :
     a.type_label;
   for (const a of annots) {
     const k = keyfn(a);
@@ -333,13 +333,13 @@ function redrawList() {
     html += `<div class="an-group-h">${escapeHtml(k)} <span data-s="s1efd9ac4">(${items.length})</span></div>`;
     for (const a of items) {
       const who = a.author || tr("(未署名)");
-      const body = a.content || a.subject || "<em data-s='s8cd4ae71'>(無文字內容)</em>";
+      const body = a.content || a.subject || `<em data-s='s8cd4ae71'>${tr('（無文字內容）')}</em>`;
       const thumb = lastResult.upload_id
         ? `<div class="thumb"><img loading="lazy" class="loading" src="/tools/pdf-annotations/preview/${lastResult.upload_id}/${a.page}" alt="${tr('第 ${a.page} 頁預覽')}" data-page="${a.page}"></div>`
         : "";
       html += `<div class="an-row">`;
       html += thumb;
-      html += `<div class="meta"><b>第 ${a.page} 頁</b><br>${escapeHtml(who)}<br><span class="an-type-pill">${escapeHtml(a.type_label)}</span></div>`;
+      html += `<div class="meta"><b>${tr('第 {0} 頁', a.page)}</b><br>${escapeHtml(who)}<br><span class="an-type-pill">${escapeHtml(a.type_label)}</span></div>`;
       html += `<div class="body">${escapeHtml(body).replace(/\n/g, "<br>")}</div>`;
       html += `</div>`;
     }
@@ -378,7 +378,7 @@ function _filterFormData() {
 }
 async function _post(url, fd) {
   const r = await fetch(url, { method: "POST", body: fd });
-  if (!r.ok) { alert(tr("下載失敗:HTTP ") + r.status); return; }
+  if (!r.ok) { alert(tr("下載失敗：") + "HTTP " + r.status); return; }
   const blob = await r.blob();
   const cd = r.headers.get("Content-Disposition") || "";
   let name = "download";

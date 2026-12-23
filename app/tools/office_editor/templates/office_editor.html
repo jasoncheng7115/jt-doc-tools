@@ -136,7 +136,7 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
       $('oeSharedText').replaceChildren(document.createTextNode(parts[0] || ''), who, document.createTextNode(parts.slice(1).join('{0}')));
     }
     $('oeFileName').textContent = f.name;
-    $('oeFileMeta').textContent = '（' + size(f.size) + '）';
+    $('oeFileMeta').textContent = tr('（{0}）', size(f.size));
     $('oePick').hidden = false;
     $('oePick').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     loadShare();
@@ -264,14 +264,14 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
     if (file.share_id) {
       try {
         const r = await fetch('/tools/office-editor/api/shared/' + encodeURIComponent(file.share_id), { headers: { 'Accept': 'application/json' } });
-        if (r.ok) { const f = (await r.json()).file; file.size = f.size; $('oeFileMeta').textContent = '（' + size(f.size) + '，' + tr('修改時間') + ' ' + jtTime.dt(f.saved_at) + '）'; }
+        if (r.ok) { const f = (await r.json()).file; file.size = f.size; $('oeFileMeta').textContent = tr('（{0}，修改時間 {1}）', size(f.size), jtTime.dt(f.saved_at)); }
       } catch (_) { /* 更新不到大小不影響 */ }
       return;
     }
     try {
       const r = await fetch('/tools/office-editor/api/files', { headers: { 'Accept': 'application/json' } });
       const f = r.ok ? ((await r.json()).files || []).find((x) => x.file_id === file.file_id) : null;
-      if (f) { file.size = f.size; $('oeFileMeta').textContent = '（' + size(f.size) + '，' + tr('修改時間') + ' ' + jtTime.dt(f.saved_at) + '）'; }
+      if (f) { file.size = f.size; $('oeFileMeta').textContent = tr('（{0}，修改時間 {1}）', size(f.size), jtTime.dt(f.saved_at)); }
     } catch (_) { /* 更新不到大小不影響 */ }
   }
 
@@ -296,7 +296,7 @@ body.oe-editing .container.with-sidebar { padding-bottom: 16px; }
   function showOthers(list) {
     const names = list.map((o) => o.user + (o.mode === 'view' ? tr('（檢視）') : ''));
     $('oeOthers').hidden = !names.length;
-    $('oeOthersText').textContent = names.length ? tr('一起編輯：') + names.join('、') : '';
+    $('oeOthersText').textContent = names.length ? tr('一起編輯：') + names.join(tr('、')) : '';
     $('oeOthers').title = $('oeOthersText').textContent;
   }
 

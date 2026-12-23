@@ -17,6 +17,7 @@ Auth：跟 default-user role 同步。Per-user buffer 用 buffer.py 的 user_key
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -117,10 +118,10 @@ async def scan(request: Request, file: UploadFile = File(...)):
     # 解 QR
     try:
         if suffix == _PDF_SUFFIX:
-            qr_pairs = qr_decoder.decode_pdf(data)
+            qr_pairs = await asyncio.to_thread(qr_decoder.decode_pdf, data)
             qr_strings = [text for _page, text in qr_pairs]
         else:
-            qr_strings = qr_decoder.decode_image(data)
+            qr_strings = await asyncio.to_thread(qr_decoder.decode_image, data)
     except qr_decoder.QRBackendUnavailable as e:
         raise HTTPException(503, str(e))
     except ValueError as e:

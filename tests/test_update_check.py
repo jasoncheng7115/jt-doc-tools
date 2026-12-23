@@ -183,3 +183,19 @@ def test_sys_deps_page_has_the_switch(admin_session):
     html = c.get("/admin/sys-deps").text
     assert 'id="verAuto"' in html and 'id="verAutoLast"' in html
     assert "api.github.com" not in html, "實際讀的是 raw.githubusercontent.com"
+
+
+def test_changelog_link_follows_every_documented_language():
+    """每一種有翻譯文件的語言，「更新說明」都要連到自己那一份（曾漏掉泰文，連到中文版）。"""
+    from starlette.requests import Request
+    from app.core import ui_locale
+    from tools.repo_paths import public_root
+    seen = set()
+    for loc in ui_locale.DOC_LOCALES:
+        req = Request({"type": "http", "method": "GET", "path": "/", "query_string": b"",
+                       "headers": [(b"cookie", f"{ui_locale.COOKIE_NAME}={loc}".encode())]})
+        name = uc.changelog_url_for(req).rsplit("/", 1)[1]
+        assert (public_root() / name).is_file(), (loc, name)
+        assert (name == "CHANGELOG.md") == (loc == "zh-Hant"), (loc, name)
+        seen.add(name)
+    assert len(seen) == len(ui_locale.DOC_LOCALES)

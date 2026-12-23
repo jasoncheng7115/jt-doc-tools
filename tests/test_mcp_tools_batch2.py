@@ -14,7 +14,7 @@ import fitz
 import pytest
 
 from tests.conftest import _make_pdf
-from tests.test_mcp_server import _call, _upload_inline, mcp  # noqa: F401
+from tests.test_mcp_server import _call, _finish, _upload_inline, mcp  # noqa: F401
 
 
 def _run(c, tok, tool, files=(), params=None):
@@ -23,9 +23,8 @@ def _run(c, tok, tool, files=(), params=None):
         args["params"] = params
     err, res = _call(c, tok, "jtdt_run", args)
     assert not err, (tool, res)
-    if res.get("status") == "running":
-        err, res = _call(c, tok, "job_status", {"job_id": res["job_id"], "wait_seconds": 120})
-        assert not err and res["status"] == "done", (tool, res)
+    err, res = _finish(c, tok, err, res)
+    assert not err and res["status"] == "done", (tool, res)
     return res
 
 
@@ -106,8 +105,7 @@ def test_encrypt_then_decrypt(mcp):
     res = _run(c, tok, "pdf_decrypt", [enc], {"password": "s3cret-pw"})
     assert _exts(res) == [".pdf"]
     err, msg = _call(c, tok, "jtdt_run", {"tool": "pdf_decrypt", "files": [enc], "params": {"password": "wrong"}})
-    if not err and msg.get("status") == "running":
-        err, msg = _call(c, tok, "job_status", {"job_id": msg["job_id"], "wait_seconds": 30})
+    err, msg = _finish(c, tok, err, msg)
     assert err, "密碼錯要回錯誤"
 
 

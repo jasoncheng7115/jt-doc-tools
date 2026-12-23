@@ -240,7 +240,7 @@ async function uploadOne(file) {
       const msg = window.friendlyServerError
         ? await window.friendlyServerError(r, tr('上傳失敗'))
         : await r.text();
-      alert(`${file.name}：${msg}`);
+      alert(`${file.name}${tr('：')}${msg}`);
       render();
       return;
     }
@@ -270,7 +270,7 @@ function render() {
         <div class="i2p-thumb-wrap" data-s="sb1aca7e1">
           <span class="muted" data-s="s6b9c179a">${tr('上傳中…')}</span>
         </div>
-        <div class="i2p-num">第 ${idx + 1} 頁</div>
+        <div class="i2p-num">${tr('第 {0} 頁', idx + 1)}</div>
         <div class="i2p-fname" title="${escapeHtml(p.filename)}">${escapeHtml(p.filename)}</div>
       </div>`;
     }
@@ -281,7 +281,7 @@ function render() {
       <div class="i2p-thumb-wrap" data-act="zoom">
         <img class="i2p-thumb" src="${p.thumb_url}" data-style="${rotStyle}" alt="${escapeHtml(p.filename)}" loading="lazy" />
       </div>
-      <div class="i2p-num">第 ${idx + 1} 頁</div>
+      <div class="i2p-num">${tr('第 {0} 頁', idx + 1)}</div>
       <div class="i2p-fname" title="${escapeHtml(p.filename)}">${escapeHtml(p.filename)}</div>
       <div class="i2p-actions">
         <button type="button" class="i2p-btn" data-act="rotate-l" title="${tr('逆時針 90°')}">↺</button>
@@ -392,7 +392,7 @@ document.getElementById('btn-generate').addEventListener('click', async () => {
   const btn = document.getElementById('btn-generate');
   const orig = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner" data-s="sc89ef25c"></span>送出中…';
+  btn.innerHTML = `<span class="spinner" data-s="sc89ef25c"></span>${tr('送出中…')}`;
   try {
     const r = await fetch('/tools/image-to-pdf/generate', {
       method: 'POST',

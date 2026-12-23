@@ -94,11 +94,11 @@ const fu = new FileUpload($('mdUp'), async (f) => {
   }
   html += `<dt>${tr('檔案大小')}</dt><dd>${fmt(d.size)}</dd>`;
   html += `<dt>${tr('頁數')}</dt><dd>${d.page_count}</dd>`;
-  html += `<dt>${tr('書籤 / 目錄')}</dt><dd>${d.has_toc ? '有' : '無'}</dd>`;
-  html += `<dt>${tr('註解')}</dt><dd>${d.annot_count} 個</dd>`;
-  html += `<dt>${tr('表單欄位')}</dt><dd>${d.form_field_count} 個</dd>`;
-  html += `<dt>${tr('嵌入檔案')}</dt><dd>${d.attach_count} 個</dd>`;
-  html += `<dt>XMP</dt><dd>${d.xmp_present ? '<span class="warn">' + tr('有（含修訂歷史等）') + '</span>' : '無'}</dd>`;
+  html += `<dt>${tr('書籤 / 目錄')}</dt><dd>${d.has_toc ? tr('有') : tr('無')}</dd>`;
+  html += `<dt>${tr('註解')}</dt><dd>${tr('{0} 個', d.annot_count)}</dd>`;
+  html += `<dt>${tr('表單欄位')}</dt><dd>${tr('{0} 個', d.form_field_count)}</dd>`;
+  html += `<dt>${tr('嵌入檔案')}</dt><dd>${tr('{0} 個', d.attach_count)}</dd>`;
+  html += `<dt>XMP</dt><dd>${d.xmp_present ? '<span class="warn">' + tr('有（含修訂歷史等）') + '</span>' : tr('無')}</dd>`;
   html += '</dl>';
   if (d.xmp_preview) {
     html += `<div class="muted" data-s="sd27759c9">${tr('XMP 前 800 字元預覽：')}</div>`;
@@ -126,7 +126,7 @@ $('btnClean').addEventListener('click', async () => {
   if (!r.ok) { $('cleanStatus').textContent = await window.friendlyServerError(r, tr('失敗')); return; }
   const d = await r.json();
   $('cleanStatus').textContent = tr('完成');
-  $('dlSummary').textContent = `清除後檔案大小：${fmt(d.size)}`;
+  $('dlSummary').textContent = tr('清除後檔案大小：{0}', fmt(d.size));
   $('dlLink').href = d.download_url;
   if (window.attachWorkspaceSave) window.attachWorkspaceSave(
     document.getElementById('wsSaveBtn'),

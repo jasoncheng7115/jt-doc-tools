@@ -27,7 +27,7 @@
       <span id="aj-pause-ic">{{ icon('pause', size=15) }}</span>
       <span id="aj-pause-tx">{{ tr('暫停派送') }}</span>
     </button>
-    <span class="muted aj-pause-note">{{ tr('暫停只擋') }}<b>{{ tr('還沒開始') }}</b>{{ tr('的作業。已經在執行的轉檔是獨立的子行程，沒辦法中途凍結 —— 要停只能取消該筆。') }}</span>
+    <span class="muted aj-pause-note">{{ tr('暫停只擋**還沒開始**的作業。已經在執行的轉檔是獨立的子行程，沒辦法中途凍結；要停只能取消該筆。')|marks }}</span>
   </div>
 </div>
 
@@ -78,7 +78,7 @@
         <span class="aj-limit">{{ tr('上限') }} {{ conc.hard_max_office }}{{ tr('・建議') }} {{ conc.suggested_office }}</span>
       </div>
       {% if conc.office_locked_reason %}
-      <div class="aj-warn">{{ icon('info', size=14) }} {{ conc.office_locked_reason }}</div>
+      <div class="aj-warn">{{ icon('info', size=14) }} {{ tr(conc.office_locked_reason) }}</div>
       {% else %}
       <div class="aj-help muted">{{ tr('影響') }} {{ conc.office_tools|length }} {{ tr('個需要 Office 引擎的工具（PDF 轉文書檔 / 轉簡報 / 辦公文件轉 PDF …）。') }}<b>{{ tr('每個轉檔約佔') }} {{ conc.estimate_office_mb }} {{ tr('MB 記憶體') }}</b>{{ tr('，調高前先確認機器撐得住。') }}</div>
       {% endif %}
@@ -91,10 +91,8 @@
         <span class="aj-limit">{{ tr('LLM / 遠端 GPU OCR') }}</span>
       </div>
       <div class="aj-help muted">
-        {% if conc.remote_services %}{{ tr('目前啟用：') }}{% for r in conc.remote_services %}{{ tr(r) }}{% if not loop.last %}、{% endif %}{% endfor %}{{ tr('。') }}{% endif %}
-        {{ tr('真正的瓶頸在') }}<b>{{ tr('對方那台機器') }}</b>{{ tr('（一張 GPU 只載一個模型），本機的記憶體判斷擋不到。') }}
-        <b>{{ tr('預設 1') }}</b> {{ tr('—— 一個一個過去、每個都在合理時間內完成，比全部一起去搶顯示記憶體到集體逾時好。') }}
-        {{ tr('LLM 設定頁的「翻譯並行數」也受這個數字限制 —— 兩個取小的那個；LLM 伺服器能同時處理幾個（例如 Ollama 的 OLLAMA_NUM_PARALLEL），這裡就可以設幾個。') }}
+        {% if conc.remote_services %}{{ tr('目前啟用：') }}{% for r in conc.remote_services %}{{ tr(r) }}{% if not loop.last %}{{ tr('、') }}{% endif %}{% endfor %}{{ tr('。') }}{% endif %}
+        {{ tr('真正的瓶頸在**對方那台機器**（一張 GPU 只載一個模型），本機的記憶體判斷擋不到。**預設 1**：一個一個過去、每個都在合理時間內完成，比全部一起去搶顯示記憶體到集體逾時好。LLM 設定頁的「翻譯並行數」也受這個數字限制，兩個取小的那個；LLM 伺服器能同時處理幾個（例如 Ollama 的 OLLAMA_NUM_PARALLEL），這裡就可以設幾個。')|marks }}
       </div>
     </div>
 
@@ -111,11 +109,11 @@
           {%- set cl = conc.cpu_limit -%}
           {%- if cl.affinity_supported -%}
           {{ tr('目前') }} {{ cl.effective_cores }} / {{ cl.cpu_count }} {{ tr('核') }}{% if cl.reserved_cores %}{{ tr('・留') }} {{ cl.reserved_cores }} {{ tr('核給網頁') }}{% endif %}
-          {%- else -%}此平台不支援{%- endif -%}
+          {%- else -%}{{ tr('此平台不支援') }}{%- endif -%}
         </span>
       </div>
       {% if conc.cpu_limit.note %}
-      <div class="aj-warn">{{ icon('info', size=14) }} {{ conc.cpu_limit.note }}{{ tr('（轉檔仍會降低優先權）') }}</div>
+      <div class="aj-warn">{{ icon('info', size=14) }} {{ tr(conc.cpu_limit.note) }}{{ tr('（轉檔仍會降低優先權）') }}</div>
       {% else %}
       <div class="aj-help muted"><b>{{ tr('網頁回應永遠優先於轉檔快慢。') }}</b>{{ tr('轉檔子行程會被綁在部分核心上，剩下的核心保證不被它佔用，所以「在忙」也不會讓頁面空轉。轉檔本身只會慢一點。') }}</div>
       {% endif %}
@@ -138,11 +136,7 @@
 <div class="panel" id="aj-prio-panel">
   <h2 class="aj-head">{{ icon('star', size=18) }} {{ tr('優先派送名單') }}</h2>
   <p class="aj-help muted aj-prio-note">
-    {{ tr('名單內的使用者送出作業時會') }}<b>{{ tr('插到佇列最前面') }}</b>{{ tr('，下一個被派送的就是他們的。
-    通常用在高階主管或有時效性的重要工作。') }}
-    <b>{{ tr('由上而下就是優先順序') }}</b>{{ tr('（第 1 位最優先），可拖曳「⣿」調整；同一位使用者的多件作業之間照先來後到。') }}
-    <b>{{ tr('不會中斷正在執行的作業') }}</b>{{ tr('（轉檔跑到一半殺掉只會留下半成品），效果是「下一個換你」而不是「現在就換你」。
-    記憶體不足時一樣要排隊，插隊不會凌駕於「不可把機器打爆」之上。') }}
+    {{ tr('名單內的使用者送出作業時會**插到佇列最前面**，下一個被派送的就是他們的。通常用在高階主管或有時效性的重要工作。**由上而下就是優先順序**（第 1 位最優先），可拖曳「⣿」調整；同一位使用者的多件作業之間照先來後到。**不會中斷正在執行的作業**（轉檔跑到一半殺掉只會留下半成品），效果是「下一個換你」而不是「現在就換你」。記憶體不足時一樣要排隊，插隊不會凌駕於「不可把機器打爆」之上。')|marks }}
   </p>
   <div id="aj-prio-off" class="aj-warn" hidden>
     {{ icon('info', size=14) }} {{ tr('目前未啟用認證，沒有帳號可以指定 —— 這個功能要先到「認證設定」啟用認證才有作用。') }}
@@ -476,11 +470,11 @@
     statsEl.appendChild(stat(`${ofc.in_use || 0} / ${ofc.limit || 1}`, tr('Office 轉檔佔用')));
     statsEl.appendChild(stat(rt.max_concurrent || 1, tr('同時上限')));
     if (rt.held_for_ram) {
-      statsEl.appendChild(stat('是', tr('因記憶體不足而排隊'), true));
+      statsEl.appendChild(stat(tr('是'), tr('因記憶體不足而排隊'), true));
     }
     paused = !!rt.paused;
     document.getElementById('aj-pause-tx').textContent =
-      paused ? '恢復派送' : tr('暫停派送');
+      paused ? tr('恢復派送') : tr('暫停派送');
     // 暫停會影響所有人 → 用醒目色，不要長得像一般按鈕；暫停中改綠色（恢復）
     pauseBtn.classList.toggle('btn-warn', !paused);
     pauseBtn.classList.toggle('btn-resume', paused);
@@ -627,10 +621,10 @@
       tdSt.appendChild(el('span', 'aj-badge ' + j.status,
                           LABEL[j.status] || j.status));
       if (j.status === 'running' && j.message) {
-        tdSt.appendChild(el('div', 'aj-owner-ip', j.message));
+        tdSt.appendChild(el('div', 'aj-owner-ip', tr(j.message)));
       }
       if (j.status === 'error' && j.error) {
-        tdSt.appendChild(el('div', 'aj-owner-ip', j.error));
+        tdSt.appendChild(el('div', 'aj-owner-ip', tr(j.error)));
       }
       rowEl.appendChild(tdSt);
 
@@ -679,7 +673,7 @@
     const live = document.getElementById('aj-live');
     live.classList.toggle('on', hasActive);
     document.getElementById('aj-live-tx').textContent =
-      hasActive ? '自動更新中（每 2 秒）' : tr('自動更新中（每 8 秒）');
+      hasActive ? tr('自動更新中（每 2 秒）') : tr('自動更新中（每 8 秒）');
     timer = setTimeout(load, hasActive ? 2000 : 8000);
   }
 
@@ -779,7 +773,7 @@
     if (pts[pk].v > 0) {
       note.appendChild(document.createTextNode(tr('高峰 ')));
       note.appendChild(el('span', 'aj-peak',
-        Math.round(pts[pk].v) + m.unit + '（' + fmtTime(pts[pk].ts, chartHours) + '）'));
+        Math.round(pts[pk].v) + m.unit + tr('（') + fmtTime(pts[pk].ts, chartHours) + tr('）')));
       const hasSamples = res.some((r) => (r.samples || 0) > 0);
       if (!hasSamples && (chartMetric === 'cpu' || chartMetric === 'mem')) {
         note.appendChild(document.createTextNode(
@@ -1012,7 +1006,7 @@
       const rows = (d.users || []).filter((u) => !chosen.has(u.id));
       prioSug.textContent = '';
       if (!rows.length) {
-        const none = el('div', 'muted', q ? '沒有符合的帳號' : tr('沒有可指定的帳號'));
+        const none = el('div', 'muted', q ? tr('沒有符合的帳號') : tr('沒有可指定的帳號'));
         prioSug.appendChild(none);
         prioSug.hidden = false;
         return;
@@ -1085,8 +1079,9 @@
       var cl = d.conc.cpu_limit || {};
       var now = document.getElementById('aj-cpupct-now');
       if (now && cl.affinity_supported) {
-        now.textContent = tr('目前 ') + cl.effective_cores + ' / ' + cl.cpu_count + tr(' 核')
-          + (cl.reserved_cores ? tr('・留 ') + cl.reserved_cores + ' 核給網頁' : '');
+        now.textContent = cl.reserved_cores
+          ? tr('目前 {0} / {1} 核・留 {2} 核給網頁', cl.effective_cores, cl.cpu_count, cl.reserved_cores)
+          : tr('目前 {0} / {1} 核', cl.effective_cores, cl.cpu_count);
       }
       const ok = document.getElementById('aj-saved');
       ok.hidden = false;

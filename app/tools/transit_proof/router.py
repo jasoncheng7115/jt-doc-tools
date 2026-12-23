@@ -1,6 +1,7 @@
 """乘車證明整理工具路由 — 上傳解析 + buffer 管理 + 匯出。"""
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import re
@@ -15,6 +16,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                StreamingResponse)
 
 from ...core.http_utils import content_disposition
+from ...core.user_errors import BROKEN_FILE_MESSAGE
 from . import buffer, exporter, parser, settings as user_settings
 
 router = APIRouter()
@@ -73,8 +75,8 @@ def _parse_uploads(files: List[UploadFile],
             continue
         try:
             text = _extract_text(data)
-        except Exception as e:  # noqa: BLE001
-            errors.append({"file": fname, "error": f"讀取 PDF 失敗（{type(e).__name__}）"})
+        except Exception:  # noqa: BLE001
+            errors.append({"file": fname, "error": BROKEN_FILE_MESSAGE})
             continue
         try:
             entry = parser.parse_text(text)
@@ -110,7 +112,7 @@ async def upload(request: Request, files: List[UploadFile] = File(...)):
     if len(files) > _MAX_FILES:
         raise HTTPException(400, f"一次最多 {_MAX_FILES} 個檔案")
     datas = await _read_datas(files)
-    parsed, errors, blobs = _parse_uploads(files, datas)
+    parsed, errors, blobs = await asyncio.to_thread(_parse_uploads, files, datas)
     user = _request_user(request)
     # 原始 PDF 一起交給 buffer —— 檔案與 entry 在同一個鎖裡建立，
     # 不會出現「清單有一筆但檔案不見」或反過來的孤兒檔。
@@ -254,6 +256,6 @@ async def api_transit_proof(request: Request, files: List[UploadFile] = File(...
     if len(files) > _MAX_FILES:
         raise HTTPException(400, f"一次最多 {_MAX_FILES} 個檔案")
     datas = await _read_datas(files)
-    parsed, errors, blobs = _parse_uploads(files, datas)
+    parsed, errors, blobs = await asyncio.to_thread(_parse_uploads, files, datas)
     return JSONResponse({"ok": True, "count": len(parsed),
                          "entries": parsed, "failed": errors})

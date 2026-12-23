@@ -3,9 +3,7 @@
 {% block title %}{{ tr('記錄轉送') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('gear', size=22) }} {{ tr('記錄轉送') }}</h1>
-<p class="muted">{{ tr('把稽核記錄轉發到外部 log server (Splunk / Graylog / SIEM…)。
-支援 syslog / CEF / GELF 三種格式，多個 destination 可以同時啟用。
-失敗會 retry 3 次後放棄並寫入本地稽核（') }}<code>audit_forward_failed</code>）。</p>
+<p class="muted">{{ tr('把稽核記錄轉發到外部的記錄伺服器（Splunk / Graylog / SIEM…）。支援 syslog / CEF / GELF 三種格式，多個目的地可以同時啟用。送出失敗會重試 3 次，仍失敗就放棄並寫入本地稽核（`audit_forward_failed`）。')|marks }}</p>
 
 <div class="panel">
   <div data-s="s3390deba">
@@ -131,7 +129,7 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     document.getElementById('status').style.color = '#16a34a';
   } else {
     let detail = '';
-    try { detail = (await r.json()).detail || ''; } catch(e) { detail = await r.text(); }
+    detail = await jtdtError(r);
     // Translate well-known backend errors to Chinese for clarity.
     const errMap = {
       'host required': tr('Host 為必填'),

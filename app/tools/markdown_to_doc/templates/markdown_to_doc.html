@@ -284,7 +284,7 @@ def hello():
     _lbIdx = Math.max(0, Math.min(idx, _lbUrls.length - 1));
     const box = $('md2Lightbox');
     $('md2LbImg').src = _lbUrls[_lbIdx];
-    $('md2LbCap').textContent = `第 ${_lbIdx + 1} 頁 / 共 ${_lbTotal} 頁`;
+    $('md2LbCap').textContent = tr('第 {0} 頁 / 共 {1} 頁', _lbIdx + 1, _lbTotal);
     $('md2LbPrev').disabled = _lbIdx <= 0;
     $('md2LbNext').disabled = _lbIdx >= _lbUrls.length - 1;
     box.classList.add('is-open');
@@ -385,7 +385,7 @@ def hello():
     const btn = $('md2Convert');
     btn.disabled = true;
     const orig = btn.innerHTML;
-    btn.innerHTML = '<span class="md2-spinner"></span>轉換中…';
+    btn.innerHTML = `<span class="md2-spinner"></span>${tr('轉換中…')}`;
     // **不要承諾做不到的時間。** 每一種格式都要跑一次轉檔引擎，而引擎是
     // 序列化的 —— 機器忙的時候一種就可能超過一分鐘（正式機實測過）。
     $('md2Status').innerHTML = '<span class="md2-spinner"></span>'
@@ -541,7 +541,7 @@ def hello():
       img.addEventListener('click', () => openLightbox(idx));
       const lbl = document.createElement('div');
       lbl.className = 'md2-preview-label';
-      lbl.textContent = `第 ${idx + 1} 頁 / 共 ${j.page_count} 頁`;
+      lbl.textContent = tr('第 {0} 頁 / 共 {1} 頁', idx + 1, j.page_count);
       card.appendChild(img); card.appendChild(lbl);
       grid.appendChild(card);
     });

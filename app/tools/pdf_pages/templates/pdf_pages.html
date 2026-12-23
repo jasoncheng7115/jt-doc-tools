@@ -93,7 +93,11 @@ const fu = new FileUpload(document.getElementById('upPg'), async (f) => {
   document.getElementById('pages-panel').hidden = false;
   document.getElementById('page-grid').innerHTML = '<p class="muted" data-s="s2a9ed20f">' + tr('載入中…') + '</p>';
   const r = await fu.upload('/tools/pdf-pages/load', fd, {processingLabel: tr('載入頁面中…')});
-  if (!r.ok) { document.getElementById('page-grid').innerHTML = '<p class="muted">' + tr('載入失敗') + '</p>'; return; }
+  if (!r.ok) {
+    document.getElementById('page-grid').innerHTML = '<p class="muted"></p>';
+    document.querySelector('#page-grid p').textContent = tr('載入失敗：') + await jtdtError(r);
+    return;
+  }
   const j = await r.json();
   uploadId = j.upload_id;
   pages = j.pages.map(p => ({ ...p, deleted: false }));
@@ -115,7 +119,7 @@ function render() {
        <div class="page-thumb"><img src="${p.thumb}" alt="page ${p.page}" loading="lazy" /></div>
        <div class="page-num">${tr('原第 {0} 頁').replace('{0}', p.page)}</div>
        ${p.deleted
-         ? `<button type="button" class="restore-btn" data-act="restore">還原</button>`
+         ? `<button type="button" class="restore-btn" data-act="restore">${tr('還原')}</button>`
          : `<button type="button" class="del-btn" data-act="delete" title="${tr('標記為刪除')}">×</button>`}
      </div>`
   ).join('');

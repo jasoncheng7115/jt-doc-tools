@@ -15,7 +15,7 @@ import fitz
 import pytest
 
 from tests.conftest import _make_pdf
-from tests.test_mcp_server import _call, _upload_inline, mcp  # noqa: F401
+from tests.test_mcp_server import _call, _finish, _upload_inline, mcp  # noqa: F401
 from tests.test_mcp_tools_batch2 import _exts, _png, _run
 
 _SOFFICE = bool(shutil.which("soffice") or shutil.which("oxoffice") or shutil.which("libreoffice"))
@@ -32,8 +32,7 @@ def _text_pdf(text: str) -> bytes:
 
 def _err(c, tok, tool, files=(), params=None):
     err, msg = _call(c, tok, "jtdt_run", {"tool": tool, "files": list(files), "params": params or {}})
-    if not err and isinstance(msg, dict) and msg.get("status") == "running":
-        err, msg = _call(c, tok, "job_status", {"job_id": msg["job_id"], "wait_seconds": 60})
+    err, msg = _finish(c, tok, err, msg)
     return err, str(msg)
 
 

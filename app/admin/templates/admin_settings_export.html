@@ -3,8 +3,7 @@
 {% block title %}{{ tr('設定備份 / 匯入') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('archive', size=22) }} {{ tr('設定備份 / 匯入') }}</h1>
-<p class="muted">{{ tr('把管理區的設定打包成單一壓縮檔備份，或把設定複製到另一套；也可以從備份檔還原。匯出與匯入都可') }}<b>{{ tr('逐項勾選') }}</b>{{ tr('要包含 / 還原哪些設定。匯入時會自動把現有設定備份成') }}
-<code>.bak.&lt;{{ tr('時間') }}&gt;</code>{{ tr('（在') }} <code>data/</code> {{ tr('下），失敗可手動 rollback。') }}</p>
+<p class="muted">{{ tr('把管理區的設定打包成單一壓縮檔備份，或把設定複製到另一套；也可以從備份檔還原。匯出與匯入都可**逐項勾選**要包含 / 還原哪些設定。匯入時會自動把現有設定備份成 `.bak.<時間>`（在 `data/` 下），失敗可手動還原。')|marks }}</p>
 
 {# issue #55：拿設定備份搬整台主機會少掉帳號與使用者資料（實測過）—— 要講清楚該怎麼搬 #}
 <div class="info-box" id="expMoveHost">
@@ -33,7 +32,7 @@
     </label>
     {% endfor %}
   </div>
-  <p class="muted exp-note">{{ tr('說明：') }}<b>{{ tr('認證設定') }}</b>{{ tr('含 LDAP / SSO / Reverse Proxy SSO；') }}<b>{{ tr('角色與權限') }}</b>{{ tr('含角色定義、工具權限、新使用者預設角色、OU 權限規則，以及指派給個人與群組的角色（照帳號 / 群組名稱對到這台；管理員與稽核員不從備份給）（') }}<b>{{ tr('不含使用者帳號 / 密碼') }}</b>{{ tr('，換機後帳號請另建或由 AD / LDAP 同步）。') }}</p>
+  <p class="muted exp-note">{{ tr('說明：**認證設定**含 LDAP / SSO / 反向代理 SSO；**角色與權限**含角色定義、工具權限、新使用者預設角色、OU 權限規則，以及指派給個人與群組的角色（照帳號 / 群組名稱對到這台；管理員與稽核員不從備份給）。**不含使用者帳號 / 密碼**，換機後帳號請另建或由 AD / LDAP 同步。')|marks }}</p>
   <div class="exp-actions">
     <button class="btn btn-primary" id="btnExport">{{ icon('download', size=14) }} {{ tr('下載備份壓縮檔') }}</button>
     <span id="exportStatus" class="muted"></span>
@@ -70,7 +69,7 @@
     </div>
     <div><label>{{ tr('保留份數（超過刪最舊）') }}</label><input id="schKeep" class="field" type="number" min="1" max="500" value="{{ sched.keep }}"></div>
   </div>
-  <label>{{ tr('匯出目錄（留空 =') }} <code>{{ sched.target_dir_effective }}</code>）</label>
+  <label>{{ tr('匯出目錄（留空 =') }} <code>{{ sched.target_dir_effective }}</code>{{ tr('）') }}</label>
   <input id="schTargetDir" class="field" value="{{ sched.target_dir }}" placeholder="{{ sched.target_dir_effective }}">
   <p class="muted">{{ tr('排程匯出的類別＝上方「匯出設定」目前勾選的項目（按下方儲存時一併記錄）。') }}</p>
   <div class="exp-actions">
@@ -192,7 +191,7 @@ $('btnImport').addEventListener('click', async () => {
   const selected = Array.from(document.querySelectorAll('.imp-cat:checked')).map(c => c.dataset.id);
   if (!selected.length) { $('importStatus').textContent = tr('請至少勾選一項'); return; }
   if (!importToken) { $('importStatus').textContent = tr('請先讀取備份內容'); return; }
-  const ok = await showConfirm(tr('即將還原勾選的 ') + selected.length + tr(' 個設定類別，現有檔會自動備份成 .bak。\n\n確認繼續？'),
+  const ok = await showConfirm(tr('即將還原勾選的 {0} 個設定類別，現有檔會自動備份成 .bak。', selected.length) + '\n\n' + tr('確認繼續？'),
     {okText: tr('匯入'), kind: 'danger'});
   if (!ok) return;
   $('btnImport').disabled = true;

@@ -390,7 +390,7 @@ const fu = new FileUpload($('wcUp'), async (files) => {
   if (!resp.ok) {
     let msg = 'HTTP ' + resp.status;
     try { msg = (await resp.json()).detail || msg; } catch (e) {}
-    $('wcError').textContent = tr('分析失敗:') + msg;
+    $('wcError').textContent = tr('分析失敗：') + msg;
     $('wcError').hidden = false;
     return;
   }
@@ -408,7 +408,7 @@ function renderMulti(r) {
   $('wcMultiCount').textContent = tr('共 {0} 個檔案').replace('{0}', r.file_count);
   const skipEl = $('wcMultiSkipped');
   if (r.skipped && r.skipped.length) {
-    skipEl.textContent = tr('已跳過 {0} 個檔案：').replace('{0}', r.skipped.length) + r.skipped.join('、');
+    skipEl.textContent = tr('已跳過 {0} 個檔案：').replace('{0}', r.skipped.length) + r.skipped.join(tr('、'));
     skipEl.hidden = false;
   } else {
     skipEl.hidden = true;
@@ -489,7 +489,7 @@ function renderLlm(llm) {
   panel.hidden = false;
   modelEl.textContent = llm.model ? tr('模型 ') + llm.model : '';
   if (llm.error) {
-    errEl.textContent = tr('LLM 處理失敗:') + llm.error;
+    errEl.textContent = tr('LLM 處理失敗：') + tr(llm.error);
     errEl.hidden = false;
     return;
   }
@@ -560,7 +560,7 @@ function drawPerPage(pages) {
 
   svg.querySelectorAll('rect.bar-rect').forEach(el => {
     el.addEventListener('mousemove', (e) =>
-      showTT(e, `<b>第 ${el.dataset.p} 頁</b><br>${fmt(el.dataset.v)} 字`));
+      showTT(e, `<b>${tr('第 {0} 頁', el.dataset.p)}</b><br>${tr('{0} 字', fmt(el.dataset.v))}`));
     el.addEventListener('mouseleave', hideTT);
   });
 }
@@ -614,7 +614,7 @@ function drawDonut(b) {
     `<text x="${cx}" y="${cy-4}" text-anchor="middle" ` +
     `data-style="fill:#0f172a;font-size:18px;font-weight:700;font-family:ui-sans-serif;">${fmt(total)}</text>` +
     `<text x="${cx}" y="${cy+14}" text-anchor="middle" ` +
-    `data-style="fill:#94a3b8;font-size:11px;font-family:ui-sans-serif;">字元數</text>`);
+    `data-style="fill:#94a3b8;font-size:11px;font-family:ui-sans-serif;">${tr('字元數')}</text>`);
 
   // legend
   const lg = $('donutLegend');
@@ -667,7 +667,7 @@ function drawFreq(svgId, emptyId, items, c0, c1) {
 
   svg.querySelectorAll('rect.bar-rect').forEach(el => {
     el.addEventListener('mousemove', (e) =>
-      showTT(e, `<b>${el.dataset.t}</b><br>${fmt(el.dataset.v)} 次`));
+      showTT(e, `<b>${el.dataset.t}</b><br>${tr('{0} 次', fmt(el.dataset.v))}`));
     el.addEventListener('mouseleave', hideTT);
   });
 }

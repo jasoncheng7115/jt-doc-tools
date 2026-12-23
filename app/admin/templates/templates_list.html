@@ -3,7 +3,7 @@
 {% block title %}{{ tr('表單範本') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('page', size=22) }} {{ tr('表單範本') }}</h1>
-<p class="muted">{{ tr('已儲存的 PDF 格式位置範本。上傳相同指紋（版型）的 PDF 時會自動套用，跳過自動偵測。儲存於') }} <code>data/form_templates.json</code>。</p>
+<p class="muted">{{ tr('已儲存的 PDF 格式位置範本。上傳相同指紋（版型）的 PDF 時會自動套用，跳過自動偵測。儲存於') }} <code>data/form_templates.json</code>{{ tr('。') }}</p>
 
 <div class="panel">
   <h2>{{ icon('form', size=18) }} {{ tr('範本清單') }}</h2>
@@ -30,7 +30,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="muted">{{ tr('還沒有範本。到') }} <a href="/tools/pdf-fill/">{{ tr('PDF 表單自動填寫') }}</a> {{ tr('上傳 PDF 後按「儲存為範本」。') }}</p>
+  <p class="muted">{{ tr('還沒有範本。到{link}上傳 PDF 後按「儲存為範本」。')|marks|replace('{link}', '<a href="/tools/pdf-fill/">'|safe ~ tr('PDF 表單自動填寫') ~ '</a>'|safe) }}</p>
   {% endif %}
 </div>
 

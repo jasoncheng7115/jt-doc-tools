@@ -80,6 +80,9 @@ function resp(status, ct, body, headers) {
     resp(413, 'application/json', JSON.stringify({detail: '檔案過大（單檔上限 50 MB）'})));
   out.other = await window.friendlyServerError(
     resp(400, 'application/json', JSON.stringify({detail: '參數不對'})));
+  out.bare400 = await window.friendlyServerError(resp(400, 'text/html', '<html></html>'));
+  out.busy = await window.friendlyServerError(
+    resp(503, 'application/json', JSON.stringify({detail: '正在重新啟動'})));
   process.stdout.write(JSON.stringify(out));
 })();
 """
@@ -122,4 +125,7 @@ def test_our_own_older_413_without_the_header_is_not_blamed_on_the_proxy(message
 
 
 def test_other_errors_are_unchanged(messages):
-    assert messages["other"] == "請求格式錯誤（400）：參數不對"
+    # 400 說得出原因時只留原因（v1.17.88）；說不出原因才寫「請求格式錯誤（400）」
+    assert messages["other"] == "參數不對"
+    assert messages["bare400"] == "請求格式錯誤（400）"
+    assert messages["busy"] == "服務暫時不可用（503）：正在重新啟動"

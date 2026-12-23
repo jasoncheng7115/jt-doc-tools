@@ -78,7 +78,7 @@
         </select>
       </div>
       <div class="bca-pick" id="bcaPick"></div>
-      <h5 class="bca-mem-h">{{ tr('已加入的成員') }}（<span id="bcaMemCount">0</span>）</h5>
+      <h5 class="bca-mem-h">{{ tr('已加入的成員') }}{{ tr('（') }}<span id="bcaMemCount">0</span>{{ tr('）') }}</h5>
       <p class="muted bca-mem-empty" id="bcaMemEmpty">{{ tr('還沒有加入任何成員，在上面的清單點一下就會加到這裡。') }}</p>
       <ul class="bca-members" id="bcaMembers"></ul>
       <details class="bca-ou-manual">
@@ -301,7 +301,7 @@
     const out = [];
     [[tr('使用者'), users], [tr('群組'), groups], [tr('組織單位'), ous]].forEach(([title, rows]) => {
       if (title === tr('組織單位') && !rows.length && !(subjects && subjects.ous.length)) return;   // 沒有目錄同步：這一段不列
-      out.push(el('div', 'bca-pick-h', title + '（' + rows.length + '）'));
+      out.push(el('div', 'bca-pick-h', title + tr('（') + rows.length + tr('）')));
       if (!rows.length) out.push(el('div', 'bca-pick-more', q ? tr('沒有符合的') : tr('沒有可以加入的')));
       rows.slice(0, PICK_MAX).forEach(([t, k, n, d]) => {
         const b = el('button'); b.type = 'button'; b.dataset.type = t;

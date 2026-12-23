@@ -3,7 +3,7 @@
 {% block title %}{{ tr('欄位同義詞') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('book', size=22) }} {{ tr('欄位同義詞') }}</h1>
-<p class="muted">{{ tr('一個') }} <code>key</code> {{ tr('可以對應多個') }} <b>{{ tr('同義詞') }}</b>{{ tr('（用逗號分隔）。PDF 中如果出現任一個同義詞，就會當成該') }} <code>key</code> {{ tr('的欄位並填入公司資料。儲存於') }} <code>data/label_synonyms.json</code>。</p>
+<p class="muted">{{ tr('一個 `key` 可以對應多個**同義詞**（用逗號分隔）。PDF 中如果出現任一個同義詞，就會當成該 `key` 的欄位並填入公司資料。儲存於 `data/label_synonyms.json`。')|marks }}</p>
 
 <div class="panel">
   <h2>{{ icon('list', size=18) }} {{ tr('同義詞對照表') }}</h2>
@@ -89,7 +89,7 @@ saveBtn.addEventListener('click', async () => {
     rows.push({ key, synonyms: rowEl.querySelector('.s').value });
   }
   saveBtn.disabled = true;
-  saveBtn.innerHTML = '<span class="spinner"></span>儲存中…';
+  saveBtn.innerHTML = `<span class="spinner"></span>${tr('儲存中…')}`;
   statusEl.textContent = '';
   const res = await fetch('/admin/synonyms/save', {
     method: 'POST',
@@ -144,13 +144,13 @@ importFile.addEventListener('change', async () => {
   const res = await fetch('/admin/synonyms/import', { method: 'POST', body: fd });
   importFile.value = '';
   if (!res.ok) {
-    showToast(tr('匯入失敗：') + (await res.text()), 'err');
+    showToast(tr('匯入失敗：') + (await jtdtError(res)), 'err');
     return;
   }
   const j = await res.json();
   const msg = j.mode === 'merge'
-    ? `合併完成：新增 ${j.added} 個 key、既有 key 聯集 ${j.overridden} 個`
-    : `已整個取代為 ${j.count} 個 key`;
+    ? tr('合併完成：新增 {0} 個 key、既有 key 聯集 {1} 個', j.added, j.overridden)
+    : tr('已整個取代為 {0} 個 key', j.count);
   showToast(msg, 'ok');
   setTimeout(() => location.reload(), 900);
 });

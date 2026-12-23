@@ -240,7 +240,7 @@
           <span>{{ tr('同時抽出 PDF 圖片') }}</span>
         </label>
       </div>
-      <div class="pm-opt-hint">{{ tr('啟用時下載 ZIP 含') }} <code>images/</code> {{ tr('資料夾，Markdown 以') }} <code>![](images/...)</code> {{ tr('引用。') }}</div>
+      <div class="pm-opt-hint">{{ tr('啟用時下載 ZIP 含 `images/` 資料夾，Markdown 以 `![](images/...)` 引用。')|marks }}</div>
     </div>
 
     <div class="pm-opt">
@@ -266,7 +266,7 @@
       <div class="pm-opt-ctrl">
         <label data-s="sf84328fe">
           <input type="checkbox" id="pmPageSeparator" checked>
-          <span>{{ tr('頁間插入') }} <code>-----</code></span>
+          <span>{{ tr('在頁與頁之間插入 `-----`')|marks }}</span>
         </label>
       </div>
       <div class="pm-opt-hint">{{ tr('方便 LLM / RAG 系統按頁切 chunk。關閉則整份合成連續文字。') }}</div>
@@ -333,7 +333,7 @@
 
   const fu = new FileUpload($('pmUpload'), (first) => {
     pickedFile = first;
-    $('pmStatus').textContent = first ? `已選: ${first.name} (${(first.size/1024).toFixed(0)} KB)` : '';
+    $('pmStatus').textContent = first ? tr('已選：{0}（{1} KB）', first.name, (first.size/1024).toFixed(0)) : '';
     $('pmError').hidden = true;
     $('pmResultPanel').hidden = true;
   });
@@ -345,8 +345,8 @@
     const btn = $('pmConvert');
     btn.disabled = true;
     const origText = btn.textContent;
-    btn.innerHTML = '<span class="pm-spinner"></span>轉換中…';
-    $('pmStatus').innerHTML = '<span class="pm-spinner"></span>轉換中，大型 PDF 可能要 5-30 秒…';
+    btn.innerHTML = `<span class="pm-spinner"></span>${tr('轉換中…')}`;
+    $('pmStatus').innerHTML = `<span class="pm-spinner"></span>${tr('轉換中，大型 PDF 可能要 5-30 秒…')}`;
 
     const fd = new FormData();
     fd.append('file', pickedFile);
@@ -357,8 +357,8 @@
     try {
       const r = await fetch('/tools/pdf-to-markdown/convert', { method:'POST', body: fd });
       if (!r.ok) {
-        const txt = await r.text();
-        $('pmError').textContent = tr('轉換失敗: ') + txt.slice(0, 500);
+        const txt = await jtdtError(r);
+        $('pmError').textContent = tr('轉換失敗：') + txt.slice(0, 500);
         $('pmError').hidden = false;
         $('pmStatus').textContent = '';
         return;
@@ -395,7 +395,7 @@
       // Source markdown on left pane (truncate if huge)
       const TRUNC = 200000;
       const sourceMd = j.markdown.length > TRUNC
-        ? j.markdown.slice(0, TRUNC) + tr('\n\n... [原始碼預覽截斷，完整內容請下載 .md]')
+        ? j.markdown.slice(0, TRUNC) + '\n\n' + tr('…〔原始碼預覽截斷，完整內容請下載 .md〕')
         : j.markdown;
       $('pmPreview').textContent = sourceMd;
 
@@ -405,14 +405,14 @@
         const safe = window.DOMPurify.sanitize(html);
         $('pmRendered').innerHTML = safe;
       } catch (rerr) {
-        $('pmRendered').innerHTML = '<div class="pm-error">Markdown 渲染失敗: ' + _esc(String(rerr)) + '</div>';
+        $('pmRendered').innerHTML = `<div class="pm-error">${tr('Markdown 顯示失敗：{0}', _esc(String(rerr)))}</div>`;
       }
 
 
       $('pmResultPanel').hidden = false;
       $('pmStatus').textContent = tr('✓ 完成');
     } catch (e) {
-      $('pmError').textContent = tr('請求失敗: ') + e;
+      $('pmError').textContent = tr('請求失敗：') + e;
       $('pmError').hidden = false;
       $('pmStatus').textContent = '';
     } finally {
@@ -476,7 +476,7 @@
       btn.textContent = tr('✓ 已複製');
       setTimeout(() => { btn.innerHTML = orig; }, 1500);
     } catch (e) {
-      alert(tr('複製失敗: ') + e);
+      alert(tr('複製失敗：') + e);
     }
   });
 })();

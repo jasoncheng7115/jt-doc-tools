@@ -235,7 +235,13 @@ const fu = new FileUpload($('nupUpload'), async (_first, files) => {
   const fd = new FormData();
   for (const f of list) fd.append('files', f);
   const r = await fu.upload('/tools/pdf-nup/load', fd, {processingLabel: tr('載入頁面中…')});
-  if (!r.ok) { $('status').textContent = await window.friendlyServerError(r, tr('上傳失敗')); return; }
+  if (!r.ok) {
+    // 狀態文字在步驟 2 裡，第一次上傳時那一段還沒顯示 —— 只寫在那裡等於沒講
+    const msg = await window.friendlyServerError(r, tr('上傳失敗'));
+    $('status').textContent = '';
+    (window.showAlert || alert)(msg);
+    return;
+  }
   const d = await r.json();
   uploadId = d.upload_id;
   fileCount = d.file_count;
@@ -243,7 +249,7 @@ const fu = new FileUpload($('nupUpload'), async (_first, files) => {
   const info = $('nupFilesInfo');
   info.hidden = false;
   info.innerHTML = '<b>' + tr('已上傳') + tr('</b>：共 ') + d.total_pages + tr(' 頁') +
-    '<ul>' + d.files.map(f => `<li>${escapeHTML(f.name)} · ${f.pages} 頁</li>`).join('') + '</ul>';
+    '<ul>' + d.files.map(f => `<li>${tr('{0} · {1} 頁', escapeHTML(f.name), f.pages)}</li>`).join('') + '</ul>';
   $('nupPanel').hidden = false;
   $('btnGenerate').disabled = false;
   $('status').textContent = '';

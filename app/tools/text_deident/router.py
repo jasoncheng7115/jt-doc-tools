@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from ...config import settings
 from ...core import user_regex as _user_regex
 from ...core.http_utils import content_disposition
+from ...core.user_errors import BROKEN_FILE_MESSAGE
 from ..doc_deident import patterns as P
 
 
@@ -42,7 +43,7 @@ def _extract_text_from_file(filename: str, data: bytes) -> str:
                 pages = [page.get_text("text") or "" for page in doc]
                 return "\n\n".join(pages)
         except Exception as e:
-            raise HTTPException(400, f"PDF parse failed: {e}")
+            raise HTTPException(400, BROKEN_FILE_MESSAGE)
     if name.endswith((".docx", ".doc", ".odt", ".ods", ".odp", ".rtf")):
         from ...core import office_convert
         suffix = "." + name.rsplit(".", 1)[-1]
@@ -64,7 +65,7 @@ def _extract_text_from_file(filename: str, data: bytes) -> str:
                 src_path.unlink()
             except Exception:
                 pass
-    raise HTTPException(400, f"unsupported file type: {filename}")
+    raise HTTPException(400, f"不支援的檔案類型：{filename}")
 
 
 # ---------- detection (re-uses doc-deident patterns) -----------------------
@@ -428,7 +429,7 @@ async def index(request: Request):
             "doc_langs": P.DOC_LANGS,
             "default_doc_lang": _doc_lang(request=request),
             "grouped": grouped,
-            "office_engine": detect_engine(),
+            "office_engine": await asyncio.to_thread(detect_engine),
             "llm_enabled": llm_settings.is_enabled(),
             "llm_model": llm_settings.get_model_for("text-deident") if llm_settings.is_enabled() else "",
         },
@@ -542,10 +543,10 @@ def _attach_llm_spans(text: str, llm_items: list[dict],
 async def extract_text(file: UploadFile = File(...)):
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     if len(data) > 50 * 1024 * 1024:
-        raise HTTPException(400, "file too large (limit 50 MB)")
-    text = _extract_text_from_file(file.filename or "", data)
+        raise HTTPException(400, "檔案太大（上限 50 MB）")
+    text = await asyncio.to_thread(_extract_text_from_file, file.filename or "", data)
     return JSONResponse({
         "filename": file.filename,
         "text": text,
@@ -558,9 +559,9 @@ async def detect(request: Request):
     body = await request.json()
     text = str(body.get("text") or "")
     if not text.strip():
-        raise HTTPException(400, "text is empty")
+        raise HTTPException(400, "沒有輸入文字")
     if len(text) > 1_000_000:
-        raise HTTPException(400, "text too large (limit 1,000,000 chars)")
+        raise HTTPException(400, "文字太長（上限 1,000,000 字元）")
     selected_ids = set(body.get("types")
                        or P.default_ids_for(_doc_lang(body, request)))
     custom_text = str(body.get("custom_regex") or "")
@@ -576,14 +577,14 @@ async def detect(request: Request):
         else:
             already_known = [f["value"] for f in findings]
             try:
-                extras = _llm_extra_findings(text, already_known)
+                extras = await asyncio.to_thread(_llm_extra_findings, text, already_known)
                 if extras:
                     findings = _attach_llm_spans(text, extras, findings)
             except Exception:
                 # v1.5.4 CodeQL py/stack-trace-exposure: 不漏 exception 給 user
                 import logging as _lg
                 _lg.getLogger(__name__).exception("LLM augment failed")
-                llm_warning = "LLM 補偵測失敗,僅顯示 regex 結果"
+                llm_warning = "LLM 補偵測失敗，僅顯示 regex 結果"
     # Aggregate counts for UI summary
     counts: dict[str, int] = {}
     for f in findings:
@@ -606,7 +607,7 @@ async def process(request: Request):
     selections = body.get("selections") or []
     mode = (body.get("mode") or "mask").strip()
     if not text:
-        raise HTTPException(400, "text is empty")
+        raise HTTPException(400, "沒有輸入文字")
     if not isinstance(selections, list):
         raise HTTPException(400, "selections 格式錯誤")
     new_text = _apply_to_text(text, selections, mode)
@@ -640,9 +641,9 @@ async def api_text_deident(request: Request):
     body = await request.json()
     text = str(body.get("text") or "")
     if not text.strip():
-        raise HTTPException(400, "text is empty")
+        raise HTTPException(400, "沒有輸入文字")
     if len(text) > 1_000_000:
-        raise HTTPException(400, "text too large (limit 1,000,000 chars)")
+        raise HTTPException(400, "文字太長（上限 1,000,000 字元）")
     mode = (body.get("mode") or "mask").strip()
     selected_ids = set(body.get("types")
                        or P.default_ids_for(_doc_lang(body, request)))

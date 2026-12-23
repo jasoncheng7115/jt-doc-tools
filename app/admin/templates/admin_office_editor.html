@@ -73,9 +73,9 @@
 <div class="panel">
   <h2 data-s="s53896af7">{{ icon('download', size=18) }} {{ tr('安裝網頁 Office 伺服器（簡易 SOP）') }}</h2>
   <ol class="oe-sop">
-    <li><b>{{ tr('準備一台 Linux') }}</b>：{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 與 NCODS 目前只支援 Ubuntu 24.04。') }}
+    <li><b>{{ tr('準備一台 Linux') }}</b>{{ tr('：') }}{{ tr('Ubuntu 24.04（x86_64），建議 4 核、8 GB 記憶體以上，不要跟本站同一台。Collabora Online 也可以用 Ubuntu 22.04 或 Debian 12；OxOffice Online 與 NCODS 目前只支援 Ubuntu 24.04。') }}
       <span class="oe-warn-line">{{ tr('OxOffice Online 不可以跟本站或 OxOffice 桌面版裝在同一台：兩者共用 OxOffice 核心套件，桌面版會把它升級，之後 OxOffice Online 一開試算表就當掉。一行安裝偵測到會停下來。') }}</span></li>
-    <li><b>{{ tr('執行一行安裝') }}</b>：{{ tr('用 root 執行下面其中一行。它會加入官方套件庫（NCODS 用 Docker 映像）、安裝、只允許本站存取文件、開啟憑證驗證，最後印出接下來要做的事。') }}
+    <li><b>{{ tr('執行一行安裝') }}</b>{{ tr('：') }}{{ tr('用 root 執行下面其中一行。它會加入官方套件庫（NCODS 用 Docker 映像）、安裝、只允許本站存取文件、開啟憑證驗證，最後印出接下來要做的事。') }}
       <div class="oe-cmd"><span class="oe-cmd-k">Collabora Online (COOL)</span><pre class="oe-snippet" id="oeCmdCool"></pre>
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdCool">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
       <div class="oe-cmd"><span class="oe-cmd-k">OxOffice Online (OxOOL)</span><pre class="oe-snippet" id="oeCmdOxool"></pre>
@@ -84,8 +84,8 @@
         <button class="btn btn-small oe-copy-cmd" type="button" data-target="oeCmdNcods">{{ icon('copy', size=13) }} <span>{{ tr('複製') }}</span></button></div>
       <p class="muted oe-hint">{{ tr('本站用內部 CA 簽的憑證時，加上 --ca /路徑/內部CA.pem。先看一遍會做什麼：加上 --dry-run。') }}</p>
       <p class="muted oe-hint">{{ tr('伺服器連不到外網時可以離線安裝：先在一台有網路、同一個發行版的機器把上面那一行的 `--jtdt …` 換成 `--make-bundle <資料夾>` 做離線包，整個資料夾帶進內網後，用資料夾裡的 `install-office.sh` 照原本的參數再加 `--bundle <資料夾>` 安裝。')|marks }} <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md#c-網頁-office-伺服器的離線包" target="_blank" rel="noopener">{{ tr('離線安裝步驟') }}</a></p></li>
-    <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>：{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放（NCODS 的轉檔不需要權杖，一定要擋）。') }}</li>
-    <li><b>{{ tr('回到這一頁新增伺服器') }}</b>：{{ tr('填反向代理的網址與允許的來源 IP（本站看到這台伺服器的位址），按「測試連線」確認，再「儲存設定」。') }}</li>
+    <li><b>{{ tr('設定 HTTPS 反向代理') }}</b>{{ tr('：') }}{{ tr('瀏覽器不讓 https 的本站嵌入 http 的編輯畫面，所以要在伺服器前面放 HTTPS 反向代理（nginx 等），並開 WebSocket；安裝完成時會印出 nginx 範例。管理介面與轉檔 API 不要對外開放（NCODS 的轉檔不需要權杖，一定要擋）。') }}</li>
+    <li><b>{{ tr('回到這一頁新增伺服器') }}</b>{{ tr('：') }}{{ tr('填反向代理的網址與允許的來源 IP（本站看到這台伺服器的位址），按「測試連線」確認，再「儲存設定」。') }}</li>
   </ol>
 </div>
 
@@ -268,7 +268,7 @@
       const s = stat[r.id];
       const pill = card.querySelector('.oe-pill');
       if (s) {
-        pill.textContent = HEALTH[s.health] + (s.open ? '，' + tr('開著 {0} 份').replace('{0}', s.open) : '');
+        pill.textContent = HEALTH[s.health] + (s.open ? tr('，') + tr('開著 {0} 份').replace('{0}', s.open) : '');
         pill.classList.add(s.health);
       } else pill.textContent = tr('尚未儲存');
       card.querySelector('.oe-f-enabled').checked = r.enabled !== false;
@@ -402,7 +402,7 @@
           tr('強制中止 {0} 正在開的「{1}」？對方畫面會跳出通知、先存檔再關閉。').replace('{0}', x.user).replace('{1}', x.file)));
         act.append(b);
       }
-      tr_.append(td(x.user, 'oe-nowrap'), td(x.file, 'oe-file'), td(x.server + '（' + (KIND[x.kind] || x.kind) + '）'),
+      tr_.append(td(x.user, 'oe-nowrap'), td(x.file, 'oe-file'), td(x.server + tr('（') + (KIND[x.kind] || x.kind) + tr('）')),
                  td(x.mode === 'edit' ? tr('編輯') : tr('檢視'), 'oe-nowrap'), td(ago(d.now - x.opened_at), 'oe-nowrap'),
                  td(x.last_wopi ? tr('{0}前').replace('{0}', ago(d.now - x.last_wopi)) : '—', 'oe-nowrap'), stc, act);
       return tr_;

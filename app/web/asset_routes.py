@@ -35,7 +35,7 @@ router = APIRouter()
 async def asset_file(asset_id: str, request: Request, _user: dict = Depends(require_login)):
     asset = asset_manager.get(asset_id)
     if not asset:
-        raise HTTPException(404, "asset not found")
+        raise HTTPException(404, "找不到這張圖片，可能已被刪除")
     if not asset_access.can_use_asset(request, asset):
         raise HTTPException(403, asset_access.denied_message(asset))
     path = asset_manager.file_path(asset)
@@ -48,7 +48,7 @@ async def asset_file(asset_id: str, request: Request, _user: dict = Depends(requ
 async def asset_thumb(asset_id: str, request: Request, _user: dict = Depends(require_login)):
     asset = asset_manager.get(asset_id)
     if not asset:
-        raise HTTPException(404, "asset not found")
+        raise HTTPException(404, "找不到這張圖片，可能已被刪除")
     if not asset_access.can_use_asset(request, asset):
         raise HTTPException(403, asset_access.denied_message(asset))
     path = asset_manager.thumb_path(asset)

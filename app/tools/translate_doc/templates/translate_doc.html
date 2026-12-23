@@ -154,8 +154,7 @@
   <div class="trd-grid" id="trdGrid"></div>
   <div class="trd-pager" id="trdPager" hidden></div>
   <div data-s="s69e930b3">
-    {{ tr('每一列對應一句。點') }} <b>↻</b> {{ tr('可重新請 LLM 翻譯該句。空白列代表原文是空行。
-    句數多時會自動分頁（每頁筆數由管理員在 LLM 設定調整）；翻譯在背景持續進行，翻頁不影響。') }}
+    {{ tr('每一列對應一句。點**↻**可重新請 LLM 翻譯該句。空白列代表原文是空行。句數多時會自動分頁（每頁筆數由管理員在 LLM 設定調整）；翻譯在背景持續進行，翻頁不影響。')|marks }}
   </div>
 </details>
 
@@ -595,7 +594,7 @@ function getDomainHint() {
   }
   const free = (input?.value || '').trim();
   if (free) parts.push(free);
-  return parts.filter(Boolean).join('、');
+  return parts.filter(Boolean).join(tr('、'));
 }
 (function setupDomainChips() {
   const wrap = document.getElementById('domainChips');
@@ -832,7 +831,7 @@ function renderRow(idx, src, translated, error) {
   let tgtHtml = '';
   if (error) {
     tgtCls = 'is-error';
-    tgtHtml = escapeHTML(error);
+    tgtHtml = escapeHTML(tr(error));
   } else if (!translated) {
     tgtCls = 'is-empty';
     tgtHtml = tr('（無）');
@@ -885,8 +884,8 @@ function renderHeader(srcLang, tgtLang, srcChars, tgtChars) {
   hd.className = 'trd-head';
   hd.innerHTML = `
     <div class="h-num">#<div class="trd-resize-handle" data-resize="num"></div></div>
-    <div class="h-src">${tr('原文')}<span class="h-lang">（${escapeHTML(_langName(srcLang))}）</span><span class="h-stat">${srcChars} 字</span><div class="trd-resize-handle" data-resize="src"></div></div>
-    <div class="h-tgt">${tr('譯文')}<span class="h-lang">（${escapeHTML(_langName(tgtLang))}）</span><span class="h-stat">${tgtChars} 字</span><div class="trd-resize-handle" data-resize="tgt"></div></div>
+    <div class="h-src">${tr('原文')}<span class="h-lang">${tr('（')}${escapeHTML(_langName(srcLang))}${tr('）')}</span><span class="h-stat">${tr('{0} 字', srcChars)}</span><div class="trd-resize-handle" data-resize="src"></div></div>
+    <div class="h-tgt">${tr('譯文')}<span class="h-lang">${tr('（')}${escapeHTML(_langName(tgtLang))}${tr('）')}</span><span class="h-stat">${tr('{0} 字', tgtChars)}</span><div class="trd-resize-handle" data-resize="tgt"></div></div>
     <div class="h-ctl"></div>
   `;
   return hd;
@@ -912,7 +911,7 @@ function _rowFromResult(i) {
   }
   let translated = r.translated;
   let extraCls = '';
-  if (r.skipped === 'filler') { translated = '（填寫位）'; extraCls = 'is-filler'; }
+  if (r.skipped === 'filler') { translated = tr('（填寫位）'); extraCls = 'is-filler'; }
   const row = renderRow(i, r.src ?? currentSentences[i] ?? '', translated, r.error);
   if (extraCls) row.classList.add(extraCls);
   return row;
@@ -952,11 +951,11 @@ function renderPager() {
     if (!disabled) b.addEventListener('click', () => renderPage(target));
     return b;
   };
-  pager.appendChild(mk('« 首頁', 0, p === 0));
-  pager.appendChild(mk('‹ 上一頁', p - 1, p === 0));
+  pager.appendChild(mk(tr('« 首頁'), 0, p === 0));
+  pager.appendChild(mk(tr('‹ 上一頁'), p - 1, p === 0));
   const info = document.createElement('span');
   info.className = 'trd-pager-info';
-  info.innerHTML = `第 <b>${p + 1}</b> / ${totalPages} 頁（第 ${start + 1}–${end} 句，共 <b>${total}</b> ${tr('句）')}<`;
+  info.innerHTML = tr('第 {0} / {1} 頁（第 {2}–{3} 句，共 {4} 句）', `<b>${p + 1}</b>`, totalPages, start + 1, end, `<b>${total}</b>`);
   pager.appendChild(info);
   pager.appendChild(mk(tr('下一頁 ›'), p + 1, p >= totalPages - 1));
   pager.appendChild(mk(tr('末頁 »'), totalPages - 1, p >= totalPages - 1));
@@ -1054,8 +1053,8 @@ trdGrid.addEventListener('click', async (e) => {
     setTimeout(() => copyBtn.classList.remove('is-copied'), 900);
     // v1.7.51：彈訊息告知 — 之前只有按鈕短暫變色，使用者不確定有沒有複製到。
     const which = copyBtn.dataset.which;   // 'src' | 'tgt'
-    const label = which === 'src' ? '原文' : (which === 'tgt' ? '譯文' : '');
-    if (copyOk) showToast?.(`已複製${label}（${text.length} 字）`, 'ok');
+    const label = which === 'src' ? tr('原文') : (which === 'tgt' ? tr('譯文') : '');
+    if (copyOk) showToast?.(tr('已複製{0}（{1} 字）', label, text.length), 'ok');
     else        showToast?.(tr('複製失敗（瀏覽器不允許剪貼簿存取？）'), 'err');
     return;
   }
@@ -1078,7 +1077,7 @@ trdGrid.addEventListener('click', async (e) => {
     });
     // 寫回資料陣列（單一事實來源），再依資料重畫該列 — copy / 匯出 / 翻頁都讀得到。
     if (!r.ok) {
-      trdResults[idx] = {src, translated: '', error: tr('失敗：') + await r.text()};
+      trdResults[idx] = {src, translated: '', error: tr('失敗：') + await jtdtError(r)};
     } else {
       const j = await r.json();
       trdResults[idx] = {
@@ -1115,7 +1114,7 @@ async function _translateOne(idx, src) {
     }),
   });
   if (!r.ok) {
-    const t = await r.text();
+    const t = await jtdtError(r);
     throw new Error(t);
   }
   // Backend `/translate-one` returns a single {src, translated, error, skipped?} dict,
@@ -1138,10 +1137,10 @@ function _updateProgress(done, total, t0) {
   const elapsed = (performance.now() - t0) / 1000;
   const rate = done > 0 ? (elapsed / done) : 0;
   const eta = done < total ? Math.max(0, (total - done) * rate) : 0;
-  const fmt = (s) => s < 60 ? `${s.toFixed(0)} 秒`
-                            : `${Math.floor(s/60)} 分 ${Math.round(s%60)} 秒`;
+  const fmt = (s) => s < 60 ? tr('{0} 秒', s.toFixed(0))
+                            : tr('{0} 分 {1} 秒', Math.floor(s/60), Math.round(s%60));
   $('trdProgressMeta').innerHTML =
-    `<span><b>${done}</b> / <b>${total}</b> 句（${pct}%）</span>` +
+    `<span>${tr('{0} / {1} 句（{2}%）', `<b>${done}</b>`, `<b>${total}</b>`, pct)}</span>` +
     `<span>${tr('已花')} <b>${fmt(elapsed)}</b></span>` +
     (done < total && rate > 0 ? `<span>${tr('預估剩')} <b>${fmt(eta)}</b></span>` : '');
 }
@@ -1196,9 +1195,9 @@ function _trdSetRunningUI(running) {
   btnTranslate.disabled = running;
   if (running) {
     if (!btnTranslate.dataset.orig) btnTranslate.dataset.orig = btnTranslate.innerHTML;
-    btnTranslate.textContent = `翻譯中… (${LLM_MODEL || '?'})`;
+    btnTranslate.textContent = tr('翻譯中…（{0}）', LLM_MODEL || '?');
   } else {
-    btnTranslate.innerHTML = btnTranslate.dataset.orig || '開始翻譯';
+    btnTranslate.innerHTML = btnTranslate.dataset.orig || tr('開始翻譯');
   }
   $('btnStop').hidden = !running;
   $('btnStop').disabled = false;
@@ -1261,7 +1260,7 @@ async function _trdPoll() {
   const running = (j.status === 'running' || j.status === 'pending');
   if (running) {
     if (j.status === 'pending') {
-      resultMeta.textContent = j.message || tr('排隊中…');
+      resultMeta.textContent = tr(j.message || '排隊中…');
     }
     _trdPollTimer = setTimeout(_trdPoll, 1500);
     return;
@@ -1272,11 +1271,11 @@ async function _trdPoll() {
   renderPage(trdCurrentPage);
   const ch = _trdTotalChars();
   const elapsed = (performance.now() - _trdJobT0) / 1000;
-  const tail = ` · 原文 ${ch.src} 字、譯文 ${ch.tgt} 字 · 模型：${LLM_MODEL || '?'}`;
+  const tail = ` · ${tr('原文 {0} 字、譯文 {1} 字 · 模型：{2}', ch.src, ch.tgt, LLM_MODEL || '?')}`;
   if (j.status === 'cancelled') {
     resultMeta.textContent = tr('已中止 — 完成 {0}/{1} 句').replace('{0}', done).replace('{1}', total) + tail;
   } else if (j.status === 'error') {
-    resultMeta.textContent = `翻譯失敗：${j.message || tr('未知錯誤')}`;
+    resultMeta.textContent = tr('翻譯失敗：{0}', tr(j.message || '未知錯誤'));
   } else if (j.status === 'interrupted') {
     resultMeta.textContent = tr('服務重新啟動而中斷 — 完成 {0}/{1} 句，請重新送出').replace('{0}', done).replace('{1}', total);
   } else {
@@ -1302,7 +1301,7 @@ btnTranslate.addEventListener('click', async () => {
   currentSentences = _splitClient(text);
   if (!currentSentences.length) return alert(tr('沒有可翻譯的內容'));
   if (currentSentences.length > TRD_MAX_SENTENCES) {
-    alert(`原文超過上限，僅取前 ${TRD_MAX_SENTENCES} 句翻譯。\n（管理員可在 LLM 設定調整「逐句翻譯最大句數」）`);
+    alert(tr('原文超過上限，僅取前 {0} 句翻譯。', TRD_MAX_SENTENCES) + '\n' + tr('（管理員可在 LLM 設定調整「逐句翻譯最大句數」）'));
     currentSentences = currentSentences.slice(0, TRD_MAX_SENTENCES);
   }
   const total = currentSentences.length;
@@ -1311,8 +1310,9 @@ btnTranslate.addEventListener('click', async () => {
   trdCurrentPage = 0;
   renderPage(0);
   resultPanel.hidden = false;
-  const pagesNote = _trdTotalPages() > 1 ? `，分 ${_trdTotalPages()} 頁` : '';
-  resultMeta.textContent = `${total} 句送出${pagesNote}（模型：${LLM_MODEL || '?'}）`;
+  resultMeta.textContent = _trdTotalPages() > 1
+    ? tr('{0} 句送出，分 {1} 頁（模型：{2}）', total, _trdTotalPages(), LLM_MODEL || '?')
+    : tr('{0} 句送出（模型：{1}）', total, LLM_MODEL || '?');
   _trdSetRunningUI(true);
   $('trdProgressBar').style.width = '0%';
   _trdJobT0 = performance.now();
@@ -1366,13 +1366,13 @@ async function _trdResumeFromUrl() {
   _trdSetRunningUI(running);
   _updateProgress(_trdDoneCount(), total, _trdJobT0);
   if (running) {
-    resultMeta.textContent = j.message || tr('翻譯中…');
+    resultMeta.textContent = tr(j.message || '翻譯中…');
     _trdPoll();
   } else {
     const ch = _trdTotalChars();
     resultMeta.textContent =
       tr('共 {0} 句 — 完成 {1} 句 · ').replace('{0}', total).replace('{1}', _trdDoneCount()) +
-      `原文 ${ch.src} 字、譯文 ${ch.tgt} 字`;
+      tr('原文 {0} 字、譯文 {1} 字', ch.src, ch.tgt);
   }
 }
 _trdResumeFromUrl();
@@ -1385,7 +1385,7 @@ function _trdPairAt(i) {
   let tgt = '', isError = false, isEmpty = false;
   if (r) {
     if (r.error) { isError = true; }                       // 錯誤 → 視為無譯文
-    else if (r.skipped === 'filler') { tgt = '（填寫位）'; }
+    else if (r.skipped === 'filler') { tgt = tr('（填寫位）'); }
     else { tgt = r.translated || ''; if (!tgt) isEmpty = true; }
   } else { isEmpty = true; }                               // 尚未翻譯
   return {src, tgt, isError, isEmpty};
@@ -1428,7 +1428,7 @@ async function _trdSaveToWorkspace(format) {
   const pairs = _trdGetPairs();
   if (!pairs.length) { showToast?.(tr('沒有可匯出的內容'), 'err'); return; }
   if (!window.saveToWorkspace) { showToast?.(tr('工作區未啟用'), 'err'); return; }
-  showToast?.(`產生 ${format} 中…`, 'ok');
+  showToast?.(tr('產生 {0} 中…', format), 'ok');
   try {
     const r = await fetch('/tools/translate-doc/export', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1443,7 +1443,7 @@ async function _trdSaveToWorkspace(format) {
     const fname = m ? decodeURIComponent(m[1]) : `translated.${format}`;
     const res = await window.saveToWorkspace({ blob }, fname, 'translate-doc');
     showToast?.((res && res.duplicate)
-      ? '已存至工作區（工作區已有同名檔，已另存一份）' : tr('已存至工作區'), 'ok');
+      ? tr('已存至工作區（工作區已有同名檔，已另存一份）') : tr('已存至工作區'), 'ok');
   } catch (e) {
     showToast?.(tr('存至工作區失敗：') + e.message, 'err');
   }
@@ -1452,7 +1452,7 @@ async function _trdSaveToWorkspace(format) {
 async function _trdExport(format) {
   const pairs = _trdGetPairs();
   if (!pairs.length) { showToast?.(tr('沒有可匯出的內容'), 'err'); return; }
-  showToast?.(`產生 ${format} 中…`, 'ok');
+  showToast?.(tr('產生 {0} 中…', format), 'ok');
   try {
     const r = await fetch('/tools/translate-doc/export', {
       method: 'POST',
@@ -1465,7 +1465,7 @@ async function _trdExport(format) {
       }),
     });
     if (!r.ok) {
-      const txt = await r.text();
+      const txt = await jtdtError(r);
       throw new Error('HTTP ' + r.status + (txt ? ': ' + txt.slice(0, 200) : ''));
     }
     const blob = await r.blob();

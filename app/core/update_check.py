@@ -222,9 +222,9 @@ def changelog_url_for(request) -> str:
     try:
         from . import ui_locale
         loc = ui_locale.resolve(request)
+        suffix = f"_{loc}" if loc in ui_locale.DOC_LOCALES and loc != "zh-Hant" else ""
     except Exception:  # noqa: BLE001
-        loc = "zh-Hant"
-    suffix = {"en": "_en", "ja": "_ja"}.get(loc, "")
+        suffix = ""
     return CHANGELOG_URL.format(suffix=suffix)
 
 

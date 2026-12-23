@@ -139,6 +139,8 @@ async def _reject(send, scope=None):
     detail = "CSRF token 遺失或不正確"
     hint = None
     if scope is not None:
+        # 外層的 `_audit_access` 看得到這個請求的 state，由它寫 `access_denied`
+        scope.setdefault("state", {})["audit_denied"] = {"reason": "csrf"}
         try:
             from .proxy_scheme import secure_cookie_mismatch
             hint = secure_cookie_mismatch(scope)

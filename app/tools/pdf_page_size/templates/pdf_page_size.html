@@ -4,9 +4,7 @@
 
 {% block content %}
 <h1>{{ icon('aspect-ratio', size=22) }} {{ tr('頁面尺寸統一') }}</h1>
-<p class="muted">{{ tr('把混合尺寸的頁面統一成同一種紙張。標案、工程文件常是') }} <b>{{ tr('A3 圖說混 A4 內文') }}</b> {{ tr('——
-送印時印表機每換一種尺寸就停一次，裝訂完也會有幾頁凸出來。') }}
-<b>{{ tr('內容維持向量、文字仍然選得到') }}</b>{{ tr('（不是轉成圖片）。') }}</p>
+<p class="muted">{{ tr('把混合尺寸的頁面統一成同一種紙張。標案、工程文件常是 **A3 圖說混 A4 內文**，送印時印表機每換一種尺寸就停一次，裝訂完也會有幾頁凸出來。**內容維持向量、文字仍然選得到**（不是轉成圖片）。')|marks }}</p>
 
 <div class="panel">
   <h2>{{ tr('1. 上傳檔案') }}</h2>
@@ -55,7 +53,7 @@
             <rect x="2" y="2" width="96" height="66" rx="2" class="fig-paper"/>
             <rect x="18" y="12" width="64" height="46" rx="1" class="fig-content"/>
           </svg>
-          <b>{{ tr('縮放留白') }}</b><small>{{ tr('等比縮到塞得進去，四周留白。') }}<b>{{ tr('不會掉內容') }}</b>{{ tr('，最安全。') }}</small>
+          <b>{{ tr('縮放留白') }}</b><small>{{ tr('等比縮到塞得進去，四周留白。**不會掉內容**，最安全。')|marks }}</small>
         </span></label>
       <label class="ps-fit"><input type="radio" name="psfit" value="center">
         <span class="ps-fit-box">
@@ -63,7 +61,7 @@
             <rect x="2" y="2" width="96" height="66" rx="2" class="fig-paper"/>
             <rect x="-6" y="6" width="112" height="58" rx="1" class="fig-content fig-over"/>
           </svg>
-          <b>{{ tr('置中不縮放') }}</b><small>{{ tr('維持原尺寸置中。比紙張大的部分') }}<b>{{ tr('會被裁掉') }}</b>。</small>
+          <b>{{ tr('置中不縮放') }}</b><small>{{ tr('維持原尺寸置中。比紙張大的部分**會被裁掉**。')|marks }}</small>
         </span></label>
       <label class="ps-fit"><input type="radio" name="psfit" value="crop">
         <span class="ps-fit-box">
@@ -82,8 +80,7 @@
   <h2>{{ tr('3. 預覽') }}</h2>
   <fieldset class="auth-section">
     <legend>{{ icon('eye', size=14) }} {{ tr('處理後長這樣') }}</legend>
-    <p class="muted ps-hint">{{ tr('灰框是') }}<b>{{ tr('目標紙張的邊界') }}</b>{{ tr('，方便看出留白或裁切。
-      混合尺寸的文件要') }}<b>{{ tr('逐頁看') }}</b> {{ tr('—— 每一種原始尺寸的處理結果都不一樣。') }}</p>
+    <p class="muted ps-hint">{{ tr('灰框是**目標紙張的邊界**，方便看出留白或裁切。混合尺寸的文件要**逐頁看**；每一種原始尺寸的處理結果都不一樣。')|marks }}</p>
     <label class="af-field ps-pvpick"><span class="af-label">{{ tr('從第幾頁開始看') }}</span>
       <span class="af-ctl"><input class="field af-mini" type="number" id="psPvPage" value="1" min="1">
         <span class="af-unit">{{ tr('頁起，一次 20 頁') }}<br><span id="psPvRange" class="af-note"></span></span></span></label>
@@ -164,9 +161,9 @@
       box.textContent = '';
       box.className = 'ps-res';
       const l = document.createElement('div');
-      l.textContent = tr('完成：共 ') + (r.total || 0) + tr(' 頁，調整 ') + (r.changed || 0)
-        + tr(' 頁') + (r.skipped_same ? '、' + r.skipped_same + ' 頁原本就對（沒有動）' : '')
-        + tr('。下載按鈕在上方。');
+      l.textContent = r.skipped_same
+        ? tr('完成：共 {0} 頁，調整 {1} 頁、{2} 頁原本就對（沒有動）。下載按鈕在上方。', r.total || 0, r.changed || 0, r.skipped_same)
+        : tr('完成：共 {0} 頁，調整 {1} 頁。下載按鈕在上方。', r.total || 0, r.changed || 0);
       box.appendChild(l);
       (r.warnings || []).forEach(w => {
         const d = document.createElement('div');
@@ -227,12 +224,12 @@
     box.textContent = '';
     const jobs = [];
     for (let p = start; p <= last; p++) {
-      const [wrap, im] = mkThumb(box, `第 ${p} 頁`);
+      const [wrap, im] = mkThumb(box, tr('第 {0} 頁', p));
       jobs.push([p, wrap, im]);
     }
     $('psPvRange').textContent = (start === last)
-      ? `第 ${start} 頁（共 ${pageCount} 頁）`
-      : `第 ${start}-${last} 頁（共 ${pageCount} 頁）`;
+      ? tr('第 {0} 頁（共 {1} 頁）', start, pageCount)
+      : tr('第 {0}-{1} 頁（共 {2} 頁）', start, last, pageCount);
 
     let next = 0;
     async function worker() {

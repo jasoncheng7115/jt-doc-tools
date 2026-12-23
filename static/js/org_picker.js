@@ -97,11 +97,11 @@
     var have = names.filter(function (n) { return known[n]; });
     var line = f.codeLine;
     if (!have.length) { line.hidden = true; line.textContent = ''; line.title = ''; return; }
-    var text = tr('機關代碼 {0}').replace('{0}', have.map(function (n) { return known[n]; }).join('、'));
+    var text = tr('機關代碼 {0}').replace('{0}', have.map(function (n) { return known[n]; }).join(tr('、')));
     var miss = names.length - have.length;
     if (miss > 0) text += tr('（{0} 個沒有代碼）').replace('{0}', String(miss));
     line.textContent = text;
-    line.title = have.map(function (n) { return n + '：' + known[n]; }).join('\n');
+    line.title = have.map(function (n) { return n + tr('：') + known[n]; }).join('\n');
     line.hidden = false;
   }
   function paintAll() { fields.forEach(paintCode); }

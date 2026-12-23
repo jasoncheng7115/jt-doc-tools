@@ -1,6 +1,7 @@
 """Endpoints for 文件去識別化 (doc-deident)."""
 from __future__ import annotations
 
+import asyncio
 import functools
 import io
 import logging
@@ -331,7 +332,7 @@ async def detect(
 ):
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     orig_name = file.filename or "document"
     ext = Path(orig_name).suffix.lower()
 
@@ -421,35 +422,38 @@ async def detect(
                 )
                 if full_text.strip():
                     already_known = list({f["value"] for f in all_findings})[:50]
-                    extra = _llm_extra_findings(full_text, already_known)
+                    extra = await asyncio.to_thread(_llm_extra_findings, full_text, already_known)
                     if extra:
-                        with fitz.open(str(pdf_path)) as doc2:
-                            for item in extra:
-                                txt = (item.get("text") or "").strip()
-                                kind = (item.get("type") or "其他")
-                                if not txt or len(txt) < 2:
-                                    continue
-                                # 在每頁全文 search 確切位置 + bbox
-                                for pno in range(doc2.page_count):
-                                    rects = doc2[pno].search_for(txt) or []
-                                    for r in rects:
-                                        f = {
-                                            "id": len(all_findings),
-                                            "page": pno + 1,
-                                            "type_id": "llm_" + kind,
-                                            "type_label": "[LLM] " + kind,
-                                            "value": txt,
-                                            "masked": "*" * len(txt),
-                                            "bbox": [r.x0, r.y0, r.x1, r.y1],
-                                            "source": "llm",
-                                        }
-                                        all_findings.append(f)
-                                        llm_added += 1
+                        def locate():
+                            nonlocal llm_added
+                            with fitz.open(str(pdf_path)) as doc2:
+                                for item in extra:
+                                    txt = (item.get("text") or "").strip()
+                                    kind = (item.get("type") or "其他")
+                                    if not txt or len(txt) < 2:
+                                        continue
+                                    # 在每頁全文 search 確切位置 + bbox
+                                    for pno in range(doc2.page_count):
+                                        rects = doc2[pno].search_for(txt) or []
+                                        for r in rects:
+                                            f = {
+                                                "id": len(all_findings),
+                                                "page": pno + 1,
+                                                "type_id": "llm_" + kind,
+                                                "type_label": "[LLM] " + kind,
+                                                "value": txt,
+                                                "masked": "*" * len(txt),
+                                                "bbox": [r.x0, r.y0, r.x1, r.y1],
+                                                "source": "llm",
+                                            }
+                                            all_findings.append(f)
+                                            llm_added += 1
+                        await asyncio.to_thread(locate)
         except Exception:
             # v1.5.4 CodeQL py/stack-trace-exposure: 不漏 exception 訊息給 user
             import logging as _lg
             _lg.getLogger(__name__).exception("LLM augment failed")
-            llm_warning = "LLM 補偵測失敗,僅顯示 regex 結果"
+            llm_warning = "LLM 補偵測失敗，僅顯示 regex 結果"
 
     by_type: dict[str, int] = {}
     for f in all_findings:
@@ -567,7 +571,7 @@ async def find_term(request: Request):
     case_sensitive = bool(body.get("case_sensitive"))
     pdf_path = _src_path(upload_id)
     if not pdf_path.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
 
     valid_checksum = bool(body.get("valid_checksum"))
 
@@ -652,7 +656,7 @@ async def process(request: Request):
         raise HTTPException(400, "upload_id required")
     pdf_path = _src_path(upload_id)
     if not pdf_path.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     mode = (body.get("mode") or "mask").strip()
     if mode not in ("redact", "mask", "replace"):
         raise HTTPException(400, "mode 必須是 redact、mask 或 replace")
@@ -895,7 +899,7 @@ async def api_doc_deident(
         replace_map = {str(k): str(v) for k, v in loaded.items()}
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     orig_name = file.filename or "document"
     ext = Path(orig_name).suffix.lower()
     upload_id = uuid.uuid4().hex
@@ -908,7 +912,7 @@ async def api_doc_deident(
         tmp = settings.temp_dir / f"did_{upload_id}_orig{ext}"
         tmp.write_bytes(data)
         try:
-            office_convert.convert_to_pdf(tmp, pdf_path, timeout=120.0)
+            await office_convert.convert_to_pdf_async(tmp, pdf_path, timeout=120.0)
         except Exception as exc:
             raise HTTPException(500, f"Office 轉 PDF 失敗：{exc}")
         finally:

@@ -3,8 +3,7 @@
 {% block title %}{{ tr('上傳檔案記錄') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('upload', size=22) }} {{ tr('上傳檔案記錄') }}</h1>
-<p class="muted">{{ tr('所有透過工具上傳的檔案（從稽核記錄裡篩出有 filename 的') }} <code>tool_invoke</code> {{ tr('事件）。
-  保留時間跟稽核記錄一致 — 90 天後自動清除。') }}</p>
+<p class="muted">{{ tr('所有透過工具上傳的檔案（從稽核記錄裡篩出有檔名的 `tool_invoke` 事件）。保留時間跟稽核記錄一致，90 天後自動清除。')|marks }}</p>
 
 <form method="get" class="uploads-filter">
   {# 使用者瀏覽器的 UTC 偏移（分鐘，**東為正**：台北 +480）。
@@ -64,7 +63,7 @@
             {% for fn in u.filenames %}<div>📄 {{ fn }}</div>{% endfor %}
             <div class="muted" data-s="s1ae8a3cd">{{ u.file_count }} {{ tr('個檔案') }}</div>
           {% else %}
-            📄 {{ u.filename or '(空)' }}
+            📄 {{ u.filename or tr('(空)') }}
           {% endif %}
           {% if u.action %}<span class="muted" data-s="sd31567d8">· {{ u.action }}</span>{% endif %}
         </td>

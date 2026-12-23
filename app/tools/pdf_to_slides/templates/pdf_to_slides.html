@@ -260,10 +260,8 @@ function renderHeavyNotice(rep, sm) {
     b.textContent = tr('大型文件，已自動分段轉換後合併　');
     tx.appendChild(b);
     tx.appendChild(document.createTextNode(
-      `這份 PDF 共 ${pages} 頁、${objs.toLocaleString()} 個文字方塊 / 圖形。整份一次`
-      + `轉換會慢到不可用，因此自動分成 ${parts} 段轉換再合併回單一檔案 —— `
-      + `你下載到的仍是一份完整文件。物件這麼多的文件，用 Word / Writer / Pages `
-      + `開啟仍可能需要數分鐘；若只需要部分頁面，建議先用「PDF 頁面管理」取出需要的頁再轉。`));
+      tr('這份 PDF 共 {0} 頁、{1} 個文字方塊 / 圖形。整份一次轉換會慢到不可用，因此自動分成 {2} 段轉換再合併回單一檔案，下載到的仍是一份完整文件。', pages, objs.toLocaleString(), parts)
+      + ' ' + tr('物件這麼多的文件，用 Word / Writer / Pages 開啟仍可能需要數分鐘；若只需要部分頁面，建議先用「頁面整理」取出需要的頁再轉。')));
     box.appendChild(tx);
     box.hidden = false;
     return;
@@ -281,10 +279,10 @@ function renderHeavyNotice(rep, sm) {
   head.textContent = bad ? tr('這份檔案物件很多，開啟會很慢　') : tr('這份檔案物件較多　');
   txt.appendChild(head);
   txt.appendChild(document.createTextNode(
-    `共 ${objs.toLocaleString()} 個文字方塊 / 圖形（${pages} 張投影片，平均每張 ${perPage} 個）。` +
+    tr('共 {0} 個文字方塊 / 圖形（{1} 張投影片，平均每張 {2} 個）。', objs.toLocaleString(), pages, perPage) +
     (bad
       ? tr('用 PowerPoint / Impress / Keynote 開啟可能需要數分鐘，捲動也會卡頓。')
-        + tr('若只需要部分投影片，建議先用「PDF 頁面管理」取出需要的頁再轉。')
+        + ' ' + tr('若只需要部分投影片，建議先用「頁面整理」取出需要的頁再轉。')
       : tr('用 PowerPoint / Impress 開啟時可能需要數十秒，屬正常現象。'))));
   box.appendChild(txt);
   box.hidden = false;
@@ -298,11 +296,11 @@ function fmtBytes(n) {
 
 async function readErr(r) {
   // FastAPI HTTPException 回 {"detail":"..."}；其他情況可能純文字 — 兩者都解出乾淨訊息
-  const txt = await r.text();
+  const txt = await jtdtError(r);
   try {
     const j = JSON.parse(txt);
     if (j && j.detail) return j.detail;
-    if (j && j.error) return j.error;
+    if (j && j.error) return tr(j.error);
   } catch (_) {}
   return txt;
 }
@@ -444,7 +442,7 @@ const jp = new JobProgress($('p2sJob'), {
       rows.push([tr('內文字型'), `${ds.primary_body_font_pdf || '-'}　${ds.primary_body_font_size_pdf}pt`]);
     }
     if (rep.alignment) {
-      rows.push([tr('對齊率'), `<b>${(rep.alignment.match_rate*100).toFixed(0)}%</b>　（已對齊段落 ${rep.alignment.matched}）`]);
+      rows.push([tr('對齊率'), `<b>${(rep.alignment.match_rate*100).toFixed(0)}%</b>　${tr('（已對齊段落 {0}）', rep.alignment.matched)}`]);
     }
     if (rep.fixers && rep.fixers.length) {
       const chips = rep.fixers.map(f => {
@@ -508,8 +506,8 @@ const jp = new JobProgress($('p2sJob'), {
     const nOrig = pv.orig_pages || pageIdxs.length;
     if (header) {
       header.textContent = (nOrig <= 6)
-        ? `全部 ${nOrig} 頁前後對照（DPI 90）`
-        : `前後對照（DPI 90）— 共 ${nOrig} 頁，顯示前 6 頁`;
+        ? tr('全部 {0} 頁前後對照（DPI 90）', nOrig)
+        : tr('前後對照（DPI 90）— 共 {0} 頁，顯示前 6 頁', nOrig);
     }
     const fmt = (sm.output_format||'').toLowerCase();
     pagesContainer.innerHTML = '';
@@ -521,9 +519,9 @@ const jp = new JobProgress($('p2sJob'), {
       const rc = resultChars[String(pi)];
       // v1.9.79：左右標題顯示「擷取 N 字」幫助使用者驗證內容完整度
       const ocLabel = (oc !== undefined && oc !== null)
-        ? ` <span data-s="se93eb165">— 擷取 ${oc} 字</span>` : '';
+        ? ` <span data-s="se93eb165">${tr('— 擷取 {0} 字', oc)}</span>` : '';
       const rcLabel = (rc !== undefined && rc !== null)
-        ? ` <span data-s="se93eb165">— 擷取 ${rc} 字</span>` : '';
+        ? ` <span data-s="se93eb165">${tr('— 擷取 {0} 字', rc)}</span>` : '';
       // rc===0：此頁被 jtdt-layout 判為設計 / 圖片版面，已用整頁圖保真還原（無可
       //   選取文字，屬正常，非遺失）→ 中性說明。
       // 0<rc<oc*0.5 且 oc>50：結果字數遠少於原始 → 真的部分遺失，紅色警示。
@@ -538,14 +536,14 @@ const jp = new JobProgress($('p2sJob'), {
       const block = document.createElement('div');
       block.style.marginBottom = '14px';
       block.innerHTML = `
-        <div class="preview-label" data-s="sb3dfab28">第 ${p1} 頁</div>
+        <div class="preview-label" data-s="sb3dfab28">${tr('第 {0} 頁', p1)}</div>
         <div class="preview-grid">
           <div class="preview-cell">
-            <div class="preview-label">原 PDF${ocLabel}</div>
+            <div class="preview-label">${tr('原 PDF')}${ocLabel}</div>
             <img alt="${tr('原 PDF 第 ${p1} 頁')}" data-kind="orig" data-page="${p1}" />
           </div>
           <div class="preview-cell">
-            <div class="preview-label">轉換結果（${fmt}）${rcLabel}${rcExtra}</div>
+            <div class="preview-label">${tr('轉換結果（{0}）', fmt)}${rcLabel}${rcExtra}</div>
             <img alt="${tr('轉換結果第 ${p1} 頁')}" data-kind="result" data-page="${p1}" />
           </div>
         </div>`;

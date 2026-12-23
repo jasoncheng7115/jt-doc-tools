@@ -18,11 +18,16 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from ...core import office_editor as oe
+from ...core import ui_locale
 
 router = APIRouter()
 
-#: 介面語言 → 網頁 Office 的 lang 參數
-_LANGS = {"zh-Hant": "zh-TW", "en": "en", "ja": "ja"}
+
+def _office_lang(request: Request) -> str:
+    """介面語言 → 網頁 Office 的 lang 參數。一定要送：不送的話編輯器改看瀏覽器語言，
+    選單會跟本站介面不同語言（伺服器沒有那個語言時它自己退回英文）。"""
+    loc = ui_locale.resolve(request)
+    return "zh-TW" if loc == "zh-Hant" else loc
 
 
 def _err(code: str, status: int = 400) -> JSONResponse:
@@ -136,18 +141,18 @@ async def api_open(request: Request):
     if not oe.same_origin(urlsrc, srv["url"]):
         # 權杖用表單送到 urlsrc：伺服器自己報的網址跟設定的不同源（設定錯或被竄改）就不送
         return _err("SERVER_ORIGIN", 502)
-    from ...core import sessions, ui_locale
+    from ...core import sessions
     from ...core.http_utils import browser_origin
     from ...mcp.server import request_base
     origin = browser_origin(request.headers) or request_base(request)
     label = sessions.user_label(user)
     exp_ms = (int(__import__("time").time()) + int(oe.get()["token_hours"]) * 3600) * 1000
-    soc = oe.save_on_close(srv, disc)
+    soc = await asyncio.to_thread(oe.save_on_close, srv, disc)
     sid = oe.new_session(uid, label, key, meta.get("name", ""), srv, mode, exp_ms, save_on_close=soc, share=share_id)
     token, ttl = oe.issue_token(uid, key, mode, srv["id"], base, origin, label=label, sid=sid, share=share_id)
-    url = oe.action_url(urlsrc, f"{base}/wopi/files/{key}", _LANGS.get(ui_locale.resolve(request), ""))
+    url = oe.action_url(urlsrc, f"{base}/wopi/files/{key}", _office_lang(request))
     # 本站是淺色版面：編輯器不要跟著作業系統變成深色（COOL 預設跟著系統走；使用者 2026-12-11）
-    url += oe.theme_param(srv, disc)
+    url += await asyncio.to_thread(oe.theme_param, srv, disc)
     from ...core import audit_db, client_ip
     audit_db.log_event("office_editor_open", username=label, ip=client_ip.real_client_ip(request),
                        target=meta.get("name", "")[:120],

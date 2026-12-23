@@ -18,7 +18,7 @@
       <b>{{ tr('nginx 預設 60 秒就會回 504') }}</b>{{ tr('，本頁下方 Timeout 設多少都救不了。') }}
       <ul data-s="sb0eb5b8d">
         <li>{{ tr('nginx 設') }} <code>proxy_read_timeout 900s;</code> + <code>proxy_send_timeout 900s;</code>{{ tr('（≥ 下方 Timeout 值 + 60s 緩衝）') }}</li>
-        <li><b>{{ tr('多層反向代理') }}</b>{{ tr('（例：自架 LLM proxy 在前 + jt-doc-tools 在後，各自有 nginx）：') }}<b>{{ tr('每一層 nginx 都要設') }}</b>{{ tr('，任一層用預設就斷') }}</li>
+        <li>{{ tr('**多層反向代理**（例：自架 LLM proxy 在前 + jt-doc-tools 在後，各自有 nginx）：**每一層 nginx 都要設**，任一層用預設就斷')|marks }}</li>
         <li>{{ tr('Caddy 對應加') }} <code>read_timeout 900s</code> / <code>write_timeout 900s</code></li>
       </ul>
       <div data-s="s9e3c4ccb">
@@ -64,9 +64,7 @@
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('2. 連線資訊') }}</h2>
   <div data-s="sb4d92341">
-    <b data-s="s9a2b98e5">{{ tr('⚠ 隱私建議') }}</b>{{ tr('：強烈建議接') }} <b>{{ tr('地端自架 LLM Server') }}</b>{{ tr('（如') }} <a href="https://ollama.com/" target="_blank" rel="noopener">Ollama</a> {{ tr('/ vLLM / LM Studio），讓檔案內容只在公司內網流動。
-    若指向 OpenAI / Claude / Gemini 等雲端 API，所有送 LLM 校驗 / 翻譯 / 段落重排的') }}<b>{{ tr('原始文件內容') }}</b>{{ tr('都會離開公司網路，
-    可能違反個資法、營業秘密或客戶 NDA。地端 LLM 才能符合本平台「資料留在自己手中」的設計初衷。') }}
+    <b data-s="s9a2b98e5">{{ tr('⚠ 隱私建議') }}</b>{{ tr('：強烈建議接**地端自架 LLM 伺服器**（如 {ollama} / vLLM / LM Studio），讓檔案內容只在公司內網流動。若指向 OpenAI / Claude / Gemini 等雲端 API，所有送 LLM 校驗 / 翻譯 / 段落重排的**原始文件內容**都會離開公司網路，可能違反個資法、營業秘密或客戶 NDA。地端 LLM 才能符合本平台「資料留在自己手中」的設計初衷。')|marks|replace('{ollama}', '<a href="https://ollama.com/" target="_blank" rel="noopener">Ollama</a>'|safe) }}
   </div>
   <div class="form-row">
     <label>Base URL</label>
@@ -115,8 +113,7 @@
         <b>{{ tr('⚠ 反向代理（nginx / Caddy）對應設定一定要一起改：') }}</b><br>
         {{ tr('若 jt-doc-tools 在 nginx 後面，nginx 的') }} <code>proxy_read_timeout</code> + <code>proxy_send_timeout</code>
         {{ tr('必須') }} <b>{{ tr('≥ 此 Timeout 值 + 60s 緩衝') }}</b>{{ tr('（建議 900s）。') }}<br>
-        {{ tr('若有「LLM proxy 也在另一台 nginx 後面」這類多層架構，') }}<b>{{ tr('每一層 nginx 都要設') }}</b> {{ tr('— 任何一層用預設 60s 就會 504。
-        詳見') }} <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md#504-gateway-timeout-排錯流程" target="_blank">{{ tr('OPS.md 504 排錯流程') }}</a>。
+        {{ tr('若有「LLM proxy 也在另一台 nginx 後面」這類多層架構，**每一層 nginx 都要設**，任何一層用預設 60 秒就會 504。詳見 {link}。')|marks|replace('{link}', '<a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md#504-gateway-timeout-排錯流程" target="_blank">'|safe ~ tr('OPS.md 504 排錯流程') ~ '</a>'|safe) }}
       </div>
     </div>
   </div>
@@ -155,13 +152,13 @@
   </div>
   <div class="model-hint">
     <p class="model-hint-line">
-      {{ tr('清單會在') }}<a href="#" id="lnkTestConn" class="hint-test-conn">{{ icon('refresh', size=12) }} {{ tr('點此測試連線') }}</a>{{ tr('後從 server 抓取。視覺模型 (vl/vision/llava/gemma 等) 會標 ✨。') }}
+      {{ tr('清單會在{link}後從 server 抓取。視覺模型（vl / vision / llava / gemma 等）會標 ✨。')|marks|replace('{link}', '<a href="#" id="lnkTestConn" class="hint-test-conn">'|safe ~ icon('refresh', size=12) ~ ' ' ~ tr('點此測試連線') ~ '</a>'|safe) }}
     </p>
     <p class="model-hint-line">
-      <b>{{ tr('建議') }}</b>：<code>gemma4:26b</code>{{ tr('（預設；MoE 架構、4 張廠商表單實測 100% 準、平均 11 秒）。') }}
+      <b>{{ tr('建議') }}</b>{{ tr('：') }}<code>gemma4:26b</code>{{ tr('（預設；MoE 架構、4 張廠商表單實測 100% 準、平均 11 秒）。') }}
     </p>
     <p class="model-hint-line model-hint-warn">
-      ⚠️ <code>gemma4:e4b</code> {{ tr('對繁中人名 / 公司名多處誤判（58% 準），不建議。') }}
+      ⚠️ {{ tr('`gemma4:e4b` 對繁中人名 / 公司名多處誤判（58% 準），不建議。')|marks }}
     </p>
   </div>
 
@@ -205,7 +202,7 @@
           <label class="ptc-sub ptc-select">
             <span class="ptc-sub-label">{{ tr('模型') }}</span>
             <select class="field per-tool-model" data-tool-id="{{ t.id }}" data-kind="{{ t.kind }}">
-              <option value="">{{ tr('（用上方預設：') }}{{ settings.model }}）</option>
+              <option value="">{{ tr('（用上方預設：{0}）')|replace('{0}', settings.model) }}</option>
               {% if _v and _v != settings.model %}
               <option value="{{ _v }}" selected>{{ _v }}</option>
               {% endif %}
@@ -303,20 +300,13 @@
     <span class="tool-section-tag tool-section-tag-text">{{ tr('文件翻譯') }}</span>
     <code class="muted">doc-translate</code>
   </h3>
-  <p class="muted" data-s="s_dt_note">{{ tr('整份辦公文件翻譯。') }}<b>{{ tr('並行數與上面的「翻譯並行數」共用') }}</b>
-    {{ tr('—— 兩支工具都是送同一台 LLM server，各設一份只會互相打架。') }}</p>
+  <p class="muted" data-s="s_dt_note">{{ tr('整份辦公文件翻譯。**並行數與上面的「翻譯並行數」共用**：兩支工具都是送同一台 LLM 伺服器，各設一份只會互相打架。')|marks }}</p>
   <div class="form-row">
     <label>{{ tr('每批最多段數') }}</label>
     <div class="field" data-s="s9586d088">
       <input type="number" id="doctr_batch_segments" min="1" max="100" step="5"
              value="{{ settings.doctr_batch_segments|default(40) }}" data-s="see0435f7" />
-      <span class="muted" data-s="s6b9c179a">{{ tr('一次請求最多合併幾') }}<b>{{ tr('行') }}</b>{{ tr('（1-100，預設 40）。') }}
-        <b>{{ tr('翻譯是以「行」為單位') }}</b>{{ tr('（儲存格裡的換行要保留），所以這個數字要比段數大 ——
-        真正的限制通常是下面那個字數。合併是為了攤掉指令的成本 ——
-        翻成繁中時光是台灣用語對照表就佔 1,250 字元，逐段送等於把同一份指令送幾百遍。
-        調大請求更少，但單次更久、模型也更容易漏段；漏段時會') }}<b>{{ tr('把那一批對切重試') }}</b>
-        {{ tr('（切到只剩一行才逐行翻），所以調大的風險比以前小。
-        結果頁會顯示實際送了幾次請求、有幾批對切，照那個數字調') }}</span>
+      <span class="muted" data-s="s6b9c179a">{{ tr('一次請求最多合併幾**行**（1-100，預設 40）。**翻譯是以「行」為單位**（儲存格裡的換行要保留），所以這個數字要比段數大；真正的限制通常是下面那個字數。合併是為了攤掉指令的成本：翻成繁中時光是台灣用語對照表就佔 1,250 字元，逐段送等於把同一份指令送幾百遍。調大請求更少，但單次更久、模型也更容易漏段；漏段時會**把那一批對切重試**（切到只剩一行才逐行翻），所以調大的風險比以前小。結果頁會顯示實際送了幾次請求、有幾批對切，照那個數字調。')|marks }}</span>
     </div>
   </div>
   <div class="form-row">
@@ -324,11 +314,7 @@
     <div class="field" data-s="s9586d088">
       <input type="number" id="doctr_batch_chars" min="200" max="20000" step="500"
              value="{{ settings.doctr_batch_chars|default(4000) }}" data-s="see0435f7" />
-      <span class="muted" data-s="s6b9c179a">{{ tr('同一批原文的總字數上限（200-20000，預設 1200）。與上面那個先到先算 ——') }}
-        <b>{{ tr('實務上真正的限制是這一個') }}</b>{{ tr('：技術文件的儲存格動輒兩三百字，段數上限 40 幾乎碰不到。') }}
-        <b>{{ tr('不要以為調大就會快') }}</b>{{ tr('：同一份 343 段的真實文件實測，1,200 字元是 129 批 / 129 次請求 /
-        607 秒，4,000 字元變成 34 批 / 69 次請求 /') }} <b>{{ tr('35 批漏段') }}</b> {{ tr('/ 1,361 秒 ——
-        漏段的成本跟批次大小成正比，40 行的一批漏一段，那一整段生成就整個白做') }}</span>
+      <span class="muted" data-s="s6b9c179a">{{ tr('同一批原文的總字數上限（200-20000，預設 1200），與上面那個先到先算。**實務上真正的限制是這一個**：技術文件的儲存格動輒兩三百字，段數上限 40 幾乎碰不到。**不要以為調大就會快**：同一份 343 段的真實文件實測，1,200 字元是 129 批 / 129 次請求 / 607 秒，4,000 字元變成 34 批 / 69 次請求 / **35 批漏段** / 1,361 秒。漏段的成本跟批次大小成正比，40 行的一批漏一段，那一整段生成就整個白做。')|marks }}</span>
     </div>
   </div>
   <div class="form-row">
@@ -336,9 +322,7 @@
     <div class="field" data-s="s9586d088">
       <input type="number" id="doctr_max_units" min="100" max="100000" step="500"
              value="{{ settings.doctr_max_units|default(20000) }}" data-s="see0435f7" />
-      <span class="muted" data-s="s6b9c179a">{{ tr('一份文件最多幾段（100-100000，預設 20000）。超過就擋下來請使用者拆檔。') }}
-        <b>{{ tr('實測每段約 0.5~0.6 秒') }}</b>{{ tr('（gemma4:26b、並行 4）→ 4,000 段約 40 分鐘、20,000 段約 3 小時。
-        作業在背景跑、中途可以按「停止翻譯」，所以上限不必訂得太保守') }}</span>
+      <span class="muted" data-s="s6b9c179a">{{ tr('一份文件最多幾段（100-100000，預設 20000）。超過就擋下來請使用者拆檔。**實測每段約 0.5~0.6 秒**（gemma4:26b、並行 4）→ 4,000 段約 40 分鐘、20,000 段約 3 小時。作業在背景跑、中途可以按「停止翻譯」，所以上限不必訂得太保守。')|marks }}</span>
     </div>
   </div>
 </div>
@@ -725,7 +709,7 @@ async function testConnection(probe) {
     const j = await r.json();
     if (!j.ok) {
       status.className = 'conn-fail';
-      status.textContent = `❌ ${j.error || tr('連線失敗')}`;
+      status.textContent = `❌ ${tr(j.error || '連線失敗')}`;
       return;
     }
     status.className = 'conn-ok';
@@ -854,7 +838,7 @@ function _fillSelectGrouped(sel, models, includeBlank, preserveValue, defaultMod
   if (includeBlank) {
     const o = document.createElement('option');
     o.value = '';
-    o.textContent = `（用上方預設：${defaultModel || '?'}）`;
+    o.textContent = tr('（用上方預設：{0}）', defaultModel || '?');
     sel.appendChild(o);
   }
   const vision = models.filter(m => m.looks_vision).sort((a,b)=>a.id.localeCompare(b.id));
@@ -1160,7 +1144,7 @@ async function refreshModels() {
     const j = await r.json();
     if (!j.ok) {
       status.className = 'conn-fail';
-      status.textContent = `❌ ${j.error || tr('抓取失敗')} — ` + tr('請先測試連線並儲存');
+      status.textContent = `❌ ${tr(j.error || '抓取失敗')} — ` + tr('請先測試連線並儲存');
       return;
     }
     fillModelDropdown(j.models);

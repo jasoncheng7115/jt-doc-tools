@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import uuid
 from pathlib import Path
@@ -87,7 +88,7 @@ async def index(request: Request):
                                       {"request": request})
 
 
-async def _stash(request: Request, data: bytes, filename: str) -> dict:
+def _stash(request: Request, data: bytes, filename: str) -> dict:
     """把上傳（或工作區取回）的檔案轉成 PDF 存起來，回頁數與縮圖清單。"""
     if not data:
         raise HTTPException(400, "空檔案")
@@ -131,7 +132,7 @@ async def _stash(request: Request, data: bytes, filename: str) -> dict:
 
 @router.post("/load")
 async def load(request: Request, file: UploadFile = File(...)):
-    return await _stash(request, await file.read(), file.filename or "")
+    return await asyncio.to_thread(_stash, request, await file.read(), file.filename or "")
 
 
 @router.get("/thumb/{upload_id}/{page}")
@@ -302,7 +303,7 @@ async def api_pdf_border(
     style: `solid` / `dashed` / `dotted`。pages 例：`1,3,5-8`（留空 = 全部）。
     """
     data = await file.read()
-    info = await _stash(request, data, file.filename or "")
+    info = await asyncio.to_thread(_stash, request, data, file.filename or "")
     upload_id = info["upload_id"]
     src = _src_path(upload_id)
     out = settings.temp_dir / f"{_PREFIX}api_{upload_id}.pdf"

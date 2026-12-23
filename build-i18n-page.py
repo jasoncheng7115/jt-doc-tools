@@ -193,16 +193,9 @@ def _drop_hidden_tool_shots(html: str, lang: str) -> str:
     return re.sub(r'<div class="ss-num">\d+</div>', renum, html)
 
 
-#: 還沒拍該語言介面、**暫時**用英文介面截圖的（使用者 2026-12-21 選的做法）。
-#: 泰文：辦公文件編輯器與工作區分享 / 共編那 10 張要在接了網頁 Office 伺服器的測試機上拍，
-#: 這一版先用英文的。補拍之後把這裡清掉 —— `tests/test_docs_english_pages.py` 只放行這份清單。
-SCREENSHOT_FALLBACK_EN: dict[str, tuple[str, ...]] = {
-    "th": ("office-editor-cool.png", "office-editor-cool-max.png",
-           "office-editor-oxool.png", "office-editor-oxool-max.png",
-           "office-editor-ncods.png", "office-editor-ncods-max.png",
-           "workspace-share-dialog.png", "workspace-shared-with-me.png",
-           "workspace-coedit.png", "workspace-versions.png"),
-}
+#: 還沒拍該語言介面、**暫時**用英文介面截圖的：`{"語言": ("檔名.png", …)}`。
+#: 補拍之後要拿掉，`tests/test_docs_english_pages.py` 只放行這份清單（目前沒有）。
+SCREENSHOT_FALLBACK_EN: dict[str, tuple[str, ...]] = {}
 
 
 def _localised_screenshots(html: str, docs_dir, lang: str) -> str:

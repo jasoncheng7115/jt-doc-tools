@@ -104,7 +104,7 @@ async def submit(
             raise HTTPException(400, f"只支援 PDF：{f.filename}")
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         sp = bdir / f"{i:03d}_{Path(f.filename).name}"
         sp.write_bytes(data)
         saved.append((sp, f.filename))
@@ -116,7 +116,7 @@ async def submit(
         outs_meta: list[tuple[Path, str, str]] = []
         bad: list[str] = []
         for fi, (sp, orig) in enumerate(saved):
-            job.message = f"解除 {orig}"
+            job.message = f"正在解除保護：{orig}"
             job.progress = (fi / len(saved)) * 0.95
             # 候選密碼順序：
             #   1. 高鐵模式日期（每天 YYYYMMDD）— 通常 30-60 個，PyMuPDF

@@ -7,7 +7,7 @@
 <div class="panel" data-s="s05937742">
   <p data-s="s1386d503">{{ tr('SSO 是') }}<b>{{ tr('附加') }}</b>{{ tr('登入方式，與本機 / LDAP / AD 並存 —— 啟用後本機') }} <code>jtdt-admin</code> {{ tr('仍可登入，作為緊急備用帳號（IdP 連不上或設定錯誤時，用它登入把設定改回來）。首次以 SSO 登入會自動建立帳號（預設「一般使用者」角色）；IdP 群組會同步成本站群組，可在「權限矩陣」對應到角色。') }}</p>
   {% if not auth_enabled %}
-  <p data-s="s53265c10">{{ icon('warn', size=14) }} {{ tr('目前') }}<b>{{ tr('未啟用認證') }}</b>{{ tr('。請先到「認證設定」啟用並建立管理員，才能開啟 SSO。') }}</p>
+  <p data-s="s53265c10">{{ icon('warn', size=14) }} {{ tr('目前**未啟用認證**。請先到「認證設定」啟用並建立管理員，才能開啟 SSO。')|marks }}</p>
   {% endif %}
 </div>
 
@@ -52,8 +52,8 @@
         <td><code>groups</code>{{ tr('（需加 Group Membership mapper）') }}</td></tr>
   </table>
   <p class="muted" data-s="s3bb8533d">
-    ⚠ <b>{{ tr('Entra 群組') }}</b>{{ tr('預設送的是群組') }} <b>GUID</b> {{ tr('不是名稱；「管理員群組」與權限矩陣請填該 GUID，或在 Entra 設定送 group name。') }}<br>
-    ⚠ <b>Google</b> {{ tr('沒有標準群組 claim；要群組對應需另接 Cloud Identity，否則留空、用權限矩陣手動給角色。') }}
+    ⚠ {{ tr('**Entra 群組**預設送的是群組 **GUID**，不是名稱；「管理員群組」與權限矩陣請填該 GUID，或在 Entra 設定送 group name。')|marks }}<br>
+    ⚠ {{ tr('**Google** 沒有標準群組 claim；要群組對應需另接 Cloud Identity，否則留空、用權限矩陣手動給角色。')|marks }}
   </p>
 
   <h3 data-s="s130604ce">SAML</h3>
@@ -85,8 +85,8 @@
 </details>
 
 <div class="panel auth-form">
-  <h2 data-s="s53896af7">{{ icon('shield', size=18) }} OIDC（OpenID Connect）</h2>
-  <p class="muted" data-s="s6b9c179a">{{ tr('適用 Microsoft 365 / Entra ID、Google、Keycloak、Okta、Authentik 等。在 IdP 設定 Redirect URI 為') }} <code id="oidcRedirect">{{ tr('（先填 base URL）') }}</code>。</p>
+  <h2 data-s="s53896af7">{{ icon('shield', size=18) }} OIDC{{ tr('（') }}OpenID Connect{{ tr('）') }}</h2>
+  <p class="muted" data-s="s6b9c179a">{{ tr('適用 Microsoft 365 / Entra ID、Google、Keycloak、Okta、Authentik 等。在 IdP 設定 Redirect URI 為') }} <code id="oidcRedirect">{{ tr('（先填 base URL）') }}</code>{{ tr('。') }}</p>
   <div class="auth-field af-checks">
     <label><input type="checkbox" id="o_enabled" {% if sso.oidc.enabled %}checked{% endif %}/> {{ tr('啟用 OIDC 登入') }}</label>
   </div>
@@ -153,7 +153,7 @@
 
 <div class="panel auth-form">
   <h2 data-s="s53896af7">{{ icon('shield', size=18) }} SAML 2.0</h2>
-  <p class="muted" data-s="s6b9c179a">{{ tr('SP metadata 網址：') }}<code id="samlMeta">{{ tr('（先填 base URL）') }}</code>；ACS（Assertion Consumer Service）：<code id="samlAcs">{{ tr('（先填 base URL）') }}</code>。</p>
+  <p class="muted" data-s="s6b9c179a">{{ tr('SP metadata 網址：') }}<code id="samlMeta">{{ tr('（先填 base URL）') }}</code>{{ tr('；') }}ACS{{ tr('（') }}Assertion Consumer Service{{ tr('）') }}{{ tr('：') }}<code id="samlAcs">{{ tr('（先填 base URL）') }}</code>{{ tr('。') }}</p>
   <div class="auth-field af-checks">
     <label><input type="checkbox" id="s_enabled" {% if sso.saml.enabled %}checked{% endif %}/> {{ tr('啟用 SAML 登入') }}</label>
   </div>
@@ -170,7 +170,7 @@
         <input class="field" id="s_idp_entity_id" value="{{ sso.saml.idp_entity_id }}"/>
       </div>
       <div class="auth-field">
-        <label class="af-label">IdP SSO URL（HTTP-Redirect）</label>
+        <label class="af-label">IdP SSO URL{{ tr('（') }}HTTP-Redirect{{ tr('）') }}</label>
         <input class="field" id="s_idp_sso_url" value="{{ sso.saml.idp_sso_url }}"/>
       </div>
       <div class="auth-field">
@@ -233,23 +233,22 @@
 </div>
 
 <div class="panel auth-form">
-  <h2>{{ icon('shield', size=18) }} Reverse Proxy SSO（Kerberos / SPNEGO）</h2>
+  <h2>{{ icon('shield', size=18) }} Reverse Proxy SSO{{ tr('（') }}Kerberos / SPNEGO{{ tr('）') }}</h2>
   <p class="muted">
     {{ tr('已加入 AD 網域、且在 Windows 已登入的使用者，經前端 Nginx（SPNEGO/Kerberos）驗證後，
     由 Nginx 傳入使用者帳號標頭，自動登入本系統。非網域電腦或未帶標頭者，仍回到 /login
     使用 Local / LDAP / AD / OIDC / SAML 登入。使用者查詢與同步沿用下方「認證設定」的
-    LDAP / AD 連線。完整部署（AD service account / setspn / ktpass / 瀏覽器設定）詳見文件') }} <code>reverse_proxy_sso.md</code>。
+    LDAP / AD 連線。完整部署（AD service account / setspn / ktpass / 瀏覽器設定）詳見文件') }} <code>reverse_proxy_sso.md</code>{{ tr('。') }}
   </p>
 
   <div class="px-callout">
     <div class="px-callout-title">{{ icon('shield', size=15) }} {{ tr('反向代理主機（Nginx）必做設定 — 少任一項會不安全或無法登入') }}</div>
     <ol class="px-callout-list">
-      <li><b>{{ tr('Nginx 端做 SPNEGO / Kerberos 驗證，並「一律覆寫」帳號標頭') }}</b>{{ tr('：在') }} <code>location</code> {{ tr('內加') }}
-        <code>proxy_set_header X-Remote-User $remote_user;</code> {{ tr('—— 先蓋掉客戶端自己帶進來的同名標頭，只讓 Kerberos 驗到的帳號傳進來（沒這行＝任何人都能偽造身分）。') }}</li>
-      <li><b>{{ tr('下方「信任的反向代理 IP」要填「實際直接連進本服務的那台反向代理」的 IP') }}</b>{{ tr('。若是「瀏覽器 → 反向代理A → 反向代理B → 本服務」的多層架構，要填') }}<b>{{ tr('最後那台（直接連本服務的 B）') }}</b>{{ tr('的 IP。') }}<b>{{ tr('除非 Nginx 與本服務在同一台，否則不要只留 127.0.0.1。') }}</b></li>
+      <li>{{ tr('**Nginx 端做 SPNEGO / Kerberos 驗證，並「一律覆寫」帳號標頭**：在 `location` 內加 `proxy_set_header X-Remote-User $remote_user;`，先蓋掉客戶端自己帶進來的同名標頭，只讓 Kerberos 驗到的帳號傳進來（沒這行＝任何人都能偽造身分）。')|marks }}</li>
+      <li><b>{{ tr('下方「信任的反向代理 IP」要填「實際直接連進本服務的那台反向代理」的 IP。') }}</b> {{ tr('若是「瀏覽器 → 反向代理 A → 反向代理 B → 本服務」的多層架構，要填**最後那台（直接連本服務的 B）**的 IP。**除非 Nginx 與本服務在同一台，否則不要只留 127.0.0.1。**')|marks }}</li>
       <li><b>{{ tr('本服務只綁') }} <code>127.0.0.1</code>{{ tr('，或用防火牆只允許反向代理連 8765') }}</b>{{ tr('。否則有人可繞過反向代理、直接對本服務送') }} <code>X-Remote-User</code> {{ tr('冒充任何帳號。') }}</li>
     </ol>
-    <p class="px-callout-hint">{{ tr('提示：你這次開這個頁面，本服務看到的') }}<b>{{ tr('直接來源 IP＝') }}<code>{{ peer_ip or '(未知)' }}</code></b>{{ tr('。若你正是') }}<b>{{ tr('經反向代理') }}</b>{{ tr('連進來管理的，這通常就是要填到下面清單的值；若你是直接連本服務（未經代理）則不是。') }}</p>
+    <p class="px-callout-hint">{{ tr('提示：你這次開這個頁面，本服務看到的') }}<b>{{ tr('直接來源 IP＝') }}<code>{{ peer_ip or tr('(未知)') }}</code></b>{{ tr('。若你正是') }}<b>{{ tr('經反向代理') }}</b>{{ tr('連進來管理的，這通常就是要填到下面清單的值；若你是直接連本服務（未經代理）則不是。') }}</p>
     <details class="px-eg">
       <summary>{{ tr('展開 Nginx 設定範例（可複製）') }}</summary>
 {# 設定範例整段是**要複製去貼**的組態檔，不是介面文字（裡面的中文是註解）。 #}
@@ -302,10 +301,8 @@
       <label class="af-label" for="px_trusted">{{ tr('信任的反向代理 IP') }}</label>
       <textarea class="field" id="px_trusted" rows="3" data-s="sa54bfe29">{{ proxy_sso.trusted_proxies | join('\n') }}</textarea>
       <div class="af-hint">
-        {{ tr('每行一個，或用逗號分隔；可用 CIDR，如') }} <code>192.0.2.0/24</code>。<br>
-        {{ tr('只有「') }}<b>{{ tr('直接連進本服務的來源 IP') }}</b>{{ tr('」在此清單內時才採信帳號標頭（不看') }}
-        <code>X-Forwarded-For</code>{{ tr('，無法偽造）。請務必讓 Python 服務只綁') }}
-        <code>127.0.0.1</code>{{ tr('，且 Nginx 一律覆寫此標頭。') }}
+        {{ tr('每行一個，或用逗號分隔；可用 CIDR，如') }} <code>192.0.2.0/24</code>{{ tr('。') }}<br>
+        {{ tr('只有「**直接連進本服務的來源 IP**」在此清單內時才採信帳號標頭（不看 `X-Forwarded-For`，無法偽造）。請務必讓 Python 服務只綁 `127.0.0.1`，且 Nginx 一律覆寫此標頭。')|marks }}
       </div>
     </div>
   </fieldset>
@@ -408,7 +405,7 @@
       const r = await postJson('/admin/sso/test', {provider});
       const j = await r.json();
       const res = (j.result || {})[provider] || {};
-      resultEl.textContent = res.ok ? tr('✓ 通過') : ('✗ ' + (res.error || tr('失敗')));
+      resultEl.textContent = res.ok ? tr('✓ 通過') : ('✗ ' + (res.error ? tr(res.error) : tr('失敗')));
     } catch(e){ resultEl.textContent = '✗ ' + e; }
   }
   $('testOidc').addEventListener('click', () => runTest('oidc', $('oidcResult')));

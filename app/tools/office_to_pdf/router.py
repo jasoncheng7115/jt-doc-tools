@@ -36,14 +36,14 @@ async def submit(request: Request, file: List[UploadFile] = File(...)):
         if not is_pdf and not office_convert.is_office_file(name):
             raise HTTPException(400, f"不支援的檔案格式：{name}")
         data = await f.read()
-        if not data: raise HTTPException(400, f"空檔：{name}")
+        if not data: raise HTTPException(400, f"這個檔案是空的：{name}")
         sp = bdir / f"{i:03d}_{Path(name).name}"; sp.write_bytes(data)
         saved.append((sp, name, is_pdf))
 
     def run(job):
         outs: list[Path] = []
         for fi, (sp, orig, is_pdf) in enumerate(saved):
-            job.message = f"處理 {orig}"; job.progress = (fi/len(saved)) * 0.95
+            job.message = f"正在處理：{orig}"; job.progress = (fi/len(saved)) * 0.95
             op = bdir / f"{Path(orig).stem}.pdf"
             if is_pdf:
                 # Already a PDF — pass through. Convenient for mixed batches.

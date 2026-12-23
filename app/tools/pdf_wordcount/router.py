@@ -1,6 +1,7 @@
 """Endpoints for PDF 字數統計."""
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import re
@@ -167,7 +168,7 @@ def _analyze_doc(data: bytes, filename: str = "document.pdf") -> dict:
     回統計 dict 跟 _analyze_pdf 同 schema。
     """
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     name = (filename or "").lower()
     if name.endswith(".pdf"):
         return _analyze_pdf(data, filename)
@@ -226,7 +227,7 @@ def _analyze_doc(data: bytes, filename: str = "document.pdf") -> dict:
 def _analyze_pdf(data: bytes, filename: str = "document.pdf") -> dict:
     """Open PDF bytes, extract text per page, compute all stats."""
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     src = settings.temp_dir / f"wc_{uuid.uuid4().hex}_in.pdf"
     src.write_bytes(data)
     try:
@@ -315,7 +316,7 @@ async def analyze(
     if not _is_supported(file.filename or ""):
         raise HTTPException(400, "支援的格式：PDF / TXT / MD / CSV / 等純文字")
     data = await file.read()
-    result = _analyze_doc(data, file.filename or "document.pdf")
+    result = await asyncio.to_thread(_analyze_doc, data, file.filename or "document.pdf")
     if str(llm_summarize).lower() in ("1", "true", "on", "yes"):
         try:
             llm_extra = await _llm_summarize(data, file.filename or "document.pdf")
@@ -338,7 +339,7 @@ async def analyze_text(
         raise HTTPException(400, "請提供文字內容")
     # 用 utf-8 編碼後走 _analyze_doc 的純文字路徑
     data = text.encode("utf-8")
-    result = _analyze_doc(data, "貼上文字.txt")
+    result = await asyncio.to_thread(_analyze_doc, data, "貼上文字.txt")
     if str(llm_summarize).lower() in ("1", "true", "on", "yes"):
         try:
             llm_extra = await _llm_summarize(data, "貼上文字.txt")
@@ -365,7 +366,7 @@ async def analyze_multi(files: list[UploadFile] = File(...)):
             continue
         try:
             data = await f.read()
-            per_file.append(_analyze_doc(data, fname))
+            per_file.append(await asyncio.to_thread(_analyze_doc, data, fname))
         except HTTPException as exc:
             # exc.detail is our own user-facing message — safe to surface.
             skipped.append(f"{fname}（{exc.detail}）")
@@ -435,19 +436,22 @@ async def _llm_summarize(data: bytes, filename: str = "document.pdf") -> dict:
         try:
             from ...core.bad_cmap import is_bad_cmap_text, clean_pdf_text
             from ...core import glyph_text as _glyph_text
-            with fitz.open(stream=data, filetype="pdf") as doc:
-                for page in doc:
-                    # v1.14.57：整頁的文字對應表壞掉時先用字形反查還原，
-                    # 否則整份文件的字數會算成 0（畫面上明明有字）。
-                    # 頁面正常時回 None，走原本的路徑一個位元都不變。
-                    _fixed = _glyph_text.page_text_repaired(page, doc=doc)
-                    t = _fixed if _fixed is not None else (page.get_text("text") or "")
-                    # v1.9.38：跳過 bad-CMap 段落避免字數重複計算
-                    cleaned_lines = []
-                    for ln in t.split("\n"):
-                        if ln and not is_bad_cmap_text(ln):
-                            cleaned_lines.append(clean_pdf_text(ln))
-                    text_parts.append("\n".join(cleaned_lines))
+
+            def work():
+                with fitz.open(stream=data, filetype="pdf") as doc:
+                    for page in doc:
+                        # v1.14.57：整頁的文字對應表壞掉時先用字形反查還原，
+                        # 否則整份文件的字數會算成 0（畫面上明明有字）。
+                        # 頁面正常時回 None，走原本的路徑一個位元都不變。
+                        _fixed = _glyph_text.page_text_repaired(page, doc=doc)
+                        t = _fixed if _fixed is not None else (page.get_text("text") or "")
+                        # v1.9.38：跳過 bad-CMap 段落避免字數重複計算
+                        cleaned_lines = []
+                        for ln in t.split("\n"):
+                            if ln and not is_bad_cmap_text(ln):
+                                cleaned_lines.append(clean_pdf_text(ln))
+                        text_parts.append("\n".join(cleaned_lines))
+            await asyncio.to_thread(work)
         except Exception:
             return {}
         full_text = "\n\n".join(text_parts).strip()
@@ -504,9 +508,9 @@ async def _llm_summarize(data: bytes, filename: str = "document.pdf") -> dict:
 async def api_wordcount(file: UploadFile = File(...)):
     """Public API endpoint returning JSON stats. 支援 PDF / TXT / MD / CSV 等純文字。"""
     if not _is_supported(file.filename or ""):
-        raise HTTPException(400, "supported: PDF / TXT / MD / CSV / plain text")
+        raise HTTPException(400, "只支援 PDF 與純文字檔（TXT、MD、CSV 等）")
     data = await file.read()
-    return JSONResponse(_analyze_doc(data, file.filename or "document.pdf"))
+    return JSONResponse(await asyncio.to_thread(_analyze_doc, data, file.filename or "document.pdf"))
 
 
 @router.post("/export-csv")
@@ -514,7 +518,7 @@ async def export_csv(file: UploadFile = File(...)):
     if not _is_supported(file.filename or ""):
         raise HTTPException(400, "支援的格式：PDF / TXT / MD / CSV / 等純文字")
     data = await file.read()
-    result = _analyze_doc(data, file.filename or "document.pdf")
+    result = await asyncio.to_thread(_analyze_doc, data, file.filename or "document.pdf")
     buf = io.StringIO()
     buf.write("﻿")  # UTF-8 BOM for Excel
     writer = csv.writer(buf)

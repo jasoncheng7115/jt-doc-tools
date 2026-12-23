@@ -32,6 +32,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 from ...core.http_utils import content_disposition
+from ...core.user_errors import BROKEN_FILE_MESSAGE
 
 router = APIRouter()
 
@@ -75,7 +76,7 @@ def _extract_text_lines(filename: str, data: bytes) -> list[str]:
         try:
             wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         except Exception as e:
-            raise HTTPException(400, f"無法解析試算表：{e}")
+            raise HTTPException(400, BROKEN_FILE_MESSAGE)
         ws = wb.active
         lines: list[str] = []
         for row in ws.iter_rows(values_only=True):
@@ -97,7 +98,7 @@ def _extract_text_lines(filename: str, data: bytes) -> list[str]:
         try:
             d = docx.Document(io.BytesIO(data))
         except Exception as e:
-            raise HTTPException(400, f"無法解析 docx：{e}")
+            raise HTTPException(400, BROKEN_FILE_MESSAGE)
         return [p.text for p in d.paragraphs if p.text and p.text.strip()]
 
     if suffix == "odt":
@@ -108,7 +109,7 @@ def _extract_text_lines(filename: str, data: bytes) -> list[str]:
         try:
             doc = opendocument.load(io.BytesIO(data))
         except Exception as e:
-            raise HTTPException(400, f"無法解析 odt：{e}")
+            raise HTTPException(400, BROKEN_FILE_MESSAGE)
         lines: list[str] = []
         for p in doc.getElementsByType(odf_text.P):
             s = teletype.extractText(p).strip()
@@ -124,7 +125,7 @@ def _extract_text_lines(filename: str, data: bytes) -> list[str]:
         try:
             d = fitz.open(stream=data, filetype="pdf")
         except Exception as e:
-            raise HTTPException(400, f"無法解析 pdf：{e}")
+            raise HTTPException(400, BROKEN_FILE_MESSAGE)
         lines: list[str] = []
         for page in d:
             for ln in page.get_text().splitlines():
@@ -383,7 +384,7 @@ async def upload(request: Request, file: UploadFile = File(...)):
     data = await file.read()
     if len(data) > _MAX_INPUT_BYTES:
         raise HTTPException(413, f"檔案超過 {_MAX_INPUT_BYTES // 1024 // 1024} MiB 上限")
-    lines = _extract_text_lines(file.filename or "", data)
+    lines = await asyncio.to_thread(_extract_text_lines, file.filename or "", data)
     if len(lines) > _MAX_LINES:
         raise HTTPException(413, f"超過 {_MAX_LINES:,} 行上限")
     original_count = len(lines)

@@ -60,7 +60,7 @@
         <input type="checkbox" id="mFilename" />
         <span class="mode-title">{{ tr('檔名模式') }}</span>
         <span class="mode-desc">
-          {{ tr('每個檔用自己的') }}<b>{{ tr('主檔名') }}</b>{{ tr('（去掉') }} <code>.pdf</code>{{ tr('）當作密碼。例：') }}<code>report-2026.pdf</code> {{ tr('會試') }} <code>report-2026</code>。<br>
+          {{ tr('每個檔用自己的**主檔名**（去掉 `.pdf`）當作密碼。例：`report-2026.pdf` 會試 `report-2026`。')|marks }}<br>
           {{ tr('多份檔密碼剛好等於檔名時很方便（例如出版社按書號加密）。') }}
         </span>
       </label>
@@ -72,8 +72,7 @@
         <input type="checkbox" id="mThsr" />
         <span class="mode-title">{{ tr('高鐵模式') }}</span>
         <span class="mode-desc">
-          {{ tr('台灣高鐵電子車票 PDF 的密碼是') }}<b>{{ tr('出發日期') }}</b>{{ tr('（例：2024/03/15 → 密碼') }} <code>20240315</code>{{ tr('）。
-          挑選月份範圍，工具對每個檔嘗試該範圍內的每一天；成功後輸出檔名改為該日期（例') }} <code>20240315.pdf</code>）。
+          {{ tr('台灣高鐵電子車票 PDF 的密碼是**出發日期**（例：2024/03/15 → 密碼 `20240315`）。挑選月份範圍，工具對每個檔嘗試該範圍內的每一天；成功後輸出檔名改為該日期（例 `20240315.pdf`）。')|marks }}
         </span>
       </label>
       <div class="mode-body">

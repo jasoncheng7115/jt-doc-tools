@@ -180,7 +180,7 @@ async def convert(
     ext_out = FORMATS[fmt][0]
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     orig_name = file.filename or "document"
     # Surface filename to the audit middleware (logged on response).
     request.state.upload_filename = orig_name

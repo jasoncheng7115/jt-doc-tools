@@ -16,6 +16,7 @@ LLM 設定來自 admin (`/admin/llm-settings`)。LLM 沒啟用時 endpoints 一�
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import re
@@ -268,7 +269,7 @@ def _extract_text_from_file(filename: str, data: bytes) -> str:
         # 把每段內的單一換行折回去（保留段落感）
         paras = [re.sub(r"\s*\n\s*", " ", p) for p in paras]
         return "\n\n".join(_merge_list_markers(paras))
-    raise HTTPException(400, f"unsupported file type: {filename}")
+    raise HTTPException(400, f"不支援的檔案類型：{filename}")
 
 
 def _detect_language(text: str) -> str:
@@ -597,7 +598,7 @@ async def index(request: Request):
             "llm_model": llm_settings.get_model_for("translate-doc"),
             "llm_default_model": s.get("model", ""),
             "llm_url": llm_settings.base_url_for("translate-doc"),
-            "office_engine": detect_engine(),
+            "office_engine": await asyncio.to_thread(detect_engine),
             "glossary_pairs": _gloss.pair_counts(),
             # 逐句翻譯上限 + 分頁大小（admin 可在 LLM 設定調整）
             "trd_max_sentences": int(s.get("translate_max_sentences",
@@ -612,10 +613,10 @@ async def index(request: Request):
 async def extract_text(file: UploadFile = File(...)):
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     if len(data) > 50 * 1024 * 1024:
-        raise HTTPException(400, "file too large (limit 50 MB)")
-    text = _extract_text_from_file(file.filename or "", data)
+        raise HTTPException(400, "檔案太大（上限 50 MB）")
+    text = await asyncio.to_thread(_extract_text_from_file, file.filename or "", data)
     sentences = _split_sentences(text)
     detected = _detect_language(text)
     ui_max = _ui_max_sentences()
@@ -640,7 +641,7 @@ async def translate_batch(request: Request):
         raise HTTPException(400, "sentences must be array")
     if len(sentences) > MAX_SENTENCES:
         raise HTTPException(
-            400, f"too many sentences ({len(sentences)} > {MAX_SENTENCES})")
+            400, f"句數太多：共 {len(sentences)} 句，上限 {MAX_SENTENCES} 句")
     sentences = [str(s) for s in sentences]
     source_lang = str(body.get("source_lang") or "auto")
     target_lang = str(body.get("target_lang") or "zh-TW")
@@ -857,7 +858,7 @@ async def translate_one(request: Request):
     body = await request.json()
     src = str(body.get("src") or "").strip()
     if not src:
-        raise HTTPException(400, "src is empty")
+        raise HTTPException(400, "沒有輸入文字")
     source_lang = str(body.get("source_lang") or "auto")
     target_lang = str(body.get("target_lang") or "zh-TW")
     domain = str(body.get("domain") or "")
@@ -896,15 +897,15 @@ async def api_translate_doc(request: Request):
     body = await request.json()
     text = str(body.get("text") or "")
     if not text.strip():
-        raise HTTPException(400, "text is empty")
+        raise HTTPException(400, "沒有輸入文字")
     if len(text.encode("utf-8")) > MAX_TEXT_BYTES:
-        raise HTTPException(400, f"text too large (limit {MAX_TEXT_BYTES} bytes)")
+        raise HTTPException(400, f"文字太長（上限 {MAX_TEXT_BYTES} 位元組）")
     sentences = _split_sentences(text)
     if not sentences:
         return {"source_lang": "auto", "target_lang": "zh-TW", "results": []}
     if len(sentences) > MAX_SENTENCES:
         raise HTTPException(
-            400, f"too many sentences after split ({len(sentences)} > {MAX_SENTENCES})")
+            400, f"句數太多：共 {len(sentences)} 句，上限 {MAX_SENTENCES} 句")
     source_lang = str(body.get("source_lang") or "auto")
     target_lang = str(body.get("target_lang") or "zh-TW")
     domain = str(body.get("domain") or "")
@@ -1464,7 +1465,7 @@ async def export_translations(request: Request):
     cleaned = [p for p in pairs
                if isinstance(p, dict) and (p.get("source") or p.get("target"))]
     if not cleaned:
-        raise HTTPException(400, "no non-empty pairs to export")
+        raise HTTPException(400, "沒有可以匯出的內容")
     source_filename = str(body.get("source_filename") or "").strip()[:200]
     translated_at = str(body.get("translated_at") or "").strip()[:64]
     meta = {"source_filename": source_filename, "translated_at": translated_at}

@@ -133,7 +133,7 @@ importFile.addEventListener('change', async () => {
     showToast(tr('匯入成功'), 'ok');
     location.href = '/admin/profile?cid=' + encodeURIComponent(data.id);
   } else {
-    const t = await res.text();
+    const t = await jtdtError(res);
     showToast(tr('匯入失敗：') + t, 'err');
   }
   importFile.value = '';
@@ -207,7 +207,7 @@ saveBtn.addEventListener('click', async () => {
   }
   const name = document.getElementById('companyName').value.trim();
   saveBtn.disabled = true;
-  saveBtn.innerHTML = '<span class="spinner"></span>儲存中…';
+  saveBtn.innerHTML = `<span class="spinner"></span>${tr('儲存中…')}`;
   statusEl.textContent = '';
   const res = await fetch('/admin/profile/save', {
     method: 'POST',

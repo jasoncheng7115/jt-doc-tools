@@ -35,8 +35,8 @@
 
 <div class="panel">
   <h2>{{ icon('mail', size=18) }} {{ tr('通知管道') }}</h2>
-  <p class="muted nt-note">{{ icon('info', size=14) }} <span><b>{{ tr('可個人 / 團隊') }}</b>{{ tr('的管道（Zulip、Nextcloud Talk）：使用者在「我的作業」填了自己的收訊位址就會收到私訊，留空則送到這裡設定的團隊頻道。Slack / Teams / Discord 的 Webhook URL 天生綁定單一頻道，要私訊需改用 bot token（尚未支援）。') }}</span></p>
-  <p class="muted nt-note">{{ icon('shield', size=14) }} <span>{{ tr('憑證以加密方式存放，頁面上一律遮罩顯示；不動它就會沿用原值。訊息只含工具名、檔名、狀態與耗時，') }}<b>{{ tr('不含檔案內容') }}</b>。</span></p>
+  <p class="muted nt-note">{{ icon('info', size=14) }} <span>{{ tr('**可個人 / 團隊**的管道（Zulip、Nextcloud Talk）：使用者在「我的作業」填了自己的收訊位址就會收到私訊，留空則送到這裡設定的團隊頻道。Slack / Teams / Discord 的 Webhook URL 天生綁定單一頻道，要私訊需改用 bot token（尚未支援）。')|marks }}</span></p>
+  <p class="muted nt-note">{{ icon('shield', size=14) }} <span>{{ tr('憑證以加密方式存放，頁面上一律遮罩顯示；不動它就會沿用原值。訊息只含工具名、檔名、狀態與耗時，**不含檔案內容**。')|marks }}</span></p>
 
   {% for ch in channels %}
   {% set c = cfg.channels[ch] %}
@@ -55,9 +55,7 @@
       {% if ch in dev_channels %}
       <div class="nt-dev-note">
         {{ icon('warn', size=14) }}
-        <span><b>{{ tr('開發階段') }}</b> {{ tr('—— 這個管道目前只有程式層的測試（驗證送出的內容格式），') }}
-        <b>{{ tr('尚未實際接上服務端到端驗證過') }}</b>{{ tr('。可以設定與試用，但正式環境請先用「傳送測試訊息」
-        確認收得到，再開給使用者。目前實機驗證過的是：{0}。')|replace('{0}', verified_channels) }}</span>
+        <span>{{ tr('**開發階段**：這個管道目前只有程式層的測試（驗證送出的內容格式），**尚未實際接上服務端到端驗證過**。可以設定與試用，但正式環境請先用「傳送測試訊息」確認收得到，再開給使用者。目前實機驗證過的是：{0}。')|marks|replace('{0}', verified_channels) }}</span>
       </div>
       {% endif %}
 
@@ -77,8 +75,8 @@
         <label>{{ tr('連接埠') }}<input type="number" data-f="smtp_port" value="{{ c.smtp_port }}"></label>
         <label>{{ tr('加密方式') }}
           <select data-f="smtp_tls">
-            <option value="starttls" {% if c.smtp_tls=='starttls' %}selected{% endif %}>STARTTLS（587）</option>
-            <option value="ssl" {% if c.smtp_tls=='ssl' %}selected{% endif %}>SSL / TLS（465）</option>
+            <option value="starttls" {% if c.smtp_tls=='starttls' %}selected{% endif %}>STARTTLS{{ tr('（') }}587{{ tr('）') }}</option>
+            <option value="ssl" {% if c.smtp_tls=='ssl' %}selected{% endif %}>SSL / TLS{{ tr('（') }}465{{ tr('）') }}</option>
             <option value="none" {% if c.smtp_tls=='none' %}selected{% endif %}>{{ tr('不加密（僅限隔離內網）') }}</option>
           </select>
         </label>
@@ -302,7 +300,7 @@
         } else {
           // 把真正的錯誤講出來 —— 只回「失敗」對管理員毫無幫助
           res.className = 'nt-test-res bad';
-          res.textContent = d.error || tr('失敗');
+          res.textContent = tr(d.error || '失敗');
         }
       } catch (err) {
         res.className = 'nt-test-res bad';

@@ -6,6 +6,7 @@ then the same line-level diff runs against the rendered text.
 """
 from __future__ import annotations
 
+import asyncio
 import difflib
 import json
 import re
@@ -398,13 +399,13 @@ async def compare(
     data_a = await file_a.read()
     data_b = await file_b.read()
     if not data_a or not data_b:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     uid = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(uid, request)
-    pa = _ensure_pdf(file_a, data_a, uid, "a")
-    pb = _ensure_pdf(file_b, data_b, uid, "b")
+    pa = await asyncio.to_thread(_ensure_pdf, file_a, data_a, uid, "a")
+    pb = await asyncio.to_thread(_ensure_pdf, file_b, data_b, uid, "b")
 
     import asyncio as _asyncio
     def _do_diff():

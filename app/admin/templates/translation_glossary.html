@@ -3,8 +3,8 @@
 {% block title %}{{ tr('翻譯對照字典') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('book', size=22) }} {{ tr('翻譯對照字典') }}</h1>
-<p class="muted">{{ tr('單位內部的專有名詞要怎麼翻（或不要翻）。設好之後') }}<b>{{ tr('逐句翻譯') }}</b>{{ tr('與') }}<b>{{ tr('文件翻譯') }}</b>{{ tr('都會套用。') }}</p>
-<p class="muted">{{ tr('做法不是「請模型照著翻」——送出前就把這些詞換成佔位符，模型根本看不到，收回來再填上指定的譯法。所以是確定的，不靠模型配合。') }}{{ tr('儲存於') }} <code>data/translation_glossary.json</code>。</p>
+<p class="muted">{{ tr('單位內部的專有名詞要怎麼翻（或不要翻）。設好之後**逐句翻譯**與**文件翻譯**都會套用。')|marks }}</p>
+<p class="muted">{{ tr('做法不是「請模型照著翻」：送出前就把這些詞換成佔位符，模型根本看不到，收回來再填上指定的譯法。所以是確定的，不靠模型配合。儲存於 `data/translation_glossary.json`。')|marks }}</p>
 
 <div class="panel">
   <h2>{{ icon('list', size=18) }} {{ tr('對照表') }}</h2>

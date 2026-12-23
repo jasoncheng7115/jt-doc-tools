@@ -448,7 +448,7 @@ async def submit(request: Request):
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"cmp_{upload_id}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
 
     # Parameter resolution: preset vs advanced
     params: dict

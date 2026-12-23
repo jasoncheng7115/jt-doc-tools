@@ -10,7 +10,7 @@
   <b>{{ tr('清理時機：') }}</b>
   <ul data-s="saa3893fb">
     <li>{{ tr('服務啟動時跑一次（restart 後立刻補清）') }}</li>
-    <li>{{ tr('服務跑著的時候，每') }} <b>{{ tr('6 小時') }}</b>{{ tr('自動跑一次（daemon thread）') }}</li>
+    <li>{{ tr('服務跑著的時候，每 **6 小時**自動跑一次（daemon thread）')|marks }}</li>
     <li>{{ tr('需要立刻清乾淨可按下方「立即清理一次」') }}</li>
     <li>{{ tr('服務停掉就不會清（這是預期行為——回想 launchd / systemd 沒拉起服務時什麼都不會跑）') }}</li>
     <li>{{ tr('修改保留天數後立即生效，下次排程依新值') }}</li>
@@ -120,7 +120,7 @@ document.getElementById('sweepNowBtn').addEventListener('click', async () => {
     showToast(tr('清理完成：{0}').replace('{0}', JSON.stringify(j.report)), 'ok');
     setTimeout(() => location.reload(), 1500);
   } else {
-    showAlert(tr('失敗：') + await r.text());
+    showAlert(tr('失敗：') + await jtdtError(r));
   }
 });
 </script>

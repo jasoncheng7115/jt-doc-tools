@@ -8,7 +8,7 @@
 <div class="panel" data-s="s5fb956f2">
   <b>{{ tr('說明：') }}</b>
   <ul data-s="saa3893fb">
-    <li><b>{{ tr('停用') }}</b>{{ tr('後整個功能完全隱藏：各工具的「存至工作區」「從工作區載入」按鈕與「我的工作區」頁面都不會出現。') }}</li>
+    <li>{{ tr('**停用**後整個功能完全隱藏：各工具的「存至工作區」「從工作區載入」按鈕與「我的工作區」頁面都不會出現。')|marks }}</li>
     <li>{{ tr('認證關閉（單機模式）時，工作區為單一共用（即該台機器的使用者）。') }}</li>
     {# 收哪些格式由程式實算（`workspace.accepted_type_groups()`），不在這裡寫死 ——
        原本寫的「只接受 PDF 與 PNG 檔」在工作區收辦公文件與純文字之後一直沒人改。 #}
@@ -59,16 +59,16 @@
 
 <div class="panel">
   <h2 data-s="s53896af7">{{ icon('gauge', size=18) }} {{ tr('目前佔用') }}</h2>
-  <p class="muted" data-s="s3044b600">{{ tr('總計') }} {{ stats.total_count }} {{ tr('個檔案，') }}{{ '%.1f'|format(stats.total_bytes / 1048576) }} MB。
+  <p class="muted" data-s="s3044b600">{{ tr('總計') }} {{ stats.total_count }} {{ tr('個檔案，') }}{{ '%.1f'|format(stats.total_bytes / 1048576) }} MB{{ tr('。') }}
     {%- if stats.audio_count %} {{ tr('其中錄音 / 錄影檔 {0} 個，{1} MB。')|replace('{0}', stats.audio_count|string)|replace('{1}', '%.1f'|format(stats.audio_bytes / 1048576)) }}{% endif %}</p>
   {% if stats.users %}
   <table class="ws-table">
     <thead><tr><th>{{ tr('使用者') }}</th><th>{{ tr('檔案數') }}</th><th>{{ tr('佔用') }}</th><th>{{ tr('其中錄音檔') }}</th><th></th></tr></thead>
     <tbody>
       {% for u in stats.users %}
-      <tr><td><b>{{ u.label }}</b></td><td class="muted">{{ u.count }}</td><td class="muted">{{ '%.1f'|format(u.bytes / 1048576) }} MB</td>
-        <td class="muted">{% if u.audio_count %}{{ u.audio_count }}（{{ '%.1f'|format(u.audio_bytes / 1048576) }} MB）{% else %}—{% endif %}</td>
-        <td><button class="btn btn-small ws-clear-user" data-key="{{ u.key }}" data-label="{{ u.label }}" type="button">{{ tr('清空') }}</button></td></tr>
+      <tr><td><b>{{ tr('（單機模式）') if u.label == '（單機模式）' else u.label }}</b></td><td class="muted">{{ u.count }}</td><td class="muted">{{ '%.1f'|format(u.bytes / 1048576) }} MB</td>
+        <td class="muted">{% if u.audio_count %}{{ u.audio_count }}{{ tr('（') }}{{ '%.1f'|format(u.audio_bytes / 1048576) }} MB{{ tr('）') }}{% else %}—{% endif %}</td>
+        <td><button class="btn btn-small ws-clear-user" data-key="{{ u.key }}" data-label="{{ tr('（單機模式）') if u.label == '（單機模式）' else u.label }}" type="button">{{ tr('清空') }}</button></td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -120,7 +120,7 @@ document.querySelectorAll('.ws-clear-user').forEach(btn => {
     const fd = new FormData(); fd.append('user_key', btn.dataset.key);
     const r = await fetch('/admin/workspace/clear-user', { method: 'POST', body: fd });
     if (r.ok) { const j = await r.json(); showToast(tr('已清空 {0} 個檔案').replace('{0}', j.removed), 'ok'); setTimeout(() => location.reload(), 800); }
-    else showAlert(tr('失敗：') + await r.text());
+    else showAlert(tr('失敗：') + await jtdtError(r));
   });
 });
 const clearAll = document.getElementById('ws-clear-all');
@@ -128,7 +128,7 @@ if (clearAll) clearAll.addEventListener('click', async () => {
   if (!(await showConfirm(tr('確定清空「所有使用者」的工作區？此動作無法復原。'), { title: tr('清空全部'), okText: tr('確定清空') }))) return;
   const r = await fetch('/admin/workspace/clear-all', { method: 'POST' });
   if (r.ok) { const j = await r.json(); showToast(tr('已清空 {0} 個檔案').replace('{0}', j.removed), 'ok'); setTimeout(() => location.reload(), 800); }
-  else showAlert(tr('失敗：') + await r.text());
+  else showAlert(tr('失敗：') + await jtdtError(r));
 });
 </script>
 {% endblock %}

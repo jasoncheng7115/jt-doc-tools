@@ -75,7 +75,7 @@ async def load(request: Request, file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
-    if not data: raise HTTPException(400, "empty file")
+    if not data: raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(upload_id, request)
@@ -102,7 +102,7 @@ async def thumb(upload_id: str, page: int, request: Request, large: bool = False
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"pgL_{upload_id}.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload not found (expired?)")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     suffix = "_large" if large else ""
     out = settings.temp_dir / f"pgL_{upload_id}_thumb{suffix}_{page}.png"
     if not out.exists():
@@ -124,7 +124,7 @@ async def submit_from_upload(
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"pgL_{upload_id}.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload not found (expired?)")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     order_list = [int(x) - 1 for x in order.split(",") if x.strip().isdigit()]
     if not order_list:
         raise HTTPException(400, "結果頁數為 0")
@@ -174,14 +174,14 @@ async def submit(
         if not (f.filename or "").lower().endswith(".pdf"):
             raise HTTPException(400, f"只支援 PDF：{f.filename}")
         data = await f.read()
-        if not data: raise HTTPException(400, f"空檔：{f.filename}")
+        if not data: raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         sp = bdir / f"{i:03d}_{Path(f.filename).name}"; sp.write_bytes(data)
         saved.append((sp, f.filename))
 
     def run(job):
         outs: list[Path] = []
         for fi, (sp, orig) in enumerate(saved):
-            job.message = f"處理 {orig}"; job.progress = (fi/len(saved)) * 0.95
+            job.message = f"正在處理：{orig}"; job.progress = (fi/len(saved)) * 0.95
             with fitz.open(str(sp)) as src:
                 n = src.page_count
                 if mode == "reorder":

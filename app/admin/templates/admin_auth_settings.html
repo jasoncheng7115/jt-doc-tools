@@ -14,7 +14,7 @@
   </p>
   <hr>
   <p class="muted" data-s="s6b9c179a">
-    <b>{{ tr('請先點上方「啟用認證」、設好管理員密碼後') }}</b>{{ tr('，再回來設定 LDAP / AD backend 與連線測試。') }}<br>
+    {{ tr('**請先點上方「啟用認證」、設好管理員密碼後**，再回來設定 LDAP / AD backend 與連線測試。')|marks }}<br>
     {{ tr('啟用後可選 backend：') }}<b>{{ tr('本機') }}</b>{{ tr('（最簡單，所有帳號存在這台機器）、') }}<b>LDAP / AD</b>{{ tr('（接外部目錄）。') }}
   </p>
 </div>
@@ -30,14 +30,13 @@
     <button class="btn btn-danger" id="btnDisableAuth" type="button" data-s="sc3f83707">{{ icon('unlock', size=14) }} {{ tr('停用認證') }}</button>
   </p>
   <p class="muted" data-s="s6b9c179a">
-    <b>{{ tr('停用認證') }}</b>{{ tr('會立刻讓所有人都能存取系統（恢復預設）；現有使用者 / 角色 / 權限資料保留，下次再啟用會繼續用。') }}
-    <b>{{ tr('所有現有 session 會立刻失效。') }}</b>
+    {{ tr('**停用認證**會立刻讓所有人都能存取系統（恢復預設）；現有使用者 / 角色 / 權限資料保留，下次再啟用會繼續用。**所有現有 session 會立刻失效。**')|marks }}
   </p>
 </div>
 
 <div class="panel">
   <h2 class="lk-h2">{{ icon('lock', size=18) }} {{ tr('帳號 / IP 鎖定政策') }}</h2>
-  <p class="muted">{{ tr('本機認證的暴力破解防護（預設') }}<b>{{ tr('啟用') }}</b>{{ tr('）。模型：在「計數視窗」內，同帳號失敗達「帳號門檻」→ 鎖該帳號；同來源 IP 失敗達「IP 門檻」→ 鎖該 IP；鎖定「鎖定時間」後自動解除。') }}</p>
+  <p class="muted">{{ tr('本機認證的暴力破解防護（預設**啟用**）。模型：在「計數視窗」內，同帳號失敗達「帳號門檻」→ 鎖該帳號；同來源 IP 失敗達「IP 門檻」→ 鎖該 IP；鎖定「鎖定時間」後自動解除。')|marks }}</p>
   <label class="lk-enable"><input type="checkbox" id="lkEnabled" {% if settings.lockout_enabled %}checked{% endif %}> {{ tr('啟用鎖定機制') }}</label>
   <div class="grid2">
     <div><label>{{ tr('計數視窗（分鐘）— 這段時間內的失敗才累計') }}</label><input class="field" id="lkWindow" type="number" min="1" max="1440" value="{{ settings.lockout_window_minutes }}"></div>
@@ -82,10 +81,8 @@
     <div class="auth-locked-text">
       <h3>{{ tr('請先啟用認證才能設定 backend') }}</h3>
       <p>
-        {{ tr('為了避免「先設好 AD 再啟用 → 連 admin 帳號都沒建好就被鎖在外面」這種情境，
-        backend 設定與連線測試在「未啟用認證」狀態下會鎖定不可操作。
-        請先點上方') }}<a href="/setup-admin"><b>{{ tr('啟用認證') }}</b></a>{{ tr('建立 jtdt-admin 帳號，
-        登入後再回來設定 LDAP / AD。') }}
+        {{ tr('為了避免「先設好 AD 再啟用 → 連 admin 帳號都沒建好就被鎖在外面」這種情境，backend 設定與連線測試在「未啟用認證」狀態下會鎖定不可操作。') }}
+        {{ tr('請先點上方{link}建立 jtdt-admin 帳號，登入後再回來設定 LDAP / AD。')|replace('{link}', '<a href="/setup-admin"><b>'|safe ~ tr('啟用認證') ~ '</b></a>'|safe) }}
       </p>
     </div>
   </div>
@@ -94,7 +91,7 @@
   <h2>{{ icon('lock', size=18) }} {{ tr('認證 backend / LDAP 設定') }}</h2>
   <p class="muted" data-s="sd6ae432c">
     {{ tr('選擇驗證使用者的 backend。') }}<b>{{ tr('切換會讓所有現有 session 立刻失效。') }}</b>
-    {{ tr('啟用外部目錄後，登入頁的「認證領域」下拉仍會保留') }}<b>{{ tr('本機') }}</b>{{ tr('選項，jtdt-admin 等本機帳號不會被鎖外。') }}
+    {{ tr('啟用外部目錄後，登入頁的「認證領域」下拉仍會保留**本機**選項，jtdt-admin 等本機帳號不會被鎖外。')|marks }}
   </p>
 
   <form id="ldapForm" class="auth-form" method="post"{% if not is_enabled %} inert aria-disabled="true"{% endif %}><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
@@ -141,9 +138,7 @@
         <input id="af-server-url" class="field" type="text" name="server_url"
                value="{{ settings.ldap.server_url }}" spellcheck="false"
                placeholder="ldaps://dc1.example.com:636, ldaps://dc2.example.com:636">
-        <div class="af-hint">{{ tr('建議使用') }} <code>ldaps://</code> {{ tr('+ 驗證憑證。') }}
-          <b>{{ tr('可以填多台 DC') }}</b>{{ tr('（用逗號分隔），由左往右嘗試 —— 第一台連不上會自動換下一台，
-          修好之後會自己回到輪替。企業 AD 至少填兩台，否則一台維護就全公司登不進來。') }}</div>
+        <div class="af-hint">{{ tr('建議使用 `ldaps://` + 驗證憑證。**可以填多台 DC**（用逗號分隔），由左往右嘗試；第一台連不上會自動換下一台，修好之後會自己回到輪替。企業 AD 至少填兩台，否則一台維護就全公司登不進來。')|marks }}</div>
       </div>
 
       <div class="auth-field af-checks">
@@ -174,7 +169,7 @@
         <input id="af-base-dn" class="field" type="text" name="user_search_base"
                value="{{ settings.ldap.user_search_base }}"
                placeholder="dc=example,dc=com">
-        <div class="af-hint">{{ tr('必須是純 DN，') }}<b>{{ tr('不能') }}</b>{{ tr('含') }} <code>(</code> <code>)</code>{{ tr('。要限制群組請寫到下方 filter。') }}</div>
+        <div class="af-hint">{{ tr('必須是純 DN，**不能**含 `(` `)`。要限制群組請寫到下方 filter。')|marks }}</div>
       </div>
 
       <div class="auth-field" data-s="se7ec5403">
@@ -212,7 +207,7 @@
             </tbody>
           </table>
           <div data-s="s1d208eee">
-            {{ tr('多條件：') }}<code>&amp;</code> AND / <code>|</code> OR / <code>!</code> {{ tr('NOT，每條件都用') }} <code>(…)</code> {{ tr('包。') }}
+            {{ tr('多條件：') }}<code>&amp;</code> AND / <code>|</code> OR / {{ tr('`!` 表示 NOT，每個條件都用 `(…)` 包起來。')|marks }}
           </div>
         </div>
         </details>
@@ -238,8 +233,8 @@
           <input id="af-attr-dn" class="field" type="text" name="displayname_attr"
                  value="{{ settings.ldap.displayname_attr }}">
           <div class="af-hint attr-hint" data-hint="displayname">
-            <span class="hint-ad">AD：<code>displayName</code></span>
-            <span class="hint-ldap">LDAP：<code>displayName</code> {{ tr('或') }} <code>cn</code></span>
+            <span class="hint-ad">AD{{ tr('：') }}<code>displayName</code></span>
+            <span class="hint-ldap">LDAP{{ tr('：') }}<code>displayName</code> {{ tr('或') }} <code>cn</code></span>
           </div>
         </div>
         <div class="af-attr-cell">
@@ -247,12 +242,9 @@
           <input id="af-attr-mail" class="field" type="text" name="email_attr"
                  value="{{ settings.ldap.email_attr }}" placeholder="mail">
           <div class="af-hint attr-hint" data-hint="email">
-            <span class="hint-ad">AD：<code>mail</code></span>
-            <span class="hint-ldap">LDAP：<code>mail</code>{{ tr('（UCS 常用') }} <code>mailPrimaryAddress</code>）</span>
-            {{ tr('作業完成通知寄到這裡。') }}<b>{{ tr('兩個時機會同步') }}</b>{{ tr('：該使用者登入時、以及') }}
-            <a href="/admin/groups">{{ tr('目錄同步') }}</a>{{ tr('執行時（排程或按「立即同步」）——
-            所以改了屬性名之後不必等大家登入，跑一次同步即可。
-            目錄沒填的人保留原值；使用者也可在「我的作業 → 通知設定」自行指定其他信箱。') }}
+            <span class="hint-ad">AD{{ tr('：') }}<code>mail</code></span>
+            <span class="hint-ldap">LDAP{{ tr('：') }}<code>mail</code>{{ tr('（UCS 常用') }} <code>mailPrimaryAddress</code>{{ tr('）') }}</span>
+            {{ tr('作業完成通知寄到這裡。**兩個時機會同步**：該使用者登入時、以及{link}執行時（排程或按「立即同步」）；所以改了屬性名之後不必等大家登入，跑一次同步即可。目錄沒填的人保留原值；使用者也可在「我的作業 → 通知設定」自行指定其他信箱。')|marks|replace('{link}', '<a href="/admin/groups">'|safe ~ tr('目錄同步') ~ '</a>'|safe) }}
           </div>
         </div>
         <div class="af-attr-cell">
@@ -459,7 +451,7 @@ if (btn) btn.addEventListener('click', async () => {
         { title: tr('停用認證'), kind: 'danger', okText: tr('確定停用') }))) return;
   const r = await fetch('/admin/auth-settings/disable', {method:'POST'});
   if (r.ok) location.reload();
-  else showAlert(tr('停用失敗：') + await r.text());
+  else showAlert(tr('停用失敗：') + await jtdtError(r));
 });
 
 const unlockBtn = document.getElementById('btnUnlockAll');
@@ -471,7 +463,7 @@ if (unlockBtn) unlockBtn.addEventListener('click', async () => {
     const j = await r.json();
     showAlert(tr('已清除 {0} 筆鎖定').replace('{0}', j.cleared));
   } else {
-    showAlert(tr('清除失敗：') + await r.text());
+    showAlert(tr('清除失敗：') + await jtdtError(r));
   }
 });
 
@@ -582,7 +574,7 @@ async function saveLdap() {
     }
   } else {
     let detail = '';
-    try { detail = (await r.json()).detail || ''; } catch(e) { detail = await r.text(); }
+    detail = await jtdtError(r);
     status.textContent = tr('失敗：') + detail;
     status.style.color = '#dc2626';
   }
@@ -635,14 +627,14 @@ if (tcBtn) tcBtn.addEventListener('click', async () => {
     });
     if (r.ok) {
       const j = await r.json();
-      let msg = `✓ 連線成功（${j.elapsed_ms} ms）`;
+      let msg = tr('✓ 連線成功（{0} ms）', j.elapsed_ms);
       if (j.who) msg += ` · whoami: ${j.who}`;
       if (j.vendor) msg += ` · vendor: ${j.vendor}`;
       status.textContent = msg;
       status.style.color = '#16a34a';
     } else {
       let detail = '';
-      try { detail = (await r.json()).detail || ''; } catch(e) { detail = await r.text(); }
+      detail = await jtdtError(r);
       status.textContent = '✗ ' + detail;
       status.style.color = '#dc2626';
     }
@@ -677,10 +669,10 @@ if (tlBtn) tlBtn.addEventListener('click', async () => {
     });
     if (r.ok) {
       const j = await r.json();
-      let html = `<div data-s="s1b8eadeb">✓ 登入成功（${j.elapsed_ms} ms）</div>`;
-      html += `<div data-s="sa18ac805"><b>DN：</b><code data-s="sc73c4105">${escapeHtml(j.user_dn)}</code></div>`;
+      let html = `<div data-s="s1b8eadeb">${tr('✓ 登入成功（{0} ms）', j.elapsed_ms)}</div>`;
+      html += `<div data-s="sa18ac805"><b>DN${tr('：')}</b><code data-s="sc73c4105">${escapeHtml(j.user_dn)}</code></div>`;
       html += `<div><b>${tr('顯示名稱：')}</b>${escapeHtml(j.display_name || tr('(無)'))}</div>`;
-      html += `<div><b>群組（${j.groups.length}）：</b>`;
+      html += `<div><b>${tr('群組（{0}）：', j.groups.length)}</b>`;
       if (j.groups.length === 0) {
         html += '<span class="muted">' + tr('(無)') + '</span>';
       } else {
@@ -692,7 +684,7 @@ if (tlBtn) tlBtn.addEventListener('click', async () => {
       status.innerHTML = html;
     } else {
       let detail = '';
-      try { detail = (await r.json()).detail || ''; } catch(e) { detail = await r.text(); }
+      detail = await jtdtError(r);
       status.innerHTML = `<span data-s="sbc8099b4">✗ ${escapeHtml(detail)}</span>`;
     }
   } catch (e) {

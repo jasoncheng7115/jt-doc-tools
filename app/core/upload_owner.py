@@ -231,7 +231,19 @@ def check(upload_id: str, request: Request) -> bool:
         data = json.loads(f.read_text(encoding="utf-8"))
     except Exception:
         return False
-    return int(data.get("user_id") or 0) == cur_uid
+    return _same_owner(int(data.get("user_id") or 0), cur_uid, upload_id, request)
+
+
+def _same_owner(owner: int, cur_uid: int, upload_id: str, request: Request) -> bool:
+    """不是本人就說明原因，真的被拒絕時會寫一筆 `access_denied`（見 `access_audit`）。
+    只有「確定是別人的」才算；找不到歸屬紀錄多半是過期被清掉，不算。"""
+    if owner == cur_uid:
+        return True
+    if owner:
+        from . import access_audit
+        access_audit.mark_denied(request, "not_owner", resource=f"upload:{upload_id}",
+                                 owner_id=owner)
+    return False
 
 
 def require(upload_id: str, request: Request) -> None:
@@ -261,7 +273,7 @@ def is_owner(upload_id: str, request: Request) -> bool:
         owner = int(json.loads(f.read_text(encoding="utf-8")).get("user_id") or 0)
     except (OSError, ValueError, TypeError, AttributeError):
         return False
-    return owner == cur_uid
+    return _same_owner(owner, cur_uid, upload_id, request)
 
 
 def extract_upload_id(filename: str) -> str:

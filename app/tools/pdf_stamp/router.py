@@ -72,7 +72,7 @@ async def render_date_endpoint(request: Request):
     # 清晰），mm 尺寸仍依「視覺字級」計算 → 視覺大小不變、只變清晰。
     render_px = min(500, max(font_size_px * 4, 240))
     try:
-        png_bytes, w, h = _date_render.render_date_png(
+        png_bytes, w, h = await asyncio.to_thread(_date_render.render_date_png,
             text,
             font_style=font_style,
             weight=weight,
@@ -82,7 +82,7 @@ async def render_date_endpoint(request: Request):
             texture=texture,
         )
     except Exception as e:
-        raise HTTPException(500, f"render failed: {e.__class__.__name__}") from e
+        raise HTTPException(500, f"頁面預覽產生失敗（{e.__class__.__name__}）") from e
     # Suggested mm size: ~6mm font height (typical handwriting on paper)
     # Convert px → mm: at 72 dpi, 72px = 25.4mm so 1px ≈ 0.353mm
     # 用「視覺字級」font_size_px（非 render_px）算 mm，確保放大解析度不改變視覺尺寸。
@@ -159,7 +159,7 @@ async def render_restrict_stamp_endpoint(request: Request):
 
     try:
         if style == "vertical":
-            png_bytes, w, h = _restrict_render.render_vertical_stamp(
+            png_bytes, w, h = await asyncio.to_thread(_restrict_render.render_vertical_stamp,
                 purpose=purpose, date_str=date_str,
                 applicant=applicant, copy_label=copy_label,
                 color_hex=color_hex, font_size_px=font_size_px,
@@ -167,14 +167,14 @@ async def render_restrict_stamp_endpoint(request: Request):
                 show_phrase=show_phrase, opaque_bg=opaque_bg,
             )
         elif style == "diagonal":
-            png_bytes, w, h = _restrict_render.render_diagonal_stamp(
+            png_bytes, w, h = await asyncio.to_thread(_restrict_render.render_diagonal_stamp,
                 purpose=purpose, date_str=date_str,
                 color_hex=color_hex, font_size_px=font_size_px,
                 font_style=font_style, show_phrase=show_phrase,
                 opaque_bg=opaque_bg,
             )
         else:
-            png_bytes, w, h = _restrict_render.render_rectangle_stamp(
+            png_bytes, w, h = await asyncio.to_thread(_restrict_render.render_rectangle_stamp,
                 purpose=purpose, date_str=date_str,
                 applicant=applicant, copy_label=copy_label,
                 color_hex=color_hex, font_size_px=font_size_px,
@@ -182,7 +182,7 @@ async def render_restrict_stamp_endpoint(request: Request):
                 show_phrase=show_phrase, opaque_bg=opaque_bg,
             )
     except Exception as e:
-        raise HTTPException(500, f"render failed: {e.__class__.__name__}: {e}") from e
+        raise HTTPException(500, f"頁面預覽產生失敗（{e.__class__.__name__}）") from e
 
     # 1 px @ 72 dpi ≈ 0.353 mm. 個資限用章建議寬度 ~45 mm(顯眼但不過大)
     aspect = (w / h) if h else 1.0
@@ -282,7 +282,7 @@ async def _resolve_stamp_source(
     if stamp_id != _TEMP_STAMP_SENTINEL:
         asset = asset_manager.get(stamp_id)
         if not asset or asset.type not in ("stamp", "signature", "logo"):
-            raise HTTPException(400, "stamp not found")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
         if asset_access.is_controlled_asset(asset):
             # 用印申請：僅限核准案件使用的章，這支工具（含 API）一律不能直接蓋
             raise HTTPException(403, asset_access.CONTROLLED_MESSAGE)
@@ -296,18 +296,18 @@ async def _resolve_stamp_source(
             "paper_h_mm": asset.preset.paper_h_mm,
         }
     if not temp_asset_file:
-        raise HTTPException(400, "temp asset selected but no file uploaded")
+        raise HTTPException(400, "選了臨時圖片，但沒有收到圖片檔，請重新選擇")
     # validate filename + size
     fname = (temp_asset_file.filename or "").strip()
     ext = Path(fname).suffix.lower()
     if ext and ext not in _TEMP_ASSET_ALLOWED_EXT:
-        raise HTTPException(400, f"unsupported temp asset extension: {ext}")
+        raise HTTPException(400, f"不支援的檔案類型：{ext}")
     data = await temp_asset_file.read()
     if not data:
-        raise HTTPException(400, "empty temp asset")
+        raise HTTPException(400, "檔案是空的")
     if len(data) > _TEMP_ASSET_MAX_BYTES:
         raise HTTPException(
-            400, f"temp asset too large: {len(data)/1024/1024:.1f} MB > 5 MB")
+            400, "檔案太大（上限 5 MB）")
     # validate it's actually an image (not just an .png-named .exe)
     try:
         from PIL import Image as _PILImage
@@ -315,7 +315,7 @@ async def _resolve_stamp_source(
         with _PILImage.open(_BytesIO(data)) as im:
             im.verify()
     except Exception as e:
-        raise HTTPException(400, f"temp asset is not a valid image: {e}")
+        raise HTTPException(400, "圖片打不開：可能已毀損，或副檔名與實際格式不符")
     # Save to temp_dir under a unique name (this stamp_dir gets garbage
     # collected by the 2-hour temp cleanup task; not stored as a real asset)
     out = settings.temp_dir / f"stamp_temp_{uuid.uuid4().hex}{ext or '.png'}"
@@ -556,7 +556,7 @@ async def submit(
     for i, f in enumerate(files):
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         safe = Path(f.filename).name or f"input_{i}.pdf"
         src_path = batch_dir / f"{i:03d}_{safe}"
         src_path.write_bytes(data)
@@ -735,7 +735,7 @@ async def preview(request: Request, file: UploadFile = File(...)):
     /preview-bg/{upload_id}/{page_idx})."""
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     # Record the uploader as owner so serve_preview() lets THEM (not just admins)
     # fetch the background / preview PNGs. Without this, an authenticated
@@ -781,7 +781,7 @@ async def preview_bg(upload_id: str, page_idx: int, request: Request):
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"{upload_id}.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     if page_idx < 0:
         raise HTTPException(400, "bad page index")
     png = settings.temp_dir / f"{upload_id}_p{page_idx + 1}.png"
@@ -817,7 +817,7 @@ async def preview_all_pages(
         stamp_id, temp_asset_file, request=request, actor_username=actor)
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
@@ -852,13 +852,13 @@ async def preview_all_pages(
     # 每頁獨立位置模式（issue #38）：合成預覽要逐頁反映各自位置。
     if placements_json:
         items = _parse_placements(placements_json, settings.temp_dir, stamp_png_path)
-        _apply_placements(src, stamped, items, settings.temp_dir, n)
+        await asyncio.to_thread(_apply_placements, src, stamped, items, settings.temp_dir, n)
     elif stamp_png_path is None:
         # 「不蓋章」模式 → 複製原檔當基底
         import shutil as _sh
         _sh.copy(str(src), str(stamped))
     else:
-        pu.stamp_pdf(
+        await asyncio.to_thread(pu.stamp_pdf,
             src_pdf=src, dst_pdf=stamped,
             stamp_png=stamp_png_path,
             x_mm=p_x, y_mm=p_y, w_mm=p_w, h_mm=p_h,
@@ -890,7 +890,7 @@ async def preview_all_pages(
                     extra_png.write_bytes(png_bytes)
                     extra_tmp_files.append(extra_png)
                     tmp_stamped = settings.temp_dir / f"{upload_id}_chain_{idx:02d}.pdf"
-                    pu.stamp_pdf(
+                    await asyncio.to_thread(pu.stamp_pdf,
                         src_pdf=stamped,
                         dst_pdf=tmp_stamped,
                         stamp_png=extra_png,
@@ -954,7 +954,7 @@ async def preview_stamped(
         stamp_id, temp_asset_file, request=request, actor_username=actor)
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
@@ -994,7 +994,7 @@ async def preview_stamped(
         import shutil as _sh
         _sh.copy(str(src), str(stamped))
     else:
-        pu.stamp_pdf(
+        await asyncio.to_thread(pu.stamp_pdf,
             src_pdf=src,
             dst_pdf=stamped,
             stamp_png=stamp_png_path,
@@ -1026,7 +1026,7 @@ async def preview_stamped(
                     extra_png.write_bytes(png_bytes)
                     extra_tmp_files.append(extra_png)
                     tmp_stamped = settings.temp_dir / f"{upload_id}_chain_{idx:02d}.pdf"
-                    pu.stamp_pdf(
+                    await asyncio.to_thread(pu.stamp_pdf,
                         src_pdf=stamped,
                         dst_pdf=tmp_stamped,
                         stamp_png=extra_png,
@@ -1138,7 +1138,7 @@ async def api_pdf_stamp(
         # 不合格的一律當成找不到 —— 網頁內部用的兩個代號（臨時上傳 / 不蓋章）也在這裡擋掉。
         from app.core.safe_paths import is_uuid_hex
         if not is_uuid_hex(asset_id):
-            raise HTTPException(400, "stamp not found")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
         stamp_png, preset = await _resolve_stamp_source(asset_id, None, request)
         extra["asset_id"] = asset_id
     elif stamp_image is not None:

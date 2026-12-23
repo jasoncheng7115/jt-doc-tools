@@ -85,7 +85,7 @@
       <svg id="bcSvg" class="bc-svg"></svg>
     </div>
     <aside class="bc-side">
-      <div class="bc-side-h">{{ tr('目前選取') }}：<b id="bcSelName">—</b></div>
+      <div class="bc-side-h">{{ tr('目前選取') }}{{ tr('：') }}<b id="bcSelName">—</b></div>
       <button type="button" class="btn" id="bcAddBox">{{ icon('plus', size=15) }}<span>{{ tr('新增範圍') }}</span></button>
       <button type="button" class="btn" id="bcRotate" title="{{ tr('卡片上的字是側的或倒的：辨識前把這張轉 90°（框不會動）') }}">{{ icon('rotate-cw', size=15) }}<span>{{ tr('文字方向轉 90°') }}</span></button>
       <button type="button" class="btn btn-danger-soft" id="bcRemoveBox">{{ icon('trash', size=15) }}<span>{{ tr('移除範圍') }}</span></button>
@@ -434,7 +434,7 @@
       <label>{{ tr('保留天數（0 ＝永久）') }}<input id="bkMgrKeep" class="field" type="number" min="0" max="36500" step="1"></label>
     </div>
     <div class="bk-mgr-mem">
-      <div class="bc-subh">{{ tr('成員') }}（<span id="bkMgrCount">0</span>）</div>
+      <div class="bc-subh">{{ tr('成員') }}{{ tr('（') }}<span id="bkMgrCount">0</span>{{ tr('）') }}</div>
       <ul class="bk-mgr-list" id="bkMgrList"></ul>
       <input id="bkMgrSearch" class="field" maxlength="100" placeholder="{{ tr('搜尋使用者、群組或組織單位加入') }}">
       <div class="bk-mgr-pick" id="bkMgrPick" hidden></div>
@@ -1198,7 +1198,7 @@
     const hinted = b.mode === 'single' ? b.pages.filter(p => p.multi_hint) : [];
     $('bcMultiHint').hidden = !hinted.length;
     if (hinted.length) {
-      $('bcMultiHintText').textContent = tr('第 {0} 頁看起來一張圖片裡有好幾張名片。').replace('{0}', hinted.map(p => p.idx + 1).join('、'));
+      $('bcMultiHintText').textContent = tr('第 {0} 頁看起來一張圖片裡有好幾張名片。').replace('{0}', hinted.map(p => p.idx + 1).join(tr('、')));
       $('bcMultiHintBtn').onclick = () => toMulti(hinted.map(p => p.id));
     }
     renderMergeHints();
@@ -1206,7 +1206,7 @@
     if (!vis.length) { $('bcCardTitle').textContent = S.onlyCheck ? tr('沒有待確認的了') : ''; return; }
     S.cardIdx = Math.max(0, Math.min(S.cardIdx, vis.length - 1));
     const { page: p, card: c } = vis[S.cardIdx];
-    $('bcCardTitle').textContent = tr('第 {0} 頁・名片 {1}').replace('{0}', p.idx + 1).replace('{1}', c.idx + 1) + '（' + (S.cardIdx + 1) + ' / ' + vis.length + '）';
+    $('bcCardTitle').textContent = tr('第 {0} 頁・名片 {1}').replace('{0}', p.idx + 1).replace('{1}', c.idx + 1) + tr('（') + (S.cardIdx + 1) + ' / ' + vis.length + tr('）');
     $('bcPrev').disabled = S.cardIdx === 0; $('bcNext').disabled = S.cardIdx >= vis.length - 1;
     const img = $('bcCardImg');
     const src = c.status === 'done' ? API + '/batches/' + b.id + '/cards/' + c.id + '/image?max=1600&v=' + encodeURIComponent(c.updated_at || c.engine || '') : '';
@@ -1217,14 +1217,14 @@
           ? tr('耗時 {0} 秒（文字辨識 {1} 秒）').replace('{0}', c.secs.toFixed(1)).replace('{1}', c.ocr_secs.toFixed(1))
           : tr('耗時 {0} 秒').replace('{0}', c.secs.toFixed(1)))
       : '';
-    $('bcCardInfo').textContent = [tr('語言：{0}').replace('{0}', LANG_NAME[c.lang_used || c.lang] || c.lang), c.engine ? tr('辨識引擎：{0}').replace('{0}', c.engine) : '', secs, flags.join('、'), c.memo ? tr('備註：{0}').replace('{0}', c.memo) : ''].filter(Boolean).join('　');
+    $('bcCardInfo').textContent = [tr('語言：{0}').replace('{0}', LANG_NAME[c.lang_used || c.lang] || c.lang), c.engine ? tr('辨識引擎：{0}').replace('{0}', c.engine) : '', secs, flags.join(tr('、')), c.memo ? tr('備註：{0}').replace('{0}', c.memo) : ''].filter(Boolean).join('　');
     const other = c.lang === 'ja' ? 'zh' : 'ja';
     $('bcRetryLangText').textContent = other === 'ja' ? tr('改用日文辨識') : tr('改用繁中辨識');
     $('bcRetryLang').dataset.lang = other;
     $('bcRetryLang').disabled = c.status === 'ocr' || c.status === 'pending' || (S.langs[other] && !S.langs[other].ok);
     const st = $('bcCardState');
     st.hidden = c.status === 'done';
-    st.textContent = c.status === 'failed' ? (c.error || tr('辨識失敗')) + tr('，可以按「重新辨識」或回去調整框位。')
+    st.textContent = c.status === 'failed' ? (c.error ? tr(c.error) : tr('辨識失敗')) + tr('，可以按「重新辨識」或回去調整框位。')
       : (c.status === 'pending' || c.status === 'ocr') ? tr('這張還在辨識中…') : '';
     const people = contactsOf(c.id);
     S.person = Math.min(S.person, Math.max(0, people.length - 1));
@@ -1511,7 +1511,7 @@
       const skip = $('bcScope').value === 'confirmed' ? pv.skipped_check : 0;
       $('bcExSum').classList.toggle('empty', !pv.count);
       $('bcExSum').textContent = pv.count
-        ? tr('會匯出 {0} 位聯絡人').replace('{0}', pv.count) + (skip ? tr('；另有 {0} 位待確認不會匯出（要一起匯出請把範圍改成「全部」）').replace('{0}', skip) : '') + (pv.excluded ? tr('；{0} 位已排除').replace('{0}', pv.excluded) : '') + '。'
+        ? tr('會匯出 {0} 位聯絡人').replace('{0}', pv.count) + (skip ? tr('；另有 {0} 位待確認不會匯出（要一起匯出請把範圍改成「全部」）').replace('{0}', skip) : '') + (pv.excluded ? tr('；{0} 位已排除').replace('{0}', pv.excluded) : '') + tr('。')
         : tr('目前沒有可以匯出的聯絡人：還沒有確認任何一位。請先校對，或把範圍改成「全部，包含待確認」。');
       // 預覽只列這幾位有資料的欄（第一欄姓名一定列）；值裡的換行顯示成「 / 」，列高才一致。下載的檔照樣有全部欄位
       const keep = pv.headers.map((_, i) => i === 0 || pv.rows.some(r => String(r[i] || '').trim()));
@@ -1622,7 +1622,7 @@
           run: () => download(b, 'csv', { encoding: 'utf-8', bom: false }) },
         { label: 'Big5', disabled: big5.count > 0,
           desc: big5.count
-            ? tr('這次的資料有 {0} 個字 Big5 沒有（例如：{1}），存成 Big5 會變成問號，不能選').replace('{0}', big5.count).replace('{1}', big5.missing.slice(0, 5).join('、'))
+            ? tr('這次的資料有 {0} 個字 Big5 沒有（例如：{1}），存成 Big5 會變成問號，不能選').replace('{0}', big5.count).replace('{1}', big5.missing.slice(0, 5).join(tr('、')))
             : tr('只有舊系統或舊版 Excel 要求 Big5 時才選；罕用字可能沒有對應'),
           run: () => download(b, 'csv', { encoding: 'big5' }) },
       ]);
@@ -1647,7 +1647,7 @@
       const a = byId[h.a], b = byId[h.b]; if (!a || !b) return el('span');
       const row = el('div', 'bc-mh-row');
       const why = h.reason === 'front_back' ? tr('可能是同一張名片的正反面') : (h.by === 'email' ? tr('同一個 Email') : tr('同一支手機'));
-      row.append(el('span', null, cardLabel(a.card_id) + ' ＋ ' + cardLabel(b.card_id) + '：' + why));
+      row.append(el('span', null, cardLabel(a.card_id) + ' ＋ ' + cardLabel(b.card_id) + tr('：') + why));
       const btn = el('button', 'btn btn-small'); btn.type = 'button'; btn.append(el('span', null, tr('合併成一位')));
       btn.addEventListener('click', () => mergeContacts(a.id, b.id));
       row.append(btn);
@@ -1699,8 +1699,8 @@
     const now = {}; after.fields.filter(f => f.status !== 'deleted').forEach(f => { (now[f.key] = now[f.key] || []).push(f.value); });
     const lines = [];
     new Set([...Object.keys(old), ...Object.keys(now)]).forEach(k => {
-      const a = (old[k] || []).join('、'), b = (now[k] || []).join('、');
-      if (a !== b) lines.push((LABEL[k] || k) + '：' + (a || tr('（空白）')) + ' → ' + (b || tr('（空白）')));
+      const a = (old[k] || []).join(tr('、')), b = (now[k] || []).join(tr('、'));
+      if (a !== b) lines.push((LABEL[k] || k) + tr('：') + (a || tr('（空白）')) + ' → ' + (b || tr('（空白）')));
     });
     $('bcRetryDiffList').replaceChildren(...(lines.length ? lines.map(t => el('li', null, t)) : [el('li', null, tr('沒有不同。'))]));
     $('bcRetryDiff').hidden = false;
@@ -1776,7 +1776,7 @@
       LM.targets.forEach(t => { const o = el('option', null, tr(t.label)); o.value = t.key; sel.append(o); });
       sel.value = LM.mapping[String(i)] || '';
       sel.addEventListener('change', () => { if (sel.value) LM.mapping[String(i)] = sel.value; else delete LM.mapping[String(i)]; });
-      const ex = LM.sample.map(r => r[i]).filter(Boolean).slice(0, 2).join('、');
+      const ex = LM.sample.map(r => r[i]).filter(Boolean).slice(0, 2).join(tr('、'));
       d.append(sel, el('span', 'ex', ex ? tr('例：{0}').replace('{0}', ex) : ''));
       return d;
     }));
@@ -1833,8 +1833,8 @@
       sel.addEventListener('change', () => { LM.decisions[it.contact_id] = sel.value; });
       row.append(a, b, sel);
       if (it.diffs && it.diffs.length) {
-        row.append(el('div', 'diffs', it.diffs.map(d => (LABEL[d.key] || d.key) + '：' + (d.kind === 'conflict'
-          ? tr('這一批「{0}」、檔案「{1}」').replace('{0}', d.card || '').replace('{1}', d.list || '') : tr('補上「{0}」').replace('{0}', d.card || ''))).join('；')));
+        row.append(el('div', 'diffs', it.diffs.map(d => (LABEL[d.key] || d.key) + tr('：') + (d.kind === 'conflict'
+          ? tr('這一批「{0}」、檔案「{1}」').replace('{0}', d.card || '').replace('{1}', d.list || '') : tr('補上「{0}」').replace('{0}', d.card || ''))).join(tr('；'))));
       }
       return row;
     }));
@@ -1850,7 +1850,7 @@
       btn.addEventListener('click', () => { LM.pairs.push({ contact_id: pr.contact_id, row: pr.row }); lmPlan(); });
       row.append(a, b, btn);
       if (pr.ai) row.append(el('div', 'ai', (pr.ai.same ? tr('AI：可能是同一人') : pr.ai.same === false ? tr('AI：可能不是同一人') : tr('AI：無法判斷'))
-        + (pr.ai.reason ? '（' + pr.ai.reason + '）' : '')));
+        + (pr.ai.reason ? tr('（') + pr.ai.reason + tr('）') : '')));
       return row;
     }));
     if (window.enhanceJtSelects) window.enhanceJtSelects($('bcLmItems'));
@@ -1955,7 +1955,7 @@
   $('bcTabBooks').addEventListener('click', () => showView('books'));
   const bookName = b => b.kind === 'personal' ? tr('我的名片簿') : b.name;
   function fillBookSelect(sel, list, keep) {
-    sel.replaceChildren(...list.map(b => { const o = el('option', null, bookName(b) + (b.kind === 'shared' ? '（' + ROLE_TEXT[b.role] + '）' : '')); o.value = b.id; return o; }));
+    sel.replaceChildren(...list.map(b => { const o = el('option', null, bookName(b) + (b.kind === 'shared' ? tr('（') + ROLE_TEXT[b.role] + tr('）') : '')); o.value = b.id; return o; }));
     if (keep && list.some(b => b.id === keep)) sel.value = keep;
     if (sel._jtSelect) sel._jtSelect.refresh(); else if (window.enhanceJtSelects) window.enhanceJtSelects(sel.parentElement);
   }
@@ -2112,7 +2112,7 @@
       IMP.targets.forEach(x => { const o = el('option', null, tr(x.label)); o.value = x.key; sel.append(o); });
       sel.value = IMP.mapping[String(i)] || '';
       sel.addEventListener('change', () => { if (sel.value) IMP.mapping[String(i)] = sel.value; else delete IMP.mapping[String(i)]; });
-      const ex = IMP.sample.map(r => r[i]).filter(Boolean).slice(0, 2).join('、');
+      const ex = IMP.sample.map(r => r[i]).filter(Boolean).slice(0, 2).join(tr('、'));
       d.append(sel, el('span', 'ex', ex ? tr('例：{0}').replace('{0}', ex) : ''));
       return d;
     }));

@@ -737,7 +737,7 @@
     <!-- Tab 4：會計科目自訂規則 -->
     <div data-tab-pane="rules" hidden>
       <p data-s="s83862576">
-        {{ tr('加自訂規則：賣方') }}<b>{{ tr('行業') }}</b>{{ tr('或') }}<b>{{ tr('名稱') }}</b>{{ tr('包含 keyword 時，自動指定該會計科目。') }}<b>{{ tr('自訂規則優先級高於內建') }}</b>{{ tr('，可用來覆寫或補強。每筆規則可填多個 keyword（逗號分隔）。') }}
+        {{ tr('加自訂規則：賣方**行業**或**名稱**包含 keyword 時，自動指定該會計科目。**自訂規則優先級高於內建**，可用來覆寫或補強。每筆規則可填多個 keyword（逗號分隔）。')|marks }}
       </p>
       <div id="rulesList" data-s="s4b7f350e"></div>
       <button type="button" class="es-mini-btn" id="btnAddRule">{{ icon('plus', size=12) }} {{ tr('新增規則') }}</button>
@@ -884,6 +884,7 @@ async function uploadFiles(files) {
   const arr = Array.from(files);
   $('status').innerHTML = `<span>掃描中…(${arr.length} 張)</span>`;
   let totalAdded = 0, totalDup = 0, totalErr = 0;
+  const failed = [];       // 失敗的檔名與原因，掃完列出來
   let totalRightOnly = 0;  // 影像只掃到右側 QR (沒主 QR) 的張數
   for (const f of arr) {
     const fd = new FormData();
@@ -899,6 +900,7 @@ async function uploadFiles(files) {
       }
     } catch (e) {
       totalErr++;
+      failed.push(`${f.name}：${e.message}`);
       console.error(`Failed to scan ${f.name}:`, e);
     }
   }
@@ -906,7 +908,9 @@ async function uploadFiles(files) {
   if (totalDup) msg += `，跳過重複 ${totalDup} 張`;
   if (totalErr) msg += `，${totalErr} 張失敗`;
   if (totalRightOnly) msg += `，${totalRightOnly} 張只掃到右側品項 QR（需含發票左側主 QR）`;
-  $('status').innerHTML = `<span class="ok">${escapeHtml(msg)}</span>`;
+  $('status').innerHTML = `<span class="${totalErr && !totalAdded ? 'err' : 'ok'}">${escapeHtml(msg)}</span>` +
+    failed.slice(0, 5).map(s => `<div class="err">${escapeHtml(s)}</div>`).join('') +
+    (failed.length > 5 ? `<div class="err">另有 ${failed.length - 5} 張失敗</div>` : '');
   showToast(msg, totalAdded ? 'ok' : (totalErr ? 'err' : ''));
   await loadBuffer();
 }
@@ -1761,9 +1765,9 @@ if (_btnLlmClassify) {
       return;
     }
     const ok = await window.showConfirm(
-      tr('將送 {0} 張發票給 LLM 判讀會計科目。\n\n').replace('{0}', _cachedInvoices.length) +
-      tr('會用賣方統編 / 名稱 / 行業批次送（每批 20 張），\n') +
-      tr('視 LLM 速度與發票量約需 1 ~ 10 分鐘。\n') +
+      tr('將送 {0} 張發票給 LLM 判讀會計科目。', _cachedInvoices.length) + '\n\n' +
+      tr('會用賣方統編 / 名稱 / 行業批次送（每批 20 張），') + '\n' +
+      tr('視 LLM 速度與發票量約需 1 ~ 10 分鐘。') + '\n' +
       tr('結果會覆寫目前的「科目」欄位（標示 source=llm）。'),
       { title: tr('LLM 判讀科目'), okText: tr('開始') });
     if (!ok) return;
@@ -1805,7 +1809,7 @@ const _btnReclassify = $('btnReclassify');
 if (_btnReclassify) {
   _btnReclassify.addEventListener('click', async () => {
     if (!(await window.showConfirm(
-          tr('對 buffer 內所有發票重新跑「賣方反查 + 會計科目分類」？\n') +
+          tr('對 buffer 內所有發票重新跑「賣方反查 + 會計科目分類」？') + '\n' +
           tr('會更新賣方名稱 / 行業 / 科目，但不影響原始掃描資料（發票號碼 / 金額等）。'),
           { title: tr('重抓科目'), okText: tr('開始') }))) return;
     const orig = _btnReclassify.innerHTML;

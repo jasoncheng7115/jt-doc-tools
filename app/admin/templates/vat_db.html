@@ -254,7 +254,7 @@
   </div>
   <div class="vd-stat">
     <span class="vd-stat-label">{{ tr('最後更新') }}</span>
-    <span class="vd-stat-value {% if not meta.last_updated %}empty{% endif %}" id="lastUpdated">{{ meta.last_updated or '尚未匯入' }}</span>
+    <span class="vd-stat-value {% if not meta.last_updated %}empty{% endif %}" id="lastUpdated">{{ meta.last_updated or tr('尚未匯入') }}</span>
   </div>
 </div>
 
@@ -402,7 +402,7 @@ function renderBreakdown(lr) {
   const wrap = $('breakdown');
   if (!lr) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'block';  // 同 renderCategoryStats：CSS 隱藏須用具體值覆寫
-  $('bdTime').textContent = lr.ts ? `（${_fmtTimestamp(lr.ts)}）` : '';
+  $('bdTime').textContent = lr.ts ? `${tr('（')}${_fmtTimestamp(lr.ts)}${tr('）')}` : '';
   const rows = $('bdRows');
   rows.innerHTML = '';
 
@@ -413,12 +413,12 @@ function renderBreakdown(lr) {
     rows.appendChild(_mkCell('vd-bd-name', name));
     if (errMsg) {
       // 失敗訊息跨 count + pct 兩欄
-      rows.appendChild(_mkCell('vd-bd-count err', tr('失敗：') + errMsg));
+      rows.appendChild(_mkCell('vd-bd-count err', tr('失敗：') + tr(errMsg)));
     } else {
       const n = (count || 0).toLocaleString('en-US');
       rows.appendChild(_mkCell('vd-bd-count',
-        isMain ? (tr('匯入 ') + n + tr(' 筆')) : ('+' + n + tr(' 筆'))));
-      rows.appendChild(_mkCell('vd-bd-pct', isMain ? '全量' : tr('新增')));
+        isMain ? (tr('匯入 {0} 筆', n)) : (tr('+{0} 筆', n))));
+      rows.appendChild(_mkCell('vd-bd-pct', isMain ? tr('全量') : tr('新增')));
     }
   };
 
@@ -514,7 +514,7 @@ $('btnSchSave').addEventListener('click', async () => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
     const tag = j.enabled
-      ? `每${WEEKDAY_LABEL[j.weekday]} ${String(j.hour).padStart(2,'0')}:00 自動更新`
+      ? tr('每{0} {1}:00 自動更新', WEEKDAY_LABEL[j.weekday], String(j.hour).padStart(2,'0'))
       : tr('排程已關閉');
     setStatus(tr('✓ 設定已儲存：') + tag, 'ok');
     _renderScheduleLast(j);
@@ -553,7 +553,7 @@ function _startCooldownCountdown() {
     _btnAutoDl.disabled = true;
     const sec = Math.ceil(remain / 1000);
     const mm = Math.floor(sec / 60), ss = sec % 60;
-    const fmt = mm > 0 ? `${mm} 分 ${ss} 秒` : `${ss} 秒`;
+    const fmt = mm > 0 ? tr('{0} 分 {1} 秒', mm, ss) : tr('{0} 秒', ss);
     _btnAutoDl.textContent = tr('冷卻中（{0}）').replace('{0}', fmt);
   };
   tick();
@@ -613,12 +613,12 @@ function _renderProgress(j) {
   const parts = [label];
   if (j.source_name) parts.push(j.source_name);
   if (j.supplement_index && j.supplement_total) {
-    parts.push(`補充 ${j.supplement_index} / ${j.supplement_total}`);
+    parts.push(tr('補充 {0} / {1}', j.supplement_index, j.supplement_total));
   }
   if (total > 0 && (j.stage === 'downloading_main' || j.stage === 'downloading_supplement')) {
     parts.push(`${_fmtBytes(recv)} / ${_fmtBytes(total)}`);
   } else if (recv > 0) {
-    parts.push(`${_fmtBytes(recv)} 已下載`);
+    parts.push(tr('{0} 已下載', _fmtBytes(recv)));
   }
   meta.textContent = parts.join(' · ');
 }
@@ -654,24 +654,24 @@ function _finalizeDownload(j) {
   if (!_autoDlInFlight) return;
   _autoDlInFlight = false;
   if (j.stage === 'done') {
-    let msg = `✓ 主檔「${j.source_used_name || ''}」匯入 ${(j.main_records || 0).toLocaleString('en-US')} 筆`;
+    let msg = tr('✓ 主檔「{0}」匯入 {1} 筆', j.source_used_name || '', (j.main_records || 0).toLocaleString('en-US'));
     const supp = j.supplements_summary || [];
     const okSupp = supp.filter(s => !s.error);
     const failSupp = supp.filter(s => s.error);
     if (okSupp.length) {
-      msg += tr('\n補充來源：') + okSupp.map(s =>
+      msg += '\n' + tr('補充來源：') + okSupp.map(s =>
         `${s.name} +${(s.added || 0).toLocaleString('en-US')}`
       ).join(' / ');
     }
     if (failSupp.length) {
-      msg += tr('\n補充失敗：') + failSupp.map(s => `${s.name} (${s.error})`).join(' / ');
+      msg += '\n' + tr('補充失敗：') + failSupp.map(s => `${s.name} (${tr(s.error)})`).join(' / ');
     }
-    msg += `\n總計 ${(j.records || 0).toLocaleString('en-US')} 筆`;
+    msg += '\n' + tr('總計 {0} 筆', (j.records || 0).toLocaleString('en-US'));
     setStatus(msg, 'ok');
     refreshInfo();
     _setCooldown(COOLDOWN_OK_MS);
   } else {
-    setStatus(tr('自動下載失敗：') + (j.error || tr('未知錯誤')) + tr('\n建議改用下方手動上傳。'), 'err');
+    setStatus(tr('自動下載失敗：') + tr(j.error || '未知錯誤') + '\n' + tr('建議改用下方手動上傳。'), 'err');
     _setCooldown(COOLDOWN_ERR_MS);
   }
   _stopProgressPolling();
@@ -687,7 +687,7 @@ _btnAutoDl.addEventListener('click', async () => {
   if (_autoDlInFlight) return;  // 雙保險：confirm 期間若被別處觸發
   _autoDlInFlight = true;
   _btnAutoDl.disabled = true;
-  _btnAutoDl.innerHTML = '<span class="vd-spinner sm"></span> 下載中…';
+  _btnAutoDl.innerHTML = `<span class="vd-spinner sm"></span> ${tr('下載中…')}`;
   setStatus(tr('下載中…在背景進行，本頁仍可操作；視資料量約 5 - 30 分鐘'), 'busy');
   // 立刻顯示 progress wrap，不等首次 poll
   const wrap = $('progressWrap');
@@ -696,7 +696,7 @@ _btnAutoDl.addEventListener('click', async () => {
   wrap.style.display = 'block';
   bar.classList.add('indeterminate');
   $('progressFill').style.width = '35%';
-  meta.innerHTML = '<span class="vd-spinner sm"></span> 啟動中…';
+  meta.innerHTML = `<span class="vd-spinner sm"></span> ${tr('啟動中…')}`;
   _startProgressPolling();   // poll 偵測到 done/error 會自動呼叫 _finalizeDownload
   try {
     // POST 立刻 return（背景 thread 在跑），由 polling 處理後續
@@ -737,11 +737,11 @@ $('fileInput').addEventListener('change', async e => {
   fd.append('file', f);
   // 背景匯入：上傳後立刻 return，由進度輪詢處理解析 + 建索引（網頁不卡住）
   _autoDlInFlight = true;
-  setStatus(`上傳 ${f.name}，背景匯入中…解析 + 建索引約數分鐘，本頁仍可操作`, 'busy');
+  setStatus(tr('上傳 {0}，背景匯入中…解析 + 建索引約數分鐘，本頁仍可操作', f.name), 'busy');
   $('progressWrap').style.display = 'block';
   $('progressBar').classList.add('indeterminate');
   $('progressFill').style.width = '20%';
-  $('progressMeta').innerHTML = '<span class="vd-spinner sm"></span> 上傳中…';
+  $('progressMeta').innerHTML = `<span class="vd-spinner sm"></span> ${tr('上傳中…')}`;
   _startProgressPolling();   // poll 偵測到 done/error 會自動 _finalizeDownload
   try {
     const r = await fetch('/admin/vat-db/upload', { method: 'POST', body: fd });
@@ -777,7 +777,7 @@ $('btnTest').addEventListener('click', async () => {
     result.classList.add('show', 'found');
     result.innerHTML = `<div><b>${escapeHtml(j.name)}</b></div>` +
       (j.address ? `<div data-s="sa18ac805">${escapeHtml(j.address)}</div>` : '') +
-      (j.owner ? `<div data-s="sa18ac805">負責人：${escapeHtml(j.owner)}</div>` : '');
+      (j.owner ? `<div data-s="sa18ac805">${tr('負責人：{0}', escapeHtml(j.owner))}</div>` : '');
   } catch (e) {
     result.classList.add('show', 'miss');
     result.textContent = tr('反查失敗：') + e.message;

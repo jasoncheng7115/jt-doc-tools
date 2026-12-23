@@ -273,7 +273,7 @@
   </div>
   <details data-s="s5371db16">
     <summary data-s="seccd2985">
-      {{ tr('自訂 regex（一行一條，格式：') }}<code>{{ tr('標籤 | 正則式') }}</code>）
+      {{ tr('自訂 regex（一行一條，格式：') }}<code>{{ tr('標籤 | 正則式') }}</code>{{ tr('）') }}
     </summary>
     <textarea id="customRx" rows="4" data-style="width:100%; box-sizing:border-box; margin-top:6px;
       font-family: ui-monospace, monospace; font-size:12px; padding:8px;
@@ -382,7 +382,7 @@ async function handleUploadedFile(f) {
     fd.append('file', f);
     const r = await fetch('/tools/text-deident/extract-text', {method:'POST', body: fd});
     if (!r.ok) {
-      const t = await r.text();
+      const t = await jtdtError(r);
       showErr(tr('解析失敗：') + t);
       dropZone.classList.remove('has-file');
       dropText.innerHTML = orig;
@@ -392,7 +392,7 @@ async function handleUploadedFile(f) {
     srcEl.value = j.text || '';
     refreshCount(srcEl, $('srcCount'));
     lastFilename = (j.filename || 'text_deident').replace(/\.[^.]+$/, '') + '_deident.txt';
-    dropText.innerHTML = `<b>${escapeHTML(j.filename || f.name)}</b> <span class="hint">已載入 ${(j.char_count || 0).toLocaleString()} 字</span>`;
+    dropText.innerHTML = `<b>${escapeHTML(j.filename || f.name)}</b> <span class="hint">${tr('已載入 {0} 字', (j.char_count || 0).toLocaleString())}</span>`;
   } catch (err) {
     showErr(tr('上傳失敗：') + err.message);
     dropZone.classList.remove('has-file');
@@ -456,7 +456,7 @@ $('btnDetect').addEventListener('click', async () => {
   clearErr();
   if (!srcEl.value.trim()) { showErr(tr('請貼上或上傳要處理的文字')); return; }
   $('btnDetect').disabled = true;
-  $('btnDetect').innerHTML = '<span class="spinner"></span>偵測中…';
+  $('btnDetect').innerHTML = `<span class="spinner"></span>${tr('偵測中…')}`;
   try {
     const llmCb = $('tdLlmAugment');
     const llmAug = !!(llmCb && llmCb.checked);
@@ -472,7 +472,7 @@ $('btnDetect').addEventListener('click', async () => {
       }),
     });
     if (!r.ok) {
-      showErr(tr('偵測失敗：') + await r.text());
+      showErr(tr('偵測失敗：') + await jtdtError(r));
       return;
     }
     const j = await r.json();
@@ -481,7 +481,7 @@ $('btnDetect').addEventListener('click', async () => {
     let metaTxt = tr('共找到 {0} 筆，原文 {1} 字')
       .replace('{0}', lastFindings.length)
       .replace('{1}', j.char_count.toLocaleString());
-    if (j.llm_warning) metaTxt += `（${j.llm_warning}）`;
+    if (j.llm_warning) metaTxt += `${tr('（')}${tr(j.llm_warning)}${tr('）')}`;
     $('resultMeta').textContent = metaTxt;
     // counts pills
     $('counts').innerHTML = (j.counts || []).map(c =>
@@ -542,7 +542,7 @@ $('btnApply').addEventListener('click', async () => {
   const selections = lastFindings.filter(f => enabledIds.has(f.id));
   if (!selections.length) { showErr(tr('沒有勾選任何項目')); return; }
   $('btnApply').disabled = true;
-  $('btnApply').innerHTML = '<span class="spinner"></span>套用中…';
+  $('btnApply').innerHTML = `<span class="spinner"></span>${tr('套用中…')}`;
   try {
     const r = await fetch('/tools/text-deident/process', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -554,7 +554,7 @@ $('btnApply').addEventListener('click', async () => {
       }),
     });
     if (!r.ok) {
-      showErr(tr('套用失敗：') + await r.text());
+      showErr(tr('套用失敗：') + await jtdtError(r));
       return;
     }
     const j = await r.json();

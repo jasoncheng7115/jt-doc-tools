@@ -4,12 +4,12 @@
 {% block content %}
 <h1>{{ icon('text', size=22) }} {{ tr('字型管理') }}</h1>
 <p class="muted">{{ tr('PDF 編輯器可用的字型清單。系統會自動掃描標準字型目錄，識別出台灣常見字型與開源 CJK 字型；也可以在下方直接上傳自訂字型。') }}
-<b>{{ tr('總計') }} {{ total }} {{ tr('個字型') }}</b>（{{ visible_count }} {{ tr('顯示、') }}{{ hidden_count }} {{ tr('隱藏）。
-按「眼睛」按鈕可隱藏不要在工具裡出現的字型；隱藏後檔案仍保留，隨時可取消隱藏。') }}</p>
+{{ tr('**總計 {0} 個字型**（顯示 {1}、隱藏 {2}）。')|marks|replace('{0}', total|string)|replace('{1}', visible_count|string)|replace('{2}', hidden_count|string) }}
+{{ tr('按「眼睛」按鈕可隱藏不要在工具裡出現的字型；隱藏後檔案仍保留，隨時可取消隱藏。') }}</p>
 
 <div class="panel">
   <h2 data-s="s53896af7">{{ icon('upload', size=18) }} {{ tr('上傳自訂字型') }}</h2>
-  <p class="muted" data-s="sea8bbc82">{{ tr('支援 .ttf / .otf / .ttc，可一次選多個檔。上傳後會自動加入字型清單並顯示在 PDF 編輯器的字型下拉選單最上方（分類：') }}<b>{{ tr('自訂') }}</b>{{ tr('）。字型存放於') }} <code>{{ '{data}/fonts' }}</code>。</p>
+  <p class="muted" data-s="sea8bbc82">{{ tr('支援 .ttf / .otf / .ttc，可一次選多個檔。上傳後會自動加入字型清單並顯示在 PDF 編輯器的字型下拉選單最上方（分類：') }}<b>{{ tr('自訂') }}</b>{{ tr('）。字型存放於') }} <code>{{ '{data}/fonts' }}</code>{{ tr('。') }}</p>
   <form id="fontUploadForm" enctype="multipart/form-data">
     <label class="fnt-drop-zone" id="fontDropZone" for="fontFile">
       <input type="file" id="fontFile" accept=".ttf,.otf,.ttc" multiple hidden />
@@ -70,7 +70,7 @@
           <td data-s="s769f6444">
             {% if f.cjk == 'traditional' %}<span data-s="s41d84831">{{ tr('繁中') }}</span>{% endif %}
             {% if f.cjk == 'simplified' %}<span data-s="s87b8dfbe">{{ tr('簡中') }}</span>{% endif %}
-            {% if f.style == 'sans' %}Sans{% elif f.style == 'serif' %}Serif{% elif f.style == 'mono' %}Mono{% elif f.style == 'script' %}楷書{% endif %}
+            {% if f.style == 'sans' %}Sans{% elif f.style == 'serif' %}Serif{% elif f.style == 'mono' %}Mono{% elif f.style == 'script' %}{{ tr('楷書') }}{% endif %}
           </td>
           <td data-s="s07e9d204">
             {{ f.get('path') or f.id }}
@@ -197,7 +197,7 @@ function _refreshDropZoneLabel() {
   fontDropZone.classList.add('has-file');
   const names = files.length === 1
     ? files[0].name
-    : files[0].name + ` 等 ${files.length} 個檔案`;
+    : tr('{0} 等 {1} 個檔案', files[0].name, files.length);
   const b = document.createElement('b'); b.textContent = tr('已選擇：');
   const hint = document.createElement('span');
   hint.className = 'fnt-drop-hint'; hint.textContent = tr('點選「上傳」開始');
@@ -249,7 +249,7 @@ document.querySelectorAll('.toggle-hidden-font').forEach(btn => {
       location.reload();
     } else {
       btn.disabled = false;
-      showAlert(tr('切換失敗：') + await r.text());
+      showAlert(tr('切換失敗：') + await jtdtError(r));
     }
   });
 });
@@ -260,9 +260,9 @@ async function _bulkSetHidden(btn, hidden) {
   try { ids = JSON.parse(btn.dataset.ids || '[]'); } catch (_e) {}
   if (!ids.length) return;
   btn.disabled = true;
-  const verb = hidden ? '隱藏' : tr('顯示');
+  const verb = hidden ? tr('隱藏') : tr('顯示');
   if (!(await showConfirm(tr('確定要把這個分類的 {0} 個字型全部設為「{1}」？').replace('{0}', ids.length).replace('{1}', verb),
-        { title: `全部${verb}`, kind: hidden ? 'danger' : 'primary', okText: `全部${verb}` }))) {
+        { title: tr('全部{0}', verb), kind: hidden ? 'danger' : 'primary', okText: tr('全部{0}', verb) }))) {
     btn.disabled = false; return;
   }
   try {
@@ -271,7 +271,7 @@ async function _bulkSetHidden(btn, hidden) {
       body: JSON.stringify({ids, hidden}),
     });
     if (r.ok) { location.reload(); }
-    else { btn.disabled = false; showAlert(tr('操作失敗：') + await r.text()); }
+    else { btn.disabled = false; showAlert(tr('操作失敗：') + await jtdtError(r)); }
   } catch (e) { btn.disabled = false; showAlert(tr('網路錯誤：') + e.message); }
 }
 document.querySelectorAll('.fnt-bulk-show').forEach(b =>
@@ -293,7 +293,7 @@ document.querySelectorAll('.rename-custom-font').forEach(btn => {
         title: tr('變更名稱'),
         okText: tr('儲存'),
         defaultValue: cur,
-        placeholder: auto ? tr('留空 = 用字型檔內建的名稱「') + auto + '」'
+        placeholder: auto ? tr('留空 = 用字型檔內建的名稱「{0}」', auto)
                           : tr('留空 = 用檔名'),
       });
     if (name === null) return;          // 按取消
@@ -315,7 +315,7 @@ document.querySelectorAll('.del-custom-font').forEach(btn => {
       body: JSON.stringify({id}),
     });
     if (r.ok) location.reload();
-    else showAlert(tr('刪除失敗：') + await r.text());
+    else showAlert(tr('刪除失敗：') + await jtdtError(r));
   });
 });
 </script>

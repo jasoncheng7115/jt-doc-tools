@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import json
 import uuid
@@ -132,7 +133,7 @@ async def load(request: Request, files: list[UploadFile] = File(...)):
         data = await files[0].read()
         if not data:
             raise HTTPException(400, "檔案是空的")
-        _to_pdf(data, files[0].filename or "", dst)
+        await asyncio.to_thread(_to_pdf, data, files[0].filename or "", dst)
         ensure_readable_pdf(dst)
         with fitz.open(str(dst)) as doc:
             items = BC.read_bookmarks(doc)
@@ -149,12 +150,12 @@ async def load(request: Request, files: list[UploadFile] = File(...)):
                 continue
             name = f.filename or f"檔案{idx + 1}"
             part = tmp_dir / f"{idx:03d}.pdf"
-            _to_pdf(data, name, part)
+            await asyncio.to_thread(_to_pdf, data, name, part)
             # 書籤標題用**檔名去掉副檔名** —— 帶著 .pdf 在導覽列上很雜
             sources.append((part, Path(name).stem[:120] or f"檔案{idx + 1}"))
         if not sources:
             raise HTTPException(400, "沒有可用的檔案")
-        total, items = BC.merge_with_bookmarks(sources, dst)
+        total, items = await asyncio.to_thread(BC.merge_with_bookmarks, sources, dst)
         if not total:
             raise HTTPException(400, "合併後沒有任何頁面")
     finally:
@@ -186,7 +187,7 @@ async def thumb(upload_id: str, page_no: int, request: Request,
 
 
 @router.post("/auto-detect")
-async def auto_detect(request: Request, upload_id: str = Form(...)):
+def auto_detect(request: Request, upload_id: str = Form(...)):
     """依字級猜標題，回**草稿**。使用者一定要能在畫面上改。"""
     require_uuid_hex(upload_id, "upload_id")
     _uo.require(upload_id, request)
@@ -379,7 +380,7 @@ async def api(request: Request,
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
         if len(files) == 1:
-            _to_pdf(await files[0].read(), files[0].filename or "", src)
+            await asyncio.to_thread(_to_pdf, await files[0].read(), files[0].filename or "", src)
             # **公開 API 也要驗**：網頁的 `/load` 修好之後這條路仍然全數 500
             # —— 它是另一段程式碼（v1.14.31 對抗式驗證實測 3 支 × 3 種輸入）。
             ensure_readable_pdf(src)
@@ -388,15 +389,15 @@ async def api(request: Request,
             sources = []
             for i, f in enumerate(files):
                 part = tmp_dir / f"{i:03d}.pdf"
-                _to_pdf(await f.read(), f.filename or "", part)
+                await asyncio.to_thread(_to_pdf, await f.read(), f.filename or "", part)
                 sources.append((part, Path(f.filename or f"檔案{i+1}").stem))
-            _total, items = BC.merge_with_bookmarks(sources, src)
+            _total, items = await asyncio.to_thread(BC.merge_with_bookmarks, sources, src)
         if bookmarks:
             items = _items_from_json(bookmarks)
         elif auto and not items:
             with fitz.open(str(src)) as doc:
-                items = BC.auto_detect(doc)
-        _write_result(src, out, items, toc_page=toc_page, toc_title=toc_title,
+                items = await asyncio.to_thread(BC.auto_detect, doc)
+        await asyncio.to_thread(_write_result, src, out, items, toc_page=toc_page, toc_title=toc_title,
                       toc_max_level=toc_max_level, toc_dots=toc_dots, toc_at=toc_at)
         return FileResponse(str(out), media_type="application/pdf",
                             filename="bookmarked.pdf")

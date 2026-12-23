@@ -23,7 +23,22 @@ TEMPLATES = list((ROOT / "app").rglob("*.html"))
 #: `{{ tr('…')|safe }}`、`{{ tr('…') if x else … }}` 這些**一條都沒被檢查過**
 #: （v1.16.11 做 LLM 設定頁時發現：拿掉一條譯文，這個檢查照樣綠）。
 #: 當時補掃出 25 條，剛好都已經有譯文 —— 洞在，只是還沒掉東西進去。
-_T_CALL = re.compile(r"(?<![\w.])tr\('([^']+)'\)")
+#: v1.17.88 起也收「後面接變數」（`tr('…{0}…', n)`）、雙引號與帶反斜線的鍵 —— 舊的樣式一條都收不到。
+_T_CALL = re.compile(r"""(?<![\w.])tr\(\s*(['"])((?:(?!\1)[^\\]|\\.)*)\1\s*[,)]""")
+_ESC = re.compile(r"\\(u[0-9a-fA-F]{4}|.)", re.S)
+
+
+def _jinja(literal: str) -> str:
+    """樣板 `{{ tr('…') }}` 的跳脫規則跟 JS 不同（Jinja 用 Python 的：不認得的 `\\s` 會原樣留著）。"""
+    return literal.encode("ascii", "backslashreplace").decode("unicode-escape")
+
+
+def _decode(literal: str) -> str:
+    """原始碼裡的寫法 → 執行時真正拿去查字典的字（`\\n` → 換行、`\\'` → `'`）。"""
+    def one(m):
+        c = m.group(1)
+        return chr(int(c[1:], 16)) if len(c) == 5 else {"n": "\n", "t": "\t"}.get(c, c)
+    return _ESC.sub(one, literal)
 
 
 def _keys_in_templates() -> set[str]:
@@ -34,7 +49,7 @@ def _keys_in_templates() -> set[str]:
         # 由下面 `_JS_CALL` 那一條管，這裡不重複收。
         src = re.sub(r"\{#.*?#\}|<!--.*?-->", " ", src, flags=re.S)
         src = re.sub(r"<script\b[^>]*>.*?</script\b[^>]*>", " ", src, flags=re.S | re.I)
-        out |= set(_T_CALL.findall(src))
+        out |= {_jinja(k) for _, k in _T_CALL.findall(src) if k}
     return out
 
 
@@ -55,6 +70,32 @@ def test_every_template_key_is_translated():
     assert keys, "樣板裡應該至少有一個 tr('…')"
     missing = sorted(k for k in keys if k not in catalog("en"))
     assert missing == [], f"這些字串還沒有英文：{missing}"
+
+
+def test_translations_are_not_cut_off():
+    """樣板裡用到的整句，英 / 日譯文要是**完整的句子**。
+
+    曾經有一批譯文只翻了前半句（後半落在拆開的下一段裡），畫面上一句話講到一半就停，
+    查漏翻的檢查全部是綠的 —— 因為那一條「有翻」。中文以句號收尾，譯文也要有收尾。
+    """
+    end = re.compile(r"[.!?。！？][\"'”’)）」』*`]*$")
+    keys = [k for k in _keys_in_templates() if len(k) >= 25 and re.search(r"。[）」]?$", k.strip())]
+    assert len(keys) > 300
+    bad = [f"[{loc}] …{k.strip()[-30:]} -> …{catalog(loc)[k].strip()[-40:]}"
+           for loc in ("en", "ja") for k in keys
+           if k in catalog(loc) and not end.search(catalog(loc)[k].strip())]
+    assert not bad, "\n".join(bad)
+
+
+def test_fallback_words_in_templates_go_through_tr():
+    """`{{ 變數 or '(空)' }}` 這種後備文字也要包 `tr()` —— 平常有值就看不到，沒值時才露出中文。"""
+    lit = re.compile(r"""\bor\s+(['"])([^'"]*[㐀-鿿][^'"]*)\1""")
+    bad = []
+    for p in TEMPLATES:
+        src = re.sub(r"\{#.*?#\}", " ", p.read_text(encoding="utf-8"), flags=re.S)
+        for expr in re.findall(r"\{\{(.*?)\}\}", src, flags=re.S):
+            bad += [f"{p.name}：{m.group(2)}" for m in lit.finditer(expr)]
+    assert not bad, bad
 
 
 #: 語言的**自稱**（endonym）—— 這幾條在任何語言底下都保持原樣。
@@ -248,7 +289,7 @@ def test_translation_keeps_the_trailing_colon_or_ellipsis():
 
 
 _JS_BLOCK = re.compile(r"<script\b[^>]*>(.*?)</script\b[^>]*>", re.S | re.I)
-_JS_CALL = re.compile(r"(?<![\w.])tr\((['\"])((?:(?!\1)[^\\])*)\1\)")
+_JS_CALL = _T_CALL
 
 
 def _keys_in_scripts() -> set[str]:
@@ -267,7 +308,7 @@ def _keys_in_scripts() -> set[str]:
     out: set[str] = set()
     for p in TEMPLATES:
         for m in _JS_BLOCK.finditer(p.read_text(encoding="utf-8")):
-            out |= {k.group(2)
+            out |= {_decode(k.group(2))
                     for k in _JS_CALL.finditer(strip_js_comments(m.group(1)))}
     # **`static/js/*.js` 也要收。** 這裡原本只掃樣板，於是共用元件
     # （上傳、作業進度、工作區挑選、錯誤訊息）裡的 `tr('…')`
@@ -275,7 +316,7 @@ def _keys_in_scripts() -> set[str]:
     # 而那幾支幾乎每一個工具頁都會載，等於每一頁都看得到中文。
     # 範圍太窄跟沒有檢查一樣。
     for p in sorted(ROOT.glob("static/js/*.js")):
-        out |= {k.group(2)
+        out |= {_decode(k.group(2))
                 for k in _JS_CALL.finditer(strip_js_comments(p.read_text(encoding="utf-8")))}
     return out
 
@@ -294,9 +335,14 @@ def test_the_js_scan_reaches_the_shared_scripts():
     assert len(withtr) >= 6, f"只有 {len(withtr)} 支共用 JS 收得到 tr()"
 
 
+def test_the_js_scan_sees_calls_with_arguments_and_escapes():
+    src = r"""a(tr('共 {0} 頁', n)); b(tr("第一行\n第二行")); c(tr('它\'s')); d(x.tr('不是')); e(tr('甲' + y));"""
+    assert [_decode(m.group(2)) for m in _JS_CALL.finditer(src)] == ["共 {0} 頁", "第一行\n第二行", "它's"]
+
+
 def test_every_js_key_is_translated():
     cat = catalog("en")
-    missing = sorted(k for k in _keys_in_scripts() if k not in cat)
+    missing = sorted(k for k in _keys_in_scripts() if k not in cat and re.search(r"[㐀-鿿]", k))
     assert not missing, f"JS 裡有 {len(missing)} 條沒翻：{missing[:6]}"
 
 

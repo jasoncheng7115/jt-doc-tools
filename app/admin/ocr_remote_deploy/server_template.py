@@ -37,7 +37,9 @@ GPU selection (multi-GPU hosts):
 
 Design notes:
   - Lazy-load Reader per langs combo, keep in memory dict (langs_key -> reader)
-  - Single threaded uvicorn (worker=1) - EasyOCR GPU calls already serialize on GPU
+  - One uvicorn worker. /ocr is a plain `def` (runs in the thread pool) so
+    /healthz keeps answering while a page is being recognised; _OCR_LOCK keeps
+    model loading and recognition strictly one at a time.
   - Logs to stdout (systemd captures into journal)
 """
 from __future__ import annotations
@@ -45,13 +47,14 @@ from __future__ import annotations
 import io
 import logging
 import os
+import threading
 import time
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Header, UploadFile
 from fastapi.responses import JSONResponse
 
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.1.1"
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -206,6 +209,10 @@ def _safe_log_str(s) -> str:
     return text.replace("\r", "?").replace("\n", "?")
 
 
+#: Model loading + recognition: one at a time (Reader objects are not thread-safe)
+_OCR_LOCK = threading.Lock()
+
+
 def _get_reader(langs_list: list[str]):
     """Lazy-load EasyOCR Reader for a langs combination, cache for reuse.
 
@@ -311,14 +318,14 @@ def version(authorization: str | None = Header(default=None)) -> JSONResponse:
 
 
 @app.post("/ocr")
-async def ocr(
+def ocr(
     image: UploadFile = File(...),
     langs: str = Form("en"),
     preprocess: bool = Form(False),
     authorization: str | None = Header(default=None),
 ) -> JSONResponse:
     _require_auth(authorization)
-    raw = await image.read()
+    raw = image.file.read()
     if not raw:
         raise HTTPException(400, "empty image")
     if len(raw) > 50 * 1024 * 1024:
@@ -326,7 +333,8 @@ async def ocr(
 
     langs_list = _normalize_langs(langs)
     try:
-        reader = _get_reader(langs_list)
+        with _OCR_LOCK:
+            reader = _get_reader(langs_list)
     except Exception as e:
         log.exception("Reader load failed for langs=%s", _safe_log_str(langs_list))
         raise HTTPException(500, "reader load failed") from e
@@ -347,7 +355,8 @@ async def ocr(
 
     t0 = time.time()
     try:
-        results = reader.readtext(arr, detail=1, paragraph=False)
+        with _OCR_LOCK:
+            results = reader.readtext(arr, detail=1, paragraph=False)
     except Exception as e:
         log.exception("readtext failed")
         raise HTTPException(500, f"readtext failed: {e}") from e

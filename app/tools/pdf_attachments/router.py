@@ -1,6 +1,7 @@
 """Endpoints for PDF 附件萃取."""
 from __future__ import annotations
 
+import asyncio
 import io
 import uuid
 import zipfile
@@ -84,7 +85,7 @@ async def get_file(uid: str, name: str, request: Request):
     upload_owner.require(uid, request)
     src = settings.temp_dir / f"att_{uid}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     safe = _safe_name(name)
     with fitz.open(str(src)) as doc:
         try:
@@ -114,7 +115,7 @@ async def zip_all(request: Request):
     _uo.require(uid, request)
     src = settings.temp_dir / f"att_{uid}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     buf = io.BytesIO()
     count = 0
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -144,49 +145,52 @@ async def zip_all(request: Request):
 async def strip_attachments(request: Request):
     """Produce a copy of the PDF with every embedded file removed."""
     body = await request.json()
-    uid = (body.get("upload_id") or "").strip()
-    if not uid:
-        raise HTTPException(400, "upload_id required")
-    from ...core import safe_paths as _sp, upload_owner as _uo
-    # 歸屬驗證：這個 id 是從請求內容傳進來的，只驗格式不夠 —— 實測過
-    # B 用 A 的 upload_id 呼叫本端點，作業就會掛在 B 名下，B 再合法地
-    # 下載自己的作業結果，等於拿到 A 的文件（v1.14.6 資安稽核確認可利用）。
-    _sp.require_uuid_hex(uid, "upload_id")
-    _uo.require(uid, request)
-    src = settings.temp_dir / f"att_{uid}_in.pdf"
-    if not src.exists():
-        raise HTTPException(404, "upload expired")
-    out = settings.temp_dir / f"att_{uid}_stripped.pdf"
-    removed = 0
-    doc = fitz.open(str(src))
-    try:
-        for name in list(doc.embfile_names()):
-            try:
-                doc.embfile_del(name)
-                removed += 1
-            except Exception:
-                pass
-        # PDF/A-3 / Factur-X（發票型）會把附件同時掛在 catalog 與頁面的 /AF
-        # (Associated Files) 陣列；embfile_del 只清 EmbeddedFiles 名稱樹，不會動
-        # /AF，導致「無附件副本」在 PDF 檢視器中仍顯示附件。這裡一併移除 /AF，
-        # garbage=4 才能真正回收附件串流。
+    def work():
+        uid = (body.get("upload_id") or "").strip()
+        if not uid:
+            raise HTTPException(400, "upload_id required")
+        from ...core import safe_paths as _sp, upload_owner as _uo
+        # 歸屬驗證：這個 id 是從請求內容傳進來的，只驗格式不夠 —— 實測過
+        # B 用 A 的 upload_id 呼叫本端點，作業就會掛在 B 名下，B 再合法地
+        # 下載自己的作業結果，等於拿到 A 的文件（v1.14.6 資安稽核確認可利用）。
+        _sp.require_uuid_hex(uid, "upload_id")
+        _uo.require(uid, request)
+        src = settings.temp_dir / f"att_{uid}_in.pdf"
+        if not src.exists():
+            raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
+        out = settings.temp_dir / f"att_{uid}_stripped.pdf"
+        removed = 0
+        doc = fitz.open(str(src))
         try:
-            cat = doc.pdf_catalog()
-            if "/AF" in doc.xref_object(cat):
-                doc.xref_set_key(cat, "AF", "null")
-        except Exception:
-            pass
-        for page in doc:
+            for name in list(doc.embfile_names()):
+                try:
+                    doc.embfile_del(name)
+                    removed += 1
+                except Exception:
+                    pass
+            # PDF/A-3 / Factur-X（發票型）會把附件同時掛在 catalog 與頁面的 /AF
+            # (Associated Files) 陣列；embfile_del 只清 EmbeddedFiles 名稱樹，不會動
+            # /AF，導致「無附件副本」在 PDF 檢視器中仍顯示附件。這裡一併移除 /AF，
+            # garbage=4 才能真正回收附件串流。
             try:
-                if "/AF" in doc.xref_object(page.xref):
-                    doc.xref_set_key(page.xref, "AF", "null")
+                cat = doc.pdf_catalog()
+                if "/AF" in doc.xref_object(cat):
+                    doc.xref_set_key(cat, "AF", "null")
             except Exception:
                 pass
-        doc.save(str(out), garbage=4, deflate=True, clean=True)
-    finally:
-        doc.close()
-    return {"ok": True, "removed": removed,
-            "download_url": f"/tools/pdf-attachments/stripped/{uid}"}
+            for page in doc:
+                try:
+                    if "/AF" in doc.xref_object(page.xref):
+                        doc.xref_set_key(page.xref, "AF", "null")
+                except Exception:
+                    pass
+            doc.save(str(out), garbage=4, deflate=True, clean=True)
+        finally:
+            doc.close()
+        return {"ok": True, "removed": removed,
+                "download_url": f"/tools/pdf-attachments/stripped/{uid}"}
+
+    return await asyncio.to_thread(work)
 
 
 @router.get("/stripped/{uid}")

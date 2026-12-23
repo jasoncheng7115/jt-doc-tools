@@ -285,6 +285,16 @@ def _rotate(db_name: str, keep: int = KEEP_BACKUPS) -> int:
     return removed
 
 
+def audit_backup_failed(db_name: str, reason: str) -> None:
+    """備份失敗要主動看得到：只寫在服務記錄裡的話，要等到需要還原時才發現沒有備份。"""
+    try:
+        from . import audit_db
+        audit_db.log_event("db_backup_failed", username="system", target=db_name,
+                           details={"reason": str(reason)[:300]})
+    except Exception:  # noqa: BLE001
+        logger.warning("備份失敗的稽核紀錄寫入失敗", exc_info=True)
+
+
 def backup_all(keep: int = KEEP_BACKUPS) -> dict:
     """備份所有標記為需備份的資料庫，並輪替舊檔。
 
@@ -292,7 +302,7 @@ def backup_all(keep: int = KEEP_BACKUPS) -> dict:
     救命索自己剪斷。
     """
     d = _data_dir()
-    report: dict = {"created": [], "skipped": [], "removed": 0}
+    report: dict = {"created": [], "skipped": [], "failed": [], "removed": 0}
     for m in MANAGED:
         if not m["backup"]:
             continue
@@ -305,12 +315,16 @@ def backup_all(keep: int = KEEP_BACKUPS) -> dict:
             logger.error("略過備份 %s：資料庫已毀損（%s）—— 不可用壞檔覆蓋既有備份",
                          name, chk["detail"])
             report["skipped"].append({"file": name, "reason": chk["detail"]})
+            audit_backup_failed(name, f"damaged: {chk['detail']}")
             continue
         made = backup_one(src)
         if made:
             report["created"].append(made.name)
             report["removed"] += _rotate(name, keep)
-    if report["created"] or report["skipped"]:
+        else:
+            report["failed"].append(name)
+            audit_backup_failed(name, "backup could not be written; see the server log")
+    if report["created"] or report["skipped"] or report["failed"]:
         logger.info("資料庫備份：%s", report)
     return report
 

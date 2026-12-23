@@ -27,6 +27,15 @@ def _require_enabled() -> None:
         raise HTTPException(404, "工作區功能未啟用")
 
 
+def _audit_file(request: Request, event: str, file_id: str, **details) -> None:
+    """工作區檔案的刪除與改名留稽核（分享另外記在 `workspace_share_routes`）。"""
+    from ..core import audit_db, client_ip
+    user = getattr(request.state, "user", None)
+    audit_db.log_event(event, username=(user or {}).get("username") or "",
+                       ip=client_ip.real_client_ip(request), target="workspace",
+                       details={"file_id": file_id, **details})
+
+
 def _user_id_of(request: Request):
     user = getattr(getattr(request, "state", None), "user", None)
     if not user:
@@ -179,7 +188,7 @@ def build_router(templates) -> APIRouter:
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 
     @router.get("/workspace/thumb/{file_id}")
-    async def workspace_thumb(request: Request, file_id: str):
+    def workspace_thumb(request: Request, file_id: str):
         _require_enabled()
         try:
             fp, mime = ws.get_thumbnail(request, file_id)
@@ -198,9 +207,11 @@ def build_router(templates) -> APIRouter:
     async def workspace_delete(request: Request, file_id: str = Form(...)):
         _require_enabled()
         try:
+            old = ws.file_name(request, file_id)
             ws.delete_file(request, file_id)
         except ws.WorkspaceError as e:
             raise _err_to_http(e)
+        _audit_file(request, "workspace_delete", file_id, filename=old)
         return {"ok": True}
 
     @router.post("/workspace/rename")
@@ -210,9 +221,11 @@ def build_router(templates) -> APIRouter:
         if not (name or "").strip():
             raise HTTPException(400, "名稱不可空白")
         try:
+            old = ws.file_name(request, file_id)
             meta = ws.rename_file(request, file_id, name)
         except ws.WorkspaceError as e:
             raise _err_to_http(e)
+        _audit_file(request, "workspace_rename", file_id, filename=old, new_name=meta.get("name", ""))
         return {"ok": True, "file": meta}
 
     return router

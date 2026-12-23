@@ -15,8 +15,8 @@
 
 {% if is_directory_backend %}
 <div class="panel">
-  <b>{{ tr('從') }} {{ auth_backend|upper }} {{ tr('目錄同步群組') }}</b>
-  <p class="muted">{{ tr('這裡的「群組清單」只是讓你') }}<b>{{ tr('預先把權限指派給目錄群組') }}</b>{{ tr('用。') }}<b>{{ tr('權限判斷本身永遠正確') }}</b> {{ tr('—— 每位使用者登入時是從他當下在') }} {{ auth_backend|upper }} {{ tr('的即時群組解析權限，不靠這份清單。清單預設只含「登入過的人所屬群組」，按此可一次列舉目錄群組補齊（不會更動成員）。') }}</p>
+  <b>{{ tr('從 {0} 目錄同步群組')|marks|replace('{0}', auth_backend|upper) }}</b>
+  <p class="muted">{{ tr('這裡的「群組清單」只是讓你**預先把權限指派給目錄群組**用。**權限判斷不靠這份清單**：每位使用者登入時，都從他當下在 {0} 的群組解析權限。清單預設只含「登入過的人所屬群組」，按此可一次列舉目錄群組補齊（不會更動成員）。')|marks|replace('{0}', auth_backend|upper) }}</p>
   <div class="grp-sync-row">
     <input class="field" type="text" id="syncNameFilter" maxlength="128"
            placeholder="{{ tr('只同步名稱含此字（選填，避免帶入 Domain Users 等系統群組）例：UG_ / NTPD') }}">
@@ -28,7 +28,7 @@
 
 <div class="panel">
   <b>{{ tr('排程目錄同步（成員數快取）') }}</b>
-  <p class="muted">{{ tr('群組的「目錄成員數」由背景排程') }}<b>{{ tr('定期同步') }}</b>{{ tr('寫進本機快取，本頁直接讀快取（毫秒），') }}<b>{{ tr('不再每列即時查 LDAP') }}</b>{{ tr('（群組數以千計時原本會很慢）。可設定間隔，或隨時「立即同步」。') }}</p>
+  <p class="muted">{{ tr('群組的「目錄成員數」由背景排程**定期同步**寫進本機快取，本頁直接讀快取（毫秒），**不再每列即時查 LDAP**（群組數以千計時原本會很慢）。可設定間隔，或隨時「立即同步」。')|marks }}</p>
   <div class="grp-sync-row">
     <label class="chk"><input type="checkbox" id="dsEnabled"> {{ tr('啟用排程同步') }}</label>
     <label class="chk"><input type="checkbox" id="dsSyncUsers"> {{ tr('一併同步使用者（讓「使用者管理」預先看到所有目錄使用者）') }}</label>
@@ -44,17 +44,14 @@
     <button class="btn" type="button" id="dsSave">{{ icon('gear', size=14) }} {{ tr('儲存設定') }}</button>
     <button class="btn btn-primary" type="button" id="dsRun">{{ icon('refresh', size=14) }} {{ tr('立即同步') }}</button>
   </div>
-  <p class="muted">{{ tr('自動停用只會') }}<b>{{ tr('停用') }}</b>{{ tr('，不會刪除帳號或權限指派，人回來時按一下即可恢復；
-    帶名稱過濾的同步') }}<b>{{ tr('不會') }}</b>{{ tr('觸發（只看得到一部分目錄，不能拿來推論誰不見了）。
-    另有安全閥：一次要動的人數超過目錄帳號總數的 20% 就整批中止 ——
-    服務帳號密碼過期之類的狀況會讓「全公司都不見」，那時候什麼都不做才是對的。') }}</p>
+  <p class="muted">{{ tr('自動停用只會**停用**，不會刪除帳號或權限指派，人回來時按一下即可恢復。帶名稱過濾的同步**不會**觸發（只看得到一部分目錄，不能拿來推論誰不見了）。另有安全閥：一次要動的人數超過目錄帳號總數的 20% 就整批中止。服務帳號密碼過期之類的狀況會讓「全公司都不見」，那時候什麼都不做才是對的。')|marks }}</p>
   <p class="muted">{{ tr('同步範圍：目錄群組（+ 巢狀從屬）、各群組成員數、以及（勾選時）所有目錄使用者。使用者只鏡射帳號 / 顯示名稱供預先指派權限，不設密碼、仍走 LDAP 驗證。') }}</p>
   <p class="muted" id="dsStatus">{{ tr('載入同步狀態中…') }}</p>
 </div>
 {% endif %}
 
 <div class="panel">
-  <h2 data-s="s53896af7">{{ tr('群組清單（共') }} {{ total_groups }}）</h2>
+  <h2 data-s="s53896af7">{{ tr('群組清單（共 {0}）')|replace('{0}', total_groups) }}</h2>
   {% if paged %}
   <form method="get" action="/admin/groups" class="grp-sync-row">
     <input class="field" type="search" name="q" value="{{ q }}" placeholder="{{ tr('搜尋群組名稱…') }}">
@@ -82,9 +79,9 @@
         {# 群組名稱與說明是管理員 / 目錄來的**資料** —— 中文是正確的。 #}
         <td class="muted" data-i18n="skip">{{ g.description }}</td>
         {% if g.source in ('ldap', 'ad') and g.dir_member_count is not none %}
-        <td title="目錄成員數（由排程同步快取；本機登入數 {{ g.member_count }}）">{{ g.dir_member_count }}</td>
+        <td title="{{ tr('目錄成員數（由排程同步快取；本機登入數 {0}）')|replace('{0}', g.member_count) }}">{{ g.dir_member_count }}</td>
         {% elif g.source in ('ldap', 'ad') %}
-        <td class="muted" title="尚未同步；請按上方「立即同步」或等排程執行。本機登入數 {{ g.member_count }}">{{ g.member_count }} <span class="muted">{{ tr('（未同步）') }}</span></td>
+        <td class="muted" title="{{ tr('尚未同步；請按上方「立即同步」或等排程執行。本機登入數 {0}')|replace('{0}', g.member_count) }}">{{ g.member_count }} <span class="muted">{{ tr('（未同步）') }}</span></td>
         {% else %}
         <td>{{ g.member_count }}</td>
         {% endif %}
@@ -292,7 +289,7 @@ document.getElementById('newGroupForm').addEventListener('submit', async (e) => 
     body: JSON.stringify({name: fd.get('name'), description: fd.get('description')}),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('建立失敗：') + await r.text());
+  else showAlert(tr('建立失敗：') + await jtdtError(r));
 });
 
 document.querySelectorAll('.modal-backdrop').forEach(b =>
@@ -326,7 +323,7 @@ document.getElementById('rmSave').onclick = async () => {
     body: JSON.stringify({roles}),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('儲存失敗：') + await r.text());
+  else showAlert(tr('儲存失敗：') + await jtdtError(r));
 };
 
 // ---------- members modal ----------
@@ -359,7 +356,7 @@ document.getElementById('mmSave').onclick = async () => {
     body: JSON.stringify({members}),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('儲存失敗：') + await r.text());
+  else showAlert(tr('儲存失敗：') + await jtdtError(r));
 };
 
 // ---------- row buttons dispatch ----------
@@ -373,7 +370,7 @@ document.querySelectorAll('.grp-table button').forEach(btn => {
             { title: tr('刪除群組'), kind: 'danger', okText: tr('刪除') }))) return;
       const r = await fetch(`/admin/groups/${tr.dataset.gid}/delete`, {method:'POST'});
       if (r.ok) location.reload();
-      else showAlert(tr('刪除失敗：') + await r.text());
+      else showAlert(tr('刪除失敗：') + await jtdtError(r));
     } else if (act === 'roles') {
       openRoles(rowEl);
     } else if (act === 'members') {
@@ -453,7 +450,7 @@ function _dmRender() {
   });
   if (!rows.length) {
     list.innerHTML = '<div class="dm-empty">' +
-      (_dmAll.length ? '沒有符合的成員' : tr('此群組在目錄中沒有直接成員')) + '</div>';
+      (_dmAll.length ? tr('沒有符合的成員') : tr('此群組在目錄中沒有直接成員')) + '</div>';
     return;
   }
   list.innerHTML = rows.map(m =>
@@ -561,26 +558,25 @@ if (_btnSyncDir) {
       if (su) su.checked = !!j.sync_users;
       if (ad) ad.value = j.auto_disable || 'off';
       if (itv) itv.value = j.interval_hours || 6;
-      let s = tr('排程：') + (j.enabled ? (tr('每 ') + (j.interval_hours || 6) + tr(' 小時')) : tr('已停用'))
+      let s = tr('排程：') + (j.enabled ? tr('每 {0} 小時', j.interval_hours || 6) : tr('已停用'))
             + tr(' · 上次同步：') + fmtAge(j.last_run_at);
       if (j.running) s += tr(' · 同步中…');
       const lr = j.last_result || {};
       if (typeof lr.counts_updated === 'number') {
-        s += tr(' · 更新 ') + lr.counts_updated + tr(' 個群組成員數')
-           + (lr.counts_failed ? ('（' + lr.counts_failed + tr(' 個失敗）')) : '');
+        s += ' · ' + tr('更新 {0} 個群組成員數', lr.counts_updated)
+           + (lr.counts_failed ? tr('（{0} 個失敗）', lr.counts_failed) : '');
       }
       const us = lr.users_synced;
       if (us && typeof us.synced === 'number') {
-        s += tr(' · 使用者：新增 ') + us.synced + tr('、更新 ') + us.updated
-           + tr('（目錄共 ') + us.total_seen + '）'
-           + (us.skipped_clash ? ('，' + us.skipped_clash + tr(' 個同名衝突略過')) : '');
+        s += ' · ' + tr('使用者：新增 {0}、更新 {1}（目錄共 {2}）', us.synced, us.updated, us.total_seen)
+           + (us.skipped_clash ? tr('，{0} 個同名衝突略過', us.skipped_clash) : '');
       } else if (us && us.error) {
-        s += tr(' · 使用者同步錯誤：') + us.error;
+        s += tr(' · 使用者同步錯誤：') + tr(us.error);
       }
       const lad = j.last_auto_disable;
       if (lad) {
         // 中止時一定要把原因顯示出來 —— 只寫「已停用 0 個」會讓人以為沒事
-        s += lad.aborted ? (tr(' · 自動停用已中止：') + (lad.reason || ''))
+        s += lad.aborted ? (tr(' · 自動停用已中止：') + tr(lad.reason || ''))
                          : (tr(' · 自動停用 ') + (lad.disabled || 0) + tr(' 個帳號'));
       }
       if (j.last_error) s += tr(' · 上次錯誤：') + j.last_error;

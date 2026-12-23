@@ -5,7 +5,7 @@
 <h1>{{ icon('eye', size=22) }} {{ tr('稽核記錄') }}</h1>
 <p class="muted">{{ tr('所有登入、權限變更、工具呼叫等敏感操作都會記錄於此（async 寫入，不影響服務效能）。
 資料保留 90 天後自動清除（可在「檔案保留 / 清理」設定）。
-目前資料庫大小：') }}<b>{{ '%.1f'|format(size_mb) }} MB</b>。</p>
+目前資料庫大小：') }}<b>{{ '%.1f'|format(size_mb) }} MB</b>{{ tr('。') }}</p>
 
 {% if size_warn %}
 <div class="panel" data-s="s63e76a59">

@@ -69,9 +69,9 @@
       const row = el('tr');
       const st = el('span', 'ail-st s-' + it.status, ST[it.status] || it.status);
       const cells = [jtTime.dt(it.created_at), it.user, it.token || '—', TOOLS[it.tool] || it.tool, it.filename,
-                     it.assets.map(a => a.name).join('、'),
-                     it.tool === 'pdf-seam-stamp' ? tr('騎縫') : it.pages.map(p => p + 1).join('、'), null,
-                     it.decided_by ? it.decided_by + '（' + jtTime.dt(it.decided_at) + '）' : '—', it.ip || '—'];
+                     it.assets.map(a => a.name).join(tr('、')),
+                     it.tool === 'pdf-seam-stamp' ? tr('騎縫') : it.pages.map(p => p + 1).join(tr('、')), null,
+                     it.decided_by ? it.decided_by + tr('（') + jtTime.dt(it.decided_at) + tr('）') : '—', it.ip || '—'];
       cells.forEach((v, i) => {
         const td = el('td');
         if (i === 7) td.append(st); else td.textContent = v;

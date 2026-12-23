@@ -10,6 +10,7 @@ Routes:
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import io
 import json
@@ -387,62 +388,65 @@ async def list_objects(request: Request):
     模式做 hover 浮現選取框用）。比 detect-objects 輕量，不做 OCR / 細節抽取。
     """
     body = await request.json()
-    upload_id = (body.get("upload_id") or "").strip()
-    page_idx = int(body.get("page", 0))
-    if not upload_id:
-        raise HTTPException(400, "upload_id required")
-    from app.core.safe_paths import require_uuid_hex
-    from ...core import upload_owner as _uo
-    require_uuid_hex(upload_id, "upload_id")
-    _uo.require(upload_id, request)
-    src = _work_dir() / f"pe_{upload_id}_src.pdf"
-    if not src.exists():
-        raise HTTPException(404, "upload expired")
+    def work():
+        upload_id = (body.get("upload_id") or "").strip()
+        page_idx = int(body.get("page", 0))
+        if not upload_id:
+            raise HTTPException(400, "upload_id required")
+        from app.core.safe_paths import require_uuid_hex
+        from ...core import upload_owner as _uo
+        require_uuid_hex(upload_id, "upload_id")
+        _uo.require(upload_id, request)
+        src = _work_dir() / f"pe_{upload_id}_src.pdf"
+        if not src.exists():
+            raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
 
-    objects: list[dict] = []
-    with fitz.open(str(src)) as doc:
-        if page_idx < 0 or page_idx >= doc.page_count:
-            raise HTTPException(400, "page out of range")
-        page = doc[page_idx]
-        # text spans — 含 filler spans (leader dots / 純空白)，user 仍可選來
-        # 刪除 / 移動，但 detect-objects 會把它們標 is_filler，FE 改用
-        # redact-only marker 而非 IText overlay 重建（避免「點點消失」反效果）
-        try:
-            td = page.get_text("dict")
-            for block in td.get("blocks", []):
-                if block.get("type") != 0:
-                    continue
-                for line in block.get("lines", []):
-                    for span in line.get("spans", []):
-                        bb = list(span.get("bbox", (0, 0, 0, 0)))
-                        if bb[2] - bb[0] < 1 or bb[3] - bb[1] < 1:
-                            continue
-                        text = (span.get("text") or "")
-                        if not text.strip():
-                            continue
-                        objects.append({"kind": "text", "bbox": bb})
-        except Exception:
-            pass
-        # images
-        try:
-            for img in (page.get_images(full=True) or []):
-                xref = img[0]
-                rects = page.get_image_rects(xref) or []
-                for r in rects:
-                    objects.append({"kind": "image",
-                                     "bbox": [r.x0, r.y0, r.x1, r.y1]})
-        except Exception:
-            pass
-        # widgets
-        try:
-            for w in (page.widgets() or []):
-                r = w.rect
-                if r:
-                    objects.append({"kind": "widget",
-                                     "bbox": [r.x0, r.y0, r.x1, r.y1]})
-        except Exception:
-            pass
-    return {"objects": objects, "page": page_idx}
+        objects: list[dict] = []
+        with fitz.open(str(src)) as doc:
+            if page_idx < 0 or page_idx >= doc.page_count:
+                raise HTTPException(400, "page out of range")
+            page = doc[page_idx]
+            # text spans — 含 filler spans (leader dots / 純空白)，user 仍可選來
+            # 刪除 / 移動，但 detect-objects 會把它們標 is_filler，FE 改用
+            # redact-only marker 而非 IText overlay 重建（避免「點點消失」反效果）
+            try:
+                td = page.get_text("dict")
+                for block in td.get("blocks", []):
+                    if block.get("type") != 0:
+                        continue
+                    for line in block.get("lines", []):
+                        for span in line.get("spans", []):
+                            bb = list(span.get("bbox", (0, 0, 0, 0)))
+                            if bb[2] - bb[0] < 1 or bb[3] - bb[1] < 1:
+                                continue
+                            text = (span.get("text") or "")
+                            if not text.strip():
+                                continue
+                            objects.append({"kind": "text", "bbox": bb})
+            except Exception:
+                pass
+            # images
+            try:
+                for img in (page.get_images(full=True) or []):
+                    xref = img[0]
+                    rects = page.get_image_rects(xref) or []
+                    for r in rects:
+                        objects.append({"kind": "image",
+                                         "bbox": [r.x0, r.y0, r.x1, r.y1]})
+            except Exception:
+                pass
+            # widgets
+            try:
+                for w in (page.widgets() or []):
+                    r = w.rect
+                    if r:
+                        objects.append({"kind": "widget",
+                                         "bbox": [r.x0, r.y0, r.x1, r.y1]})
+            except Exception:
+                pass
+        return {"objects": objects, "page": page_idx}
+
+    return await asyncio.to_thread(work)
 
 
 @router.post("/detect-objects")
@@ -452,234 +456,237 @@ async def detect_objects(request: Request):
     Returns {kind, bbox, ...} or {kind: null} when nothing hit.
     """
     body = await request.json()
-    upload_id = (body.get("upload_id") or "").strip()
-    page_idx = int(body.get("page", 0))
-    x = float(body.get("x", 0))
-    y = float(body.get("y", 0))
-    if not upload_id:
-        raise HTTPException(400, "upload_id required")
-    from app.core.safe_paths import require_uuid_hex
-    from ...core import upload_owner as _uo
-    require_uuid_hex(upload_id, "upload_id")
-    _uo.require(upload_id, request)
-    src = _work_dir() / f"pe_{upload_id}_src.pdf"
-    if not src.exists():
-        raise HTTPException(404, "upload expired")
+    def work():
+        upload_id = (body.get("upload_id") or "").strip()
+        page_idx = int(body.get("page", 0))
+        x = float(body.get("x", 0))
+        y = float(body.get("y", 0))
+        if not upload_id:
+            raise HTTPException(400, "upload_id required")
+        from app.core.safe_paths import require_uuid_hex
+        from ...core import upload_owner as _uo
+        require_uuid_hex(upload_id, "upload_id")
+        _uo.require(upload_id, request)
+        src = _work_dir() / f"pe_{upload_id}_src.pdf"
+        if not src.exists():
+            raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
 
-    with fitz.open(str(src)) as doc:
-        if page_idx < 0 or page_idx >= doc.page_count:
-            raise HTTPException(400, "page out of range")
-        page = doc[page_idx]
+        with fitz.open(str(src)) as doc:
+            if page_idx < 0 or page_idx >= doc.page_count:
+                raise HTTPException(400, "page out of range")
+            page = doc[page_idx]
 
-        # 1) Text spans (most common hit for form editing)
-        td = page.get_text("dict")
-        for block in td.get("blocks", []):
-            if block.get("type") != 0:
-                continue
-            for line in block.get("lines", []):
-                for span in line.get("spans", []):
-                    bx0, by0, bx1, by1 = span.get("bbox", (0, 0, 0, 0))
-                    if bx0 <= x <= bx1 and by0 <= y <= by1:
-                        col_int = int(span.get("color", 0) or 0)
-                        r = (col_int >> 16) & 0xff
-                        g = (col_int >> 8) & 0xff
-                        b = col_int & 0xff
-                        span_text = span.get("text", "")
-                        span_font = span.get("font", "")
-                        # Detect garbled extraction — only via the text-shape
-                        # heuristic _looks_garbled. Earlier we ALSO marked
-                        # text unreliable whenever the font had no /ToUnicode
-                        # CMap, but PyMuPDF often guesses unicode correctly
-                        # from the font name alone (especially MS JhengHei).
-                        # That belt-and-suspenders check produced false
-                        # positives that triggered OCR on clean text — and
-                        # OCR mis-recognized leader dots「.....」as「eeeee」,
-                        # making the editor canvas show garbage. The heuristic
-                        # alone is sufficient (covers PUA glyphs, math
-                        # operators, lone bopomofo, repeated cycles, etc.)
-                        # so trust PyMuPDF when the text doesn't look broken.
-                        # 兩種擷取失敗：①字形被映成亂七八糟的符號
-                        # ②全部被映成同一個佔位字元（圓點 / 星號…）——
-                        # 後者從字元本身看不出來，要靠「每字寬度」判斷。
-                        unreliable = bool(span_text) and (
-                            _looks_garbled(span_text)
-                            or _placeholder_extraction(
-                                span_text, (bx0, by0, bx1, by1),
-                                float(span.get("size", 0) or 0)))
-                        # 擷取不可靠時，依序試兩條還原路徑：
-                        #
-                        # ①**從字形反查**（v1.14.54）—— PDF 記著每個字用了哪個
-                        #   字形編號，內嵌字型檔裡就有編號 ↔ Unicode 的對照表。
-                        #   反查回去是**精確**的，而且是毫秒級。壞掉的只是
-                        #   ToUnicode 那張表，字形資訊一點都沒少。
-                        # ②OCR —— 只給①也沒轍的情況（字型沒內嵌 / 沒有 cmap /
-                        #   真的是掃描件）。會認錯字、要幾秒鐘，所以排在後面。
-                        #
-                        # 兩條都不行才請使用者自己看著原文重打。
-                        from ...core import glyph_text as _glyph_text
-                        import logging as _lg
-                        glyph_text = ""
-                        ocr_text = ""
-                        ocr_used = False
-                        recovered_from_font = False
-                        # v1.14.57：判定與還原一律走 core 的共用邏輯。原本編輯器
-                        # 自己判一套（亂碼 / 佔位字元），客戶實際的檔案兩條都沒
-                        # 抓到 —— 每個 span 只有 5~10 個字，湊不到「拉丁擴充字
-                        # ≥ 5 個」的門檻，整份亂碼就被當成可靠結果送出去了。
-                        # 共用邏輯多了第三條「拿字型對照表當真值去驗」。
-                        try:
-                            _fixed = _glyph_text.repair_span_text(
-                                page, span, doc=doc)
-                        except Exception:
-                            _lg.getLogger(__name__).exception("字形反查失敗")
-                            _fixed = None
-                        if _fixed:
-                            glyph_text = _fixed
-                            unreliable = True
-                        elif _fixed == "":
-                            unreliable = True
-                        if unreliable:
-                            if glyph_text:
-                                recovered_from_font = True
-                            else:
-                                ocr_lang = _ocr_lang_for_font(span_font)
-                                ocr_text = _ocr_bbox(page, [bx0, by0, bx1, by1],
-                                                     lang=ocr_lang)
-                                if ocr_text:
-                                    ocr_used = True
-                        if recovered_from_font:
-                            final_text = glyph_text
-                        elif ocr_used:
-                            final_text = ocr_text
-                        elif unreliable:
-                            final_text = ""
-                        else:
-                            final_text = span_text
-                        # 只把純空白當 filler；其他內容（含純 dots / dots+頁碼 /
-                        # 文字+dots 混合）一律當可選文字，由 FE 用 IText 重建供
-                        # user 編輯 / 刪除 / 移動。可能視覺對不上 PDF 原本 leader
-                        # 排版，但 user 至少有控制權（v1.6.10 客戶要求）。
-                        is_filler = not (final_text or "").strip()
-                        return {
-                            "kind": "text",
-                            "bbox": [bx0, by0, bx1, by1],
-                            "text": final_text,
-                            "font_size": float(span.get("size", 11)),
-                            "color": f"#{r:02x}{g:02x}{b:02x}",
-                            "font": span_font,
-                            # 這個旗標的意思是「**還原不出來**，請使用者自己
-                            # 看著原文重打」，不是「原始擷取不可靠」。字形
-                            # 反查成功時也要清掉 —— 前端是先看這個旗標就
-                            # 直接放棄，忘了清會變成「明明已經還原出文字，
-                            # 使用者卻還是拿不到」（真實瀏覽器測試抓到的）。
-                            "extracted_text_unreliable": (
-                                unreliable and not ocr_used
-                                and not recovered_from_font),
-                            "ocr_used": ocr_used,
-                            "recovered_from_font": recovered_from_font,
-                            "is_filler": is_filler,
-                        }
-
-        # 2) Images — get_image_info returns bboxes
-        try:
-            for info in page.get_image_info(xrefs=True):
-                b = info.get("bbox")
-                if not b:
+            # 1) Text spans (most common hit for form editing)
+            td = page.get_text("dict")
+            for block in td.get("blocks", []):
+                if block.get("type") != 0:
                     continue
-                bx0, by0, bx1, by1 = b
-                if bx0 <= x <= bx1 and by0 <= y <= by1:
-                    xref = info.get("xref") or 0
-                    thumb_png = None
-                    if xref:
-                        # Export image as PNG under work_dir for the
-                        # frontend to preview. Preserve alpha channel:
-                        # PyMuPDF stores transparent PDF images as base
-                        # RGB + a separate SMask xref (soft mask = alpha).
-                        # Naive `fitz.Pixmap(doc, xref)` only grabs base →
-                        # transparent pixels render BLACK. Fix:
-                        #   1) prefer extract_image() raw bytes when ext is
-                        #      png/jpeg-with-alpha (preserves original
-                        #      encoding incl. alpha);
-                        #   2) otherwise combine base pixmap + smask pixmap
-                        #      into RGBA.
-                        img_file = (_work_dir() /
-                                    f"pe_{upload_id}_imgx{xref}_p{page_idx}.png")
-                        if not img_file.exists():
+                for line in block.get("lines", []):
+                    for span in line.get("spans", []):
+                        bx0, by0, bx1, by1 = span.get("bbox", (0, 0, 0, 0))
+                        if bx0 <= x <= bx1 and by0 <= y <= by1:
+                            col_int = int(span.get("color", 0) or 0)
+                            r = (col_int >> 16) & 0xff
+                            g = (col_int >> 8) & 0xff
+                            b = col_int & 0xff
+                            span_text = span.get("text", "")
+                            span_font = span.get("font", "")
+                            # Detect garbled extraction — only via the text-shape
+                            # heuristic _looks_garbled. Earlier we ALSO marked
+                            # text unreliable whenever the font had no /ToUnicode
+                            # CMap, but PyMuPDF often guesses unicode correctly
+                            # from the font name alone (especially MS JhengHei).
+                            # That belt-and-suspenders check produced false
+                            # positives that triggered OCR on clean text — and
+                            # OCR mis-recognized leader dots「.....」as「eeeee」,
+                            # making the editor canvas show garbage. The heuristic
+                            # alone is sufficient (covers PUA glyphs, math
+                            # operators, lone bopomofo, repeated cycles, etc.)
+                            # so trust PyMuPDF when the text doesn't look broken.
+                            # 兩種擷取失敗：①字形被映成亂七八糟的符號
+                            # ②全部被映成同一個佔位字元（圓點 / 星號…）——
+                            # 後者從字元本身看不出來，要靠「每字寬度」判斷。
+                            unreliable = bool(span_text) and (
+                                _looks_garbled(span_text)
+                                or _placeholder_extraction(
+                                    span_text, (bx0, by0, bx1, by1),
+                                    float(span.get("size", 0) or 0)))
+                            # 擷取不可靠時，依序試兩條還原路徑：
+                            #
+                            # ①**從字形反查**（v1.14.54）—— PDF 記著每個字用了哪個
+                            #   字形編號，內嵌字型檔裡就有編號 ↔ Unicode 的對照表。
+                            #   反查回去是**精確**的，而且是毫秒級。壞掉的只是
+                            #   ToUnicode 那張表，字形資訊一點都沒少。
+                            # ②OCR —— 只給①也沒轍的情況（字型沒內嵌 / 沒有 cmap /
+                            #   真的是掃描件）。會認錯字、要幾秒鐘，所以排在後面。
+                            #
+                            # 兩條都不行才請使用者自己看著原文重打。
+                            from ...core import glyph_text as _glyph_text
+                            import logging as _lg
+                            glyph_text = ""
+                            ocr_text = ""
+                            ocr_used = False
+                            recovered_from_font = False
+                            # v1.14.57：判定與還原一律走 core 的共用邏輯。原本編輯器
+                            # 自己判一套（亂碼 / 佔位字元），客戶實際的檔案兩條都沒
+                            # 抓到 —— 每個 span 只有 5~10 個字，湊不到「拉丁擴充字
+                            # ≥ 5 個」的門檻，整份亂碼就被當成可靠結果送出去了。
+                            # 共用邏輯多了第三條「拿字型對照表當真值去驗」。
                             try:
-                                _extract_image_with_alpha(doc, xref, img_file)
+                                _fixed = _glyph_text.repair_span_text(
+                                    page, span, doc=doc)
                             except Exception:
-                                img_file = None
-                        if img_file and img_file.exists():
-                            thumb_png = f"/tools/pdf-editor/preview/{img_file.name}"
-                    return {
-                        "kind": "image",
-                        "bbox": [bx0, by0, bx1, by1],
-                        "xref": xref,
-                        "thumb_url": thumb_png,
-                    }
-        except Exception:
-            pass
+                                _lg.getLogger(__name__).exception("字形反查失敗")
+                                _fixed = None
+                            if _fixed:
+                                glyph_text = _fixed
+                                unreliable = True
+                            elif _fixed == "":
+                                unreliable = True
+                            if unreliable:
+                                if glyph_text:
+                                    recovered_from_font = True
+                                else:
+                                    ocr_lang = _ocr_lang_for_font(span_font)
+                                    ocr_text = _ocr_bbox(page, [bx0, by0, bx1, by1],
+                                                         lang=ocr_lang)
+                                    if ocr_text:
+                                        ocr_used = True
+                            if recovered_from_font:
+                                final_text = glyph_text
+                            elif ocr_used:
+                                final_text = ocr_text
+                            elif unreliable:
+                                final_text = ""
+                            else:
+                                final_text = span_text
+                            # 只把純空白當 filler；其他內容（含純 dots / dots+頁碼 /
+                            # 文字+dots 混合）一律當可選文字，由 FE 用 IText 重建供
+                            # user 編輯 / 刪除 / 移動。可能視覺對不上 PDF 原本 leader
+                            # 排版，但 user 至少有控制權（v1.6.10 客戶要求）。
+                            is_filler = not (final_text or "").strip()
+                            return {
+                                "kind": "text",
+                                "bbox": [bx0, by0, bx1, by1],
+                                "text": final_text,
+                                "font_size": float(span.get("size", 11)),
+                                "color": f"#{r:02x}{g:02x}{b:02x}",
+                                "font": span_font,
+                                # 這個旗標的意思是「**還原不出來**，請使用者自己
+                                # 看著原文重打」，不是「原始擷取不可靠」。字形
+                                # 反查成功時也要清掉 —— 前端是先看這個旗標就
+                                # 直接放棄，忘了清會變成「明明已經還原出文字，
+                                # 使用者卻還是拿不到」（真實瀏覽器測試抓到的）。
+                                "extracted_text_unreliable": (
+                                    unreliable and not ocr_used
+                                    and not recovered_from_font),
+                                "ocr_used": ocr_used,
+                                "recovered_from_font": recovered_from_font,
+                                "is_filler": is_filler,
+                            }
 
-        # 3) AcroForm widgets — form fields (text input, checkbox,
-        # combo, signature). Returns the field name + rect so the
-        # frontend can mark them for deletion.
-        try:
-            for w in page.widgets() or []:
-                r = w.rect
-                if r is None:
-                    continue
-                bx0, by0, bx1, by1 = r.x0, r.y0, r.x1, r.y1
-                if bx0 <= x <= bx1 and by0 <= y <= by1:
-                    # Field type: text / check / combo / radio / signature
-                    try:
-                        field_type = w.field_type_string
-                    except Exception:
-                        field_type = str(getattr(w, "field_type", ""))
-                    return {
-                        "kind": "widget",
-                        "bbox": [bx0, by0, bx1, by1],
-                        "field_name": w.field_name or "",
-                        "field_type": field_type,
-                    }
-        except Exception:
-            pass
-
-        # 4) Vector drawings — lines, rects, paths. Returns a small
-        # bounding rect around the click so the frontend can show a
-        # marker and let the user redact it.
-        try:
-            drawings = page.get_drawings() or []
-            for dw in drawings:
-                rect = dw.get("rect")
-                if rect is None:
-                    continue
-                try:
-                    bx0, by0, bx1, by1 = rect.x0, rect.y0, rect.x1, rect.y1
-                except AttributeError:
-                    bx0, by0, bx1, by1 = rect
-                if bx0 <= x <= bx1 and by0 <= y <= by1:
-                    # Skip huge full-page rectangles (page background).
-                    pw, ph = page.rect.width, page.rect.height
-                    if (bx1 - bx0) >= pw * 0.9 and (by1 - by0) >= ph * 0.9:
+            # 2) Images — get_image_info returns bboxes
+            try:
+                for info in page.get_image_info(xrefs=True):
+                    b = info.get("bbox")
+                    if not b:
                         continue
-                    # 跳過薄線條 (TOC 的 tab leader / 表格邊框 / 段落底線等)
-                    # — 寬高比 > 30 且高度 < 3pt 視為裝飾線；user 多半不是要選它
-                    # (v1.6.7 客戶踩到：點 leader dots 區域被選成 wide drawing
-                    # bbox 覆蓋整行，redact 後標題 + 頁碼一起糊掉)
-                    w_ = bx1 - bx0; h_ = by1 - by0
-                    if h_ < 3 and w_ > h_ * 30:
-                        continue   # 薄橫線，跳過讓 hit-test 落空
-                    if w_ < 3 and h_ > w_ * 30:
-                        continue   # 薄直線
-                    return {
-                        "kind": "drawing",
-                        "bbox": [bx0, by0, bx1, by1],
-                        "type": dw.get("type", ""),
-                    }
-        except Exception:
-            pass
+                    bx0, by0, bx1, by1 = b
+                    if bx0 <= x <= bx1 and by0 <= y <= by1:
+                        xref = info.get("xref") or 0
+                        thumb_png = None
+                        if xref:
+                            # Export image as PNG under work_dir for the
+                            # frontend to preview. Preserve alpha channel:
+                            # PyMuPDF stores transparent PDF images as base
+                            # RGB + a separate SMask xref (soft mask = alpha).
+                            # Naive `fitz.Pixmap(doc, xref)` only grabs base →
+                            # transparent pixels render BLACK. Fix:
+                            #   1) prefer extract_image() raw bytes when ext is
+                            #      png/jpeg-with-alpha (preserves original
+                            #      encoding incl. alpha);
+                            #   2) otherwise combine base pixmap + smask pixmap
+                            #      into RGBA.
+                            img_file = (_work_dir() /
+                                        f"pe_{upload_id}_imgx{xref}_p{page_idx}.png")
+                            if not img_file.exists():
+                                try:
+                                    _extract_image_with_alpha(doc, xref, img_file)
+                                except Exception:
+                                    img_file = None
+                            if img_file and img_file.exists():
+                                thumb_png = f"/tools/pdf-editor/preview/{img_file.name}"
+                        return {
+                            "kind": "image",
+                            "bbox": [bx0, by0, bx1, by1],
+                            "xref": xref,
+                            "thumb_url": thumb_png,
+                        }
+            except Exception:
+                pass
 
-    return {"kind": None}
+            # 3) AcroForm widgets — form fields (text input, checkbox,
+            # combo, signature). Returns the field name + rect so the
+            # frontend can mark them for deletion.
+            try:
+                for w in page.widgets() or []:
+                    r = w.rect
+                    if r is None:
+                        continue
+                    bx0, by0, bx1, by1 = r.x0, r.y0, r.x1, r.y1
+                    if bx0 <= x <= bx1 and by0 <= y <= by1:
+                        # Field type: text / check / combo / radio / signature
+                        try:
+                            field_type = w.field_type_string
+                        except Exception:
+                            field_type = str(getattr(w, "field_type", ""))
+                        return {
+                            "kind": "widget",
+                            "bbox": [bx0, by0, bx1, by1],
+                            "field_name": w.field_name or "",
+                            "field_type": field_type,
+                        }
+            except Exception:
+                pass
+
+            # 4) Vector drawings — lines, rects, paths. Returns a small
+            # bounding rect around the click so the frontend can show a
+            # marker and let the user redact it.
+            try:
+                drawings = page.get_drawings() or []
+                for dw in drawings:
+                    rect = dw.get("rect")
+                    if rect is None:
+                        continue
+                    try:
+                        bx0, by0, bx1, by1 = rect.x0, rect.y0, rect.x1, rect.y1
+                    except AttributeError:
+                        bx0, by0, bx1, by1 = rect
+                    if bx0 <= x <= bx1 and by0 <= y <= by1:
+                        # Skip huge full-page rectangles (page background).
+                        pw, ph = page.rect.width, page.rect.height
+                        if (bx1 - bx0) >= pw * 0.9 and (by1 - by0) >= ph * 0.9:
+                            continue
+                        # 跳過薄線條 (TOC 的 tab leader / 表格邊框 / 段落底線等)
+                        # — 寬高比 > 30 且高度 < 3pt 視為裝飾線；user 多半不是要選它
+                        # (v1.6.7 客戶踩到：點 leader dots 區域被選成 wide drawing
+                        # bbox 覆蓋整行，redact 後標題 + 頁碼一起糊掉)
+                        w_ = bx1 - bx0; h_ = by1 - by0
+                        if h_ < 3 and w_ > h_ * 30:
+                            continue   # 薄橫線，跳過讓 hit-test 落空
+                        if w_ < 3 and h_ > w_ * 30:
+                            continue   # 薄直線
+                        return {
+                            "kind": "drawing",
+                            "bbox": [bx0, by0, bx1, by1],
+                            "type": dw.get("type", ""),
+                        }
+            except Exception:
+                pass
+
+        return {"kind": None}
+
+    return await asyncio.to_thread(work)
 
 
 #: 編輯器的「套印 / 簽名」可以用的資產種類（浮水印另有工具，不在這裡）。
@@ -911,7 +918,7 @@ async def replace_all_fonts(request: Request):
     _uo.require(upload_id, request)
     src = _work_dir() / f"pe_{upload_id}_src.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired or missing")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     # 備份目前 src（每次換字型只保最新一份，避免無限疊加）
     backup = _work_dir() / f"pe_{upload_id}_src_pre_repl.pdf"
     try:
@@ -979,47 +986,50 @@ async def upload_image(
     require_uuid_hex(upload_id, "upload_id")
     _uo.require(upload_id, request)
     data = await file.read()
-    if not data:
-        raise HTTPException(400, "empty file")
-    fname_lower = (file.filename or "").lower()
-    if not any(fname_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif")):
-        raise HTTPException(400, "只支援 PNG / JPEG / WEBP / GIF")
-    # Normalize everything to PNG so PyMuPDF's insert_image + alpha handling
-    # is consistent.
-    png_bytes: bytes
-    try:
-        from io import BytesIO
+    def work():
+        if not data:
+            raise HTTPException(400, "檔案是空的")
+        fname_lower = (file.filename or "").lower()
+        if not any(fname_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif")):
+            raise HTTPException(400, "只支援 PNG / JPEG / WEBP / GIF")
+        # Normalize everything to PNG so PyMuPDF's insert_image + alpha handling
+        # is consistent.
+        png_bytes: bytes
         try:
-            from PIL import Image  # type: ignore
-            im = Image.open(BytesIO(data))
-            if im.mode not in ("RGB", "RGBA"):
-                im = im.convert("RGBA" if "A" in im.mode else "RGB")
-            buf = BytesIO()
-            im.save(buf, format="PNG")
-            png_bytes = buf.getvalue()
-            w, h = im.size
-        except Exception:
-            # Pillow not available — fall back to raw bytes (PyMuPDF can
-            # still consume PNG/JPEG via stream=).
-            png_bytes = data
-            # Ask PyMuPDF for dimensions instead.
+            from io import BytesIO
             try:
-                pix = fitz.Pixmap(data)
-                w, h = pix.width, pix.height
-                pix = None
+                from PIL import Image  # type: ignore
+                im = Image.open(BytesIO(data))
+                if im.mode not in ("RGB", "RGBA"):
+                    im = im.convert("RGBA" if "A" in im.mode else "RGB")
+                buf = BytesIO()
+                im.save(buf, format="PNG")
+                png_bytes = buf.getvalue()
+                w, h = im.size
             except Exception:
-                w, h = 100, 100
-    except Exception as e:
-        raise HTTPException(400, f"解碼失敗：{e}")
+                # Pillow not available — fall back to raw bytes (PyMuPDF can
+                # still consume PNG/JPEG via stream=).
+                png_bytes = data
+                # Ask PyMuPDF for dimensions instead.
+                try:
+                    pix = fitz.Pixmap(data)
+                    w, h = pix.width, pix.height
+                    pix = None
+                except Exception:
+                    w, h = 100, 100
+        except Exception as e:
+            raise HTTPException(400, f"解碼失敗：{e}")
 
-    fname = f"pe_{upload_id}_userimg_{_uuid.uuid4().hex}.png"
-    (_work_dir() / fname).write_bytes(png_bytes)
-    return {
-        "ok": True,
-        "url": f"/tools/pdf-editor/preview/{fname}",
-        "width": w,
-        "height": h,
-    }
+        fname = f"pe_{upload_id}_userimg_{_uuid.uuid4().hex}.png"
+        (_work_dir() / fname).write_bytes(png_bytes)
+        return {
+            "ok": True,
+            "url": f"/tools/pdf-editor/preview/{fname}",
+            "width": w,
+            "height": h,
+        }
+
+    return await asyncio.to_thread(work)
 
 
 # Subfolder under temp_dir for this tool's working files.
@@ -1359,9 +1369,9 @@ async def load(request: Request, file: UploadFile = File(...)):
     per-page info (size in pt + preview URL)."""
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     if not (file.filename or "").lower().endswith(".pdf"):
-        raise HTTPException(400, "only PDF is supported in Phase 1")
+        raise HTTPException(400, "只支援 PDF")
 
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
@@ -1438,7 +1448,7 @@ async def original_file(upload_id: str, request: Request):
     upload_owner.require(upload_id, request)
     src = _work_dir() / f"pe_{upload_id}_src.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired or missing")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     return FileResponse(str(src), media_type="application/pdf")
 
 
@@ -1551,7 +1561,7 @@ async def save(request: Request):
     is_auto_save = bool(body.get("is_auto"))
     src = _work_dir() / f"pe_{upload_id}_src.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired or missing")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     # 資產庫的印章 / 簽名：沒有用印權限就擋（issue #54），手動存檔時記進用印歷史
     library_stamps = _library_stamps(pages, request)
     from ...core import sessions as _sessions
@@ -2171,7 +2181,7 @@ async def download(upload_id: str, request: Request):
     upload_owner.require(upload_id, request)
     out = _work_dir() / f"pe_{upload_id}_out.pdf"
     if not out.exists():
-        raise HTTPException(404, "saved file not found — save first")
+        raise HTTPException(404, "還沒有儲存過，請先按「儲存並預覽」")
     # Recover original filename if stashed, else fallback to a random one.
     name_file = _work_dir() / f"pe_{upload_id}_name.txt"
     orig = "document.pdf"

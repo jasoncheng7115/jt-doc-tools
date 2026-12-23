@@ -78,7 +78,7 @@ async def submit(
             raise HTTPException(400, f"只支援 PDF：{f.filename}")
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         sp = bdir / f"{i:03d}_{Path(f.filename).name}"
         sp.write_bytes(data)
         saved.append((sp, f.filename))
@@ -99,7 +99,7 @@ async def submit(
     def run(job):
         outs: list[Path] = []
         for fi, (sp, orig) in enumerate(saved):
-            job.message = f"加密 {orig}"
+            job.message = f"正在加密：{orig}"
             job.progress = (fi / len(saved)) * 0.95
             with fitz.open(str(sp)) as doc:
                 # If the input is already encrypted, try to open without

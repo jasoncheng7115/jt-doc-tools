@@ -30,6 +30,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import registry, runner, settings as mcp_settings, tickets
+from ..core import access_audit
 from ..core.log_safe import safe_log
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,7 @@ def authenticate(request: Request) -> tuple[runner.Ctx, str]:
     """回（呼叫身分, Token 雜湊）。錯了丟 McpHttpError（401 / 403）。"""
     from ..core import api_tokens as _at, auth_settings, auth_db, workspace as ws
     if not mcp_settings.get()["enabled"]:
+        access_audit.mark_denied(request, "mcp_disabled")
         raise McpHttpError(403, -32001, "MCP is disabled on this server (Settings > MCP)")
     _check_origin(request)
     auth = request.headers.get("authorization") or ""
@@ -220,17 +222,23 @@ def authenticate(request: Request) -> tuple[runner.Ctx, str]:
     presented = parts[1].strip() if len(parts) == 2 and parts[0].lower() == "bearer" else ""
     row = _at.api_tokens.lookup(presented) if presented else None
     if row is None:
+        access_audit.mark_denied(request, "api_token_invalid" if presented else "api_token_missing")
         raise McpHttpError(401, -32001, "A valid API token is required (Authorization: Bearer ...)")
+    label = str(row.get("label") or "")[:64]
     if not row.get("mcp"):
+        access_audit.mark_denied(request, "mcp_not_allowed", token=label)
         raise McpHttpError(403, -32001, "This API token is not allowed to use MCP (Settings > MCP)")
     user = None
     if auth_settings.is_enabled():
         owner = row.get("owner_user_id")
         if not owner:
+            access_audit.mark_denied(request, "api_token_no_owner", token=label)
             raise McpHttpError(403, -32001, "This API token has no owner; an administrator can bind it to a user in Settings > API Token (Bind user)")
         u = auth_db.conn().execute("SELECT id, username, display_name, source, enabled FROM users WHERE id=?",
                                    (owner,)).fetchone()
         if not u or not u["enabled"]:
+            access_audit.mark_denied(request, "api_token_owner_disabled", token=label,
+                                     username=u["username"] if u else "")
             raise McpHttpError(403, -32001, "The token owner is disabled or missing")
         user = {"user_id": u["id"], "username": u["username"],
                 "display_name": u["display_name"] or u["username"], "source": u["source"]}
@@ -604,6 +612,10 @@ async def _handle(msg: Any, ctx: runner.Ctx, token_hash: str, version: str) -> O
         if name not in FIXED_NAMES:
             return _err(mid, -32602, f"Unknown tool: {str(name)[:60]}")
         if not _rate_ok(token_hash):
+            # MCP 用 200 回這個錯誤，`after_response` 看不出來，這裡直接記
+            access_audit.log_denied("mcp_rate_limit", username=(ctx.user or {}).get("username") or "",
+                                    ip=ctx.ip, path="/mcp",
+                                    details={"token": ctx.token_label[:64], "tool": str(name)})
             return _result(mid, _tool_result({"error": "rate limit reached for this token; wait a minute"},
                                              True, version))
         try:

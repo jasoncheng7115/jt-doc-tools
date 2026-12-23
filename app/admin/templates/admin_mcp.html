@@ -154,7 +154,7 @@
           <span class="mcp-tool-tx"><b>{{ tr(t.title) }}</b><code>{{ t.name }}</code><small>{{ tr(t.desc) }}</small></span>
         </button>
         <label class="mcp-tool-check" title="{{ tr('開放給 AI') }}">
-          <input type="checkbox" class="mcp-tool-cb" value="{{ t.name }}" {% if t.on %}checked{% endif %} aria-label="{{ tr('開放給 AI') }}：{{ tr(t.title) }}">
+          <input type="checkbox" class="mcp-tool-cb" value="{{ t.name }}" {% if t.on %}checked{% endif %} aria-label="{{ tr('開放給 AI') }}{{ tr('：') }}{{ tr(t.title) }}">
           {{ icon('check', size=13) }}</label>
       </div>
       {% endfor %}
@@ -205,10 +205,10 @@
       </div>
       <div class="mcp-token-sws">
         <div class="mcp-token-sw"><small>MCP</small>
-          <label class="mcp-switch"><input type="checkbox" class="mcp-token-cb" data-preview="{{ t.token_preview }}" {% if t.mcp %}checked{% endif %} aria-label="{{ tr('允許 MCP') }}：{{ t.label }}"><span></span></label></div>
+          <label class="mcp-switch"><input type="checkbox" class="mcp-token-cb" data-preview="{{ t.token_preview }}" {% if t.mcp %}checked{% endif %} aria-label="{{ tr('允許 MCP') }}{{ tr('：') }}{{ t.label }}"><span></span></label></div>
         {% if auth_enabled %}
         <div class="mcp-token-sw"><small>{{ tr('用印') }}</small>
-          <label class="mcp-switch"><input type="checkbox" class="mcp-token-stamp" data-preview="{{ t.token_preview }}" {% if t.stamp %}checked{% endif %} {% if not t.owner or not t.mcp %}disabled{% endif %} aria-label="{{ tr('允許用印') }}：{{ t.label }}"><span></span></label></div>
+          <label class="mcp-switch"><input type="checkbox" class="mcp-token-stamp" data-preview="{{ t.token_preview }}" {% if t.stamp %}checked{% endif %} {% if not t.owner or not t.mcp %}disabled{% endif %} aria-label="{{ tr('允許用印') }}{{ tr('：') }}{{ t.label }}"><span></span></label></div>
         {% endif %}
       </div>
     </div>
@@ -489,7 +489,7 @@
     if (p.minimum != null || p.maximum != null) parts.push((p.minimum != null ? p.minimum : '') + ' ~ ' + (p.maximum != null ? p.maximum : ''));
     if (p.pattern) parts.push(p.pattern);
     if (p.maxLength) parts.push(tr('最長 {0} 字').replace('{0}', p.maxLength));
-    return parts.join('，') || '—';
+    return parts.join(tr('，')) || '—';
   }
   function openDoc(name, card) {
     const d = DOCS[name];
@@ -506,7 +506,7 @@
       fsec.hidden = false;
       document.getElementById('mcp-doc-files').textContent =
         tr('{0} 個檔案，副檔名：{1}').replace('{0}', d.files.count.replace('exactly ', '').replace(' to ', '～'))
-          .replace('{1}', d.files.extensions.join('、'));
+          .replace('{1}', d.files.extensions.join(tr('、')));
     } else {
       fsec.hidden = true;
     }

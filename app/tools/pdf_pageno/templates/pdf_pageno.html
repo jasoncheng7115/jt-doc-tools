@@ -353,7 +353,8 @@ const fu = new FileUpload(document.getElementById('upPN'), async (_first, fs) =>
   const fd = new FormData(); fd.append('file', files[0]);
   const r = await fu.upload('/tools/pdf-pageno/load', fd, {processingLabel: tr('載入縮圖中…')});
   if (!r.ok) {
-    document.getElementById('thumb-grid').innerHTML = '<p class="muted">' + tr('載入失敗') + '</p>';
+    document.getElementById('thumb-grid').innerHTML = '<p class="muted"></p>';
+    document.querySelector('#thumb-grid p').textContent = tr('載入失敗：') + await jtdtError(r);
     return;
   }
   const j = await r.json();
@@ -392,7 +393,7 @@ function renderThumbs() {
   const tp = Math.min(pageCount, effectiveToPage());
   const numbered = Math.max(0, tp - fp + 1);
   info.textContent = tr('共 {0} 頁，會印 {1} 個頁碼（第 {2}–{3} 頁）').replace('{0}', pageCount).replace('{1}', numbered).replace('{2}', fp).replace('{3}', tp);
-  if (files.length > 1) info.textContent += `；批次共 ${files.length} 份檔案（縮圖只顯示第一份）`;
+  if (files.length > 1) info.textContent += tr('；批次共 {0} 份檔案（縮圖只顯示第一份）', files.length);
   grid.innerHTML = pages.map(p => {
     const skip = (p.page < fp || p.page > tp);
     const badge = skip ? `<span class="pn-badge">${tr('不加頁碼')}</span>` : '';
@@ -414,7 +415,7 @@ function updateSkipBadges() {
   const info = document.getElementById('thumbs-info');
   const numbered = Math.max(0, tp - fp + 1);
   info.textContent = tr('共 {0} 頁，會印 {1} 個頁碼（第 {2}–{3} 頁）').replace('{0}', pageCount).replace('{1}', numbered).replace('{2}', fp).replace('{3}', tp);
-  if (files.length > 1) info.textContent += `；批次共 ${files.length} 份檔案（縮圖只顯示第一份）`;
+  if (files.length > 1) info.textContent += tr('；批次共 {0} 份檔案（縮圖只顯示第一份）', files.length);
   document.querySelectorAll('.page-card').forEach(card => {
     const thumb = card.querySelector('.page-thumb');
     if (!thumb) return;

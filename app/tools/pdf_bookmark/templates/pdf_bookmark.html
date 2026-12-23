@@ -4,9 +4,8 @@
 
 {% block content %}
 <h1>{{ icon('list', size=22) }} {{ tr('書籤與目錄') }}</h1>
-<p class="muted">{{ tr('替 PDF 加上') }}<b>{{ tr('書籤') }}</b>{{ tr('（閱讀器左側那排導覽）與') }}<b>{{ tr('目錄頁') }}</b>。
-<b>{{ tr('一次選多個檔案會自動串接，並以檔名建立第一層書籤') }}</b> {{ tr('—— 標案、年報這種十幾個檔
-合成幾百頁的文件最有感。也可以自動偵測標題，或直接貼上現成的目錄清單。') }}</p>
+<p class="muted">{{ tr('替 PDF 加上**書籤**（閱讀器左側那排導覽）與**目錄頁**。')|marks }}
+{{ tr('**一次選多個檔案會自動串接，並以檔名建立第一層書籤。**標案、年報這種十幾個檔合成幾百頁的文件最有感。也可以自動偵測標題，或直接貼上現成的目錄清單。')|marks }}</p>
 
 {% include "components/cjk_font_notice.html" with context %}
 
@@ -36,8 +35,7 @@
       <button class="btn" type="button" id="bmAddRow">{{ icon('plus', size=14) }} {{ tr('新增一筆') }}</button>
       <button class="btn btn-danger" type="button" id="bmClear">{{ icon('trash', size=14) }} {{ tr('全部清除') }}</button>
     </div>
-    <p class="muted bm-hint">{{ tr('自動偵測是依') }}<b>{{ tr('字級大小') }}</b>{{ tr('猜的 —— 對排版規矩的文件很準，
-      對簡報 / 表單 / 掃描檔不準。') }}<b>{{ tr('結果是草稿，送出前請自己看過。') }}</b></p>
+    <p class="muted bm-hint">{{ tr('自動偵測是依**字級大小**猜的：對排版規矩的文件很準，對簡報 / 表單 / 掃描檔不準。**結果是草稿，送出前請自己看過。**')|marks }}</p>
     <div id="bmPasteBox" hidden>
       <textarea class="field bm-paste" id="bmPasteText" rows="7"
         placeholder="{{ tr('一行一筆，行尾的數字是頁碼；開頭的縮排決定層級（每 2 個空白一層）：') }}&#10;{{ tr('第一章 緒論      3') }}&#10;{{ tr('  1.1 研究背景   5') }}&#10;{{ tr('  1.2 研究方法   9') }}&#10;{{ tr('第二章 文獻探討  14') }}"></textarea>
@@ -76,8 +74,7 @@
         <span class="af-label">{{ tr('插在第幾頁') }}</span>
         <span class="af-ctl"><input class="field af-mini" type="number" id="bmTocAt"
           value="1" min="1"><span class="af-unit">{{ tr('頁之前') }}</span></span>
-        <small class="af-note">{{ tr('1 = 最前面。') }}<b>{{ tr('有封面就填 2') }}</b>{{ tr('，目錄會排在封面後面。
-          插入點之前的書籤頁碼不會被動到。') }}</small>
+        <small class="af-note">{{ tr('1 = 最前面。**有封面就填 2**，目錄會排在封面後面。插入點之前的書籤頁碼不會被動到。')|marks }}</small>
       </label>
       <label class="af-field">
         <span class="af-label">{{ tr('列到第幾層') }}</span>
@@ -102,8 +99,7 @@
   <h2>{{ tr('3. 預覽') }}</h2>
   <fieldset class="auth-section">
     <legend>{{ icon('eye', size=14) }} {{ tr('目錄頁長這樣') }}</legend>
-    <p class="muted bm-hint"><b>{{ tr('書籤看不到') }}</b> {{ tr('—— 它在閱讀器左側的「書籤 / 大綱」面板，
-      不在頁面內容裡。這裡預覽的是') }}<b>{{ tr('目錄頁') }}</b>{{ tr('，也就是印得出來的那一張。') }}</p>
+    <p class="muted bm-hint">{{ tr('**這裡看不到書籤**，它在閱讀器左側的「書籤 / 大綱」面板，不在頁面內容裡。這裡預覽的是**目錄頁**，也就是印得出來的那一張。')|marks }}</p>
     <div class="bm-pv" id="bmPv">
       <p class="muted bm-empty" id="bmPvOff">{{ tr('還沒勾「產生可以印出來的目錄頁」 ——
         勾了才會有目錄頁可以看。') }}</p>
@@ -174,9 +170,9 @@
       box.textContent = '';
       box.className = 'bm-res';
       const line = document.createElement('div');
-      line.textContent = tr('完成：') + (res.bookmark_count || 0) + tr(' 個書籤')
-        + (res.toc_pages ? '、' + res.toc_pages + ' 頁目錄' : '')
-        + tr('，共 ') + (res.page_count || 0) + tr(' 頁。下載按鈕在上方。');
+      line.textContent = res.toc_pages
+        ? tr('完成：{0} 個書籤、{1} 頁目錄，共 {2} 頁。下載按鈕在上方。', res.bookmark_count || 0, res.toc_pages, res.page_count || 0)
+        : tr('完成：{0} 個書籤，共 {1} 頁。下載按鈕在上方。', res.bookmark_count || 0, res.page_count || 0);
       box.appendChild(line);
       // 「沒看到目錄」是最常見的誤會 —— 書籤在閱讀器側邊欄，不在頁面內容裡；
       // 而目錄頁是**選用**的，沒勾就不會有。兩件事都要在結果講清楚。
@@ -404,7 +400,7 @@
       const cap = document.createElement('p');
       cap.className = 'muted bm-empty';
       cap.textContent = total > 1
-        ? `目錄共 ${total} 頁，這裡顯示第 1 頁。`
+        ? tr('目錄共 {0} 頁，這裡顯示第 1 頁。', total)
         : tr('目錄共 1 頁。');
       box.appendChild(cap);
     } catch (e) { wrap.className = 'jt-thumb is-error'; }
@@ -439,7 +435,7 @@
     const fd = new FormData();
     files.forEach(f => fd.append('files', f));
     const r = await fu.upload('/tools/pdf-bookmark/load', fd,
-      {processingLabel: files.length > 1 ? '串接中…' : tr('讀取中…')});
+      {processingLabel: files.length > 1 ? tr('串接中…') : tr('讀取中…')});
     if (!r.ok) {
       (window.showAlert || alert)(await window.friendlyServerError(r, tr('讀取失敗')));
       return;

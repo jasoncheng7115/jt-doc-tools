@@ -923,3 +923,16 @@ def test_settings_page_points_to_the_offline_install(oe_env):
     assert "<code>--make-bundle &lt;資料夾&gt;</code>" in html and "<code>--bundle &lt;資料夾&gt;</code>" in html
     assert 'href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OFFLINE.md#c-' in html
     assert "離線安裝步驟" in html
+
+
+def test_editor_language_is_sent_for_every_ui_language():
+    """少送一種語言，那種介面打開的編輯器會改看瀏覽器語言（曾漏掉泰文，選單變中文）。"""
+    from starlette.requests import Request
+    from app.core import ui_locale
+    from app.tools.office_editor.router import _office_lang
+    got = {}
+    for loc in ui_locale.SUPPORTED:
+        req = Request({"type": "http", "method": "GET", "path": "/", "query_string": b"",
+                       "headers": [(b"cookie", f"{ui_locale.COOKIE_NAME}={loc}".encode())]})
+        got[loc] = _office_lang(req)
+    assert got == {loc: {"zh-Hant": "zh-TW"}.get(loc, loc) for loc in ui_locale.SUPPORTED}

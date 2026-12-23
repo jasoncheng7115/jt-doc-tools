@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
@@ -89,41 +90,44 @@ async def upload(request: Request, file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF 輸入")
     data = await file.read()
-    if not data:
-        raise HTTPException(400, "空檔")
-    if data[:4] != b"%PDF":
-        raise HTTPException(400, "不是有效的 PDF（缺少 %PDF magic）")
-    uid = uuid.uuid4().hex
-    _uo.record(uid, request)
-    src = _src_path(uid)
-    src.write_bytes(data)
-    try:
-        _name_path(uid).write_text(file.filename or "document.pdf", encoding="utf-8")
-    except Exception:
-        pass
+    def work():
+        if not data:
+            raise HTTPException(400, "空檔")
+        if data[:4] != b"%PDF":
+            raise HTTPException(400, "不是有效的 PDF（缺少 %PDF magic）")
+        uid = uuid.uuid4().hex
+        _uo.record(uid, request)
+        src = _src_path(uid)
+        src.write_bytes(data)
+        try:
+            _name_path(uid).write_text(file.filename or "document.pdf", encoding="utf-8")
+        except Exception:
+            pass
 
-    pages, landscape, has_text = 0, False, True
-    try:
-        import fitz
-        d = fitz.open(str(src))
-        pages = d.page_count
-        if pages:
-            r = d.load_page(0).rect
-            landscape = r.width > r.height
-        has_text = any(d.load_page(i).get_text("text").strip()
-                       for i in range(min(3, pages)))
-        d.close()
-    except Exception:
-        pass
+        pages, landscape, has_text = 0, False, True
+        try:
+            import fitz
+            d = fitz.open(str(src))
+            pages = d.page_count
+            if pages:
+                r = d.load_page(0).rect
+                landscape = r.width > r.height
+            has_text = any(d.load_page(i).get_text("text").strip()
+                           for i in range(min(3, pages)))
+            d.close()
+        except Exception:
+            pass
 
-    return {
-        "upload_id": uid,
-        "filename": file.filename,
-        "size": len(data),
-        "pages": pages,
-        "landscape": landscape,
-        "is_scanned_likely": (not has_text) and pages > 0,
-    }
+        return {
+            "upload_id": uid,
+            "filename": file.filename,
+            "size": len(data),
+            "pages": pages,
+            "landscape": landscape,
+            "is_scanned_likely": (not has_text) and pages > 0,
+        }
+
+    return await asyncio.to_thread(work)
 
 
 def _run_convert(job, uid: str, src: Path, stem: str, fmt: str) -> None:

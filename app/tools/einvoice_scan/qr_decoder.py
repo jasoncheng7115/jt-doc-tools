@@ -111,8 +111,9 @@ def decode_image(data: bytes) -> list[str]:
 
     try:
         img = Image.open(io.BytesIO(data))
-    except Exception as e:
-        raise ValueError(f"無法解析圖片：{e}")
+    except Exception:
+        from ...core.user_errors import BROKEN_IMAGE_MESSAGE
+        raise ValueError(BROKEN_IMAGE_MESSAGE) from None
 
     # 統一轉 RGB（pyzbar 對 RGBA / palette 偶有問題）
     if img.mode not in ("L", "RGB"):

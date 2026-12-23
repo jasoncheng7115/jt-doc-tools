@@ -97,7 +97,7 @@
         <label class="af-label" for="kbDsCat">{{ tr('類別') }}</label>
         <select id="kbDsCat" class="field">
           {% for cid, c in categories.items() %}
-          <option value="{{ cid }}">{{ tr(c[0]) }}（{{ tr(purposes[c[1]]) }}）</option>
+          <option value="{{ cid }}">{{ tr(c[0]) }}{{ tr('（') }}{{ tr(purposes[c[1]]) }}{{ tr('）') }}</option>
           {% endfor %}
         </select>
         <div class="af-hint">{{ tr('用途由類別決定，不另外選 —— 避免把寫作範例設成業務依據。') }}</div>
@@ -148,7 +148,7 @@
         <label class="af-label" for="kbFiles">{{ tr('檔案（可以一次選好幾份）') }}</label>
         <input id="kbFiles" class="field" type="file" multiple accept="{{ accept }}">
         <div class="af-hint">{{ tr('收 PDF、Word（.docx）、ODF（.odt）、純文字（.txt）、Markdown（.md）。掃描的圖片檔請先用「OCR 文字辨識」轉成可搜尋的 PDF。') }}
-          {{ tr('每份最多') }} {{ max_file_mb }} MB，{{ tr('一次最多') }} {{ max_files }} {{ tr('份。') }}</div>
+          {{ tr('每份最多') }} {{ max_file_mb }} MB{{ tr('，') }}{{ tr('一次最多') }} {{ max_files }} {{ tr('份。') }}</div>
       </div>
       <div class="af-attrs">
         <div class="auth-field">
@@ -489,9 +489,9 @@
     OV.datasets.forEach((d) => {
       const tr_ = el('tr');
       tr_.appendChild(el('td', null, d.name));
-      tr_.appendChild(el('td', null, tr(d.category_label) + '（' + tr(d.purpose_label) + '）'));
+      tr_.appendChild(el('td', null, tr(d.category_label) + tr('（') + tr(d.purpose_label) + tr('）')));
       tr_.appendChild(el('td', null, d.access === 'all' ? tr('全站')
-        : tr('指定群組：') + d.groups.map((g) => g.name).join('、')));
+        : tr('指定群組：') + d.groups.map((g) => g.name).join(tr('、'))));
       tr_.appendChild(el('td', null, (d.doc_counts.active || 0) + ' / ' + d.docs_total));
       tr_.appendChild(el('td', null, String(d.active_chunks)));
       const stc = el('td');
@@ -736,7 +736,7 @@
       ? tr('第 {0}～{1} 頁').replace('{0}', c.page_from).replace('{1}', c.page_to)
       : tr('第 {0} 頁').replace('{0}', c.page_from));
     if (c.heading) head.push(c.heading);
-    if (c.parent_ref) head.push(tr('母條文：') + c.parent_ref + (c.parts > 1 ? '（' + c.part + '/' + c.parts + '）' : ''));
+    if (c.parent_ref) head.push(tr('母條文：') + c.parent_ref + (c.parts > 1 ? tr('（') + c.part + '/' + c.parts + tr('）') : ''));
     card.appendChild(el('div', 'kb-chunk-head', head.join(' · ')));
     card.appendChild(highlighted(c.text, c.highlights));
     return card;
@@ -799,7 +799,7 @@
     try {
       const j = await call(API + '/datasets/' + encodeURIComponent(curDs.id) + '/upload', {method: 'POST', body: fd});
       const parts = [tr('已收 {0} 份，背景處理中。').replace('{0}', j.created.length)];
-      j.skipped.forEach((s) => parts.push(s.filename + '：' + tr(s.reason)));
+      j.skipped.forEach((s) => parts.push(s.filename + tr('：') + tr(s.reason)));
       say($('kbUpStatus'), parts.join(' '), j.created.length > 0);
       $('kbFiles').value = '';
       await loadVersions();
@@ -951,7 +951,7 @@
       }
       j.results.forEach((r) => {
         const how = r.matched_by.map((m) => m === 'keyword' ? tr('關鍵字') : tr('向量')).join('＋');
-        const label = '#' + r.rank + ' · ' + r.dataset_name + '（' + tr(r.purpose_label) + '）· ' + r.title
+        const label = '#' + r.rank + ' · ' + r.dataset_name + tr('（') + tr(r.purpose_label) + tr('）') + '· ' + r.title
           + (r.version_label ? ' · ' + r.version_label : '') + ' · ' + tr('排序分數') + ' ' + r.score + ' · ' + how;
         box.appendChild(chunkCard({text: r.text, page_from: (r.locator.pages || [])[0],
           page_to: (r.locator.pages || [])[1], heading: r.heading, parent_ref: r.parent_ref,

@@ -11,7 +11,7 @@
       <input class="field" id="wssSearch" autocomplete="off" placeholder="{{ tr('搜尋使用者、群組或組織單位（按 Enter 加入第一筆）') }}">
     </div>
     <div class="wss-pick" id="wssPick" hidden></div>
-    <h4 class="wss-mem-h">{{ tr('分享對象') }}（<span id="wssCount">0</span>）</h4>
+    <h4 class="wss-mem-h">{{ tr('分享對象') }}{{ tr('（') }}<span id="wssCount">0</span>{{ tr('）') }}</h4>
     <p class="muted wss-mem-empty" id="wssEmpty">{{ tr('還沒有分享對象，在上面搜尋後點一下就會加入。') }}</p>
     <ul class="wss-members" id="wssMembers"></ul>
     <p class="muted wss-hint wss-coedit-hint" id="wssCoeditHint" hidden>{{ tr('勾「可編輯」的對象可以用辦公文件編輯器跟你同時編輯這一份，存檔會直接改寫你工作區裡的檔案（算在你的容量）。') }}</p>

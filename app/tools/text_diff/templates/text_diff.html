@@ -204,7 +204,7 @@ function _wireDrop(textareaId, metaId) {
     const file = e.dataTransfer.files[0];  // single-file UI; ignore extras
     const meta = $(metaId);
     if (file.size > DROP_MAX_BYTES) {
-      meta.innerHTML = `<span class="err">檔案太大（${(file.size/1024).toFixed(0)} KB）— 上限 ${DROP_MAX_BYTES/1024} KB</span>`;
+      meta.innerHTML = `<span class="err">${tr('檔案太大（{0} KB）— 上限 {1} KB', (file.size/1024).toFixed(0), DROP_MAX_BYTES/1024)}</span>`;
       return;
     }
     const reader = new FileReader();
@@ -225,7 +225,7 @@ function _wireDrop(textareaId, metaId) {
       meta.textContent = '';
       const _e = document.createElement('span');
       _e.className = 'err';
-      _e.textContent = `讀檔失敗：${reader.error?.message || 'unknown'}`;
+      _e.textContent = tr('讀檔失敗：{0}', reader.error?.message || 'unknown');
       meta.appendChild(_e);
     };
     reader.readAsText(file, 'utf-8');
@@ -394,7 +394,7 @@ $('diffBox').addEventListener('click', (e) => {
   if (b) {
     const txt = b.dataset.text || '';
     const preview = txt.length > 14 ? txt.slice(0, 12) + '…' : txt;
-    _copyAndFlash(b, txt, `已複製：「${preview}」`);
+    _copyAndFlash(b, txt, tr('已複製：「{0}」', preview));
     return;
   }
   // 全文複製按鈕（用 event delegation 因標題在 innerHTML 內動態生成）

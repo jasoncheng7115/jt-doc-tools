@@ -93,7 +93,7 @@ document.getElementById('newRoleForm').addEventListener('submit', async (e) => {
     }),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('建立失敗：') + await r.text());
+  else showAlert(tr('建立失敗：') + await jtdtError(r));
 });
 
 document.querySelectorAll('[data-role] [data-act="save"]').forEach(btn => {
@@ -107,7 +107,7 @@ document.querySelectorAll('[data-role] [data-act="save"]').forEach(btn => {
       body: JSON.stringify({tools}),
     });
     if (r.ok) showToast(tr('已儲存'), 'ok');
-    else showAlert(tr('儲存失敗：') + await r.text());
+    else showAlert(tr('儲存失敗：') + await jtdtError(r));
   });
 });
 
@@ -148,7 +148,7 @@ document.querySelectorAll('[data-role] [data-act="copy"]').forEach(btn => {
     const tools = Array.from(panel.querySelectorAll('input[type=checkbox]:checked'))
                        .map(c => c.dataset.tool);
     const newId = await showPrompt(
-      `複製「${srcName}」為新角色\n新角色的 id（英文，僅 a-z 0-9 -）：`,
+      tr('複製「{0}」為新角色', srcName) + '\n' + tr('新角色的 id（英文，僅 a-z 0-9 -）：'),
       { defaultValue: srcId + '-copy', okText: tr('複製'), title: tr('複製角色') });
     if (!newId) return;
     if (!/^[a-z][a-z0-9-]{1,30}$/.test(newId)) {
@@ -165,7 +165,7 @@ document.querySelectorAll('[data-role] [data-act="copy"]').forEach(btn => {
       }),
     });
     if (r.ok) location.reload();
-    else showAlert(tr('複製失敗：') + await r.text());
+    else showAlert(tr('複製失敗：') + await jtdtError(r));
   });
 });
 
@@ -195,7 +195,7 @@ document.querySelectorAll('[data-role] [data-act="delete"]').forEach(btn => {
           { title: tr('刪除'), kind: 'danger', okText: tr('刪除') }))) return;
     const r = await fetch(`/admin/roles/${roleId}/delete`, {method:'POST'});
     if (r.ok) location.reload();
-    else showAlert(tr('刪除失敗：') + await r.text());
+    else showAlert(tr('刪除失敗：') + await jtdtError(r));
   });
 });
 </script>

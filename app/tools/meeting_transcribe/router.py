@@ -1563,7 +1563,7 @@ async def api_meeting_transcribe(request: Request,
     # 一律冒成 500 —— 而 API 手冊寫的是「對方不支援的語言回 400」。
     # 500 會讓呼叫端以為服務壞了而一直重試，其實是他送的參數要改。
     try:
-        _run_job(_Sync(), file_id, _normalize_language(language), n, term_list,
+        await asyncio.to_thread(_run_job, _Sync(), file_id, _normalize_language(language), n, term_list,
                  context_text(terms), variants)
     except jtlw_client.JtlwUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc

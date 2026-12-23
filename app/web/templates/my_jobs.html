@@ -3,7 +3,7 @@
 {% block title %}{{ tr('我的作業') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('clock', size=22) }} {{ tr('我的作業') }}</h1>
-<p class="muted">{{ tr('轉換是在伺服器背景執行的，') }}<b>{{ tr('關掉頁面也會繼續跑') }}</b>{{ tr('。這裡可以查到你送出過的作業、目前排到哪裡，以及回來下載已完成的結果。') }}</p>
+<p class="muted">{{ tr('轉換是在伺服器背景執行的，**關掉頁面也會繼續跑**。這裡可以查到你送出過的作業、目前排到哪裡，以及回來下載已完成的結果。')|marks }}</p>
 
 <div class="panel">
   {# h2 必須是 .panel 的**直接第一個子元素**才會套到全站共用的標題列樣式
@@ -35,7 +35,7 @@
   <p class="muted mn-lead">{{ tr('長時間的作業跑完時通知你，就不必一直開著頁面等。管道由管理員提供，這裡選你要用哪些。') }}</p>
   <div id="mn-list" class="mn-list"></div>
   <div id="mn-nowhere" class="mn-warn" hidden>
-    {{ tr('目前') }}<b>{{ tr('不會收到任何通知') }}</b> {{ tr('—— 上面至少要勾選一個管道，個人管道還要有可送達的位址。') }}
+    {{ tr('目前**不會收到任何通知**：上面至少要勾選一個管道，個人管道還要有可送達的位址。')|marks }}
   </div>
   <div class="mn-actions">
     <button class="btn btn-small btn-primary" id="mn-save" type="button">{{ icon('save', size=15) }} {{ tr('儲存') }}</button>
@@ -293,19 +293,19 @@
         // 使用者最想知道的是「還要等幾個」，不是「等待中」這三個字。
         // queue_pos 取自實際的派送佇列（第 1 位＝下一個就是我）。
         bits.push(j.queue_pos
-          ? (j.queue_pos === 1 ? '排隊中・下一個就是你'
-             : `排隊中・前面還有 ${j.queue_pos - 1} 個作業`)
+          ? (j.queue_pos === 1 ? tr('排隊中・下一個就是你')
+             : tr('排隊中・前面還有 {0} 個作業', j.queue_pos - 1))
           : "{{ tr('排隊中') }}");
         // 插隊的作業要講清楚原因，不然使用者會以為號碼算錯了
         if (j.priority) {
           bits.push(j.priority_rank === null || j.priority_rank === undefined
             ? tr('優先派送')
-            : `優先派送（第 ${j.priority_rank + 1} 順位）`);
+            : tr('優先派送（第 {0} 順位）', j.priority_rank + 1));
         }
       } else {
         bits.push(tr('耗時 ') + fmtElapsed(j.elapsed));
       }
-      if (j.message && active) bits.push(j.message);
+      if (j.message && active) bits.push(tr(j.message));
       main.appendChild(el('div', 'mj-sub', bits.join('・')));
 
       if (j.status === 'running') {
@@ -316,7 +316,7 @@
         main.appendChild(bar);
       }
       if (j.status === 'error' && j.error) {
-        main.appendChild(el('div', 'mj-err', j.error));
+        main.appendChild(el('div', 'mj-err', tr(j.error)));
       }
       // 自動存入工作區的結果 —— 成功給一行提示，失敗講原因（下載連結照樣在）
       const w = j.workspace;
@@ -342,7 +342,7 @@
           still_watching: tr('完成時你還在頁面上，所以沒有自動存入 —— ')
                         + tr('要保留請按「存至工作區」，否則結果檔會在保留期限後清除'),
           error: tr('自動存入時發生錯誤，未存入（可手動存）'),
-        }[w.reason] || (tr('未自動存入工作區（') + w.reason + '）');
+        }[w.reason] || tr('未自動存入工作區（{0}）', w.reason);
         main.appendChild(el('div', 'mj-ws-fail', why));
       }
       if (j.status === 'interrupted') {
@@ -437,7 +437,7 @@
     if (live) {
       live.classList.toggle('on', hasActive);
       document.getElementById('mj-live-tx').textContent =
-        hasActive ? '自動更新中（每 2 秒）' : tr('自動更新中（每 15 秒）');
+        hasActive ? tr('自動更新中（每 2 秒）') : tr('自動更新中（每 15 秒）');
     }
     timer = setTimeout(load, hasActive ? 2000 : 15000);
   }
@@ -463,7 +463,7 @@
   const PLACEHOLDER = {
     email: tr('你的收件信箱'),
     telegram: 'Telegram Chat ID',
-    line: 'LINE User ID（U…）',
+    line: tr('LINE User ID（U…）'),
     zulip: tr('你的 Zulip email'),
     nextcloud: tr('你的一對一對話 token（留空＝送到群組）'),
   };
@@ -595,7 +595,7 @@
       box.append(el('span', null, tr('即將綁定 Zulip 帳號：')), el('strong', null, p.candidate.name),
         zlButton(tr('確認綁定'), async () => {
           const r = await zlCall('POST', '/confirm', { code: p.code });
-          if (!r.ok) alert(r.error || tr('綁定失敗'));
+          if (!r.ok) alert(tr(r.error || '綁定失敗'));
           refreshZulipLink();
         }, true),
         zlButton(tr('不是我，取消'), async () => { await zlCall('POST', '/cancel'); refreshZulipLink(); }));
@@ -633,7 +633,7 @@
     }
     box.append(zlButton(tr('綁定 Zulip'), async () => {
       const r = await zlCall('POST', '/start');
-      if (!r.ok) { alert(r.error || tr('無法開始綁定')); return; }
+      if (!r.ok) { alert(tr(r.error || '無法開始綁定')); return; }
       refreshZulipLink();
     }, true), el('span', 'mn-hint', tr('Zulip 不公開 email 時收不到私訊：綁定一次就好，不用知道自己的 Zulip 編號')));
   }

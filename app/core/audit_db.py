@@ -13,6 +13,8 @@ the writer.
 """
 from __future__ import annotations
 
+import atexit
+import contextvars
 import json
 import logging
 import queue
@@ -103,6 +105,8 @@ def _writer_loop() -> None:
     （v1.17.0：`test_notify.py` 先啟動了寫入執行緒，之後的登入稽核測試全部讀不到）。
     正式環境資料目錄不會變，這裡只是一次路徑比較。"""
     path = audit_db_path()
+    if not path.exists():
+        init()                          # 命令列先於服務執行時，資料表還沒建
     write_conn = _open_writer(path)
     while True:
         item = _WRITE_Q.get()
@@ -142,6 +146,33 @@ def _ensure_writer() -> None:
                 target=_writer_loop, name="audit-writer", daemon=True
             )
             _WRITER_THREAD.start()
+            _flush_at_exit()
+
+
+#: 這個網頁請求處理期間寫了哪些事件。放可變的 list 而不是值：處理函式跑在另一個
+#: 工作或執行緒（複製過的 context），只有同一個物件兩邊才都看得到。
+_REQUEST_EVENTS: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
+    "audit_request_events", default=None)
+
+
+def watch_request() -> list:
+    """從這裡開始收集這個請求寫的事件名稱（`access_audit` 用來判斷有沒有漏記）。"""
+    seen: list = []
+    _REQUEST_EVENTS.set(seen)
+    return seen
+
+
+_EXIT_HOOKED = False
+
+
+def _flush_at_exit() -> None:
+    """行程結束前把佇列寫完。寫入執行緒是 daemon，主程式一結束就跟著消失 ——
+    命令列工具（`jtdt auth disable`、`jtdt reset-password`…）記完就結束，
+    那一筆因此從來沒有寫進去（v1.17.88 實測 6 次遺失 6 次）。服務停止時也一樣。"""
+    global _EXIT_HOOKED
+    if not _EXIT_HOOKED:
+        _EXIT_HOOKED = True
+        atexit.register(shutdown)
 
 
 def log_event(
@@ -160,6 +191,9 @@ def log_event(
     JSON-serialisable; sensitive fields (password, full bearer token) MUST
     be omitted by the caller — we don't scrub here.
     """
+    seen = _REQUEST_EVENTS.get()
+    if seen is not None:
+        seen.append(event_type)
     _ensure_writer()
     _WRITE_Q.put((
         time.time(),

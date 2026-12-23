@@ -322,7 +322,7 @@
       let cmdPart = '';
       if (!d.ok && d.install_cmd) {
         cmdPart = `<div class="dep-cmd-block">
-          <div class="dep-cmd-label">${tr('手動安裝')}（${escapeHtml(d.platform || '')}）</div>
+          <div class="dep-cmd-label">${tr('手動安裝')}${tr('（')}${escapeHtml(d.platform || '')}${tr('）')}</div>
           <code class="dep-cmd">${escapeHtml(tr(d.install_cmd))}</code>
         </div>`;
       }
@@ -382,7 +382,7 @@
           const j = await r.json();
           detail = j.error || j.detail || '';
         } catch (_) {}
-        throw new Error('HTTP ' + r.status + (detail ? '：' + detail : ''));
+        throw new Error('HTTP ' + r.status + (detail ? tr('：') + tr(detail) : ''));
       }
       const j = await r.json();
       const deps = j.deps || [];
@@ -459,7 +459,7 @@
       if (!j.ok) {
         verEl.textContent = tr('查詢失敗');
         verEl.className = 'ver-num ver-num-pending';
-        if (hintEl) hintEl.innerHTML = '<span data-s="sc9e34862">' + (j.error || '未知錯誤') + '</span>';
+        if (hintEl) { const why = document.createElement('span'); why.dataset.s = 'sc9e34862'; why.textContent = tr(j.error || '未知錯誤'); hintEl.replaceChildren(why); }
         verBox.classList.remove('is-current', 'is-outdated', 'is-newer');
       } else {
         verEl.className = 'ver-num';  // reset pending style → bold mono

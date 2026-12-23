@@ -5,8 +5,7 @@
 <h1>{{ icon('id-card', size=22) }} {{ tr('使用者管理') }}</h1>
 {% if not auth_on %}
 <div class="panel" data-s="s642302c7">
-  {{ tr('⚠ 認證目前沒啟用。建立的使用者會被保留但要等') }}
-  <a href="/admin/auth-settings">{{ tr('啟用認證') }}</a> {{ tr('後才有作用。') }}
+  {{ tr('⚠ 認證目前沒啟用。建立的使用者會被保留但要等{link}後才有作用。')|marks|replace('{link}', '<a href="/admin/auth-settings">'|safe ~ tr('啟用認證') ~ '</a>'|safe) }}
 </div>
 {% endif %}
 
@@ -31,7 +30,7 @@
 <div class="panel">
   <div data-s="s5344c165">
     <h2 data-s="s1386d503">{{ tr('使用者清單（共') }} <span id="userCount">{{ page_total }}</span> {{ tr('人）') }}
-      {% if auth_on %}<span class="uf-online-sum" title="最近 {{ online_window_min }} 分鐘內有活動的人數（同一個人開多個瀏覽器只算一位）">{{ online_count }} {{ tr('人在線上') }}</span>{% endif %}
+      {% if auth_on %}<span class="uf-online-sum" title="{{ tr('最近 {0} 分鐘內有活動的人數（同一個人開多個瀏覽器只算一位）')|replace('{0}', online_window_min) }}">{{ online_count }} {{ tr('人在線上') }}</span>{% endif %}
     </h2>
     <span data-s="sda5cd676"></span>
     {# 篩選全部走伺服器端（連結帶查詢參數）。前端過濾只過濾得到當前這一頁，
@@ -75,7 +74,7 @@
       {% if pwd_expiring_count or view == 'pwd_expiring' %}
       <a class="uf-view uf-view-warn{% if view == 'pwd_expiring' %} active{% endif %}"
          href="/admin/users?view=pwd_expiring"
-         title="{{ pwd_warn_days }} 天內密碼到期（含已過期）">
+         title="{{ tr('{0} 天內密碼到期（含已過期）')|replace('{0}', pwd_warn_days) }}">
         {{ tr('密碼將到期') }}{% if pwd_expiring_count %} <b>{{ pwd_expiring_count }}</b>{% endif %}</a>
       {% endif %}
     </div>
@@ -83,25 +82,20 @@
   {% if view == 'missing' %}
   <div class="uf-note{% if not has_full_scan %} uf-note-warn{% endif %}">
     {% if has_full_scan %}
-    這些帳號在<b>{{ tr('上一次完整目錄同步') }}</b>{{ tr('時已經在 AD / LDAP 裡找不到 —— 通常代表離職、
-    停用或被移出同步範圍。系統') }}<b>{{ tr('預設不會自動停用') }}</b>{{ tr('（有人只是暫時被移出範圍，擅自停用
-    會造成更難查的問題），請確認後用下方的批次操作處理。') }}
+    {{ tr('這些帳號在**上一次完整目錄同步**時已經在 AD / LDAP 裡找不到，通常代表離職、停用或被移出同步範圍。系統**預設不會自動停用**（有人只是暫時被移出範圍，擅自停用會造成更難查的問題），請確認後用下方的批次操作處理。')|marks }}
     {% if actionable.missing %}
     <button class="btn btn-small btn-danger uf-disable-all" data-view="missing"
             type="button">{{ tr('全部停用（') }}{{ actionable.missing }} {{ tr('個還啟用中）') }}</button>
     {% endif %}
     {% else %}
-    {{ icon('warn', size=14) }} {{ tr('還沒有做過') }}<b>{{ tr('完整') }}</b>{{ tr('目錄同步，因此無法判定誰不見了。
-    帶名稱過濾的同步只看得到一部分目錄，拿它當基準會把整個組織誤標成離職 ——
-    請先到') }}<a href="/admin/groups">{{ tr('群組管理') }}</a>{{ tr('把名稱過濾清空後執行一次同步。') }}
+    {{ icon('warn', size=14) }} {{ tr('還沒有做過**完整**目錄同步，因此無法判定誰不見了。帶名稱過濾的同步只看得到一部分目錄，拿它當基準會把整個組織誤標成離職，請先到{link}把名稱過濾清空後執行一次同步。')|marks|replace('{link}', '<a href="/admin/groups">'|safe ~ tr('群組管理') ~ '</a>'|safe) }}
     {% endif %}
   </div>
   {% endif %}
 
   {% if view == 'dir_disabled' %}
   <div class="uf-note">
-    {{ tr('這些帳號在 AD 端的') }} <code>userAccountControl</code> {{ tr('已標為停用 —— 他們登不進來，
-    但本站的角色指派與群組成員關係還在。') }}
+    {{ tr('這些帳號在 AD 端的 `userAccountControl` 已標為停用，他們登不進來，但本站的角色指派與群組成員關係還在。')|marks }}
     {% if actionable.dir_disabled %}
     <button class="btn btn-small btn-danger uf-disable-all" data-view="dir_disabled"
             type="button">{{ tr('全部停用（') }}{{ actionable.dir_disabled }} {{ tr('個還啟用中）') }}</button>
@@ -125,7 +119,7 @@
   </div>
 
   {% if dir_count %}
-  <p class="muted">{{ tr('此清單顯示') }}<b>{{ tr('已啟用 / 曾登入') }}</b>{{ tr('的使用者。另有') }} <b>{{ dir_count }}</b> {{ tr('位由目錄同步鏡射、') }}<b>{{ tr('尚未登入（未啟用）') }}</b>{{ tr('的使用者未列於此 —— 要檢視 / 指派權限 / 逐一啟用，請至') }} <a href="/admin/directory">{{ tr('目錄瀏覽') }}</a>{{ tr('。他們一旦實際登入即自動啟用並取得預設角色。') }}</p>
+  <p class="muted">{{ tr('此清單顯示**已啟用 / 曾登入**的使用者。另有 **{0}** 位由目錄同步鏡射、**尚未登入（未啟用）**的使用者未列於此；要檢視、指派權限或逐一啟用，請至{link}。他們一旦實際登入即自動啟用並取得預設角色。')|marks|replace('{0}', dir_count)|replace('{link}', '<a href="/admin/directory">'|safe ~ tr('目錄瀏覽') ~ '</a>'|safe) }}</p>
   {% endif %}
   <table class="user-table" id="userTable">
     <thead>
@@ -519,7 +513,7 @@ document.getElementById('newUserForm').addEventListener('submit', async (e) => {
     body: JSON.stringify(body),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('建立失敗：') + await r.text());
+  else showAlert(tr('建立失敗：') + await jtdtError(r));
 });
 
 // ---------- 批次操作 ----------
@@ -564,16 +558,16 @@ async function runBulk(action) {
   if (action === 'enable' || action === 'disable') {
     url = '/admin/users/bulk/enabled';
     body = { user_ids: ids, enabled: action === 'enable' };
-    label = action === 'enable' ? '啟用' : '停用';
+    label = action === 'enable' ? tr('啟用') : tr('停用');
   } else if (action === 'delete') {
     // 刪除**不可還原**，而且會連角色指派與群組成員關係一起消失。
     // 一般的「確定嗎」對幾百筆的破壞性操作太輕 —— 要求打字確認數量，
     // 手滑點到不會有事。
     const typed = await showPrompt(
-      `即將刪除 ${ids.length} 個帳號。`
-      + `這個操作無法還原，帳號的角色指派與群組成員關係會一起消失。`
-      + `（AD / LDAP 目錄裡的帳號不受影響，下次登入會重新建立。）`
-      + `確定的話請輸入帳號數量「${ids.length}」：`,
+      tr('即將刪除 {0} 個帳號。', ids.length)
+      + ' ' + tr('這個操作無法還原，帳號的角色指派與群組成員關係會一起消失。')
+      + ' ' + tr('（AD / LDAP 目錄裡的帳號不受影響，下次登入會重新建立。）')
+      + ' ' + tr('確定的話請輸入帳號數量「{0}」：', ids.length),
       { title: tr('批次刪除帳號'), kind: 'danger', okText: tr('刪除'),
         placeholder: String(ids.length) });
     if (typed === null) return;
@@ -589,10 +583,10 @@ async function runBulk(action) {
       return;
     }
     const d0 = await r0.json();
-    let m = `已刪除 ${d0.deleted} 個帳號`;
+    let m = tr('已刪除 {0} 個帳號', d0.deleted);
     if ((d0.skipped || []).length) {
-      m += `，跳過 ${d0.skipped.length} 個（`
-         + d0.skipped.slice(0, 3).map(s => s.reason).join('、') + '…）';
+      m += tr('，跳過 {0} 個（{1}…）', d0.skipped.length,
+              d0.skipped.slice(0, 3).map(s => tr(s.reason)).join(tr('、')));
     }
     (window.showAlert || alert)(m);
     location.reload();
@@ -603,12 +597,12 @@ async function runBulk(action) {
     url = '/admin/users/bulk/roles';
     body = { user_ids: ids, mode: action === 'role-add' ? 'add' : 'remove',
              roles: [role] };
-    label = (action === 'role-add' ? '加上' : '移除') + '角色「' + role + '」';
+    label = action === 'role-add' ? tr('加上角色「{0}」', role) : tr('移除角色「{0}」', role);
   }
   const ok = await (window.showConfirm
-    ? window.showConfirm(tr('確定要對 {0} 個帳號{1}？').replace('{0}', ids.length).replace('{1}', label),
+    ? window.showConfirm(tr('確定要對 {0} 個帳號{1}？', ids.length, label),
                          { title: tr('批次操作'), okText: tr('執行') })
-    : Promise.resolve(confirm(`確定要對 ${ids.length} 個帳號${label}？`)));
+    : Promise.resolve(confirm(tr('確定要對 {0} 個帳號{1}？', ids.length, label))));
   if (!ok) return;
   const r = await fetch(url, { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -618,10 +612,10 @@ async function runBulk(action) {
   }
   const d = await r.json();
   // **被跳過的要講出來**。靜靜地少做幾筆最糟：管理員以為全部處理完了。
-  let msg = `已處理 ${d.changed} 個帳號`;
+  let msg = tr('已處理 {0} 個帳號', d.changed);
   if ((d.skipped || []).length) {
-    msg += `；${d.skipped.length} 個被跳過（` +
-      d.skipped.slice(0, 3).map(x => x.reason).join('、') + '）';
+    msg += tr('；{0} 個被跳過（{1}）', d.skipped.length,
+              d.skipped.slice(0, 3).map(x => tr(x.reason)).join(tr('、')));
   }
   if (window.showToast) window.showToast(msg, 'ok');
   setTimeout(() => location.reload(), 600);
@@ -789,7 +783,7 @@ async function loadEffective(uid) {
     const src = document.createElement('span');
     src.className = 'muted em-eff-src';
     // 一個工具可能同時由好幾條規則給 —— 全部列出來，才知道拿掉一條夠不夠。
-    src.textContent = '　' + (j.tools[tid] || []).join('、');
+    src.textContent = '　' + (j.tools[tid] || []).join(tr('、'));
     li.appendChild(src);
     ul.appendChild(li);
   }
@@ -839,7 +833,7 @@ document.getElementById('emSave').addEventListener('click', async () => {
     body: JSON.stringify(body),
   });
   if (r.ok) location.reload();
-  else showAlert(tr('更新失敗：') + await r.text());
+  else showAlert(tr('更新失敗：') + await jtdtError(r));
 });
 
 // ---------- reset password modal ----------
@@ -866,7 +860,7 @@ document.getElementById('rpSave').addEventListener('click', async () => {
     hideModal('resetPwdModal');
     showToast(tr('密碼已重設，該使用者所有 session 已失效'), 'ok');
   } else {
-    showAlert(tr('重設失敗：') + await r.text());
+    showAlert(tr('重設失敗：') + await jtdtError(r));
   }
 });
 
@@ -885,10 +879,10 @@ document.querySelectorAll('.uf-disable-all').forEach(btn => {
       return;
     }
     const pre = await probe.json();
-    if (pre.aborted) { showAlert(pre.reason); return; }
+    if (pre.aborted) { showAlert(tr(pre.reason)); return; }
     if (!pre.candidates) { showAlert(tr('沒有需要停用的帳號。')); return; }
     if (!(await showConfirm(
-          tr('停用 {0} 個帳號？\n\n').replace('{0}', pre.candidates)
+          tr('停用 {0} 個帳號？', pre.candidates) + '\n\n'
           + tr('帳號與權限指派都會保留，人回來時按一下就能恢復。'),
           { title: tr('批次停用'), kind: 'danger', okText: tr('停用') }))) return;
     const r = await fetch('/admin/users/bulk/disable-view', {
@@ -897,7 +891,7 @@ document.querySelectorAll('.uf-disable-all').forEach(btn => {
     });
     if (!r.ok) { showAlert(await window.friendlyServerError(r, tr('停用失敗'))); return; }
     const j = await r.json();
-    if (j.aborted) { showAlert(j.reason); return; }
+    if (j.aborted) { showAlert(tr(j.reason)); return; }
     showAlert(tr('已停用 {0} 個帳號').replace('{0}', j.disabled));
     location.reload();
   });
@@ -971,8 +965,8 @@ async function openSessions(uid, username) {
     info.appendChild(head);
     const meta = document.createElement('div');
     meta.className = 'muted sm-meta';
-    meta.textContent = `${sess.ip || tr('位址未知')}・最後活動 ${_ago(sess.last_seen_at)}`
-                     + (sess.remember ? '・記住我' : '');
+    meta.textContent = tr('{0}・最後活動 {1}', sess.ip || tr('位址未知'), _ago(sess.last_seen_at))
+                     + (sess.remember ? tr('・記住我') : '');
     info.appendChild(meta);
     row.appendChild(info);
     const btn = document.createElement('button');
@@ -1040,7 +1034,7 @@ document.querySelectorAll('.user-table button').forEach(btn => {
         showAlert(tr('已清除 {0} 筆鎖定').replace('{0}', j.cleared));
         location.reload();
       } else {
-        showAlert(tr('解鎖失敗：') + await r.text());
+        showAlert(tr('解鎖失敗：') + await jtdtError(r));
       }
     } else if (act === 'sessions') {
       openSessions(uid, btn.dataset.username);
@@ -1053,7 +1047,7 @@ document.querySelectorAll('.user-table button').forEach(btn => {
       if (r.ok) {
         showAlert(tr('OK：使用者下次登入會重新看到 QR'));
       } else {
-        showAlert(tr('失敗：') + await r.text());
+        showAlert(tr('失敗：') + await jtdtError(r));
       }
     }
   });

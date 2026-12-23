@@ -1,6 +1,6 @@
 [project]
 name = "jt-doc-tools"
-version = "1.17.87"
+version = "1.17.88"
 description = "Jason Tools 文件工具箱 — 整合式 PDF / Office 文件處理平台"
 authors = [{ name = "Jason Cheng (Jason Tools)", email = "jason@jason.tools" }]
 requires-python = ">=3.11"
@@ -219,3 +219,7 @@ dev = [
 # Bandit：不掃測試、第三方與開發工具（說明見 SECURITY.md「原碼掃描範圍」）
 [tool.bandit]
 exclude_dirs = ["tests", "static/vendor", "paper-backup-offline", "docs", "tools", "scripts", ".venv"]
+
+[tool.pytest.ini_options]
+# 只收 tests/：不寫這行的話，直接打 pytest 會把其他目錄裡 test_*.py 的舊腳本也收進來執行
+testpaths = ["tests"]

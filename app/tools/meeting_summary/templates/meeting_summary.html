@@ -648,8 +648,8 @@
               <span class="ms-ex-label">{{ tr('文件') }}</span>
               <div class="ms-exports">
                 <a class="btn btn-primary" id="msDlPdf" download>{{ icon('download', size=16) }} <span>PDF</span></a>
-                <a class="btn btn-secondary" id="msDlDocx" download>{{ icon('download', size=16) }} <span>Word（.docx）</span></a>
-                <a class="btn btn-secondary" id="msDlOdt" download>{{ icon('download', size=16) }} <span>ODF（.odt）</span></a>
+                <a class="btn btn-secondary" id="msDlDocx" download>{{ icon('download', size=16) }} <span>Word{{ tr('（') }}.docx{{ tr('）') }}</span></a>
+                <a class="btn btn-secondary" id="msDlOdt" download>{{ icon('download', size=16) }} <span>ODF{{ tr('（') }}.odt{{ tr('）') }}</span></a>
               </div>
             </div>
             <div class="ms-ex-act">
@@ -663,7 +663,7 @@
               <span class="ms-ex-label">{{ tr('圖表與資料') }}</span>
               <div class="ms-exports">
                 <a class="btn btn-secondary" id="msDlPng" download hidden>{{ icon('download', size=16) }} <span>{{ tr('圖表') }} PNG</span></a>
-                <a class="btn btn-secondary" id="msDlZip" download>{{ icon('download', size=16) }} <span>Markdown ＋ {{ tr('圖') }}（ZIP）</span></a>
+                <a class="btn btn-secondary" id="msDlZip" download>{{ icon('download', size=16) }} <span>Markdown ＋ {{ tr('圖') }}{{ tr('（') }}ZIP{{ tr('）') }}</span></a>
                 <a class="btn btn-secondary" id="msDlJson" download>{{ icon('download', size=16) }} <span>JSON</span></a>
               </div>
             </div>
@@ -679,8 +679,8 @@
               <span class="ms-ex-label">{{ tr('文件') }}</span>
               <div class="ms-exports">
                 <button type="button" class="btn btn-secondary" data-ws-fmt="pdf">{{ icon('archive', size=16) }} <span>PDF</span></button>
-                <button type="button" class="btn btn-secondary" data-ws-fmt="docx">{{ icon('archive', size=16) }} <span>Word（.docx）</span></button>
-                <button type="button" class="btn btn-secondary" data-ws-fmt="odt">{{ icon('archive', size=16) }} <span>ODF（.odt）</span></button>
+                <button type="button" class="btn btn-secondary" data-ws-fmt="docx">{{ icon('archive', size=16) }} <span>Word{{ tr('（') }}.docx{{ tr('）') }}</span></button>
+                <button type="button" class="btn btn-secondary" data-ws-fmt="odt">{{ icon('archive', size=16) }} <span>ODF{{ tr('（') }}.odt{{ tr('）') }}</span></button>
               </div>
             </div>
             <div class="ms-ex-act">
@@ -1132,7 +1132,7 @@
       cb.checked = r.on;
       cb.addEventListener('change', function () { r.on = cb.checked; syncResendBtn(); });
       var a = document.createElement('code');
-      a.textContent = r.variants.join('、');
+      a.textContent = r.variants.join(tr('、'));
       var b = document.createElement('b');
       b.textContent = r.to;
       var n = document.createElement('span');
@@ -1420,7 +1420,7 @@
       ? tr('逐字稿換過這些寫法：{0}。畫虛線的段落滑過去可以看原文。').replace('{0}',
           reps.map(function (x) {
             return x.from + ' → ' + x.to + tr('（{0} 處）').replace('{0}', String(x.count));
-          }).join('、'))
+          }).join(tr('、')))
       : '';
 
     var sm = result.summary || {};
@@ -1429,7 +1429,7 @@
     var bad = (sm.grounded === false) && (sm.unsupported || []).length;
     warn.hidden = !bad;
     if (bad) {
-      warn.textContent = tr('這幾個詞在逐字稿裡找不到依據：') + sm.unsupported.join('、');
+      warn.textContent = tr('這幾個詞在逐字稿裡找不到依據：') + sm.unsupported.join(tr('、'));
     }
 
     var html = '';

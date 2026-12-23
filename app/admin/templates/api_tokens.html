@@ -10,10 +10,10 @@
   </a>
 </h1>
 <p class="muted">
-  {{ tr('呼叫本工具的 REST API（') }}<code>/api/*</code>、<code>/tools/*/submit</code> {{ tr('等）時要帶的 bearer token。
+  {{ tr('呼叫本工具的 REST API（') }}<code>/api/*</code>{{ tr('、') }}<code>/tools/*/submit</code> {{ tr('等）時要帶的 bearer token。
   使用方式：') }}<code>Authorization: Bearer &lt;token&gt;</code>{{ tr('。
   完整端點、請求/回應格式與整合範例請見') }}
-  <a href="https://jasoncheng7115.github.io/jt-doc-tools/api.html" target="_blank" rel="noopener">{{ tr('API 使用手冊') }}</a>。
+  <a href="https://jasoncheng7115.github.io/jt-doc-tools/api.html" target="_blank" rel="noopener">{{ tr('API 使用手冊') }}</a>{{ tr('。') }}
 </p>
 
 <div class="panel">
@@ -27,7 +27,7 @@
       </label>
       <div class="muted" data-s="s41f96333">
         {{ tr('關閉（預設）：寬限期，方便 web UI 與既有 script 無痛使用；不檢查 token。') }}<br>
-        {{ tr('開啟：沒帶有效 token 的') }} <code>/api/*</code> {{ tr('呼叫一律拒絕 401。') }}<br>
+        {{ tr('開啟：沒帶有效 token 的 `/api/*` 呼叫一律拒絕 401。')|marks }}<br>
         {{ tr('網頁介面不受影響 —— 它帶的是登入後的 session，不走 token。') }}
         {# **這一句是必要的**：認證關閉時沒有 session 可以辨識「這是我們自己的
            網頁」，所以那時候這個選項擋不住腳本。原本的說明只寫「一律拒絕
@@ -43,7 +43,7 @@
 <div class="panel">
   <h2 data-s="se2363aeb">
     {{ tr('現有 Token') }}
-    <span class="muted" data-s="s29406bf4">（{{ tokens|length }} {{ tr('個）') }}</span>
+    <span class="muted" data-s="s29406bf4">{{ tr('（') }}{{ tokens|length }} {{ tr('個）') }}</span>
   </h2>
   {% if not tokens %}
     <p class="muted">{{ tr('（沒有任何 token，請新增一個）') }}</p>
@@ -121,7 +121,7 @@
 </div>
 
 <dialog id="ownerDlg" class="tok-dlg" aria-labelledby="ownerDlgTitle">
-  <h3 id="ownerDlgTitle">{{ tr('綁定使用者') }}：<span id="ownerDlgLabel"></span></h3>
+  <h3 id="ownerDlgTitle">{{ tr('綁定使用者') }}{{ tr('：') }}<span id="ownerDlgLabel"></span></h3>
   <input type="search" id="ownerQ" class="field" placeholder="{{ tr('搜尋帳號、名稱或信箱') }}" autocomplete="off">
   <div id="ownerList" class="tok-owner-list" role="listbox"></div>
   <p class="muted" id="ownerMsg"></p>

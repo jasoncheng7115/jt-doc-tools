@@ -43,6 +43,8 @@
     tests/test_stamp_watermark_preview_acl.py \
     tests/test_safe_paths_and_owner.py \
     tests/test_auditor_readonly.py \
+    tests/test_audit_gaps.py \
+    tests/test_audit_admin_changes.py \
     tests/test_roles_rbac.py \
     tests/test_api_gate_and_csrf_edges.py \
     tests/test_csrf.py \
@@ -72,6 +74,8 @@
 | `test_broken_input_no_500.py` | 毀損檔案一律 400 不可 500（全工具端點自動列舉，2026-08-16 掃出 28 處） |
 | `test_preview_acl_failopen.py` | 預覽端點認不出 upload_id 時**拒絕**（不可 no-op） |
 | `test_auditor_readonly.py` | 稽核員唯讀：讀得到但不可刪紀錄、不可觸發備份輪替 |
+| `test_audit_gaps.py` | 被擋下的存取（別人的作業 / 上傳檔、管理頁、壞的 API Token、CSRF）、資產與設定匯出入、備份、命令列操作都要留稽核紀錄；Token 本身與設定內容不可寫進紀錄；偽造來源 IP 也灌不爆資料庫 |
+| `test_audit_admin_changes.py` | 管理區每一種變更（沒有自己寫紀錄的端點由中介層補記，排除清單逐條核對）、工作區刪除改名、上傳過大、作業失敗、服務啟動停止、稽核到期清理 |
 | `test_roles_rbac.py` | 內建角色名實相符、工具 id 存在、升級步驟編號連續 |
 | `test_api_gate_and_csrf_edges.py` | API token 閘不可誤擋管理區；CSRF 豁免不可只看標頭 |
 | `test_api_token_on_tool_paths.py` | 手冊教人帶 token 呼叫的工具路徑（`/download`、`page-image`…）在**啟用認證**時也要驗 token；錯的 token 401、沒帶的照舊導登入、token 不繞過工具權限 |
@@ -247,6 +251,7 @@ A / B，然後：
 | 版本 | 問題 | 重現方式 |
 |---|---|---|
 | v1.17.79 | Markdown 轉辦公文件的網址圖片由轉檔程式在伺服器上下載（上傳者可指定伺服器連到哪裡，含內網）；相對路徑的圖片指到伺服器上的檔案 | `test_markdown_remote_images.py` |
+| v1.17.88 | 命令列（`jtdt auth`、`reset-password`、還原資料庫等）的稽核事件從沒寫進資料庫；被擋下的存取、印章資產變更、設定匯出入沒有紀錄；兩步驟驗證事件記的是編號不是帳號 | `test_audit_gaps.py` |
 | v1.17.79 | 解析上傳檔案的外部程式（soffice、Ghostscript、PDF 解析子行程）被打中時可讀資料目錄、可連網路 → Linux 上以 bubblewrap 隔離 | `test_sandbox.py`（實際隔離那組要在能用 bwrap 的機器上跑） |
 | v1.14.6 | pdf-compress `/submit` 吃請求內容裡的 `upload_id`，B 可取得 A 的 PDF 內容 | 滲透測試 §4b |
 | v1.14.6 | 三個根層級 `/api/*` 端點未經認證即可呼叫（CSRF token 從公開登入頁就拿得到） | 滲透測試 §1 |

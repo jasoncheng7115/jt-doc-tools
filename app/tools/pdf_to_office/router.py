@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
@@ -237,37 +238,40 @@ async def upload(request: Request, file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF 輸入")
     data = await file.read()
-    if not data:
-        raise HTTPException(400, "空檔")
-    if data[:4] != b"%PDF":
-        raise HTTPException(400, "不是有效的 PDF（缺少 %PDF magic）")
-    uid = uuid.uuid4().hex
-    _uo.record(uid, request)
-    src = _src_path(uid)
-    src.write_bytes(data)
-    try:
-        _name_path(uid).write_text(file.filename or "document.pdf", encoding="utf-8")
-    except Exception:
-        pass
+    def work():
+        if not data:
+            raise HTTPException(400, "空檔")
+        if data[:4] != b"%PDF":
+            raise HTTPException(400, "不是有效的 PDF（缺少 %PDF magic）")
+        uid = uuid.uuid4().hex
+        _uo.record(uid, request)
+        src = _src_path(uid)
+        src.write_bytes(data)
+        try:
+            _name_path(uid).write_text(file.filename or "document.pdf", encoding="utf-8")
+        except Exception:
+            pass
 
-    # 估算頁數 + 是否掃描檔
-    try:
-        import fitz
-        d = fitz.open(str(src))
-        pages = d.page_count
-        has_text = any(d.load_page(i).get_text("text").strip() for i in range(min(3, pages)))
-        d.close()
-    except Exception:
-        pages = 0
-        has_text = True
+        # 估算頁數 + 是否掃描檔
+        try:
+            import fitz
+            d = fitz.open(str(src))
+            pages = d.page_count
+            has_text = any(d.load_page(i).get_text("text").strip() for i in range(min(3, pages)))
+            d.close()
+        except Exception:
+            pages = 0
+            has_text = True
 
-    return {
-        "upload_id": uid,
-        "filename": file.filename,
-        "size": len(data),
-        "pages": pages,
-        "is_scanned_likely": (not has_text) and pages > 0,
-    }
+        return {
+            "upload_id": uid,
+            "filename": file.filename,
+            "size": len(data),
+            "pages": pages,
+            "is_scanned_likely": (not has_text) and pages > 0,
+        }
+
+    return await asyncio.to_thread(work)
 
 
 @router.post("/submit")

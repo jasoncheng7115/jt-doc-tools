@@ -152,6 +152,13 @@ def _consume_pending_2fa(token: str) -> Optional[dict]:
     return entry
 
 
+def _username_of(uid: int) -> str:
+    """稽核的使用者欄寫帳號，不寫數字編號 —— 稽核頁用帳號篩選才找得到。"""
+    from ..core import auth_db
+    row = auth_db.conn().execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
+    return row["username"] if row else str(uid)
+
+
 def _drop_pending_2fa(token: str) -> None:
     _PENDING_2FA.pop(token, None)
 
@@ -408,11 +415,8 @@ def build_router(templates) -> APIRouter:
             return RedirectResponse("/2fa-verify", status_code=302)
         if not _totp.verify_code(secret, code):
             entry["fails"] += 1
-            # 帳號欄位寫帳號名稱（原本寫成數字 ID，稽核頁用帳號篩選篩不到）
-            from ..core import auth_db as _adb
-            _row = _adb.conn().execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
             audit_db.log_event(
-                "2fa_fail", username=(_row["username"] if _row else str(uid)), ip=_client_ip(request),
+                "2fa_fail", username=_username_of(uid), ip=_client_ip(request),
                 details={"fail_count": entry["fails"], "user_id": uid},
             )
             if entry["fails"] >= 5:
@@ -429,10 +433,12 @@ def build_router(templates) -> APIRouter:
         if not _totp.get_user_totp_state(uid)["enabled"]:
             _totp.mark_enabled(uid)
             audit_db.log_event(
-                "2fa_enabled", username=str(uid), ip=_client_ip(request),
+                "2fa_enabled", username=_username_of(uid), ip=_client_ip(request),
+                details={"user_id": uid},
             )
         audit_db.log_event(
-            "2fa_success", username=str(uid), ip=_client_ip(request),
+            "2fa_success", username=_username_of(uid), ip=_client_ip(request),
+            details={"user_id": uid},
         )
         ip = entry["ip"]; ua = entry["ua"]
         token, expires_at = sessions.issue(

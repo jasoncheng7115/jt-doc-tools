@@ -55,7 +55,7 @@
         <td>{{ e.filename }}</td>
         <td>{{ e.username or tr('(匿名)') }}</td>
         <td class="muted" data-s="s8b685211">
-          {% if e.template_name %}範本：{{ e.template_name }}{% endif %}
+          {% if e.template_name %}{{ tr('範本：') }}{{ e.template_name }}{% endif %}
           {% if e.extra %}<details><summary>extra</summary><pre>{{ e.extra|tojson }}</pre></details>{% endif %}
         </td>
         <td data-s="s4ddbe905">
@@ -90,7 +90,7 @@ document.querySelectorAll('[data-act="del"]').forEach(btn => {
           { title: tr('刪除'), kind: 'danger' }))) return;
     const r = await fetch(`/admin/history/${KIND}/${hid}/delete`, {method:'POST'});
     if (r.ok) rowEl.remove();
-    else showAlert(tr('刪除失敗：') + await r.text());
+    else showAlert(tr('刪除失敗：') + await jtdtError(r));
   });
 });
 </script>

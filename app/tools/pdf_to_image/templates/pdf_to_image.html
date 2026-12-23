@@ -162,7 +162,7 @@
 
 <div class="panel" id="p2iResultPanel" hidden>
   <div data-s="s517f74ba">
-    <h2 data-s="s1386d503">{{ tr('預覽（') }}<span id="p2iPageCount">0</span> {{ tr('頁，總') }} <span id="p2iTotalSize">—</span>）</h2>
+    <h2 data-s="s1386d503">{{ tr('預覽（') }}<span id="p2iPageCount">0</span> {{ tr('頁，總') }} <span id="p2iTotalSize">—</span>{{ tr('）') }}</h2>
     <div data-s="s38861b51">
       {% if workspace_enabled(request) %}<button id="wsSaveBtn" class="btn" type="button" hidden>{{ icon('archive') }} {{ tr('存至工作區') }}</button>{% endif %}
       <a class="btn btn-primary" id="p2iBtnDownload" href="#">{{ icon('download') }} {{ tr('下載') }}</a>
@@ -308,7 +308,7 @@
           setProgress(pct, tr('上傳中… ') + fmtBytes(loaded) + ' / ' + fmtBytes(total));
           if (pct >= 100) {
             // Upload done, server is processing. Switch to indeterminate.
-            setIndeterminate(tr('伺服器轉檔中…（') + fmtBytes(total) + '）');
+            setIndeterminate(tr('伺服器轉檔中…（{0}）', fmtBytes(total)));
           }
         }
       );

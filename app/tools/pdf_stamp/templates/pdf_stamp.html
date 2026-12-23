@@ -10,7 +10,7 @@
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('1. 選擇要蓋的圖片（印章 / 簽名 / Logo）') }}</h2>
   {% if not stamps %}
-    <div class="empty">{{ tr('還沒有共用印章 / 簽名 / Logo，可請管理員到「') }}<a href="/admin/assets">{{ tr('資產管理') }}</a>{{ tr('」上傳，或使用下方「臨時上傳」一張（僅本次有效，不存於伺服器）。也可以直接選下方「') }}<b>{{ tr('不蓋印章 / 簽名') }}</b>{{ tr('」，只套用日期 / 個資限用章。') }}</div>
+    <div class="empty">{{ tr('還沒有共用印章 / 簽名 / Logo，可請管理員到「{link}」上傳，或使用下方「臨時上傳」一張（僅本次有效，不存於伺服器）。也可以直接選下方「**不蓋印章 / 簽名**」，只套用日期 / 個資限用章。')|marks|replace('{link}', '<a href="/admin/assets">'|safe ~ tr('資產管理') ~ '</a>'|safe) }}</div>
   {% endif %}
   {# 資產清單永遠 render：即使沒有共用資產，也要能選「不蓋印章 / 簽名」（只用日期 / #}
   {# 個資限用章），或搭配下方臨時上傳。#}
@@ -311,7 +311,7 @@
             {{ tr('啟用後可在下方預覽區獨立拖拉限用章（橘虛線框）+ 4 角縮放。建議蓋在證件「個資欄位上方」但留得辨識。') }}
           </div>
           <div data-s="sfc99145b">
-            {{ tr('想加自己的字型？到') }} <a href="/admin/fonts" target="_blank" data-s="sd294e9a2">{{ tr('設定 → 字型管理') }}</a> {{ tr('上傳，會自動出現在字型下拉內。') }}
+            {{ tr('想加自己的字型？到{link}上傳，會自動出現在字型下拉內。')|marks|replace('{link}', '<a href="/admin/fonts" target="_blank" data-s="sd294e9a2">'|safe ~ tr('設定 → 字型管理') ~ '</a>'|safe) }}
           </div>
         </div>
       </div>
@@ -359,9 +359,7 @@
   </div>
   <p id="posModeHint" class="muted spe-tip"></p>
   <p class="muted" data-s="sbc8dda50">
-    <b>{{ tr('編輯模式') }}</b>{{ tr('：在 PDF 上拖曳藍框調整位置 / 大小 / 旋轉。可切換頁面驗證印章位置在每一頁都不衝突。') }}
-    <b>{{ tr('合成模式') }}</b>{{ tr('：列出實際蓋章後的') }}<strong>{{ tr('每一頁') }}</strong>{{ tr('，所見即所得。
-    任何調整只套用到這一次，不會改到印章預設值。') }}
+    {{ tr('**編輯模式**：在 PDF 上拖曳藍框調整位置 / 大小 / 旋轉。可切換頁面驗證印章位置在每一頁都不衝突。**合成模式**：列出實際蓋章後的**每一頁**，所見即所得。任何調整只套用到這一次，不會改到印章預設值。')|marks }}
   </p>
   <div class="preview-controls">
     <span id="sim-status" class="muted" data-s="s5de6eafe"></span>
@@ -442,11 +440,11 @@
         <button class="btn btn-small spe-clear-page" type="button">{{ icon('refresh', size=12) }} {{ tr('清空本頁') }}</button>
         <button class="btn btn-small spe-copy-all" type="button">{{ icon('copy', size=12) }} {{ tr('複製本頁到所有頁') }}</button>
         <ul class="spe-help">
-          <li>{{ icon('plus', size=13) }}<span><b>{{ tr('點一下') }}</b>{{ tr('頁面空白處放置') }}</span></li>
-          <li>{{ icon('swap', size=13) }}<span><b>{{ tr('拖曳') }}</b>{{ tr('移動位置') }}</span></li>
-          <li>{{ icon('aspect-ratio', size=13) }}<span>{{ tr('拉') }}<b>{{ tr('右下圓點') }}</b>{{ tr('縮放大小') }}</span></li>
-          <li>{{ icon('trash', size=13) }}<span>{{ tr('選取後按') }} <kbd>Delete</kbd> / <kbd>Backspace</kbd></span></li>
-          <li><span class="spe-dot-demo"></span><span>{{ tr('頁碼有') }}<b>{{ tr('紅點') }}</b>{{ tr('＝該頁已用印') }}</span></li>
+          <li>{{ icon('plus', size=13) }}<span>{{ tr('**點一下**頁面空白處放置')|marks }}</span></li>
+          <li>{{ icon('swap', size=13) }}<span>{{ tr('**拖曳**移動位置')|marks }}</span></li>
+          <li>{{ icon('aspect-ratio', size=13) }}<span>{{ tr('拉**右下圓點**縮放大小')|marks }}</span></li>
+          <li>{{ icon('trash', size=13) }}<span>{{ tr('選取後按 `Delete` / `Backspace` 刪除')|marks }}</span></li>
+          <li><span class="spe-dot-demo"></span><span>{{ tr('頁碼有**紅點**＝該頁已用印')|marks }}</span></li>
         </ul>
       </div>
     </div>
@@ -704,8 +702,7 @@ function renderBatchList() {
   if (!box) return;
   if (pickedFiles.length <= 1) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = '<div class="muted" data-s="scac3de05">共 '
-    + pickedFiles.length + tr(' 份 PDF，將統一套用相同位置、尺寸、頁面模式，完成後打包為 ZIP。</div>')
+  box.innerHTML = `<div class="muted" data-s="scac3de05">${tr('共 {0} 份 PDF，將統一套用相同位置、尺寸、頁面模式，完成後打包為 ZIP。', pickedFiles.length)}</div>`
     + '<ul data-s="s0eeb0191">'
     + pickedFiles.map(f => `<li>${escapeHTML(f.name)}</li>`).join('')
     + '</ul>';
@@ -1094,7 +1091,7 @@ async function ensurePlacementEditor() {
     onKindUnavailable: (kind) => {
       const panel = document.getElementById(
         kind === 'date' ? 'date-panel' : 'restrict-panel');
-      const label = kind === 'date' ? '1b. 插入日期' : '1c. 個資限用章';
+      const label = kind === 'date' ? tr('1b. 插入日期') : tr('1c. 個資限用章');
       if (window.showToast)
         window.showToast(tr('請先在「{0}」勾選啟用並設定內容，才能放到頁面上').replace('{0}', label), 'err');
       if (!panel) return;
@@ -1522,7 +1519,7 @@ document.getElementById('btn-submit').addEventListener('click', async () => {
   }
   const r = await fu.upload('/tools/pdf-stamp/submit', fd, {processingLabel: tr('排隊用印中…')});
   if (!r.ok) {
-    const txt = await r.text();
+    const txt = await jtdtError(r);
     return alert(tr('送出失敗：') + txt);
   }
   const j = await r.json();
@@ -1788,7 +1785,7 @@ function _restrictGetParams() {
   const total = document.getElementById('restrict-copy-total').value;
   const current = document.getElementById('restrict-copy-current').value;
   let copyLabel = '';
-  if (total) copyLabel = `第 ${current} 份 / 共 ${total} 份`;
+  if (total) copyLabel = tr('第 {0} 份 / 共 {1} 份', current, total);
   const styleSel = document.getElementById('restrict-style').value;
   let style = 'rectangle', border = 'double';
   if (styleSel === 'rectangle-single') { style = 'rectangle'; border = 'single'; }

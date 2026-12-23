@@ -7,10 +7,7 @@
 
 <div class="panel" data-s="s7ec2825b">
   <p data-s="sa90b4271">
-    💡 <strong>{{ tr('建議優先採用 OxOffice') }}</strong>{{ tr('：由台灣 OSSII 維護的 LibreOffice 繁中本地化分支，
-    對 CJK 字型、CNS11643 字集、台灣版面慣例支援更完整。
-    下載：') }}<a href="https://github.com/OSSII/OxOffice/releases" target="_blank" rel="noopener"
-       data-s="s1b15b3d0">github.com/OSSII/OxOffice</a>
+    💡 {{ tr('**建議優先採用 OxOffice**：由台灣 OSSII 維護的 LibreOffice 繁中本地化分支，對 CJK 字型、CNS11643 字集、台灣版面慣例支援更完整。下載：{link}')|marks|replace('{link}', '<a href="https://github.com/OSSII/OxOffice/releases" target="_blank" rel="noopener" data-s="s1b15b3d0">github.com/OSSII/OxOffice</a>'|safe) }}
   </p>
 </div>
 
@@ -148,7 +145,7 @@ document.getElementById('btn-save').addEventListener('click', async () => {
   });
   const original = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>儲存中…';
+  btn.innerHTML = `<span class="spinner"></span>${tr('儲存中…')}`;
   try {
     const r = await fetch('/admin/conversion/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

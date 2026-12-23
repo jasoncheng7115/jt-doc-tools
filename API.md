@@ -71,6 +71,7 @@ GET /api/jobs/abc123?token=64char-hex-token-here
 | 認證標頭 | `-H "Authorization: Bearer YOUR_TOKEN"`（未啟用 enforce 時可省略） |
 | 回應格式 | JSON（除非明確回 PDF / PNG / ZIP 二進位資料） |
 | 錯誤格式 | `{"detail": "錯誤訊息"}` + 對應 HTTP 4xx/5xx |
+| 錯誤訊息的語言 | 預設繁體中文；帶 Cookie `jtdt_locale=en`（或 `ja`、`th`）就回該語言。程式判斷請看 HTTP 狀態碼，不要比對文字 |
 | 大檔處理 | 大型 / 耗時操作走 **job 模式**：先回 `{"job_id": "..."}`，再用 `/api/jobs/{job_id}` 輪詢，完成後 `/api/jobs/{job_id}/download` 取結果 |
 
 > 以下每個端點都附 `curl` 範例。回傳檔案的端點用 `--output 檔名` 存檔；回傳 JSON 的端點可接 `| jq` 美化。

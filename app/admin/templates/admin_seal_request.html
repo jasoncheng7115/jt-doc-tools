@@ -351,7 +351,7 @@
           list.forEach(sj => {
             const gone = sj.exists === false;
             const c = el('span', 'sr-chip' + (sj.type !== 'user' ? ' sr-chip-group' : '') + (gone ? ' sr-chip-gone' : ''),
-                         (sj.type === 'group' ? tr('群組') + '：' : sj.type === 'ou' ? tr('組織單位') + '：' : '')
+                         (sj.type === 'group' ? tr('群組') + tr('：') : sj.type === 'ou' ? tr('組織單位') + tr('：') : '')
                          + (sj.name || sj.key) + (gone ? ' ' + tr('（已不存在）') : ''));
             c.dataset.i18n = 'skip';
             box.append(c);
@@ -386,7 +386,7 @@
           subs.forEach(sj => {
             const gone = sj.exists === false;
             const c = el('span', 'sr-chip' + (sj.type !== 'user' ? ' sr-chip-group' : '') + (gone ? ' sr-chip-gone' : ''),
-                         (sj.type === 'group' ? tr('群組') + '：' : sj.type === 'ou' ? tr('組織單位') + '：' : '')
+                         (sj.type === 'group' ? tr('群組') + tr('：') : sj.type === 'ou' ? tr('組織單位') + tr('：') : '')
                          + (sj.name || sj.key) + (gone ? ' ' + tr('（已不存在）') : ''));
             c.dataset.i18n = 'skip';
             box.append(c);
@@ -528,7 +528,7 @@
       const t = el('tr');
       const nm = el('td', null, f.name); nm.dataset.i18n = 'skip';
       if (f.watermark && f.watermark.enabled) nm.append(' ', el('span', 'sr-chip', tr('浮水印')));
-      const st = el('td', null, f.stages.map((s, i) => (i + 1) + '. ' + s.name + '（' + ruleText(s) + '）').join(' → ')); st.dataset.i18n = 'skip';
+      const st = el('td', null, f.stages.map((s, i) => (i + 1) + '. ' + s.name + tr('（') + ruleText(s) + tr('）')).join(' → ')); st.dataset.i18n = 'skip';
       const ap = el('td', 'sr-who', f.applicants.length ? who(f.applicants) : tr('不限')); ap.dataset.i18n = 'skip';
       const en = el('td', null, f.enabled ? tr('啟用') : tr('停用'));
       const ac = el('td');
@@ -816,7 +816,7 @@
     if (!res.ok) { out.replaceChildren(el('p', 'sr-warn', res.message)); return; }
     const r = res.result;
     const head = el('p', 'sr-sim-head ' + (r.ok ? 'ok' : 'error'),
-                    (r.ok ? tr('模擬結果：可以送出') : tr('模擬結果：有問題要先處理')) + '（' + r.applicant + '）');
+                    (r.ok ? tr('模擬結果：可以送出') : tr('模擬結果：有問題要先處理')) + tr('（') + r.applicant + tr('）'));
     const ul = el('ul', 'sr-sim-items');
     const ORDER = { error: 0, warn: 1, info: 2, ok: 3 };
     [...r.items].sort((a, b) => ORDER[a.level] - ORDER[b.level]).forEach(it => {

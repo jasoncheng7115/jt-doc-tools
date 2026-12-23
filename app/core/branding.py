@@ -76,8 +76,9 @@ def save_logo(data: bytes, original_filename: str = "") -> None:
             im.save(_logo_path(), "PNG", optimize=True)
     except ValueError:
         raise
-    except Exception as e:
-        raise ValueError(f"無法解析圖片：{e}")
+    except Exception:
+        from .user_errors import BROKEN_IMAGE_MESSAGE
+        raise ValueError(BROKEN_IMAGE_MESSAGE) from None
 
 
 def reset_logo() -> bool:

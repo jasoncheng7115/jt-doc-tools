@@ -685,6 +685,11 @@ def _check_case_acl(case: dict, request: Request, write: bool = False) -> None:
     # 他還不知道的事。
     owner_uid = case.get("owner_uid")
     if owner_uid is None or owner_uid != _uid_of(user):
+        if owner_uid is not None and _uid_of(user) is not None:
+            from app.core import access_audit
+            access_audit.mark_denied(request, "not_owner",
+                                     resource=f"submission-check:{case.get('case_id', '')}",
+                                     owner_id=owner_uid)
         raise HTTPException(404, "case 不存在")
 
 

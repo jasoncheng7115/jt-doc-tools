@@ -479,7 +479,7 @@ async function _uploadFile(f) {
     updateInputMeta();
     $('status').textContent = "";
   } catch (e) {
-    $('status').innerHTML = `<span data-s="s53875d1b">錯誤：${escapeHtml(e.message)}</span>`;
+    $('status').innerHTML = `<span data-s="s53875d1b">${tr('錯誤：{0}', escapeHtml(e.message))}</span>`;
   }
 }
 
@@ -747,13 +747,13 @@ let _resultLines = [];
 function setStats(j) {
   const dropped = j.original_count - j.count;
   const parts = [
-    `輸入 <b>${j.original_count.toLocaleString()}</b> ${tr('行')}<`,
-    `輸出 <b>${j.count.toLocaleString()}</b> ${tr('行')}<`,
+    tr('輸入 {0} 行', `<b>${j.original_count.toLocaleString()}</b>`),
+    tr('輸出 {0} 行', `<b>${j.count.toLocaleString()}</b>`),
   ];
-  if (dropped > 0) parts.push(`減少 <b>${dropped.toLocaleString()}</b> ${tr('行')}<`);
-  else if (dropped < 0) parts.push(`增加 <b>${(-dropped).toLocaleString()}</b> ${tr('行')}<`);
+  if (dropped > 0) parts.push(tr('減少 {0} 行', `<b>${dropped.toLocaleString()}</b>`));
+  else if (dropped < 0) parts.push(tr('增加 {0} 行', `<b>${(-dropped).toLocaleString()}</b>`));
   if (j.ops_applied && j.ops_applied.length) {
-    parts.push(`套用：${j.ops_applied.join(' → ')}`);
+    parts.push(tr('套用：{0}', j.ops_applied.join(' → ')));
   }
   $('resultStats').innerHTML = parts.join(' · ');
 }
@@ -783,7 +783,7 @@ $('btnRun').addEventListener('click', async () => {
     // scroll to result
     $('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) {
-    $('status').innerHTML = `<span data-s="s53875d1b">錯誤：${escapeHtml(e.message)}</span>`;
+    $('status').innerHTML = `<span data-s="s53875d1b">${tr('錯誤：{0}', escapeHtml(e.message))}</span>`;
   } finally {
     $('btnRun').disabled = false;
   }

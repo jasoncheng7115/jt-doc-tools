@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from ...config import settings
 from ...core import office_convert
+from ...core.user_errors import BROKEN_FILE_MESSAGE
 
 
 router = APIRouter()
@@ -58,7 +59,7 @@ async def _load_upload_as_pdf(file: UploadFile, upload_id: str, idx: int) -> Pat
     via LibreOffice/OxOffice first."""
     data = await file.read()
     if not data:
-        raise HTTPException(400, f"empty file: {file.filename}")
+        raise HTTPException(400, f"「{file.filename}」是空的檔案。")
     target = _src_path(upload_id, idx)
     ext = Path(file.filename or "x.pdf").suffix.lower()
     if ext == ".pdf":
@@ -67,16 +68,16 @@ async def _load_upload_as_pdf(file: UploadFile, upload_id: str, idx: int) -> Pat
         tmp = settings.temp_dir / f"nup_{upload_id}_{idx}_orig{ext}"
         tmp.write_bytes(data)
         try:
-            office_convert.convert_to_pdf(tmp, target, timeout=120.0)
+            await office_convert.convert_to_pdf_async(tmp, target, timeout=120.0)
         except RuntimeError as e:
-            raise HTTPException(500, f"convert failed: {e}")
+            raise HTTPException(500, f"Office 轉 PDF 失敗：{e}")
         finally:
             try:
                 tmp.unlink(missing_ok=True)
             except Exception:
                 pass
     else:
-        raise HTTPException(400, f"unsupported file type: {ext}")
+        raise HTTPException(400, f"不支援的檔案類型：{ext}")
     return target
 
 
@@ -236,7 +237,7 @@ def impose(upload_id: str, opts: NupOptions, *, preview_only: bool = False) -> P
     paper_w, paper_h = _paper_dims_pt(opts)
     pages = _collect_src_pages(upload_id, opts.file_count)
     if not pages:
-        raise HTTPException(400, "no source pages (did you upload?)")
+        raise HTTPException(400, "上傳的檔案已經過期，請重新上傳")
     if opts.reverse:
         pages = list(reversed(pages))
     n_per_sheet = max(1, opts.cols * opts.rows)
@@ -357,7 +358,7 @@ async def load(request: Request, files: list[UploadFile] = File(...)):
             with fitz.open(str(p)) as doc:
                 pages = doc.page_count
         except Exception as e:
-            raise HTTPException(400, f"cannot open {f.filename}: {e}")
+            raise HTTPException(400, f"{f.filename}：{BROKEN_FILE_MESSAGE}")
         per_file.append({
             "name": f.filename or f"file{idx}.pdf",
             "pages": pages,

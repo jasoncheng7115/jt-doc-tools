@@ -54,7 +54,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="muted">{{ tr('還沒有任何歷史記錄。到') }} <a href="/tools/pdf-fill/">{{ tr('PDF 表單自動填寫') }}</a> {{ tr('上傳 PDF 後就會自動保留。') }}</p>
+  <p class="muted">{{ tr('還沒有任何歷史記錄。到{link}上傳 PDF 後就會自動保留。')|marks|replace('{link}', '<a href="/tools/pdf-fill/">'|safe ~ tr('PDF 表單自動填寫') ~ '</a>'|safe) }}</p>
   {% endif %}
 </div>
 

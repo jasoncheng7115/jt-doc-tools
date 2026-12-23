@@ -133,7 +133,7 @@
 {% endblock %}
 {% block content %}
 <h1>{{ icon('diff', size=22) }} {{ tr('文件差異比對') }}</h1>
-<p class="muted">{{ tr('上傳兩份文件並排顯示文字差異 — 支援') }} <b>PDF</b>、<b>Word</b>、<b>Excel</b>、<b>PowerPoint</b>、<b>ODT / ODS / ODP</b>{{ tr('。非 PDF 檔會自動先轉成 PDF 再比對（需 OxOffice / LibreOffice）。紅 = 被刪 / 綠 = 新增 / 黃 = 修改。可切「頁面模式」把差異直接框在原本的頁面上。同時顯示 metadata 差異。') }}</p>
+<p class="muted">{{ tr('上傳兩份文件並排顯示文字差異 — 支援') }} <b>PDF</b>{{ tr('、') }}<b>Word</b>{{ tr('、') }}<b>Excel</b>{{ tr('、') }}<b>PowerPoint</b>{{ tr('、') }}<b>ODT / ODS / ODP</b>{{ tr('。非 PDF 檔會自動先轉成 PDF 再比對（需 OxOffice / LibreOffice）。紅 = 被刪 / 綠 = 新增 / 黃 = 修改。可切「頁面模式」把差異直接框在原本的頁面上。同時顯示 metadata 差異。') }}</p>
 
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('1. 上傳兩份文件') }}</h2>
@@ -226,12 +226,14 @@ function renderLlm(llm) {
   panel.hidden = false;
   modelEl.textContent = llm.model ? tr('模型 ') + llm.model : '';
   if (llm.error) {
-    errEl.textContent = tr('LLM 處理失敗：') + llm.error;
+    errEl.textContent = tr('LLM 處理失敗：') + tr(llm.error);
     errEl.hidden = false;
     return;
   }
   if (llm.summary) {
+    // 只有「內容相同」是程式自己寫的，其餘是模型的回覆，不翻
     sumEl.textContent = llm.summary;
+    if (llm.summary === '兩份文件內容完全相同，沒有差異需要描述。') sumEl.textContent = tr('兩份文件內容完全相同，沒有差異需要描述。');
     sumEl.hidden = false;
   }
   if (Array.isArray(llm.highlights) && llm.highlights.length) {
@@ -313,7 +315,7 @@ function renderResult(d) {
           <span class="add">+${p.diff.added}</span>　·
           <span class="rem">-${p.diff.removed}</span>　·
           <span class="chg">~${p.diff.changed}</span>
-          ${nChanges === 0 ? '　· 無差異' : ''}
+          ${nChanges === 0 ? '　· ' + tr('無差異') : ''}
         </span>
       </div>
       <div class="df-rows">${rows}</div>
@@ -486,7 +488,7 @@ $('diffBox').addEventListener('click', (e) => {
   if (b) {
     const txt = b.dataset.text || '';
     const preview = txt.length > 14 ? txt.slice(0, 12) + '…' : txt;
-    _copyAndFlash(b, txt, `已複製：「${preview}」`);
+    _copyAndFlash(b, txt, tr('已複製：「{0}」', preview));
     return;
   }
   const allOld = e.target.closest('#btnCopyAllOld');

@@ -2,13 +2,13 @@
 {% from "components/icons.html" import icon %}
 {% block title %}{{ tr('目錄瀏覽') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('building', size=22) }} {{ tr('目錄瀏覽（') }}{{ auth_backend|upper if is_directory_backend else 'AD/LDAP' }}）</h1>
+<h1>{{ icon('building', size=22) }} {{ tr('目錄瀏覽（{0}）')|replace('{0}', auth_backend|upper if is_directory_backend else 'AD/LDAP') }}</h1>
 
 {% if not is_directory_backend %}
 <div class="panel"><p class="muted">{{ tr('目前認證後端不是 LDAP / AD。到「認證設定」啟用後即可用樹狀瀏覽 OU、挑選使用者、把權限指派給 OU。') }}</p></div>
 {% else %}
 <div class="panel">
-  <p class="muted dir-intro">{{ tr('左側展開 OU 樹,點某個 OU 看它底下的使用者（') }}<span class="dir-in-legend">{{ tr('綠底 = 已登入過本系統') }}</span>{{ tr('）。把角色') }}<b>{{ tr('指派給 OU') }}</b> {{ tr('→ 該 OU（含子 OU）下所有使用者登入時即生效,不必等他們先登入。') }}</p>
+  <p class="muted dir-intro">{{ tr('左側展開 OU 樹,點某個 OU 看它底下的使用者（') }}<span class="dir-in-legend">{{ tr('綠底 = 已登入過本系統') }}</span>{{ tr('）。把角色**指派給 OU**，該 OU（含子 OU）下所有使用者登入時即生效，不必等他們先登入。')|marks }}</p>
 </div>
 
 <!-- 模式切換：已選定（依 filter 規則只留選定分支）/ 全部（完整目錄樹） -->
@@ -24,7 +24,7 @@
 <div class="panel dir-filter-panel" id="dirFilterPanel" hidden>
   <div class="dff-head">
     <b>{{ tr('「已選定」filter 規則') }}</b>
-    <span class="muted">{{ tr('符合') }}<b>{{ tr('任一') }}</b>{{ tr('規則的 OU / 群組 / 使用者才會出現；樹只保留通往它們的分支。全域一份，所有管理員共用。') }}</span>
+    <span class="muted">{{ tr('符合**任一**規則的 OU / 群組 / 使用者才會出現；樹只保留通往它們的分支。全域一份，所有管理員共用。')|marks }}</span>
   </div>
   <div id="dffRules"></div>
   <button class="btn btn-small" id="dffAdd" type="button">{{ tr('＋ 新增規則') }}</button>
@@ -67,9 +67,7 @@
         <button class="btn btn-primary btn-small" id="udSaveRoles" type="button">{{ icon('save', size=12) }} {{ tr('儲存角色') }}</button>
         <span class="muted" id="udRoleMsg"></span>
       </div>
-      <p class="muted ud-role-note">{{ tr('還沒登入過的人也可以先指派 —— 系統會建一個') }}
-        <b>{{ tr('未啟用') }}</b>{{ tr('的對應帳號（不設密碼、仍走目錄驗證），本人第一次登入時自動啟用，') }}
-        <b>{{ tr('而且這裡指派的角色不會被預設角色蓋掉') }}</b>。</p>
+      <p class="muted ud-role-note">{{ tr('還沒登入過的人也可以先指派。系統會建一個**未啟用**的對應帳號（不設密碼、仍走目錄驗證），本人第一次登入時自動啟用，**而且這裡指派的角色不會被預設角色蓋掉**。')|marks }}</p>
     </div>
     <div id="udBody"><p class="muted">{{ tr('查詢中…') }}</p></div>
     <div data-s="s9fa82b78">
@@ -349,7 +347,7 @@ async function loadSelectedTree() {
     return;
   }
   j.tree.forEach(n => tree.appendChild(makeNodeStatic(n)));
-  setHint(`已選定：符合 ${j.count} 筆${j.capped ? '（已達上限，可能不完整）' : ''}`);
+  setHint(tr('已選定：符合 {0} 筆', j.count) + (j.capped ? tr('（已達上限，可能不完整）') : ''));
 }
 
 function setHint(t) { const h = $('dirModeHint'); if (h) h.textContent = t || ''; }
@@ -434,7 +432,7 @@ function renderUsers() {
   });
   if (!rows.length) { tbody.innerHTML = '<tr><td colspan="3" class="dir-empty">' + tr('此 OU 下沒有符合的使用者') + '</td></tr>'; return; }
   tbody.innerHTML = rows.map(u =>
-    `<tr class="${u.local?'is-local':''}" data-dn="${esc(u.dn)}" data-name="${esc(u.name)}" title="點看細節">` +
+    `<tr class="${u.local?'is-local':''}" data-dn="${esc(u.dn)}" data-name="${esc(u.name)}" title="${tr('點看細節')}">` +
     `<td><b>${esc(u.name)}</b></td>` +
     `<td class="du-login">${esc(u.login||'')}</td>` +
     `<td class="du-st">${u.local?'<span class="dir-ubadge">' + tr('✓ 已登入') + '</span>':'<span class="du-dim">—</span>'}</td>` +

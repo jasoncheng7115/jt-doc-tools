@@ -313,7 +313,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
   <div class="po-fields">
     <div class="po-field" data-s="s493b1c85" id="poLangSection">
       <label>{{ tr('OCR 語言') }}
-        <span class="muted">{{ tr('（點選要辨識的語言；多選會增加處理時間。') }}{% if current_engine == 'easyocr' %}<b>{{ tr('目前引擎：EasyOCR') }}</b>{{ tr('，首次使用某語言會自動下載 ~150MB 模型') }}{% else %}<b>{{ tr('目前引擎：Tesseract') }}</b>{% endif %}{{ tr('，引擎切換在') }} <a href="/admin/ocr-langs">{{ tr('OCR 引擎管理') }}</a>{{ tr('）') }}</span>
+        <span class="muted">{{ tr('點選要辨識的語言；多選會增加處理時間。') }} {% if current_engine == 'easyocr' %}{{ tr('**目前引擎：EasyOCR**，首次使用某語言會自動下載約 150 MB 的模型。')|marks }}{% else %}{{ tr('**目前引擎：Tesseract**。')|marks }}{% endif %} {{ tr('要切換引擎請到{link}。')|replace('{link}', '<a href="/admin/ocr-langs">'|safe ~ tr('OCR 引擎管理') ~ '</a>'|safe) }}</span>
         <span id="poLangDisabledNote" class="muted" data-s="s295d6c8e">{{ tr('（已勾選 LLM 直接辨識，OCR 引擎不會用到，語言設定僅在 LLM 失敗自動退回 EasyOCR 時生效）') }}</span>
       </label>
       {% if installed_langs %}
@@ -322,14 +322,14 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
         <div class="po-langs-group">
           <div class="po-langs-grouphdr">
             <span class="po-langs-group-label">{{ tr('中日韓 CJK') }}</span>
-            <span class="po-count">{{ tr('已選') }} <b id="poLangsCount">0</b> {{ tr('種，') }}{% if current_engine == 'easyocr' %}{{ tr('EasyOCR 內建 80+ 種、本頁列出常用') }} <b>{{ installed_langs|length }}</b> {{ tr('種') }}{% else %}{{ tr('共') }} <b>{{ installed_langs|length }}</b> {{ tr('種已安裝') }}{% endif %}</span>
+            <span class="po-count">{{ tr('已選 {0} 種')|e|replace('{0}', '<b id="poLangsCount">0</b>'|safe) }}{{ tr('，') }}{% if current_engine == 'easyocr' %}{{ tr('EasyOCR 內建 80 多種，本頁列出常用 {0} 種')|replace('{0}', installed_langs|length) }}{% else %}{{ tr('共 {0} 種已安裝')|replace('{0}', installed_langs|length) }}{% endif %}</span>
           </div>
           <div class="po-langs-grid">
             {% for lang in lang_catalog if lang.group == 'cjk' %}
             <div class="po-chip {% if lang.installed and lang.code in default_langs %}is-active{% endif %} {% if not lang.installed %}po-chip-disabled{% endif %}"
                  data-lang="{{ lang.code }}" data-installed="{{ '1' if lang.installed else '0' }}"
                  data-variant="{{ lang.active_variant or '' }}"
-                 title="{{ tr(lang.hint) }}{% if not lang.installed %} — 未安裝（請至 admin/settings 安裝 tesseract 訓練檔）{% endif %}">
+                 title="{{ tr(lang.hint) }}{% if not lang.installed %}{{ tr('（未安裝，請到系統設定安裝 Tesseract 語言檔）') }}{% endif %}">
               <span class="po-chip-check"></span>
               <span class="po-chip-name">{{ tr(lang.name) }}</span>
               <span class="po-chip-code">{{ lang.display_code or lang.code }}</span>
@@ -348,7 +348,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
             <div class="po-chip {% if lang.installed and lang.code in default_langs %}is-active{% endif %} {% if not lang.installed %}po-chip-disabled{% endif %}"
                  data-lang="{{ lang.code }}" data-installed="{{ '1' if lang.installed else '0' }}"
                  data-variant="{{ lang.active_variant or '' }}"
-                 title="{{ tr(lang.hint) }}{% if not lang.installed %} — 未安裝{% endif %}">
+                 title="{{ tr(lang.hint) }}{% if not lang.installed %}{{ tr('（未安裝）') }}{% endif %}">
               <span class="po-chip-check"></span>
               <span class="po-chip-name">{{ tr(lang.name) }}</span>
               <span class="po-chip-code">{{ lang.display_code or lang.code }}</span>
@@ -367,7 +367,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
             <div class="po-chip {% if lang.installed and lang.code in default_langs %}is-active{% endif %} {% if not lang.installed %}po-chip-disabled{% endif %}"
                  data-lang="{{ lang.code }}" data-installed="{{ '1' if lang.installed else '0' }}"
                  data-variant="{{ lang.active_variant or '' }}"
-                 title="{{ tr(lang.hint) }}{% if not lang.installed %} — 未安裝{% endif %}">
+                 title="{{ tr(lang.hint) }}{% if not lang.installed %}{{ tr('（未安裝）') }}{% endif %}">
               <span class="po-chip-check"></span>
               <span class="po-chip-name">{{ tr(lang.name) }}</span>
               <span class="po-chip-code">{{ lang.display_code or lang.code }}</span>
@@ -436,7 +436,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
         <div class="po-dpi-custom-row">
           <label for="poDpi">{{ tr('自訂值：') }}</label>
           <input type="number" id="poDpi" min="72" max="600" value="300">
-          <span data-s="s8cd4ae71">DPI（72-600）</span>
+          <span data-s="s8cd4ae71">DPI{{ tr('（') }}72-600{{ tr('）') }}</span>
           <span class="po-dpi-est" id="poDpiEst"></span>
         </div>
       </div>
@@ -467,7 +467,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
               {% if llm_vision_ok %}<span class="po-toggle-badge">{{ llm_vision_model }}</span>{% endif %}
             </span>
             {% if llm_vision_ok %}
-            <span class="po-toggle-hint">{{ tr('跳過 OCR 引擎，LLM 直接做 OCR。') }}<b data-s="s9e5caf70">{{ tr('無逐字座標') }}</b>{{ tr('（拖選位置不對應原圖），中文易腦補。失敗自動退回 EasyOCR。') }}</span>
+            <span class="po-toggle-hint">{{ tr('跳過 OCR 引擎，LLM 直接做 OCR。**無逐字座標**（拖選位置不對應原圖），中文易腦補。失敗自動退回 EasyOCR。')|marks }}</span>
             {% else %}
             <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('未指定 vision 模型 — 請至') }} <a href="/admin/llm-settings">{{ tr('LLM 設定') }}</a></span>
             {% endif %}
@@ -482,7 +482,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
               {% if llm_vision_ok %}<span class="po-toggle-badge">{{ llm_vision_model }}</span>{% endif %}
             </span>
             {% if llm_vision_ok %}
-            <span class="po-toggle-hint">{{ tr('EasyOCR 取座標 + LLM 取文字，行對齊。') }}<b>{{ tr('拖選位置精準') }}</b>{{ tr('；對齊失敗保留 EasyOCR 原字。較慢但最穩，任何 vision 模型都能用。') }}</span>
+            <span class="po-toggle-hint">{{ tr('EasyOCR 取座標 + LLM 取文字，行對齊。**拖選位置精準**；對齊失敗保留 EasyOCR 原字。較慢但最穩，任何 vision 模型都能用。')|marks }}</span>
             {% else %}
             <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('未指定 vision 模型 — 請至') }} <a href="/admin/llm-settings">{{ tr('LLM 設定') }}</a></span>
             {% endif %}
@@ -524,9 +524,9 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
               {% if llm_vision_ok %}<span class="po-toggle-badge">{{ llm_vision_model }}</span>{% endif %}
             </span>
             {% if llm_vision_ok %}
-            <span class="po-toggle-hint">{{ tr('直接看頁面影像對照 OCR 結果，能修純文字看不出來的字元錯誤、缺漏。') }}<b>{{ tr('需 vision 模型') }}</b>{{ tr('（gemma4:26b、qwen3-vl 等）。較慢但對掃描品質差的 PDF 最有效。') }}</span>
+            <span class="po-toggle-hint">{{ tr('直接看頁面影像對照 OCR 結果，能修純文字看不出來的字元錯誤、缺漏。**需 vision 模型**（gemma4:26b、qwen3-vl 等）。較慢但對掃描品質差的 PDF 最有效。')|marks }}</span>
             {% else %}
-            <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('未指定 vision 模型 — 請至') }} <a href="/admin/llm-settings">{{ tr('LLM 設定') }}</a> {{ tr('為「OCR 文字辨識（LLM 視覺校對）」指派 vision 模型') }}</span>
+            <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('未指定 vision 模型，請至{link}為「OCR 文字辨識（LLM 視覺校對）」指派 vision 模型')|marks|replace('{link}', '<a href="/admin/llm-settings">'|safe ~ tr('LLM 設定') ~ '</a>'|safe) }}</span>
             {% endif %}
           </label>
         </div>
@@ -541,7 +541,7 @@ details.po-langs-group > summary .more-hint { color:#94a3b8; font-weight:normal;
             {% if llm_ok %}
             <span class="po-toggle-hint">{{ tr('純文字校正：抓 typo / 字元誤判（0/O、1/l、CJK 偏旁誤判）。任何 text 模型都可用，較省 VRAM 也較快。') }}</span>
             {% else %}
-            <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('LLM 未設定 — 請先至') }} <a href="/admin/llm-settings">{{ tr('LLM 設定') }}</a> {{ tr('啟用') }}</span>
+            <span class="po-toggle-hint" data-s="sc9e34862">{{ tr('LLM 未設定，請先至{link}啟用')|marks|replace('{link}', '<a href="/admin/llm-settings">'|safe ~ tr('LLM 設定') ~ '</a>'|safe) }}</span>
             {% endif %}
           </label>
         </div>
@@ -748,7 +748,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       summaryEl.appendChild(cnt);
       summaryEl.appendChild(document.createTextNode(tr(' 種語言：')));
       items.forEach((it, idx) => {
-        if (idx > 0) summaryEl.appendChild(document.createTextNode('、'));
+        if (idx > 0) summaryEl.appendChild(document.createTextNode(tr('、')));
         summaryEl.appendChild(document.createTextNode(it.name + ' '));
         const c = document.createElement('code');
         c.textContent = it.displayCode;
@@ -839,7 +839,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       uploadId = j.upload_id;
       let info = tr('已上傳 {0}（{1} KB）')
         .replace('{0}', j.filename).replace('{1}', (j.size/1024).toFixed(1));
-      if (j.converted_from) info += `；已從 ${j.converted_from} 自動轉成 PDF`;
+      if (j.converted_from) info += tr('；已從 {0} 自動轉成 PDF', j.converted_from);
       uploadInfo.textContent = info;
       statusEl.textContent = tr('可以開始 OCR');
       btnRun.disabled = false;
@@ -860,9 +860,9 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       + '<span class="po-stage-tag ' + tagClass + '">' + escapeHtml(tagText) + '</span>'
       + (statusHtml || '')
       + '</div>'
-      + (noteText ? '<div class="po-stage-note">' + escapeHtml(noteText) + '</div>' : '')
+      + (noteText ? '<div class="po-stage-note">' + escapeHtml(tr(noteText)) + '</div>' : '')
       + '<div class="po-stage-text' + (empty ? ' is-empty' : '') + '">'
-      + (empty ? '（無內容）' : escapeHtml(bodyText))
+      + (empty ? tr('（無內容）') : escapeHtml(bodyText))
       + '</div>'
       + '</div>';
   }
@@ -871,7 +871,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
     let body = '';
     stageResults.forEach(p => {
       let pageHtml = '<div class="po-stage-page">'
-        + '<div class="po-stage-page-head">頁 ' + p.page + '</div>';
+        + `<div class="po-stage-page-head">${tr('第 {0} 頁', p.page)}</div>`;
       // LLM 完整辨識（grounded）
       if (p.llm_full) {
         const f = p.llm_full;
@@ -885,7 +885,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       if (p.llm_direct) {
         const d = p.llm_direct;
         const cls = d.used ? 'po-stage-status-ok' : 'po-stage-status-warn';
-        const lbl = d.used ? '已套用' : tr('未套用');
+        const lbl = d.used ? tr('已套用') : tr('未套用');
         const status = '<span class="po-stage-status ' + cls + '">' + lbl + '</span>';
         pageHtml += renderStageRow(tr('LLM 直接辨識'), 'po-stage-tag-vision', status,
                                     d.note || '', d.text);
@@ -901,7 +901,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       if (p.llm_align) {
         const a = p.llm_align;
         const cls = a.used ? 'po-stage-status-ok' : 'po-stage-status-warn';
-        const lbl = a.used ? '已套用' : tr('未套用');
+        const lbl = a.used ? tr('已套用') : tr('未套用');
         const status = '<span class="po-stage-status ' + cls + '">' + lbl + '</span>';
         pageHtml += renderStageRow(tr('LLM 對位辨識'), 'po-stage-tag-vision', status,
                                     a.note || '', a.text);
@@ -910,7 +910,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       if (p.llm_vision) {
         const v = p.llm_vision;
         const cls = v.used ? 'po-stage-status-ok' : 'po-stage-status-warn';
-        const lbl = v.used ? '已套用' : tr('未套用');
+        const lbl = v.used ? tr('已套用') : tr('未套用');
         const status = '<span class="po-stage-status ' + cls + '">' + lbl + '</span>';
         pageHtml += renderStageRow(tr('② LLM 視覺校對'), 'po-stage-tag-vision', status,
                                     v.note || '', v.text);
@@ -919,7 +919,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       if (p.llm_text) {
         const t = p.llm_text;
         const cls = t.used ? 'po-stage-status-ok' : 'po-stage-status-warn';
-        const lbl = t.used ? '已套用' : tr('未套用');
+        const lbl = t.used ? tr('已套用') : tr('未套用');
         const status = '<span class="po-stage-status ' + cls + '">' + lbl + '</span>';
         pageHtml += renderStageRow(tr('③ LLM 文字校正'), 'po-stage-tag-text', status,
                                     t.note || '', t.text);
@@ -1000,16 +1000,16 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
     let modeLabel = '';
     if (stats.llm_full_used) {
       const t = stats.llm_full_total_s || 0;
-      modeLabel = `（LLM 完整辨識，LLM 用時 ${t}s）`;
+      modeLabel = tr('（LLM 完整辨識，LLM 用時 {0}s）', t);
     } else if (stats.llm_align_used) {
       const t = stats.llm_align_total_s || 0;
-      modeLabel = `（LLM 對位辨識，LLM 用時 ${t}s）`;
+      modeLabel = tr('（LLM 對位辨識，LLM 用時 {0}s）', t);
     } else if (stats.llm_direct_used) {
       const t = stats.llm_direct_total_s || 0;
-      modeLabel = `（LLM 直接辨識，LLM 用時 ${t}s）`;
+      modeLabel = tr('（LLM 直接辨識，LLM 用時 {0}s）', t);
     } else if (stats.llm_vision_used || stats.llm_used) {
-      modeLabel = tr('（含 ') + [stats.llm_vision_used ? 'LLM 視覺校對' : null,
-                            stats.llm_used ? 'LLM 文字校正' : null].filter(Boolean).join(' + ') + '）';
+      modeLabel = tr('（含 {0}）', [stats.llm_vision_used ? tr('LLM 視覺校對') : null,
+                            stats.llm_used ? tr('LLM 文字校正') : null].filter(Boolean).join(' + '));
     }
     resultBox.innerHTML =
       '<div class="po-result">'
@@ -1029,7 +1029,9 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       + '</div>'
       // 識別結果全文 — 預設摺疊，方便檢視 / 複製
       + (fullText
-         ? '<details class="po-fulltext"><summary>' + PO_ICON_WRAP(PO_ICON_FILE) + '識別結果全文（' + fullCharCount + ' 字' + (stages.length > 1 ? '，' + stages.length + ' 頁' : '') + '，點開檢視 / 複製）</summary>'
+         ? '<details class="po-fulltext"><summary>' + PO_ICON_WRAP(PO_ICON_FILE) + (stages.length > 1
+             ? tr('識別結果全文（{0} 字，{1} 頁，點開檢視 / 複製）', fullCharCount, stages.length)
+             : tr('識別結果全文（{0} 字，點開檢視 / 複製）', fullCharCount)) + '</summary>'
            + '<div class="po-fulltext-body">'
            + '<div data-s="sd51702bf"><button type="button" class="btn btn-small" id="poCopyFullText">' + tr('📋 複製全文') + '</button></div>'
            + '<pre id="poFullTextPre" class="po-fulltext-pre">' + fullText.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;") + '</pre>'
@@ -1037,13 +1039,13 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
          : '')
       + renderStageDetails(stages)
       + '<details class="po-stages">'
-      + '<summary>' + PO_ICON_WRAP(PO_ICON_INFO) + tr('怎麼確認是這個工具 OCR 的（不是 macOS 預覽程式自動 OCR）？</summary>')
+      + '<summary>' + PO_ICON_WRAP(PO_ICON_INFO) + tr('怎麼確認是這個工具 OCR 的（不是 macOS 預覽程式自動 OCR）？') + '</summary>'
       + '<div class="po-stages-body">'
       + '<div data-s="s1382a0b4">'
-      + tr('下載後用 Adobe Acrobat / Apple 預覽程式開啟，三個方法擇一：<br>')
-      + '①「<b>' + tr('檔案 → 簡介') + '</b>' + tr('」（Preview）或「') + '<b>' + tr('檔案 → 內容') + '</b>' + tr('」（Acrobat）— Producer 欄位顯示「') + '<code>' + producer + '</code>' + tr('」+ tesseract 版本「') + '<code>' + tessV + '</code>」<br>'
-      + tr('② Cmd+F 搜尋「<code>') + marker + '</code>' + tr('」— 每頁右下角有此透明標記，能搜到代表是本工具產生的文字層') + '<br>'
-      + tr('③ 比對檔名：本工具輸出檔名以「<code>_searchable.pdf</code>」結尾')
+      + tr('下載後用 Adobe Acrobat / Apple 預覽程式開啟，三個方法擇一：') + '<br>'
+      + tr('① 「{0}」（Preview）或「{1}」（Acrobat）：Producer 欄位顯示「{2}」與 tesseract 版本「{3}」', '<b>' + tr('檔案 → 簡介') + '</b>', '<b>' + tr('檔案 → 內容') + '</b>', '<code>' + producer + '</code>', '<code>' + tessV + '</code>') + '<br>'
+      + tr('② 用 Cmd+F 搜尋「{0}」：每頁右下角有這個透明標記，搜得到就是本工具產生的文字層', '<code>' + marker + '</code>') + '<br>'
+      + tr('③ 比對檔名：本工具輸出的檔名以「{0}」結尾', '<code>_searchable.pdf</code>')
       + '</div>'
       + '</div>'
       + '</details>'
@@ -1059,14 +1061,14 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
       copyBtn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(fullText);
-          copyBtn.textContent = tr('✓ 已複製 ') + fullText.length + tr(' 字');
-          setTimeout(() => { copyBtn.textContent = ('<span data-s="se1b879c5">' + PO_ICON_COPY + '</span>複製全文'); }, 2000);
+          copyBtn.textContent = tr('✓ 已複製 {0} 字', fullText.length);
+          setTimeout(() => { copyBtn.textContent = tr('📋 複製全文'); }, 2000);
         } catch (e) {
           const ta = document.createElement('textarea');
           ta.value = fullText; document.body.appendChild(ta);
           ta.select(); document.execCommand('copy'); ta.remove();
           copyBtn.textContent = tr('✓ 已複製');
-          setTimeout(() => { copyBtn.textContent = ('<span data-s="se1b879c5">' + PO_ICON_COPY + '</span>複製全文'); }, 2000);
+          setTimeout(() => { copyBtn.textContent = tr('📋 複製全文'); }, 2000);
         }
       });
     }
@@ -1121,8 +1123,8 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
           // 訊息靜止 > 5 秒就追加 elapsed 計時，讓 user 知道沒當掉
           const stalled = Math.round((Date.now() - lastMsgTime) / 1000);
           statusEl.textContent = stalled >= 5
-            ? `${jj.message}（已等 ${stalled}s）`
-            : jj.message;
+            ? tr('{0}（已等 {1}s）', tr(jj.message), stalled)
+            : tr(jj.message);
         } else if (jj.status === 'running') {
           // job 已啟動但 OCR core 還沒呼叫第一次 progress_cb
           // 常見原因：遠端 GPU EasyOCR server 第一次載 model（5-30 秒）
@@ -1138,7 +1140,7 @@ const PO_ICON_WARN = {{ icon('warn', size=12) | tojson }};
           return;
         }
         if (jj.status === 'error') {
-          throw new Error(jj.error || tr('OCR 失敗'));
+          throw new Error(tr(jj.error || 'OCR 失敗'));
         }
         // 服務在辨識途中重新啟動（多半是升級）。少了這個分支會輪詢到逾時，
         // 使用者看到「OCR 超時」這種會誤導人的訊息。

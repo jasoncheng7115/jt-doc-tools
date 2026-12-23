@@ -193,7 +193,7 @@ async def clean(request: Request):
         raise HTTPException(400, "upload_id required")
     src = settings.temp_dir / f"hid_{uid}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     strip = set(body.get("strip") or [])
     # Supported keys: js, embeds, uri, launch, hidden_text, annots, 3d
     out = settings.temp_dir / f"hid_{uid}_out.pdf"

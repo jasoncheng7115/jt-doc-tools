@@ -170,7 +170,7 @@
 <p class="muted">{{ tr('偵測 PDF 與辦公文件中的敏感資料（身分證、手機、Email、統編、信用卡、地址 …），可選擇「編修」(Redaction，不可還原) 或「資料遮罩」(Masking，保留格式)。') }}</p>
 
 <div class="dd-hint">
-  <b>{{ tr('⚠ 警告：') }}</b> {{ tr('Redaction 是') }} <b>{{ tr('毀滅性') }}</b> {{ tr('操作，處理後原值無法還原，請務必保留原始檔備份。Masking 適合測試 / 報表場景，') }}<b>{{ tr('不要當成加密手段') }}</b>。
+  <b>{{ tr('⚠ 警告：') }}</b> {{ tr('編修是**毀滅性**操作，處理後原值無法還原，請務必保留原始檔備份。資料遮罩適合測試 / 報表場景，**不要當成加密手段**。')|marks }}
 </div>
 
 <div class="panel">
@@ -271,7 +271,7 @@
     </div>
   </div>
   <details class="dd-custom" data-s="s5371db16">
-    <summary class="muted" data-s="sb96c3baa">{{ tr('+ 自訂 regex（一行一條，格式：') }}<code>{{ tr('標籤|正則式') }}</code>）</summary>
+    <summary class="muted" data-s="sb96c3baa">{{ tr('+ 自訂 regex（一行一條，格式：') }}<code>{{ tr('標籤|正則式') }}</code>{{ tr('）') }}</summary>
     <textarea id="ddCustom" placeholder="{{ tr('員編') }}|EMP\d{5}&#10;{{ tr('合約號') }}|CON-\d{4}-\d{3}"></textarea>
   </details>
 
@@ -313,7 +313,7 @@
       <div class="ic">{{ icon('eye-off', size=18) }}</div>
       <div>
         <div class="title">{{ tr('Redaction（編修）') }}</div>
-        <div class="desc">{{ tr('原文字完全刪除 + 塗黑覆蓋，複製選取都拿不到原值。') }}<b>{{ tr('不可還原。') }}</b>{{ tr('適合機密文件對外釋出。') }}</div>
+        <div class="desc">{{ tr('原文字完全刪除並塗黑覆蓋，複製選取都拿不到原值。**不可還原。**適合機密文件對外釋出。')|marks }}</div>
       </div>
     </div>
     <div class="dd-mode mode-mask active" data-mode="mask">
@@ -336,12 +336,10 @@
   <div class="dd-replace-opts" id="ddReplaceOpts" hidden>
     <label class="dd-chk">
       <input type="checkbox" id="ddValidChecksum">
-      <span>{{ tr('產生') }}<b>{{ tr('可通過驗證') }}</b>{{ tr('的假值（身分證 / 統編 / 信用卡算出正確檢查碼）') }}</span>
+      <span>{{ tr('產生**可通過驗證**的假值（身分證 / 統編 / 信用卡算出正確檢查碼）')|marks }}</span>
     </label>
     <div class="muted dd-note">
-      {{ tr('預設產生的假值') }}<b>{{ tr('刻意不通過檢查碼') }}</b>{{ tr('，絕對不會撞到真人的資料。
-      打開這個選項後，號碼拿去測試系統不會被擋 —— 但算得出來的號碼') }}<b>{{ tr('有可能剛好是某個真人的') }}</b>{{ tr('。
-      Email 用') }} <code>example.com</code>{{ tr('、IP 用') }} <code>192.0.2.x</code>{{ tr('，這兩種是文件專用的保留範圍，兩種設定都安全。') }}
+      {{ tr('預設產生的假值**刻意不通過檢查碼**，絕對不會撞到真人的資料。打開這個選項後，號碼拿去測試系統不會被擋，但算得出來的號碼**有可能剛好是某個真人的**。Email 用 `example.com`、IP 用 `192.0.2.x`，這兩種是文件專用的保留範圍，兩種設定都安全。')|marks }}
     </div>
     <div class="dd-addterm">
       <input type="text" id="ddTermInput" placeholder="{{ tr('還有什麼要換掉？輸入字詞後按「加入」（例：內部代號、承辦人姓名）') }}">
@@ -400,7 +398,7 @@ const fu = new FileUpload($('ddUpload'), (f) => {
   $('resultPanel').hidden = true;
   $('modePanel').hidden = true;
   $('doneBox').hidden = true;
-  $('detectStatus').textContent = currentFile ? `已選：${currentFile.name}` : '';
+  $('detectStatus').textContent = currentFile ? tr('已選：{0}', currentFile.name) : '';
 });
 
 $('btnDetect').addEventListener('click', async () => {
@@ -420,7 +418,7 @@ $('btnDetect').addEventListener('click', async () => {
   const llmAug = $('ddLlmAugment');
   if (llmAug && llmAug.checked) fd.append('llm_augment', '1');
   try {
-    const procLabel = (llmAug && llmAug.checked) ? '偵測 + LLM 補偵測中…' : tr('偵測敏感資料中…');
+    const procLabel = (llmAug && llmAug.checked) ? tr('偵測 + LLM 補偵測中…') : tr('偵測敏感資料中…');
     const r = await fu.upload('/tools/doc-deident/detect', fd, {processingLabel: procLabel});
     if (!r.ok) { $('detectStatus').textContent = tr('失敗：') + await jtdtError(r); return; }
     detectResult = await r.json();
@@ -646,7 +644,7 @@ $('btnProcess').addEventListener('click', async () => {
     const d = await r.json();
     $('procStatus').textContent = tr('完成，共處理 {0} 筆').replace('{0}', d.processed);
     $('doneSummary').textContent =
-      `模式：${chosenMode === 'redact' ? 'Redaction（編修）' : 'Masking（資料遮罩）'}　·　處理 ${d.processed} 筆`;
+      tr('模式：{0}，處理 {1} 筆', chosenMode === 'redact' ? tr('Redaction（編修）') : tr('Masking（資料遮罩）'), d.processed);
     $('dlLink').href = d.download_url;
     if (window.attachWorkspaceSave) window.attachWorkspaceSave(
       document.getElementById('wsSaveBtn'),
@@ -655,7 +653,7 @@ $('btnProcess').addEventListener('click', async () => {
     grid.innerHTML = (d.pages || []).map(p => `
       <div class="dd-preview-card">
         <img src="${p.thumb_url}" data-full="${p.large_url}" alt="page ${p.page}" loading="lazy" />
-        <div class="num">第 ${p.page} 頁</div>
+        <div class="num">${tr('第 {0} 頁', p.page)}</div>
       </div>`).join('');
     // 只有真的動到圖片（掃描件）才提醒檔案會變大 —— 純文字 PDF 不顯示
     $('ddSizeNote').hidden = !(d.image_pages > 0);

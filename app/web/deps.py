@@ -10,7 +10,7 @@ from typing import Optional
 
 from fastapi import HTTPException, Request
 
-from ..core import permissions, auth_settings
+from ..core import access_audit, permissions, auth_settings
 
 
 def get_current_user(request: Request) -> Optional[dict]:
@@ -99,11 +99,13 @@ def require_admin(request: Request) -> dict:
         if not is_read:
             if is_admin_user:
                 return user
+            access_audit.mark_denied(request, "admin_required")
             raise HTTPException(
                 status_code=403,
                 detail="此操作需要管理員權限（稽核員為唯讀角色）",
             )
         if not is_aud_user:
+            access_audit.mark_denied(request, "auditor_required")
             raise HTTPException(
                 status_code=403,
                 detail="此頁僅限稽核員查看（含 user 隱私資料，admin 也不可看）",
@@ -119,15 +121,18 @@ def require_admin(request: Request) -> dict:
             _log_auditor_view(user, request, path)
             return user
         if is_aud_user:
+            access_audit.mark_denied(request, "admin_required")
             raise HTTPException(
                 status_code=403,
                 detail="稽核員為唯讀角色，此操作需要管理員權限",
             )
+        access_audit.mark_denied(request, "admin_required")
         raise HTTPException(status_code=403, detail="需要管理員或稽核員權限")
 
     # 3. 其他 admin 頁面：只有 admin 過
     if is_admin_user:
         return user
+    access_audit.mark_denied(request, "admin_required")
     raise HTTPException(status_code=403, detail="需要管理員權限")
 
 
@@ -154,6 +159,7 @@ def require_tool(tool_id: str):
         if user.get("source") == "off":
             return user
         if not permissions.user_can_use_tool(user["user_id"], tool_id):
+            access_audit.mark_denied(request, "tool_permission", tool=tool_id)
             raise HTTPException(status_code=403, detail="您沒有使用此工具的權限")
         return user
     return _check

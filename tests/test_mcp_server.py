@@ -59,6 +59,16 @@ def _call(c, token, name, args=None):
     return res["isError"], (text if res["isError"] else json.loads(text))
 
 
+def _finish(c, tok, err, res, limit=600):
+    """還在跑就一直問到結束（客戶端本來就這樣用）。單次 `wait_seconds` 有上限，
+    主機忙的時候等不到不代表壞掉。"""
+    import time
+    deadline = time.monotonic() + limit
+    while not err and isinstance(res, dict) and res.get("status") == "running" and time.monotonic() < deadline:
+        err, res = _call(c, tok, "job_status", {"job_id": res["job_id"], "wait_seconds": 30})
+    return err, res
+
+
 def _upload_inline(c, token, data: bytes, name: str) -> str:
     err, res = _call(c, token, "workspace_upload_inline",
                      {"filename": name, "content_base64": base64.b64encode(data).decode()})
@@ -252,7 +262,7 @@ def test_long_jobs_return_a_job_id(mcp, monkeypatch):
     b = _upload_inline(c, tok, _make_pdf(1), "b.pdf")
     err, res = _call(c, tok, "jtdt_run", {"tool": "pdf_merge", "files": [a, b]})
     assert not err and res["status"] in ("running", "done")
-    err, res = _call(c, tok, "job_status", {"job_id": res["job_id"], "wait_seconds": 30})
+    err, res = _finish(c, tok, *_call(c, tok, "job_status", {"job_id": res["job_id"], "wait_seconds": 30}))
     assert not err and res["status"] == "done" and res["files"]
     err, msg = _call(c, tok, "job_status", {"job_id": "f" * 32})
     assert err

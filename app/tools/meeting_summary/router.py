@@ -346,7 +346,7 @@ async def upload(request: Request, file: UploadFile = File(...),
     data = await file.read()
     if not data:
         raise HTTPException(400, "檔案是空的")
-    imported = _try_import_export(data, file.filename or "")
+    imported = await asyncio.to_thread(_try_import_export, data, file.filename or "")
     if imported is not None:
         return _store_import(request, *imported, file.filename or "meeting.json")
     try:
@@ -1292,7 +1292,7 @@ def _report_doc(out: dict, stem: str, fmt: str = "pdf", theme: str = DEFAULT_THE
 
 
 @router.get("/chart/{upload_id}/{name}.{ext}")
-async def chart(upload_id: str, name: str, ext: str, request: Request):
+def chart(upload_id: str, name: str, ext: str, request: Request):
     """單張圖。畫面直接嵌這個網址（SVG 向量、放大不糊）。
 
     **圖是伺服器端畫的，畫面、Markdown、PDF 用的是同一份** ——

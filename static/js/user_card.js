@@ -8,7 +8,7 @@
 (function () {
   const LABEL = {
     local: () => tr('本機帳號'), ldap: () => 'LDAP', ad: () => 'Active Directory',
-    oidc: () => 'SSO（OIDC）', saml: () => 'SSO（SAML）', off: () => tr('單機模式'),
+    oidc: () => tr('SSO（OIDC）'), saml: () => tr('SSO（SAML）'), off: () => tr('單機模式'),
   };
   let card = null;
   let hideTimer = null;

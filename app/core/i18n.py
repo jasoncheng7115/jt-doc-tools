@@ -54,6 +54,53 @@ def translate(text: str, locale: str | None = None) -> str:
 _MSG_VARS = __import__("re").compile(r"「([^」]*)」|(?<![A-Za-z\d\-.])\d+(?:[.,]\d+)*(?![A-Za-z\d])")
 
 
+#: 鍵裡的變數位置（`{0}`、`{1}`…）與中日韓文字
+_RE = __import__("re")
+_SLOT = _RE.compile(r"\{(\d+)\}")
+_HAN = _RE.compile(r"[\u3400-\u9fff]")
+#: 樣板比對的界線：固定文字至少幾個中文字才算「認得出是同一句」（不到的話，連英文標點至少要幾個字）、
+#: 變數最多幾個、訊息最長多少
+_MIN_LITERAL_HAN = 4
+_MIN_LITERAL = 6
+_MAX_SLOTS = 5
+_MAX_MESSAGE = 600
+
+
+@lru_cache(maxsize=8)
+def _templates(locale: str) -> list[tuple[str, object, str]]:
+    """帶變數的鍵 → （一段固定文字、正規式、譯文），固定文字多的排前面（越像的先比）。"""
+    out = []
+    for key, val in catalog(locale).items():
+        slots = _SLOT.findall(key)
+        if not slots or len(slots) > _MAX_SLOTS or len(set(slots)) != len(slots):
+            continue
+        lits = _SLOT.split(key)[::2]
+        flat = "".join("".join(lits).split())
+        han = len(_HAN.findall(flat))
+        if han < _MIN_LITERAL_HAN and not (han >= 2 and len(flat) >= _MIN_LITERAL):
+            continue
+        rx = "".join(_RE.escape(p) if i % 2 == 0 else f"(?P<v{p}>.+?)"
+                     for i, p in enumerate(_SLOT.split(key)))
+        out.append((han, max(lits, key=len), _RE.compile(rx, _RE.S), val))
+    out.sort(key=lambda t: -t[0])
+    return [t[1:] for t in out]
+
+
+def _by_template(text: str, locale: str) -> str | None:
+    """伺服器用 f-string 組好的句子（變數可以是任何字，例如檔名、例外名稱）認回原本的鍵。"""
+    if len(text) > _MAX_MESSAGE or not _HAN.search(text):
+        return None
+    for lit, rx, val in _templates(locale):
+        if lit not in text:
+            continue
+        m = rx.fullmatch(text)
+        if m:
+            got = {k[1:]: v for k, v in m.groupdict().items()}
+            # 變數本身也可能是固定的中文（例如「原因」），整句查得到才換，查不到照原樣
+            return _SLOT.sub(lambda s: catalog(locale).get(got.get(s.group(1), ""), got.get(s.group(1), s.group(0))), val)
+    return None
+
+
 def translate_message(text: str, locale: str | None = None) -> str:
     """翻譯**伺服器已經組好**的訊息（API 錯誤）：先整句查；查不到就把「…」與數字換成 `{0}` `{1}`… 再查，
     查到就把原本的值填回去（引號裡的字照原樣，例如檔名）。都查不到就原樣回傳中文。
@@ -77,8 +124,19 @@ def translate_message(text: str, locale: str | None = None) -> str:
         return "{%d}" % i
     key = _MSG_VARS.sub(sub, text)
     if not vals or key not in cat:
-        return text
-    out = cat[key]
-    for i, v in enumerate(vals):
-        out = out.replace("{%d}" % i, v)
-    return out
+        return _by_template(text, locale) or text
+    # 引號裡若是欄位名稱這種固定的詞（「行文關係」），查得到就一起換
+    return _SLOT.sub(lambda s: cat.get(vals[int(s.group(1))], vals[int(s.group(1))])
+                     if int(s.group(1)) < len(vals) else s.group(0), cat[key])
+
+
+def translate_detail(detail, locale: str | None):
+    """API 錯誤的 `detail`：字串直接翻；dict 只翻給人看的 `message` / `detail` / `error` / `reason`。"""
+    if not locale or locale == DEFAULT_LOCALE:
+        return detail
+    if isinstance(detail, str):
+        return translate_message(detail, locale)
+    if isinstance(detail, dict):
+        return {k: translate_message(v, locale) if k in ("message", "detail", "error", "reason") and isinstance(v, str) else v
+                for k, v in detail.items()}
+    return detail

@@ -90,7 +90,8 @@ def test_the_home_page_follows_the_choice(client, auth_off, br_dir):  # noqa: F8
 def test_endpoint_saves_audits_and_rejects(client, auth_off, br_dir, monkeypatch):  # noqa: F811
     from app.core import audit_db
     seen = []
-    monkeypatch.setattr(audit_db, "log_event", lambda ev, **kw: seen.append((ev, kw)))
+    real = audit_db.log_event                      # 照樣往下寫：整支換掉的話，中介層會以為漏記而補一筆
+    monkeypatch.setattr(audit_db, "log_event", lambda ev, **kw: (seen.append((ev, kw)), real(ev, **kw)))
     r = client.post("/admin/branding/appearance", json={"hero_glow": "blue", "hero_title": "green"})
     assert r.status_code == 200, r.text
     assert (r.json()["hero_glow"], r.json()["hero_title"]) == ("blue", "green")

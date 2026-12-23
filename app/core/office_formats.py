@@ -294,7 +294,7 @@ def _auto_target(filter_name: str, ext: str) -> Target:
     """
     slug = re.sub(r"[^a-z0-9]+", "-", filter_name.lower()).strip("-")
     return Target(id=f"x-{slug}", ext=ext, filter=filter_name,
-                  label=f".{ext}（{filter_name}）")
+                  label=f".{ext} ({filter_name})")
 
 
 @functools.lru_cache(maxsize=1)

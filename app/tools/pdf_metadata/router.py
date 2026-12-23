@@ -113,7 +113,7 @@ async def clean(request: Request):
         raise HTTPException(400, "upload_id required")
     src = settings.temp_dir / f"meta_{uid}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
 
     clear_info = bool(body.get("clear_info", True))
     clear_xmp = bool(body.get("clear_xmp", True))

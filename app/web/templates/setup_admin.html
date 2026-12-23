@@ -59,13 +59,13 @@
       <h2>{{ tr('偵測到') }} {{ existing_users|length }} {{ tr('個既有帳號') }}</h2>
       <ul>
         {% for u in existing_users[:5] %}
-        <li><code>{{ u.username }}</code>{% if u.is_admin_seed %}（admin{% if u.source != 'local' %}@{{ u.source }}{% endif %}）{% else %}（{{ u.source }}）{% endif %}{% if not u.enabled %} <span data-s="sbc8099b4">{{ tr('已停用') }}</span>{% endif %}</li>
+        <li><code>{{ u.username }}</code>{% if u.is_admin_seed %}{{ tr('（') }}admin{% if u.source != 'local' %}@{{ u.source }}{% endif %}{{ tr('）') }}{% else %}{{ tr('（') }}{{ u.source }}{{ tr('）') }}{% endif %}{% if not u.enabled %} <span data-s="sbc8099b4">{{ tr('已停用') }}</span>{% endif %}</li>
         {% endfor %}
         {% if existing_users|length > 5 %}<li>{{ tr('… 共') }} {{ existing_users|length }} {{ tr('個') }}</li>{% endif %}
       </ul>
       <p data-s="sefa9f1f9">
         <b>{{ tr('建議') }}</b>{{ tr('：直接恢復本機認證，沿用既有帳號 + 密碼登入。') }}<br>
-        {{ tr('如果忘記密碼，請以系統管理員身分在主機上跑') }} <code>sudo jtdt reset-password &lt;帳號&gt;</code> {{ tr('重設。') }}
+        {{ tr('如果忘記密碼，請以系統管理員身分在主機上跑') }} <code>sudo jtdt reset-password &lt;{{ tr('帳號') }}&gt;</code> {{ tr('重設。') }}
       </p>
       <form method="post" action="/setup-admin/reuse-existing">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
@@ -110,7 +110,7 @@
     <div class="warn-box">
       {{ tr('⚠ 請務必記住下面設定的密碼。沒有自助「忘記密碼」流程；密碼遺失時，
       請以系統管理員身分在這台主機上跑：') }}<br>
-      <code>sudo jtdt reset-password &lt;帳號&gt;</code>
+      <code>sudo jtdt reset-password &lt;{{ tr('帳號') }}&gt;</code>
     </div>
 
     {% if error %}

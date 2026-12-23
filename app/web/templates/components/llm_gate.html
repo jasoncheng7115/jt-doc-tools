@@ -39,7 +39,7 @@
             {{ tr('這個工具完全靠 LLM 運作 — 沒有設定 LLM server 就無法使用。') }}
           </p>
           <p class="llm-gate-p llm-gate-privacy">
-            <b>{{ tr('強烈建議') }}</b>{{ tr('使用') }}<b>{{ tr('地端 LLM Server') }}</b>{{ tr('（Ollama / vLLM / LM Studio…），') }}{{ tr('讓檔案內容只在公司內網流動。指向雲端 API 會把所有送 LLM 的') }}<b>{{ tr('原始文件內容外傳') }}</b>{{ tr('，') }}{{ tr('可能違反個資法、營業秘密、客戶 NDA。') }}
+            {{ tr('**強烈建議**使用**地端 LLM 伺服器**（Ollama / vLLM / LM Studio…），讓檔案內容只在公司內網流動。指向雲端 API 會把所有送 LLM 的**原始文件內容外傳**，可能違反個資法、營業秘密、客戶 NDA。')|marks }}
           </p>
           {%- if _is_admin -%}
           <div class="llm-gate-actions">
@@ -60,7 +60,7 @@
         {%- if _is_admin and llm_url -%}
         {# server 位址**只有管理員看得到** —— 那是內網位址，對一般使用者屬敏感資訊
            （v1.12.x 的決定）。管理員需要它才能一眼確認翻譯送去哪一台。 #}
-        <span><b>LLM Server：</b><code class="llm-gate-model">{{ llm_url }}</code></span>
+        <span><b>LLM Server{{ tr('：') }}</b><code class="llm-gate-model">{{ llm_url }}</code></span>
         {%- endif -%}
         {%- if _is_admin -%}
         <span class="llm-gate-hint">{{ tr('（要換模型請到 ') }}<a href="/admin/llm-settings">{{ tr('LLM 設定') }}</a>{{ tr('）') }}</span>

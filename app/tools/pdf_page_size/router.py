@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import uuid
 from pathlib import Path
@@ -228,7 +229,7 @@ async def api(request: Request, file: UploadFile = File(...),
             raise HTTPException(400, "只支援 PDF 與文書檔")
         # **公開 API 也要驗** —— 這是與網頁 `/load` 不同的另一段程式碼。
         ensure_readable_pdf(src)
-        RC.resize(src, out, _spec(
+        await asyncio.to_thread(RC.resize, src, out, _spec(
             paper=paper, custom_w_mm=custom_w_mm, custom_h_mm=custom_h_mm,
             orientation=orientation, fit=fit, align=align, keep_same=keep_same))
         return FileResponse(str(out), media_type="application/pdf",

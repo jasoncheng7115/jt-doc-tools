@@ -439,9 +439,7 @@
                       + '<button type="button" id="meEmailCancelBtn" class="btn btn-small" data-s="s543893a7">' + tr('取消') + '</button>'
                       + '</div>'
                       + '<div data-s="s7e11a0c4">' + tr('作業完成通知會寄到這裡。') + '</div>'
-                    : '<div data-s="s7e11a0c4">信箱由 ' + esc(srcLabel)
-                      + tr(' 端管理，每次登入自動同步。要把通知收在別的信箱，')
-                      + tr('可到「我的作業 → 通知設定」指定。</div>'))
+                    : `<div data-s="s7e11a0c4">${tr('信箱由 {0} 端管理，每次登入自動同步。要把通知收在別的信箱，可到「我的作業 → 通知設定」指定。', esc(srcLabel))}</div>`)
                 + '</div>';
 
               // 完整 modal HTML
@@ -576,7 +574,7 @@
                 okBtn.addEventListener('click', async function(){
                   errEl.style.display = 'none';
                   var code = (codeEl.value || '').replace(/\D/g, '');
-                  if (code.length !== 6) { showE('請輸入 6 位數字'); return; }
+                  if (code.length !== 6) { showE(tr('請輸入 6 位數字')); return; }
                   okBtn.disabled = true;
                   var r = await fetch('/me/2fa/verify', {
                     method:'POST',
@@ -633,7 +631,7 @@
                   errEl.style.display='none';
                   var o = oldEl.value, n = newEl.value, n2 = new2El.value;
                   if (!o || !n || !n2) { showE(tr('三個欄位都要填')); return; }
-                  if (n !== n2) { showE('兩次新密碼不一致'); return; }
+                  if (n !== n2) { showE(tr('兩次新密碼不一致')); return; }
                   okBtn.disabled = true; okBtn.textContent = tr('變更中…');
                   try {
                     var r = await fetch('/change-password', {
@@ -642,7 +640,7 @@
                       body: JSON.stringify({old_password: o, new_password: n}),
                     });
                     var j = await r.json().catch(function(){ return {}; });
-                    if (!r.ok) { showE(j.detail || ('HTTP ' + r.status)); okBtn.disabled = false; okBtn.textContent = tr('變更'); return; }
+                    if (!r.ok) { showE(j.detail ? tr(j.detail) : ('HTTP ' + r.status)); okBtn.disabled = false; okBtn.textContent = tr('變更'); return; }
                     close();
                     window.showAlert(tr('密碼已變更，其他裝置 session 已登出'), {title:tr('成功'), okText:tr('關閉')});
                   } catch (e) {
@@ -784,7 +782,7 @@
     {% if is_admin(request) and net_exposed() and (request.scope.get('path') or '').startswith('/admin') %}
     <div class="net-expose-warn" role="alert" id="netExposeWarn">
       {{ icon('warn', size=16) }}
-      <span><b>{{ tr('本服務已對網路開放') }}</b>{{ tr('（綁定') }} <code>{{ bind_host() }}</code>{{ tr('）。本工具會處理公司') }}<b>{{ tr('內部 / 機密文件') }}</b>{{ tr('，若直接對') }}<b>{{ tr('公開網際網路') }}</b>{{ tr('開放，等於把這些文件與後台一併暴露出去，有') }}<b>{{ tr('資料外洩風險') }}</b>{{ tr('。建議') }}<b>{{ tr('只在內網 / VPN 使用') }}</b>{{ tr('，並置於') }}<b>{{ tr('反向代理 + HTTPS + 認證') }}</b>{{ tr('後面，勿把') }} <code>:8765</code> {{ tr('直接對外開放。詳見') }} <a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">OPS.md</a>{{ tr('。') }}</span>
+      <span>{{ tr('**本服務已對網路開放**（綁定 `{host}`）。本工具會處理公司**內部 / 機密文件**，若直接對**公開網際網路**開放，等於把這些文件與後台一併暴露出去，有**資料外洩風險**。建議**只在內網 / VPN 使用**，並置於**反向代理 + HTTPS + 認證**後面，勿把 `:8765` 直接對外開放。詳見 {link}。')|marks|replace('{host}', bind_host())|replace('{link}', '<a href="https://github.com/jasoncheng7115/jt-doc-tools/blob/main/OPS.md" target="_blank" rel="noopener">OPS.md</a>'|safe) }}</span>
       <button type="button" class="net-expose-x" id="netExposeWarnX" aria-label="{{ tr('關閉此提醒') }}" title="{{ tr('知道了，關閉此提醒（本瀏覽器記住，不再顯示）') }}">&times;</button>
     </div>
     <script nonce="{{ request.state.csp_nonce }}">

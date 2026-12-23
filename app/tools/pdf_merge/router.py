@@ -35,7 +35,7 @@ async def submit(request: Request, file: List[UploadFile] = File(...)):
     for i, f in enumerate(files):
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         sp = bdir / f"{i:03d}_{Path(f.filename).name}"
         sp.write_bytes(data)
         saved.append((sp, f.filename))

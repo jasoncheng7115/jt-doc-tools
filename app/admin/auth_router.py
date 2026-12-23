@@ -7,6 +7,7 @@ behaviour).
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import re
 import logging
@@ -361,6 +362,7 @@ def build_auth_router(templates) -> APIRouter:
         if target_backend not in ("", "off", "local", "ldap", "ad"):
             raise HTTPException(400, "invalid backend")
         s = auth_settings.get()
+        old_backend = s.get("backend") or "off"
         if target_backend:
             s["backend"] = target_backend
         # Merge new LDAP fields into the block (don't blow away service_password
@@ -375,6 +377,12 @@ def build_auth_router(templates) -> APIRouter:
             # M3+ enhancement: encrypt with Fernet keyed off session secret.
             s["ldap"]["service_password"] = ldap_cfg["service_password"]
         auth_settings.save(s)
+        if s["backend"] != old_backend:
+            audit_db.log_event(
+                "auth_backend_change", username=_actor(request), ip=_client_ip(request),
+                target=s["backend"], details={"from": old_backend, "to": s["backend"],
+                                              "via": "web"},
+            )
         audit_db.log_event(
             "settings_change", username=_actor(request), ip=_client_ip(request),
             target="ldap", details={k: v for k, v in ldap_cfg.items()
@@ -2153,7 +2161,7 @@ def build_auth_router(templates) -> APIRouter:
     # ---------- /admin/jobs（工作監控 + 併行度）----------
 
     @router.get("/jobs", response_class=HTMLResponse)
-    async def jobs_page(request: Request):
+    def jobs_page(request: Request):
         from ..core import concurrency_settings as _cs
         return templates.TemplateResponse(request, "admin_jobs.html", {
             "request": request,
@@ -2161,10 +2169,10 @@ def build_auth_router(templates) -> APIRouter:
         })
 
     @router.get("/jobs/api/list")
-    async def jobs_api_list(request: Request, active: bool = False,
+    def jobs_api_list(request: Request, active: bool = False,
                             limit: int = 100, offset: int = 0):
         """所有使用者的工作（管理視角）。"""
-        from ..core import concurrency_settings as _cs, job_store, office_convert
+        from ..core import concurrency_settings as _cs, i18n, job_store, office_convert, ui_locale
         from ..core.job_manager import job_manager
         from ..tool_registry import discover_tools
         names = {t.metadata.id: t.metadata.name for t in discover_tools()}
@@ -2199,7 +2207,7 @@ def build_auth_router(templates) -> APIRouter:
                 "message": lv.get("message") or r["message"],
                 "error": r["error"],
                 "filename": (meta.get("filename") or r["result_filename"]
-                             or (f"{meta['count']} 個檔案"
+                             or (i18n.translate_message(f"{meta['count']} 個檔案", ui_locale.resolve(request))
                                  if isinstance(meta.get("count"), int) else "")),
                 "owner": r["owner_label"] or "", "client_ip": r["client_ip"] or "",
                 # 送出者目前在優先派送名單裡的排名（0 起算），不在名單裡為 None
@@ -2268,7 +2276,7 @@ def build_auth_router(templates) -> APIRouter:
         from ..core.safe_paths import require_uuid_hex
         require_uuid_hex(job_id, "job_id")
         job = job_manager.get(job_id)
-        ok = job_manager.cancel(job_id) if job else False
+        ok = await asyncio.to_thread(job_manager.cancel, job_id) if job else False
         audit_db.log_event(
             "job_cancel", username=_actor(request), ip=_client_ip(request),
             target=job_id, details={"tool_id": getattr(job, "tool_id", ""),
@@ -2283,7 +2291,7 @@ def build_auth_router(templates) -> APIRouter:
         行程，凍結不了（UI 已照實說明）。"""
         from ..core.job_manager import job_manager
         body = await request.json()
-        paused = job_manager.set_paused(bool(body.get("paused")))
+        paused = await asyncio.to_thread(job_manager.set_paused, bool(body.get("paused")))
         audit_db.log_event(
             "settings_change", username=_actor(request), ip=_client_ip(request),
             target="job_dispatch", details={"paused": paused},
@@ -2294,12 +2302,12 @@ def build_auth_router(templates) -> APIRouter:
     async def jobs_api_concurrency(request: Request):
         from ..core import concurrency_settings as _cs
         body = await request.json()
-        cfg = _cs.save(body)          # save() 內部已把數值夾在安全範圍
+        cfg = await asyncio.to_thread(_cs.save, body)          # save() 內部已把數值夾在安全範圍
         audit_db.log_event(
             "settings_change", username=_actor(request), ip=_client_ip(request),
             target="concurrency", details=cfg,
         )
-        return {"ok": True, "conc": _cs.describe()}
+        return {"ok": True, "conc": await asyncio.to_thread(_cs.describe)}
 
     @router.get("/jobs/api/priority-users")
     async def jobs_api_priority_users(request: Request):
@@ -2510,7 +2518,7 @@ def build_auth_router(templates) -> APIRouter:
         return result
 
     @router.get("/system-status/host")
-    async def system_status_host():
+    def system_status_host():
         """Fast — only psutil snapshot. Called every 5s by the auto-refresh."""
         from ..core import host_stats as _hs
         return _hs.get_host_stats()
@@ -2559,7 +2567,7 @@ def build_auth_router(templates) -> APIRouter:
             "db_backup", username=_actor(request), ip=_client_ip(request),
             details=rep,
         )
-        return {"ok": not rep.get("skipped"), "report": rep}
+        return {"ok": not (rep.get("skipped") or rep.get("failed")), "report": rep}
 
     return router
 

@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md) ｜ [ไทย](README_th.md)
 
-# Jason Tools Document Toolbox v1.17.87
+# Jason Tools Document Toolbox v1.17.88
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >

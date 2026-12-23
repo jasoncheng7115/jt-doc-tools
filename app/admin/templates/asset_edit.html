@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}{{ tr('編輯「') }}{{ asset.name }}」 · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('編輯「{0}」')|replace('{0}', asset.name) }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('edit', size=22) }} {{ tr('編輯資產') }}</h1>
 <p class="muted">{{ tr('拖曳、調整尺寸、設定預設位置。儲存後會成為此資產在所有工具中使用的預設值。') }}</p>
@@ -299,7 +299,7 @@ const editor = new DragPositionEditor({
       if (editor.$h) editor.$h.value = p.height_mm.toFixed(1);
       editor._clamp(); editor._render(); editor._emit();
     }
-    if (window.toast) toast(`已校正比例為 ${p.width_mm}×${p.height_mm} mm`);
+    if (window.toast) toast(tr('已校正比例為 {0}×{1} mm', p.width_mm, p.height_mm));
   });
 
   document.getElementById('btn-crop-apply').addEventListener('click', async () => {

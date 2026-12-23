@@ -28,6 +28,7 @@ import io
 import json
 import sqlite3
 import time
+import uuid
 
 import fitz
 import pytest
@@ -54,11 +55,25 @@ def _max_id() -> int:
         conn.close()
 
 
-def _rows(after: int, event: str, settle: float = 0.6) -> list[dict]:
-    """等背景寫入落地後讀回來。先等一下再讀：要驗「沒有寫」的時候，
-    太早讀會把「還沒寫」誤當成「沒有寫」。"""
+def _rows(after: int, event: str, settle: float = 0.1) -> list[dict]:
+    """等背景寫入落地後讀回來。寫入是一條佇列依序處理，所以放一筆標記進去、等到
+    標記出現，前面的就一定都寫好了。只等固定秒數的話，機器忙的時候會把「還沒寫」
+    誤當成「沒有寫」。"""
     from app.core import audit_db
-    time.sleep(settle)
+    time.sleep(settle)                                 # 回應送出後才寫的那幾種
+    mark = f"test-marker-{uuid.uuid4().hex}"
+    audit_db.log_event("test_marker", target=mark)
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        conn = sqlite3.connect(str(audit_db.audit_db_path()), timeout=5.0)
+        try:
+            if conn.execute("SELECT 1 FROM audit_events WHERE target = ?", (mark,)).fetchone():
+                break
+        finally:
+            conn.close()
+        time.sleep(0.02)
+    else:
+        raise AssertionError("稽核的背景寫入沒有在 60 秒內完成")
     conn = sqlite3.connect(str(audit_db.audit_db_path()), timeout=5.0)
     try:
         cur = conn.execute(

@@ -46,24 +46,24 @@ async def _resolve_watermark_source(
     watermark (no image needed). Raises HTTPException(400) on bad input."""
     if asset_id == _TEMP_ASSET_SENTINEL:
         if not temp_asset_file:
-            raise HTTPException(400, "temp asset selected but no file uploaded")
+            raise HTTPException(400, "選了臨時圖片，但沒有收到圖片檔，請重新選擇")
         fname = (temp_asset_file.filename or "").strip()
         ext = Path(fname).suffix.lower()
         if ext and ext not in _TEMP_ASSET_ALLOWED_EXT:
-            raise HTTPException(400, f"unsupported temp asset extension: {ext}")
+            raise HTTPException(400, f"不支援的檔案類型：{ext}")
         data = await temp_asset_file.read()
         if not data:
-            raise HTTPException(400, "empty temp asset")
+            raise HTTPException(400, "檔案是空的")
         if len(data) > _TEMP_ASSET_MAX_BYTES:
             raise HTTPException(
-                400, f"temp asset too large: {len(data)/1024/1024:.1f} MB > 5 MB")
+                400, "檔案太大（上限 5 MB）")
         try:
             from PIL import Image as _PILImage
             from io import BytesIO as _BytesIO
             with _PILImage.open(_BytesIO(data)) as im:
                 im.verify()
         except Exception as e:
-            raise HTTPException(400, f"temp asset is not a valid image: {e}")
+            raise HTTPException(400, "圖片打不開：可能已毀損，或副檔名與實際格式不符")
         out = settings.temp_dir / f"wm_temp_{uuid.uuid4().hex}{ext or '.png'}"
         out.write_bytes(data)
         # Audit (best-effort)
@@ -96,7 +96,7 @@ async def _resolve_watermark_source(
         return None  # caller may be using text watermark
     asset = asset_manager.get(asset_id)
     if not asset:
-        raise HTTPException(400, "asset not found")
+        raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     return asset_manager.file_path(asset)
 
 
@@ -150,7 +150,7 @@ def _parse_params(payload: str) -> service.WatermarkParams:
 async def preview(request: Request, file: UploadFile = File(...)):
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(upload_id, request)  # owner can fetch their own preview (#28)
@@ -193,10 +193,10 @@ async def preview_watermarked(
         wm_path = await _resolve_watermark_source(
             asset_id, temp_asset_file, request=request, actor_username=actor)
         if wm_path is None:
-            raise HTTPException(400, "asset not found")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
@@ -213,7 +213,7 @@ async def preview_watermarked(
     page = max(0, min(int(page), page_count - 1))
 
     p.pages = [page]
-    service.apply_watermark(src, out, wm_path, p)
+    await asyncio.to_thread(service.apply_watermark, src, out, wm_path, p)
     await pdf_preview.render_page_png_async(out, png, page, dpi=120)
 
     for f in (src, out):
@@ -311,7 +311,7 @@ async def submit(
         wm_png = await _resolve_watermark_source(
             asset_id, temp_asset_file, request=request, actor_username=actor)
         if wm_png is None:
-            raise HTTPException(400, "asset not found")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     files = file or []
     if not files:
         raise HTTPException(400, "沒有檔案")
@@ -326,7 +326,7 @@ async def submit(
     for i, f in enumerate(files):
         data = await f.read()
         if not data:
-            raise HTTPException(400, f"空檔：{f.filename}")
+            raise HTTPException(400, f"這個檔案是空的：{f.filename}")
         safe = Path(f.filename).name or f"input_{i}.pdf"
         sp = batch_dir / f"{i:03d}_{safe}"
         sp.write_bytes(data)
@@ -371,7 +371,7 @@ async def batch_create(
         wm_png = await _resolve_watermark_source(
             asset_id, temp_asset_file, request=request, actor_username=actor)
         if wm_png is None:
-            raise HTTPException(400, "asset not found")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     batch_id = uuid.uuid4().hex
     bdir = settings.temp_dir / f"wm_batch_{batch_id}"
     bdir.mkdir(parents=True, exist_ok=True)
@@ -382,7 +382,7 @@ async def batch_create(
             wm_dst.write_bytes(Path(wm_png).read_bytes())
             wm_name = wm_dst.name
         except Exception:
-            raise HTTPException(400, "watermark source unavailable")
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     meta = {
         "params": params, "page_mode": page_mode, "asset_id": asset_id,
         "actor": actor, "wm_name": wm_name,
@@ -410,7 +410,7 @@ async def batch_add(
         raise HTTPException(400, f"只支援 PDF：{file.filename}")
     data = await file.read()
     if not data:
-        raise HTTPException(400, f"空檔：{file.filename}")
+        raise HTTPException(400, f"這個檔案是空的：{file.filename}")
     if index < 0 or index > 9998:
         raise HTTPException(400, "index 超出範圍")
     safe = Path(file.filename).name or f"input_{index}.pdf"
@@ -483,15 +483,15 @@ async def text_png(
 
     `wrap` ＋頁面尺寸：跟實際加浮水印同一套換行（`service.fit_text`），拖曳框看到的就是最後的樣子。"""
     if not text.strip():
-        raise HTTPException(400, "text required")
+        raise HTTPException(400, "沒有輸入文字")
     if len(text) > 2000:
-        raise HTTPException(400, "text too long")
+        raise HTTPException(400, "文字太長（上限 2,000 字元）")
     from fastapi.responses import Response
     if wrap and 0 < page_w_mm < 5000 and 0 < page_h_mm < 5000 and -360 <= rotation <= 360:
         text = await asyncio.to_thread(
             service.fit_text, text, float(size), "", bold=bold, italic=italic,
             rotation_deg=float(rotation), page_w_mm=float(page_w_mm), page_h_mm=float(page_h_mm))
-    png_bytes, _w_mm, _h_mm = service._render_text_png(
+    png_bytes, _w_mm, _h_mm = await asyncio.to_thread(service._render_text_png,
         text, color, float(size), "",
         bold=bold, italic=italic, underline=underline,
     )

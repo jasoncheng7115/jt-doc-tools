@@ -183,7 +183,8 @@ def test_admin_pages_show_the_ai_settings(site):
     assert ev("document.querySelector('.sr-ai-limit').value") == "5"
     shot("admin-seal-ai")
     send("Page.navigate", {"url": f"http://127.0.0.1:{port}/admin/mcp"})
-    assert wait("!!document.getElementById('mcp-stamp')")
+    # 要等整頁載完：元素先出現、按鈕的事件在頁尾的 script 才接上，機器忙的時候按了等於沒按
+    assert wait("document.readyState === 'complete' && !!document.getElementById('mcp-stamp')")
     assert ev("document.getElementById('mcp-stamp').checked") is True
     row = "[...document.querySelectorAll('.mcp-token')].find(r => r.textContent.includes('claude-code'))"
     assert ev(row + ".querySelector('.mcp-token-stamp').checked") is True

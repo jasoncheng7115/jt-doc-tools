@@ -444,7 +444,7 @@ document.getElementById('pdSave').addEventListener('click', async () => {
       rc.dataset.direct = String(body.direct_tools.length);
     }
   } else {
-    showAlert(tr('儲存失敗：') + await r.text());
+    showAlert(tr('儲存失敗：') + await jtdtError(r));
   }
 });
 })();

@@ -413,7 +413,7 @@ def install_lang(code: str, variant: Optional[str] = None,
 
     note = f"已下載 {', '.join(target_variants)}；active = {default_quality}"
     if errors:
-        note += f"；部分失敗: {'; '.join(errors)}"
+        note += f"；部分失敗：{'; '.join(errors)}"
     return InstallResult(True, code, bytes_written=total_bytes,
                          path=str(_active_path(tessdata, code)),
                          error=note if errors else "")
@@ -568,9 +568,9 @@ def uninstall_lang(code: str) -> InstallResult:
     if errors and not removed:
         h = platform_uninstall_hint(code)
         return InstallResult(False, code, error="; ".join(errors), hint=h)
-    note = f"已刪除 {len(removed)} 個檔（{', '.join(removed)})"
+    note = f"已刪除 {len(removed)} 個檔（{', '.join(removed)}）"
     if errors:
-        note += f"；部分失敗: {'; '.join(errors)}"
+        note += f"；部分失敗：{'; '.join(errors)}"
     return InstallResult(True, code, error=note if errors else "", path=str(targets[0]))
 
 

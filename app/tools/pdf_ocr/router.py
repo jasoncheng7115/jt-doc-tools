@@ -1,6 +1,7 @@
 """PDF 文字層補建 endpoints."""
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from pathlib import Path
@@ -98,7 +99,7 @@ def _starting_message() -> str:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def page(request: Request) -> HTMLResponse:
+def page(request: Request) -> HTMLResponse:
     templates = request.app.state.templates
     # 偵測目前的 OCR engine（admin /admin/ocr-langs 設定）
     from app.core import ocr_engine as _oe
@@ -263,7 +264,7 @@ async def upload(request: Request, file: UploadFile = File(...)):
     else:
         # 圖檔自動包成單頁 PDF 再走 OCR pipeline
         try:
-            pdf_bytes = _image_to_pdf_bytes(raw)
+            pdf_bytes = await asyncio.to_thread(_image_to_pdf_bytes, raw)
             src.write_bytes(pdf_bytes)
             converted_from = suffix
         except Exception as e:
@@ -291,7 +292,7 @@ async def run_ocr(upload_id: str, request: Request,
     _uo.require(upload_id, request)
     src = _work_dir() / f"po_{upload_id}_src.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     out = _work_dir() / f"po_{upload_id}_out.pdf"
     active_langs = (langs or ocr_core.get_active_langs()).strip() or "eng"
     dpi = max(72, min(dpi, 600))
@@ -727,7 +728,7 @@ async def api_pdf_ocr(
         src.write_bytes(raw)
     else:
         try:
-            pdf_bytes = _image_to_pdf_bytes(raw)
+            pdf_bytes = await asyncio.to_thread(_image_to_pdf_bytes, raw)
             src.write_bytes(pdf_bytes)
         except Exception as e:
             raise HTTPException(400, f"圖檔轉 PDF 失敗：{e}")

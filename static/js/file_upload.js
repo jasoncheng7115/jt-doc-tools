@@ -257,7 +257,7 @@
     _pickResolved(arr) {
       if (this.nameEl) {
         if (arr.length > 1) {
-          this.nameEl.textContent = tr('{0} 個檔案：{1}').replace('{0}', arr.length).replace('{1}', arr.map(f => f.name).join('、'));
+          this.nameEl.textContent = tr('{0} 個檔案：{1}').replace('{0}', arr.length).replace('{1}', arr.map(f => f.name).join(tr('、')));
         } else {
           this.nameEl.textContent = arr[0].name + (this._dropMultiNotice || '');
         }

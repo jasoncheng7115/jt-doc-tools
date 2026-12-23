@@ -113,7 +113,7 @@ const fu = new FileUpload($('hsUp'), async (f) => {
       <div class="desc">${cat.desc}</div>`;
     if (n > 0) {
       html += `<div class="items">${items.map(s=>`<div>${s}</div>`).join('')}</div>`;
-      html += `<label><input type="checkbox" class="strip-chk" value="${cat.strip}" ${cat.severity==='alert'?'checked':''}> 清除這個類別（${n} 項）</label>`;
+      html += `<label><input type="checkbox" class="strip-chk" value="${cat.strip}" ${cat.severity==='alert'?'checked':''}> ${tr('清除這個類別（{0} 項）', n)}</label>`;
     }
     html += `</div>`;
   }

@@ -1237,6 +1237,11 @@ def get_thumbnail(request: Request, file_id: str) -> tuple[Path, str]:
     return thumb, "image/png"
 
 
+def file_name(request: Request, file_id: str) -> str:
+    """自己的某個檔案目前的顯示名稱；不存在就丟 `NotFound`。"""
+    return str((_read_meta(_entry_dir(request, file_id)) or {}).get("name") or "")
+
+
 def delete_file(request: Request, file_id: str) -> bool:
     if not is_enabled():
         raise WorkspaceDisabled("工作區功能未啟用")

@@ -86,7 +86,7 @@
       this.page = Math.min(this.pageCount - 1, Math.max(0, i));
       this._loadBg(this.page);
       if (this.$pageLabel)
-        this.$pageLabel.textContent = `第 ${this.page + 1} / ${this.pageCount} 頁`;
+        this.$pageLabel.textContent = tr('第 {0} / {1} 頁', this.page + 1, this.pageCount);
       if (this.$prev) this.$prev.disabled = (this.page === 0);
       if (this.$next) this.$next.disabled = (this.page >= this.pageCount - 1);
       this._syncThumbs();
@@ -303,7 +303,7 @@
       this._syncThumbs();
       this._syncRot();
       if (this.$count)
-        this.$count.textContent = `${this.placements.length} 個物件`;
+        this.$count.textContent = tr('{0} 個物件', this.placements.length);
       this.onChange(this.getValue());
     }
 

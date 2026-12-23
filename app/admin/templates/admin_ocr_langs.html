@@ -132,26 +132,23 @@ details[open] > .po-ext-summary .po-ext-arrow { transform:rotate(90deg); }
   <div class="panel" data-s="s838c3601">
     <div data-s="sfa5780ad">{{ tr('此主機 CPU 不支援 EasyOCR 需要的指令集') }}</div>
     <div data-s="se8e2f235">
-      {{ tr('缺少：') }}<b>{{ cpu_simd.missing|join(' / ') }}</b>{{ tr('（偵測到 CPU 架構：') }}<code>{{ cpu_simd.arch }}</code>{{ tr('）。
-      EasyOCR 底層的 PyTorch 會在') }}<b>{{ tr('辨識時執行非法指令（SIGILL），讓整個服務崩潰重啟') }}</b>{{ tr('，
-      造成工作中斷、Job 變成 404。請依你的環境擇一處理：') }}
+      {{ tr('缺少：**{missing}**（偵測到 CPU 架構：`{arch}`）。EasyOCR 底層的 PyTorch 會在**辨識時執行非法指令（SIGILL），讓整個服務崩潰重啟**，造成工作中斷、作業變成 404。請依你的環境擇一處理：')|marks|replace('{missing}', cpu_simd.missing|join(' / '))|replace('{arch}', cpu_simd.arch) }}
       <ul data-s="s7851a1ba">
-        <li><b>Proxmox VE</b>{{ tr('：VM →「硬體」→「處理器」→「類型」改成') }} <code>host</code>{{ tr('（透傳實體 CPU），或至少改') }} <code>x86-64-v3</code>。</li>
-        <li><b>VMware（ESXi / Workstation）</b>{{ tr('：確認實體 CPU 有 AVX2；若叢集啟用 EVC，把 EVC 基準調到 Haswell 以上，或關閉 EVC。') }}</li>
+        <li><b>Proxmox VE</b>{{ tr('：VM →「硬體」→「處理器」→「類型」改成') }} <code>host</code>{{ tr('（透傳實體 CPU），或至少改') }} <code>x86-64-v3</code>{{ tr('。') }}</li>
+        <li><b>VMware{{ tr('（') }}ESXi / Workstation{{ tr('）') }}</b>{{ tr('：確認實體 CPU 有 AVX2；若叢集啟用 EVC，把 EVC 基準調到 Haswell 以上，或關閉 EVC。') }}</li>
         <li><b>Hyper-V</b>{{ tr('：關閉該 VM 的「處理器相容性模式」，改用主機 CPU。') }}</li>
-        <li><b>VirtualBox</b>：<code>VBoxManage modifyvm "&lt;{{ tr('VM 名稱') }}&gt;" --cpu-profile host</code>{{ tr('，並確認未限制指令集。') }}</li>
+        <li><b>VirtualBox</b>{{ tr('：') }}<code>VBoxManage modifyvm "&lt;{{ tr('VM 名稱') }}&gt;" --cpu-profile host</code>{{ tr('，並確認未限制指令集。') }}</li>
         <li><b>{{ tr('實體機 / 雲端') }}</b>{{ tr('：使用含 AVX2 的 CPU（Intel Haswell 2013 年後 / AMD Excavator 2015 年後）或對應雲端機型。') }}</li>
       </ul>
-      <div data-s="s80c94f87">{{ tr('若暫時無法調整 CPU，可在下方「OCR 引擎」') }}<b>{{ tr('手動') }}</b>{{ tr('切換為 Tesseract（不需 AVX2，CJK 辨識較弱）—— 系統') }}<b>{{ tr('不會') }}</b>{{ tr('自動切換。') }}</div>
+      <div data-s="s80c94f87">{{ tr('若暫時無法調整 CPU，可在下方「OCR 引擎」**手動**切換為 Tesseract（不需 AVX2，CJK 辨識較弱）；系統**不會**自動切換。')|marks }}</div>
     </div>
   </div>
   {% elif cpu_simd.undetermined %}
   <div class="panel" data-s="s4dd23eb2">
-    {{ tr('無法判定此主機 CPU 是否支援 EasyOCR 需要的') }} <b>AVX2</b> {{ tr('指令集（') }}{{ cpu_simd.system }}{{ tr('）。
-    若使用 EasyOCR 時服務無預警崩潰重啟，多半是 CPU 缺 AVX2 —— 請把虛擬機 CPU 類型改為') }} <code>host</code> {{ tr('或') }} <code>x86-64-v3</code>{{ tr('，或在下方手動改用 Tesseract 引擎。') }}
+    {{ tr('無法判定此主機 CPU 是否支援 EasyOCR 需要的 **AVX2** 指令集（{system}）。若使用 EasyOCR 時服務無預警崩潰重啟，多半是 CPU 缺 AVX2，請把虛擬機 CPU 類型改為 `host` 或 `x86-64-v3`，或在下方手動改用 Tesseract 引擎。')|marks|replace('{system}', cpu_simd.system) }}
   </div>
   {% elif cpu_simd.note %}
-  <div data-s="sfe8d00e3">{{ cpu_simd.note }}（CPU：<code>{{ cpu_simd.arch }}</code>）。</div>
+  <div data-s="sfe8d00e3">{{ tr(cpu_simd.note) }}{{ tr('（') }}CPU{{ tr('：') }}<code>{{ cpu_simd.arch }}</code>{{ tr('）') }}{{ tr('。') }}</div>
   {% else %}
   <div data-s="s6a9a85f8">{{ tr('✓ 此主機 CPU 支援 AVX2，EasyOCR 可正常執行。') }}</div>
   {% endif %}
@@ -189,7 +186,7 @@ details[open] > .po-ext-summary .po-ext-arrow { transform:rotate(90deg); }
     <h2>EasyOCR <span class="muted" data-s="s70720a0e">{{ tr('— 主 OCR 引擎（v1.7.2 起預設）') }}</span></h2>
   </summary>
   <div>
-  <p class="muted" data-s="s3044b600">{{ tr('JaidedAI（泰國公司）開源，Apache-2.0。基於 LSTM/CRNN，中日韓辨識準確度明顯優於 tesseract。') }}<b>{{ tr('不需手動管理訓練檔') }}</b> {{ tr('— 首次使用某語言時自動下載 ~150MB 模型到') }} <code>~/.EasyOCR/model/</code>。</p>
+  <p class="muted" data-s="s3044b600">{{ tr('JaidedAI（泰國公司）開源，Apache-2.0。基於 LSTM/CRNN，中日韓辨識準確度明顯優於 tesseract。') }}{{ tr('**不需手動管理訓練檔**，首次使用某語言時自動下載約 150 MB 的模型到 `~/.EasyOCR/model/`。')|marks }}</p>
   <div data-s="sfb1d3a34">
     <div data-s="s576f2c81">
       <div data-s="sa87beb2f">{{ tr('引擎狀態') }}</div>
@@ -334,8 +331,8 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
             <li>{{ tr('不裝 GPU driver / kernel module') }}</li>
             <li>{{ tr('不改 PATH / shell rc / firewall') }}</li>
             <li>{{ tr('原子化安裝(staging → atomic mv)') }}</li>
-            <li>{{ tr('既有目錄會 abort,須') }} <code>--force</code></li>
-            <li>{{ tr('同捆 uninstall.sh、') }}<code>--dry-run</code> {{ tr('可先驗證') }}</li>
+            <li>{{ tr('已有同名目錄時會中止，要覆蓋須加 `--force`。')|marks }}</li>
+            <li>{{ tr('附 uninstall.sh，可先用 `--dry-run` 確認會做什麼。')|marks }}</li>
           </ul>
         </div>
         <div data-s="s8dddc341">
@@ -385,7 +382,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
         const gpu = info.gpu || info.device_name || '';
         const sel = (info.selected_device && info.selected_device !== 'pending') ? ' [' + info.selected_device + ']' : '';
         const vram = info.vram_free_mb ? ' (free ' + info.vram_free_mb + ' MB / ' + info.vram_total_mb + ' MB)' : '';
-        setStatus(tr('上次測試 ') + j.last_test_at + '：<b data-s="sd706e66c" class="' + (ok?'is-ok':'is-bad') + '">' +
+        setStatus(tr('上次測試 {0}：', j.last_test_at) + '<b data-s="sd706e66c" class="' + (ok?'is-ok':'is-bad') + '">' +
                    (ok ? '✓ ' + tr('通過') : '✗ ' + tr('失敗')) + '</b>' + (gpu ? '<br>GPU: ' + gpu + sel + vram : ''),
                    ok?'ok':'err');
       }
@@ -411,7 +408,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
         const sel = (h.selected_device && h.selected_device !== 'pending') ? ' [' + h.selected_device + ']' : '';
         const vram = h.vram_free_mb ? ' (free ' + h.vram_free_mb + ' MB / ' + h.vram_total_mb + ' MB)' : '';
         const multi = (Array.isArray(h.gpus) && h.gpus.length > 1)
-          ? tr('<br>偵測到 ') + h.gpus.length + tr(' 張 GPU，辨識時自動選用空閒 VRAM 最多者（門檻 ') + (h.min_free_mb || '?') + ' MB）'
+          ? '<br>' + tr('偵測到 {0} 張 GPU，辨識時自動選用空閒 VRAM 最多者（門檻 {1} MB）', h.gpus.length, h.min_free_mb || '?')
           : '';
         setStatus(tr('✓ 連接成功<br>Server: ') + (h.server || '?') +
                   '<br>EasyOCR: ' + (h.easyocr || '?') +
@@ -419,10 +416,10 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
                   '<br>CUDA: ' + (h.cuda_available ? '✓' : '✗') +
                    (gpu ? '<br>GPU: ' + gpu + sel + vram : '') + multi, 'ok');
       } else {
-        setStatus('✗ ' + (j.error || tr('失敗')), 'err');
+        setStatus('✗ ' + tr(j.error || '失敗'), 'err');
       }
     } catch(e) {
-      setStatus(tr('✗ 請求失敗: ') + e, 'err');
+      setStatus(tr('✗ 請求失敗：') + e, 'err');
     } finally {
       testBtn.disabled = false;
       testBtn.textContent = origText;
@@ -446,14 +443,14 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
       });
       const j = await r.json();
       if (j.ok) {
-        setStatus(tr('✓ 已儲存(') + (j.enabled ? '已啟用' : tr('未啟用')) + ')', 'ok');
+        setStatus(tr('✓ 已儲存（{0}）', j.enabled ? tr('已啟用') : tr('未啟用')), 'ok');
         tokEl.value = '';
         loadStatus();
       } else {
         setStatus(tr('✗ 儲存失敗'), 'err');
       }
     } catch(e) {
-      setStatus(tr('✗ 請求失敗: ') + e, 'err');
+      setStatus(tr('✗ 請求失敗：') + e, 'err');
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = origText;
@@ -471,8 +468,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
   <h2>Tesseract <span class="muted" data-s="s70720a0e">{{ tr('— 備用 OCR 引擎') }}</span></h2>
 </summary>
 <div>
-<p class="muted">{{ tr('管理 tesseract 的語言訓練檔（') }}<code>.traineddata</code>{{ tr('）。EasyOCR 不可用時，OCR 工具會自動降回此引擎。安裝會同時下載兩個變體：') }}<b>fast</b>{{ tr('（檔小、速度快）+') }} <b>best</b>{{ tr('（檔大、識別更準），可在下方「OCR 識別品質」切換。
-訓練檔來源：') }}<a href="https://github.com/tesseract-ocr/tessdata_fast" target="_blank" rel="noopener">tessdata_fast</a> + <a href="https://github.com/tesseract-ocr/tessdata_best" target="_blank" rel="noopener">tessdata_best</a>{{ tr('（兩者皆 Apache 2.0）。') }}</p>
+<p class="muted">{{ tr('管理 Tesseract 的語言訓練檔（`.traineddata`）。EasyOCR 不可用時，OCR 工具會自動降回此引擎。安裝會同時下載兩個變體：**fast**（檔小、速度快）與 **best**（檔大、識別更準），可在下方「OCR 識別品質」切換。訓練檔來源：{fast} + {best}（兩者皆 Apache 2.0）。')|marks|replace('{fast}', '<a href="https://github.com/tesseract-ocr/tessdata_fast" target="_blank" rel="noopener">tessdata_fast</a>'|safe)|replace('{best}', '<a href="https://github.com/tesseract-ocr/tessdata_best" target="_blank" rel="noopener">tessdata_best</a>'|safe) }}</p>
 
 {% if not tessdata_dir %}
 <div class="ol-warn">{{ icon('warn', size=14) }} {{ tr('找不到 tessdata 目錄 — 系統可能未安裝 tesseract。請先依') }} <a href="/admin/sys-deps">{{ tr('相依套件檢查') }}</a> {{ tr('安裝 tesseract。') }}</div>
@@ -506,7 +502,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
   <div id="qualMsg" data-s="s08492239"></div>
 </div>
 {% if not tessdata_writable %}
-<div class="ol-warn">{{ icon('warn', size=14) }} <b>{{ tr('service 帳號對 tessdata 目錄無寫入權限') }}</b> {{ tr('— 點「安裝」會跳出對應的 root / Administrator 手動指令；下載完手動放進去即可。Linux 通常用') }} <code>sudo apt install tesseract-ocr-&lt;lang&gt;</code> {{ tr('或') }} <code>sudo curl ... -o &lt;tessdata&gt;/&lt;lang&gt;.traineddata</code>。</div>
+<div class="ol-warn">{{ icon('warn', size=14) }} {{ tr('**service 帳號對 tessdata 目錄無寫入權限**。點「安裝」會跳出對應的 root / Administrator 手動指令；下載完手動放進去即可。Linux 通常用 `sudo apt install tesseract-ocr-<lang>` 或 `sudo curl ... -o <tessdata>/<lang>.traineddata`。')|marks }}</div>
 {% endif %}
 {% endif %}
 
@@ -525,10 +521,10 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
         {% if item.fast_installed or item.best_installed %}
           <div data-s="sb47e13ec">
             {% if item.fast_installed %}<span class="ol-size" data-s="s68c637ed">fast {{ item.fast_size_mb }} MB ✓</span>{% else %}<span class="ol-size" data-s="s6aadd840">{{ tr('fast 未下') }}</span>{% endif %}
-            {% if item.best_installed %}<span class="ol-size" data-s="s53289da7">best {{ item.best_size_mb }} MB ✓</span>{% else %}<span class="ol-size" data-s="s6aadd840">{{ tr('best 未下（~') }}{{ item.est_best_size_mb|int }} MB）</span>{% endif %}
+            {% if item.best_installed %}<span class="ol-size" data-s="s53289da7">best {{ item.best_size_mb }} MB ✓</span>{% else %}<span class="ol-size" data-s="s6aadd840">{{ tr('best 未下（~') }}{{ item.est_best_size_mb|int }} MB{{ tr('）') }}</span>{% endif %}
           </div>
         {% else %}
-          <span class="ol-size">~{{ item.size_mb }} MB（fast）+ ~{{ item.est_best_size_mb|int }} MB（best）</span>
+          <span class="ol-size">~{{ item.size_mb }} MB{{ tr('（') }}fast{{ tr('）') }}+ ~{{ item.est_best_size_mb|int }} MB{{ tr('（') }}best{{ tr('）') }}</span>
         {% endif %}
       </div>
       <div class="ol-card-actions">
@@ -643,14 +639,14 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
     const msg = document.getElementById('olHintMsg');
     const methodsBox = document.getElementById('olHintMethods');
     title.textContent = tr('安裝 ') + code + tr(' 需要管理員權限');
-    msg.textContent = hint.message || '';
+    msg.textContent = tr(hint.message || '');
     methodsBox.innerHTML = '';
     (hint.methods || []).forEach((m, i) => {
       const row = document.createElement('div');
       row.className = 'ol-method';
       row.innerHTML =
-        '<div class="ol-method-name">' + escapeHtml(m.name) + '</div>' +
-        (m.note ? '<div class="ol-method-note">' + escapeHtml(m.note) + '</div>' : '') +
+        '<div class="ol-method-name">' + escapeHtml(tr(m.name)) + '</div>' +
+        (m.note ? '<div class="ol-method-note">' + escapeHtml(tr(m.note)) + '</div>' : '') +
         '<div class="ol-cmd-row">' +
         '<div class="ol-cmd" id="olCmd' + i + '">' + escapeHtml(m.command) + '</div>' +
         '<button type="button" class="ol-cmd-copy" data-cmd-idx="' + i + '">' +
@@ -791,10 +787,10 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
         });
         const j = await r.json();
         if (j.ok) {
-          showToast(tr('已切到 ') + quality + '：' + code, 'ok');
+          showToast(tr('已切到 {0}：{1}', quality, code), 'ok');
           setTimeout(() => location.reload(), 700);
         } else {
-          showToast(tr('切換失敗：') + (j.error || ''), 'err');
+          showToast(tr('切換失敗：') + tr(j.error || ''), 'err');
           btn.innerHTML = orig;
           btn.disabled = false;
         }
@@ -818,7 +814,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
       try {
         const j = await callApi('/admin/ocr-langs/install', code);
         if (j.ok) {
-          showToast(tr('已安裝 ') + code + '（' + j.size_mb + ' MB）', 'ok');
+          showToast(tr('已安裝 {0}（{1} MB）', code, j.size_mb), 'ok');
           setTimeout(() => location.reload(), 700);
         } else if (j.hint && j.hint.methods && j.hint.methods.length) {
           // 權限不足 — 跳出可複製的指令對話框
@@ -827,7 +823,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
           card.classList.remove('ol-card-busy');
         } else {
           // 其他錯誤（網路斷線等）— 短訊息用 toast
-          showToast(tr('安裝失敗：') + (j.error || tr('未知錯誤')), 'err');
+          showToast(tr('安裝失敗：') + (j.error ? tr(j.error) : tr('未知錯誤')), 'err');
           btn.innerHTML = orig;
           card.classList.remove('ol-card-busy');
         }
@@ -867,7 +863,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
       const code = btn.dataset.code;
       const ok = await showConfirm({
         title: tr('移除訓練檔'),
-        message: tr('確定要移除 ') + code + tr(' 的訓練檔？\n（fast 與 best 兩個變體都會刪除，之後可隨時重新安裝）'),
+        message: tr('確定要移除 {0} 的訓練檔？', code) + '\n' + tr('（fast 與 best 兩個變體都會刪除，之後可隨時重新安裝）'),
       });
       if (!ok) return;
       const card = btn.closest('.ol-card');
@@ -885,7 +881,7 @@ ssh root@GPUServer 'bash /tmp/jt-ocr-server-install.sh'</pre>
           btn.innerHTML = orig;
           card.classList.remove('ol-card-busy');
         } else {
-          showToast(tr('移除失敗：') + (j.error || tr('未知錯誤')), 'err');
+          showToast(tr('移除失敗：') + (j.error ? tr(j.error) : tr('未知錯誤')), 'err');
           btn.innerHTML = orig;
           card.classList.remove('ol-card-busy');
         }

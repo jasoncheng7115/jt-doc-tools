@@ -226,7 +226,7 @@ function wsShowEditing() {
     if (!who.length) return;
     const dot = document.createElement('span'); dot.className = 'ws-ed-dot';
     const tx = document.createElement('span'); tx.className = 'ws-ed-names';
-    tx.textContent = tr('編輯中：') + who.join('、');
+    tx.textContent = tr('編輯中：') + who.join(tr('、'));
     el.title = tx.textContent;
     el.append(dot, tx);
   });
@@ -615,7 +615,7 @@ async function wsLoadShared() {
     const p1 = document.createElement('span'); p1.className = 'wss-perm'; p1.textContent = tr('檢視'); c3.appendChild(p1);
     if (f.download) { const p2 = document.createElement('span'); p2.className = 'wss-perm dl'; p2.textContent = tr('下載'); c3.appendChild(p2); }
     if (f.edit) { const p3 = document.createElement('span'); p3.className = 'wss-perm ed'; p3.textContent = tr('編輯'); c3.appendChild(p3); }
-    if ((f.editing || []).length) { const p4 = document.createElement('div'); p4.className = 'ws-editing'; p4.textContent = tr('編輯中：') + f.editing.join('、'); c1.appendChild(p4); }
+    if ((f.editing || []).length) { const p4 = document.createElement('div'); p4.className = 'ws-editing'; p4.textContent = tr('編輯中：') + f.editing.join(tr('、')); c1.appendChild(p4); }
     const c4 = document.createElement('td'); c4.textContent = f.permanent ? tr('長期分享') : jtTime.dt(f.expires_at);
     const c5 = document.createElement('td'); c5.className = 'acts';
     const a = document.createElement('a'); a.className = 'btn btn-small'; a.href = '/workspace/shared/' + encodeURIComponent(f.share_id);

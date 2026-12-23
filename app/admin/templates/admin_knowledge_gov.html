@@ -320,7 +320,7 @@
     if (!r) { if (!jobId) $('govRunPanel').hidden = true; return; }
     $('govRunPanel').hidden = false;
     const g = ST.groups.find((x) => x.id === r.group);
-    $('govRunTitle').textContent = (g ? tr(g.name) : '') + '：' + (ACTION[r.action] || r.action);
+    $('govRunTitle').textContent = (g ? tr(g.name) : '') + tr('：') + (ACTION[r.action] || r.action);
   }
 
   async function start(gid, action) {
@@ -548,7 +548,7 @@
     if (v.mode !== 'all' || lv.length < 2) return;
     // 名稱由伺服器整理過（國發會的檔案寫的是代碼「05:行政規則§159,II,1」）；依據放在滑鼠提示
     const mk = (val, label, n) => {
-      const b = el('button', 'gv-level' + (v.level === val ? ' is-on' : ''), label + (n != null ? '（' + fmtNum(n) + '）' : ''));
+      const b = el('button', 'gv-level' + (v.level === val ? ' is-on' : ''), label + (n != null ? tr('（') + fmtNum(n) + tr('）') : ''));
       b.type = 'button';
       const note = val && (v.levelNotes || {})[val];
       if (note) b.title = tr(note);
@@ -712,12 +712,12 @@
     if (sm.stale_list) box.appendChild(el('div', 'gv-last-note gv-t-err', tr('這次下載失敗，用的是這台上次下載的清單（原因在「下載來源」裡）。')));
     if (sm.abolished) box.appendChild(el('div', 'gv-last-note', tr('其中 {0} 項已廢止：已停用並標示，沒有刪除。').replace('{0}', sm.abolished)));
     if (sm.missing && sm.missing.length) {
-      const d = el('div', 'gv-last-note gv-t-err', tr('選取的項目裡有 {0} 項不在下載的清單裡（可能改了代碼或已移除）：').replace('{0}', sm.missing.length) + sm.missing.join('、'));
+      const d = el('div', 'gv-last-note gv-t-err', tr('選取的項目裡有 {0} 項不在下載的清單裡（可能改了代碼或已移除）：').replace('{0}', sm.missing.length) + sm.missing.join(tr('、')));
       d.dataset.i18n = 'skip';
       box.appendChild(d);
     }
     if (sm.failed_names && sm.failed_names.length) {
-      const d = el('div', 'gv-last-note gv-t-err', tr('匯入失敗：') + sm.failed_names.join('、'));
+      const d = el('div', 'gv-last-note gv-t-err', tr('匯入失敗：') + sm.failed_names.join(tr('、')));
       d.dataset.i18n = 'skip';
       box.appendChild(d);
     }
@@ -865,7 +865,7 @@
     card.dataset.gid = g.id;
     const h = el('h2');
     h.appendChild(el('span', null, tr(g.name)));
-    h.appendChild(badge(tr(g.category_label) + '（' + tr(g.purpose_label) + '）'));
+    h.appendChild(badge(tr(g.category_label) + tr('（') + tr(g.purpose_label) + tr('）')));
     card.appendChild(h);
     card.appendChild(el('p', 'gv-about', tr(g.about)));
 
@@ -875,7 +875,7 @@
       // 很少發生、而且清單可能很長：只講一句，細節收起來
       const d = el('details', 'gv-miss');
       d.appendChild(el('summary', null, tr('預設建議裡有 {0} 項在下載的清單裡找不到').replace('{0}', g.missing_defaults.length)));
-      const ls = el('p', null, g.missing_defaults.join('、'));
+      const ls = el('p', null, g.missing_defaults.join(tr('、')));
       ls.dataset.i18n = 'skip';
       d.appendChild(ls);
       card.appendChild(d);
@@ -899,7 +899,7 @@
     if (later) {
       pick.appendChild(el('p', 'gv-pick-later', tr('按「下載並匯入」之後，就能在這裡挑其他要匯入的項目。')));
       if (g.default_hint && g.default_hint.length) {
-        const dh = el('p', 'muted', tr('第一次會預先勾選並匯入：') + g.default_hint.join('、'));
+        const dh = el('p', 'muted', tr('第一次會預先勾選並匯入：') + g.default_hint.join(tr('、')));
         dh.dataset.i18n = 'skip';
         pick.appendChild(dh);
       }

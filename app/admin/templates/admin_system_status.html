@@ -209,7 +209,7 @@
       <button class="btn btn-small" id="ssDbBackup" type="button">{{ icon('archive', size=15) }} {{ tr('立即備份') }}</button>
     </span>
   </h2>
-  <p class="muted ssdb-note">{{ tr('資料庫毀損時，重要的兩個（使用者與權限、稽核記錄）可從熱備份還原。備份每天自動做一份，保留 7 份。') }}<b>{{ tr('網頁上不去時') }}</b>{{ tr('可用命令列：') }}<code>jtdt db-check</code> / <code>jtdt db-restore auth.sqlite</code>。</p>
+  <p class="muted ssdb-note">{{ tr('資料庫毀損時，重要的兩個（使用者與權限、稽核記錄）可從熱備份還原。備份每天自動做一份，保留 7 份。') }}<b>{{ tr('網頁上不去時') }}</b>{{ tr('可用命令列：') }}<code>jtdt db-check</code> / <code>jtdt db-restore auth.sqlite</code>{{ tr('。') }}</p>
   <div class="ssdb-table-wrap"><table class="ssdb-table">
     <thead><tr><th>{{ tr('資料庫') }}</th><th>{{ tr('狀態') }}</th><th>{{ tr('大小') }}</th><th>{{ tr('備份') }}</th></tr></thead>
     <tbody id="ssDbBody"><tr><td colspan="4" class="muted">{{ tr('載入中…') }}</td></tr></tbody>
@@ -220,9 +220,7 @@
 <div class="panel">
   <h2>{{ icon('upload', size=18) }} {{ tr('可上傳的檔案大小') }}</h2>
   <p class="muted ul-lead">
-    {{ tr('「我們可以拉多大的檔案進來？」這個問題的答案散在好幾個地方 ——
-    反向代理的設定在別台機器上，各工具的上限寫在程式裡，工作區的額度在管理設定。
-    這裡把它們集中列出來。') }}<b>{{ tr('實際能上傳的大小取決於最小的那一層。') }}</b>
+    {{ tr('「我們可以拉多大的檔案進來？」這個問題的答案散在好幾個地方：反向代理的設定在別台機器上，各工具的上限寫在程式裡，工作區的額度在管理設定。這裡把它們集中列出來。**實際能上傳的大小取決於最小的那一層。**')|marks }}
   </p>
 
   <div class="ul-proxy">
@@ -230,9 +228,7 @@
       <div>
         <div class="ul-proxy-title">{{ tr('反向代理 / 這條路徑的實際上限') }}</div>
         <div class="muted ul-proxy-note">
-          HTTP <b>{{ tr('沒有') }}</b>{{ tr('任何 header 會公告這個值。這裡用') }} <code>Expect: 100-continue</code>
-          {{ tr('問出來：只送標頭、') }}<b>{{ tr('不傳任何資料') }}</b>{{ tr('，看對方回「可以開始傳」還是「太大」，
-          再二分收斂。量到的是') }}<b>{{ tr('整條路徑') }}</b>{{ tr('（可能有多層代理）真正的瓶頸。') }}
+          HTTP {{ tr('**沒有**任何 header 會公告這個值。這裡用 `Expect: 100-continue` 問出來：只送標頭、**不傳任何資料**，看對方回「可以開始傳」還是「太大」，再二分收斂。量到的是**整條路徑**（可能有多層代理）真正的瓶頸。')|marks }}
         </div>
       </div>
       <button class="btn" type="button" id="btnProbeUpload">
@@ -249,9 +245,7 @@
       <div>
         <div class="ul-proxy-title">{{ tr('應用程式自己的上限') }}</div>
         <div class="muted ul-proxy-note">
-          {{ tr('反向代理擋不到') }}<b>{{ tr('直連應用程式埠') }}</b>{{ tr('的請求，而內網直連很常見。
-          超過這個大小會直接回 413，') }}<b>{{ tr('body 一個位元組都不會讀') }}</b>{{ tr('。
-          0 = 不限。這是最外層的粗篩，各工具仍有自己的上限。') }}
+          {{ tr('反向代理擋不到**直連應用程式埠**的請求，而內網直連很常見。超過這個大小會直接回 413，**body 一個位元組都不會讀**。0 = 不限。這是最外層的粗篩，各工具仍有自己的上限。')|marks }}
         </div>
       </div>
       <div class="ul-proxy-set">
@@ -334,8 +328,7 @@ let prev = null;
 function renderHost(host) {
   if (!host.available) {
     $('ssBanner').innerHTML = `<div class="ss-disabled-banner">
-      <b>${tr('主機資源監控未啟用')}</b>：${escapeHTML(host.error || tr('psutil 模組未安裝'))}。
-      請執行 <code>jtdt update</code> ${tr('或重新安裝。')}</div>`;
+      ${tr('{0}：{1}。請執行 {2} 或重新安裝。', `<b>${tr('主機資源監控未啟用')}</b>`, escapeHTML(host.error || tr('psutil 模組未安裝')), '<code>jtdt update</code>')}</div>`;
     $('ssHostGrid').innerHTML = '';
     return;
   }
@@ -353,7 +346,7 @@ function renderHost(host) {
         <h3>CPU${ct ? ' <span data-s="s6c50edeb">' + tr('容器') + '</span>' : ''}</h3>
         <div class="ss-metric"><span class="num">${fmtPercent(c.percent)}</span></div>
         <div class="ss-bar ${barClass(c.percent)}"><i data-style="width:${Math.min(100,c.percent||0)}%"></i></div>
-        <div class="ss-row"><span>${ct ? '可用核心' : tr('邏輯核心')}</span><span>${c.count_logical || '—'}</span></div>
+        <div class="ss-row"><span>${ct ? tr('可用核心') : tr('邏輯核心')}</span><span>${c.count_logical || '—'}</span></div>
         ${ct ? '' : `<div class="ss-row"><span>${tr('實體核心')}</span><span>${c.count_physical || '—'}</span></div>`}
         ${la ? `<div class="ss-row"><span>Load avg</span><span>${la.map(v=>v.toFixed(2)).join(' / ')}</span></div>` : ''}
         ${ct ? '<div class="ss-row" data-s="sb071a446"><span>' + tr('顯示本容器用量') + '</span><span></span></div>' : ''}
@@ -599,7 +592,7 @@ async function refreshHost() {
   try {
     const r = await fetch('/admin/system-status/host');
     if (!r.ok) {
-      $('ssBanner').innerHTML = `<div class="ss-disabled-banner">主機資料失敗：HTTP ${r.status}</div>`;
+      $('ssBanner').innerHTML = `<div class="ss-disabled-banner">${tr('主機資料失敗：HTTP {0}', r.status)}</div>`;
       return;
     }
     const host = await r.json();
@@ -607,7 +600,7 @@ async function refreshHost() {
     prev = { host };
     $('ssLastUpdate').textContent = tr('最後更新：') + jtTime.time(new Date(), {seconds: true});
   } catch (e) {
-    $('ssBanner').innerHTML = `<div class="ss-disabled-banner">主機資料錯誤：${escapeHTML(e.message)}</div>`;
+    $('ssBanner').innerHTML = `<div class="ss-disabled-banner">${tr('主機資料錯誤：{0}', escapeHTML(e.message))}</div>`;
   }
 }
 
@@ -639,7 +632,7 @@ async function refreshUsers(force) {
       $('ssUserAge').textContent = tr('資料時間：剛剛');
     }
   } catch (e) {
-    $('ssUserStats').innerHTML = `<div class="ss-disabled-banner">取得使用者統計錯誤：${escapeHTML(e.message)}</div>`;
+    $('ssUserStats').innerHTML = `<div class="ss-disabled-banner">${tr('取得使用者統計錯誤：{0}', escapeHTML(e.message))}</div>`;
   } finally {
     usersFetchInFlight = false;
   }
@@ -700,12 +693,12 @@ async function refreshDbs(thorough) {
         tdSt.appendChild(ssdbEl('span', 'ssdb-badge none', tr('尚未建立')));
       } else if (db.skipped) {
         tdSt.appendChild(ssdbEl('span', 'ssdb-badge none', tr('未檢查')));
-        tdSt.appendChild(ssdbEl('div', 'ssdb-impact', db.detail));
+        tdSt.appendChild(ssdbEl('div', 'ssdb-impact', tr(db.detail)));
       } else if (db.ok) {
         tdSt.appendChild(ssdbEl('span', 'ssdb-badge ok', tr('正常')));
       } else {
         tdSt.appendChild(ssdbEl('span', 'ssdb-badge bad', tr('毀損')));
-        tdSt.appendChild(ssdbEl('div', 'ssdb-detail', db.detail));
+        tdSt.appendChild(ssdbEl('div', 'ssdb-detail', tr(db.detail)));
         tdSt.appendChild(ssdbEl('div', 'ssdb-impact', tr('影響：') + db.impact));
       }
       rowEl.appendChild(tdSt);
@@ -751,8 +744,13 @@ $('ssDbBackup').addEventListener('click', async (e) => {
     const d = await r.json();
     if (d.report && d.report.skipped && d.report.skipped.length) {
       alert(tr('部分資料庫已毀損而未備份：')
-            + d.report.skipped.map((x) => x.file).join('、')
-            + tr('\n（不可用毀損的檔案覆蓋既有備份）'));
+            + d.report.skipped.map((x) => x.file).join(tr('、'))
+            + '\n' + tr('（不可用毀損的檔案覆蓋既有備份）'));
+    }
+    if (d.report && d.report.failed && d.report.failed.length) {
+      alert(tr('部分資料庫備份失敗：')
+            + d.report.failed.join(tr('、'))
+            + '\n' + tr('請檢查磁碟空間與資料目錄的寫入權限，詳情見稽核記錄。'));
     }
     await refreshDbs(false);
   } finally { b.disabled = false; b.textContent = tr('立即備份'); }
@@ -817,7 +815,7 @@ refreshDbs(false);
       if (!d.ok) {
         const s = document.createElement('span');
         s.className = 'ul-bad';
-        s.textContent = tr('問不出來：') + (d.detail || '');
+        s.textContent = tr('問不出來：') + tr(d.detail || '');
         out.appendChild(s);
         return;
       }
@@ -827,8 +825,8 @@ refreshDbs(false);
       out.appendChild(big);
       const note = document.createElement('span');
       note.className = 'muted';
-      note.textContent = '　' + (d.detail || '')
-                       + '（' + d.requests + tr(' 次探測，未傳輸資料）');
+      note.textContent = '　' + tr(d.detail || '')
+                       + tr('（{0} 次探測，未傳輸資料）', d.requests);
       out.appendChild(note);
     } catch (e) {
       out.textContent = tr('偵測失敗');

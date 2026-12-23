@@ -12,8 +12,7 @@
   {{ icon('warn', size=16) }}
   <span><b>{{ tr('這台主機找不到中文字型') }}</b>{{ tr('，本工具寫進 PDF 的中文可能變成空白方框，或字形與預期不同（英數字不受影響）。') }}
   {%- if is_admin(request) %}
-    {{ tr('請到') }}<a href="/admin/sys-deps">{{ tr('相依套件檢查') }}</a>{{ tr('安裝') }}{% if _cjk.install_cmd %}{{ tr('（') }}<code>{{ _cjk.install_cmd }}</code>{{ tr('）') }}{% endif %}{{ tr('，') }}
-    {{ tr('或到') }}<a href="/admin/fonts">{{ tr('字型管理') }}</a>{{ tr('上傳一支中文字型。') }}
+    {{ tr('請到{deps}安裝，或到{fonts}上傳一支中文字型。')|marks|replace('{deps}', '<a href="/admin/sys-deps">'|safe ~ tr('相依套件檢查') ~ '</a>'|safe)|replace('{fonts}', '<a href="/admin/fonts">'|safe ~ tr('字型管理') ~ '</a>'|safe) }}{% if _cjk.install_cmd %} <code>{{ _cjk.install_cmd }}</code>{% endif %}
   {%- else %}
     {{ tr('請聯絡管理員安裝中文字型；在那之前，含中文的輸出請先確認過再送出。') }}
   {%- endif %}

@@ -221,7 +221,7 @@ async def create_batch(request: Request, files: list[UploadFile] = File(...), mo
     `event` / `source` / `tags` / `memo` 是人工補充，套用到這批每一張（不是名片原文）。"""
     if mode not in ("single", "multi"):
         raise HTTPException(400, "mode 只能是 single 或 multi")
-    langs = _check_lang(lang)
+    langs = await asyncio.to_thread(_check_lang, lang)
     owner, label = owner_of(request)
     data = await _read_files(files)
     notes = {"event": event, "source": source, "tags": tags, "memo": memo}
@@ -245,7 +245,7 @@ async def recognize_once(request: Request, files: list[UploadFile] = File(...), 
     """
     if mode not in ("single", "multi"):
         raise HTTPException(400, "mode 只能是 single 或 multi")
-    langs = _check_lang(lang)
+    langs = await asyncio.to_thread(_check_lang, lang)
     wait = max(10, min(600, int(wait or 120)))
     owner, label = owner_of(request)
     data = await _read_files(files)
@@ -462,7 +462,7 @@ async def retry_card(request: Request, bid: str, cid: str):
         body = await _json(request)
         if body.get("lang") is not None:
             lang = body["lang"]
-            _check_lang(lang)
+            await asyncio.to_thread(_check_lang, lang)
     await asyncio.to_thread(lambda: _wrap(lambda: pipeline.retry(owner, bid, cid, request=request, lang=lang)))
     if lang:
         _audit(request, "business_card_relang", bid, card=cid, lang=lang)
@@ -476,14 +476,14 @@ async def change_batch_lang(request: Request, bid: str):
     owner, _ = owner_of(request)
     body = await _json(request)
     lang = body.get("lang")
-    _check_lang(lang)
+    await asyncio.to_thread(_check_lang, lang)
     n = await asyncio.to_thread(lambda: _wrap(lambda: pipeline.relang(owner, bid, lang, request=request)))
     _audit(request, "business_card_relang", bid, lang=lang, cards=n)
     return {"queued": n, "batch": await asyncio.to_thread(_batch_view, owner, bid)}
 
 
 @router.get("/api/langs")
-async def lang_status(request: Request):
+def lang_status(request: Request):
     """可以選的辨識語言、這台能不能用（只有 Tesseract 又沒裝那個語言的訓練檔時不能用）。"""
     owner_of(request)
     return {k: card_ocr.lang_available(k) for k in card_ocr.LANGS}

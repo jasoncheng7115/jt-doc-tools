@@ -161,8 +161,8 @@
   <div class="cmp-gs-row" data-s="s32995a01">
     <span class="muted">
       <b>{{ tr('選用：') }}</b>{{ tr('裝了 Ghostscript 可再多擠 20–50% 壓縮率（內建 PyMuPDF 壓縮已可用，本選項非必要）。') }}<br>
-      {{ tr('安裝方式：macOS') }} <code>brew install ghostscript</code>；Linux <code>sudo apt install ghostscript</code>{{ tr('；Windows 到') }}
-      <a href="https://www.ghostscript.com/releases/gsdnld.html" target="_blank" rel="noopener noreferrer">{{ tr('ghostscript.com 下載 64-bit AGPL Release') }}</a>。
+      {{ tr('安裝方式：macOS') }} <code>brew install ghostscript</code>{{ tr('；') }}Linux <code>sudo apt install ghostscript</code>{{ tr('；Windows 到') }}
+      <a href="https://www.ghostscript.com/releases/gsdnld.html" target="_blank" rel="noopener noreferrer">{{ tr('ghostscript.com 下載 64-bit AGPL Release') }}</a>{{ tr('。') }}
     </span>
   </div>
   {% endif %}
@@ -220,7 +220,7 @@ const fu = new FileUpload($('cmpUpload'), async (f) => {
     <div class="cmp-stat"><div class="lbl">${tr('嵌入圖片')}</div><div class="val">${d.image_count}</div></div>
     <div class="cmp-stat"><div class="lbl">${tr('嵌入字型')}</div><div class="val">${d.font_count}</div></div>
     <div class="cmp-stat"><div class="lbl">${tr('註解')}</div><div class="val">${d.annot_count}</div></div>
-    <div class="cmp-stat"><div class="lbl">${tr('含表單')}</div><div class="val">${d.has_form ? '是' : '否'}</div></div>`;
+    <div class="cmp-stat"><div class="lbl">${tr('含表單')}</div><div class="val">${d.has_form ? tr('是') : tr('否')}</div></div>`;
   $('panel-options').hidden = false;
   $('resultPanel').hidden = true;
 });
@@ -239,7 +239,7 @@ document.querySelectorAll('.cmp-preset').forEach(el => {
 // Advanced sliders
 $('advDpi').addEventListener('input', (e) => {
   const v = parseInt(e.target.value);
-  $('advDpiVal').textContent = v === 0 ? '不降' : v;
+  $('advDpiVal').textContent = v === 0 ? tr('不降') : v;
 });
 $('advJpeg').addEventListener('input', (e) => { $('advJpegVal').textContent = e.target.value; });
 

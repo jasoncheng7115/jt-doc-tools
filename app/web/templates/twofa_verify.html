@@ -44,7 +44,7 @@
               padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
               font-size: 13px;">
     {{ error }}
-    {% if fails %}（已失敗 {{ fails }} 次，5 次後需重新登入）{% endif %}
+    {% if fails %}{{ tr('（已失敗 {0} 次，5 次後需重新登入）')|replace('{0}', fails) }}{% endif %}
   </div>
   {% endif %}
 

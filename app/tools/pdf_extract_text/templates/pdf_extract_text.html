@@ -111,7 +111,7 @@ let originalPreview = '';
 let reflowedPreview = '';
 
 function _setPreviewView(view) {
-  $('preview').textContent = (view === 'original' ? originalPreview : reflowedPreview) || '(沒有內容)';
+  $('preview').textContent = (view === 'original' ? originalPreview : reflowedPreview) || tr('（沒有內容）');
   document.querySelectorAll('#previewToggle .pv-tab').forEach(b => {
     const active = b.dataset.view === view;
     b.style.background = active ? '#2563eb' : 'transparent';
@@ -143,9 +143,9 @@ async function handleUpload(file) {
       ? etFu.upload('/tools/pdf-extract-text/extract', fd, {processingLabel: tr('伺服器解析中…')})
       : fetch('/tools/pdf-extract-text/extract', {method:'POST', body: fd}));
     if (!r.ok) {
-      const txt = await r.text();
+      const txt = await jtdtError(r);
       $('status').textContent = tr('失敗');
-      $('preview').innerHTML = `<div class="et-error">擷取失敗：${escapeHtmlExt(txt)}</div>`;
+      $('preview').innerHTML = `<div class="et-error">${tr('擷取失敗：{0}', escapeHtmlExt(txt))}</div>`;
       return;
     }
     const d = await r.json();
@@ -197,7 +197,7 @@ function renderResult(d) {
   originalPreview = d.preview_md || '';
   window.__etCharCount = d.char_count || 0;
   reflowedPreview = '';
-  $('preview').textContent = originalPreview || tr('(沒有內容)');
+  $('preview').textContent = originalPreview || tr('（沒有內容）');
   $('btnCopyPreview').hidden = !originalPreview;
   $('previewToggle').hidden = true;
   $('previewDiffHint').hidden = true;
@@ -237,7 +237,7 @@ document.getElementById('btnLlmReflow').addEventListener('click', async () => {
       body: JSON.stringify({batch_id: currentBatch}),
     });
     if (!resp.ok) {
-      const txt = await resp.text();
+      const txt = await jtdtError(resp);
       currentStatus = tr('失敗：') + txt;
       return;
     }
@@ -258,22 +258,22 @@ document.getElementById('btnLlmReflow').addEventListener('click', async () => {
         if (ev.type === 'start') {
           currentStatus = ev.total === 0
             ? tr('沒有需要重排的段落')
-            : `共 ${ev.total} 個段落需要重排，準備送出第 1 段…`;
+            : tr('共 {0} 個段落需要重排，準備送出第 1 段…', ev.total);
           if (ev.total === 0) bar.style.width = '100%';
         } else if (ev.type === 'working') {
           // Pre-call event — LLM is about to process this block
           const p = ev.total ? Math.round((ev.done / ev.total) * 100) : 0;
           bar.style.width = p + '%'; pct.textContent = p + '%';
-          currentStatus = `處理第 ${ev.done + 1} / ${ev.total} 段（p${ev.page} · ${ev.length} 字）：${ev.snippet}…`;
+          currentStatus = tr('處理第 {0} / {1} 段（p{2} · {3} 字）：{4}…', ev.done + 1, ev.total, ev.page, ev.length, ev.snippet);
         } else if (ev.type === 'progress') {
           const p = Math.round((ev.done / ev.total) * 100);
           bar.style.width = p + '%'; pct.textContent = p + '%';
-          let base = `已完成 ${ev.done} / ${ev.total} 段（成功 ${ev.ok}，跳過 ${ev.skipped}）`;
-          if (ev.last_error) base += ` · 上一段錯誤：${ev.last_error}`;
+          let base = tr('已完成 {0} / {1} 段（成功 {2}，跳過 {3}）', ev.done, ev.total, ev.ok, ev.skipped);
+          if (ev.last_error) base += ` · ${tr('上一段錯誤：{0}', ev.last_error)}`;
           currentStatus = base;
         } else if (ev.type === 'done') {
           bar.style.width = '100%'; pct.textContent = '100%';
-          currentStatus = `完成：${ev.ok} 個段落已重排，${ev.skipped} 個維持原樣`;
+          currentStatus = tr('完成：{0} 個段落已重排，{1} 個維持原樣', ev.ok, ev.skipped);
           reflowedPreview = ev.preview_md || '';
           // Show toggle so user can compare; default view = the new (reflowed) one.
           $('previewToggle').hidden = false;

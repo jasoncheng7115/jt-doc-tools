@@ -219,7 +219,7 @@
           if (j.status === 'running') // 作業訊息是**伺服器端**產生的中文（各引擎的階段說明）。整句當鍵去查，
           // 查不到就原樣顯示中文 —— 不會壞，只是那一句還沒翻。
           this.status.textContent = tr(j.message || tr('處理中…'));
-          else if (j.status === 'pending') this.status.textContent = '排隊中…';
+          else if (j.status === 'pending') this.status.textContent = tr('排隊中…');
           else if (j.status === 'done') {
             this.bar.style.width = '100%';
             this.status.textContent = tr(j.message || tr('完成'));

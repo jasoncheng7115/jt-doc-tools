@@ -6,7 +6,8 @@ from .venv_check import exit_if_mismatched as _venv_guard
 
 _venv_guard()
 
-import asyncio as _asyncio  # noqa: E402
+import asyncio  # noqa: E402
+import asyncio as _asyncio
 import html as html_mod
 import threading
 import time
@@ -28,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.87"
+VERSION = "1.17.88"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -111,6 +112,10 @@ class _UploadSizeLimitMiddleware:
                     try:
                         if int(v) > limit:
                             import json as _j
+                            from app.core import access_audit
+                            access_audit.mark_denied(
+                                Request(scope), "upload_too_large",
+                                size_bytes=int(v), limit_bytes=limit)
                             mb = limit // (1024 * 1024)
                             body = _j.dumps(
                                 {"detail": f"檔案太大 —— 本系統的單次上傳上限是 {mb} MB。"
@@ -1188,6 +1193,7 @@ templates.env.globals["hero_style"] = _hero_style
 # 這個 handler 只攔 HTML navigation request（Accept: text/html），其他（API
 # / fetch / curl）維持 JSON 行為不變。
 from fastapi.exceptions import HTTPException as _HTTPException2  # noqa: E402
+from starlette.exceptions import HTTPException as _StarletteHTTPException  # noqa: E402
 
 #: 錯誤訊息裡的危險字元 → **全形對應字元**。
 #:
@@ -1218,7 +1224,7 @@ def scrub_error_detail(detail):
     意義的字元與控制字元換掉。
     """
     if isinstance(detail, str):
-        return detail.translate(_UNSAFE_IN_MESSAGE)[:500]
+        return _strip_temp_paths(detail).translate(_UNSAFE_IN_MESSAGE)[:500]
     if isinstance(detail, dict):
         return {k: scrub_error_detail(v) for k, v in detail.items()}
     if isinstance(detail, (list, tuple)):
@@ -1226,16 +1232,27 @@ def scrub_error_detail(detail):
     return detail
 
 
-@app.exception_handler(_HTTPException2)
-async def _friendly_http_exc(request: Request, exc: _HTTPException2):
+def _ui_text(request: Request, detail):
+    """錯誤訊息照這個請求的介面語言回（原文是中文；沒帶語言的 API 呼叫維持中文）。"""
+    try:
+        from .core import i18n, ui_locale
+        return i18n.translate_detail(detail, ui_locale.resolve(request))
+    except Exception:                                    # noqa: BLE001 —— 翻不了就給中文，錯誤處理本身不可以再出錯
+        return detail
+
+
+# 要登記 Starlette 的那個類別：網址對不到任何路由時，路由器丟的是它，不是 FastAPI 的子類別
+# （只登記子類別的話，打錯網址的人看到的是一行 `{"detail":"Not Found"}`）。
+@app.exception_handler(_StarletteHTTPException)
+async def _friendly_http_exc(request: Request, exc: _StarletteHTTPException):
     # 只對「瀏覽器導航」改成 HTML；JSON / XHR / API 維持原本行為
     accept = (request.headers.get("Accept") or "").lower()
     is_html_nav = ("text/html" in accept and not _looks_like_xhr(request))
     if not is_html_nav or exc.status_code not in (401, 403, 404):
         # default JSON behaviour
-        return _JSONResponse({"detail": scrub_error_detail(exc.detail)},
+        return _JSONResponse({"detail": scrub_error_detail(_ui_text(request, exc.detail))},
                              status_code=exc.status_code,
-                             headers={"X-Content-Type-Options": "nosniff"})
+                             headers={**(getattr(exc, "headers", None) or {}), "X-Content-Type-Options": "nosniff"})
     titles = {
         401: ("需要登入", "請先登入後再使用此頁。"),
         403: ("沒有存取權限", str(exc.detail or "您的角色沒有使用此頁的權限。如有需要請聯絡管理員。")),
@@ -1245,24 +1262,28 @@ async def _friendly_http_exc(request: Request, exc: _HTTPException2):
     # `detail` 會被直接寫進 HTML。目前所有 401/403 的 detail 都是常數字串，但
     # 只要有一處寫成 f-string 帶進使用者輸入，這裡就是反射型 XSS —— 而打中的是
     # 正在看錯誤頁的**管理員** session。一律跳脫，不要靠「呼叫端都很小心」。
-    title, msg = html_mod.escape(title), html_mod.escape(msg)
+    title, msg = html_mod.escape(_ui_text(request, title)), html_mod.escape(_ui_text(request, msg))
+    from .core import ui_locale as _loc
+    lang = html_mod.escape(_loc.resolve(request))
     # 401 多一個「去登入」按鈕；其他都給「回首頁」按鈕
     extra_btn = ""
     if exc.status_code == 401:
-        extra_btn = '<a class="err-btn err-btn-primary" href="/login">去登入</a>'
+        extra_btn = '<a class="err-btn err-btn-primary" href="/login">' + html_mod.escape(_ui_text(request, "去登入")) + '</a>'
+    # CSP 的 style-src 只認帶 nonce 的 `<style>`；少了它整頁沒有樣式（畫面只剩左上角幾行字）
+    nonce = html_mod.escape(getattr(request.state, "csp_nonce", "") or "")
     html = f"""<!doctype html>
-<html lang="zh-Hant"><head>
+<html lang="{lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{exc.status_code} {title} · {settings.app_name}</title>
 <link rel="stylesheet" href="/static/css/platform.css">
-<style>
+<style nonce="{nonce}">
   body {{ display:flex; align-items:center; justify-content:center; min-height:100vh;
          margin:0; background:#0f172a; font-family:-apple-system, 'PingFang TC',
          'Microsoft JhengHei', sans-serif; }}
   .err-card {{ background:#fff; border-radius:12px; padding:36px 40px; max-width:480px;
               text-align:center; box-shadow:0 12px 40px rgba(0,0,0,.4); }}
   .err-code {{ font-size:64px; font-weight:700; color:#cbd5e1; line-height:1; margin-bottom:8px; }}
-  .err-title {{ font-size:20px; color:#0f172a; margin:8px 0 12px; }}
+  .err-title {{ justify-content:center; font-size:20px; color:#0f172a; margin:8px 0 12px; }}
   .err-msg {{ color:#475569; font-size:14px; line-height:1.6; margin-bottom:24px; }}
   .err-btn {{ display:inline-block; padding:10px 22px; border-radius:6px; font-size:14px;
             font-weight:500; text-decoration:none; margin:0 4px; transition:background .12s; }}
@@ -1276,7 +1297,7 @@ async def _friendly_http_exc(request: Request, exc: _HTTPException2):
   <h1 class="err-title">{title}</h1>
   <p class="err-msg">{msg}</p>
   {extra_btn}
-  <a class="err-btn err-btn-secondary" href="/">回首頁</a>
+  <a class="err-btn err-btn-secondary" href="/">{html_mod.escape(_ui_text(request, "回首頁"))}</a>
 </div></body></html>"""
     return HTMLResponse(html, status_code=exc.status_code)
 
@@ -1307,14 +1328,14 @@ async def _json_decode_exc(request: Request, exc: _json.JSONDecodeError):
 # 跟上面的 JSONDecodeError 同一個做法：一個處理器涵蓋所有呼叫點，統一回
 # 400 與可行動的中文訊息，不必逐一改 router。
 import fitz as _fitz  # noqa: E402
+from .core.user_errors import BROKEN_FILE_MESSAGE as _BROKEN_FILE_MESSAGE, strip_temp_paths as _strip_temp_paths  # noqa: E402
 
 
 @app.exception_handler(_fitz.FileDataError)
 @app.exception_handler(_fitz.EmptyFileError)
 async def _broken_pdf_exc(request: Request, exc: Exception):
     return _JSONResponse(
-        {"detail": "檔案打不開 —— 可能已毀損、內容不完整，或副檔名與實際格式"
-                   "不符。請確認來源檔可以正常開啟後再上傳一次。"},
+        {"detail": _ui_text(request, _BROKEN_FILE_MESSAGE)},
         status_code=400)
 
 
@@ -1332,7 +1353,7 @@ from .core.office_convert import (  # noqa: E402
 
 @app.exception_handler(_OfficeSourceError)
 async def _bad_office_source_exc(request: Request, exc: Exception):
-    return _JSONResponse({"detail": str(exc)}, status_code=400)
+    return _JSONResponse({"detail": _ui_text(request, str(exc))}, status_code=400)
 
 
 # 這台機器沒有裝 Office 引擎 —— **部署層面**的問題，不是使用者送錯東西。
@@ -1340,7 +1361,7 @@ async def _bad_office_source_exc(request: Request, exc: Exception):
 # 2026-09-06 CI 抓到 —— runner 上沒有 LibreOffice，Markdown 轉辦公文件回 500。
 @app.exception_handler(_OfficeUnavailableError)
 async def _office_unavailable_exc(request: Request, exc: Exception):
-    return _JSONResponse({"detail": str(exc)}, status_code=503)
+    return _JSONResponse({"detail": _ui_text(request, str(exc))}, status_code=503)
 
 
 # 工具指定的「另一台 LLM 伺服器」不見了 / 位址不合格 —— 一樣是**部署設定**的問題，回 503。
@@ -1351,7 +1372,7 @@ from .core.llm_settings import LLMServerUnavailable as _LLMServerUnavailable  # 
 
 @app.exception_handler(_LLMServerUnavailable)
 async def _llm_server_unavailable_exc(request: Request, exc: Exception):
-    return _JSONResponse({"detail": _LLMServerUnavailable.MESSAGE}, status_code=503)
+    return _JSONResponse({"detail": _ui_text(request, _LLMServerUnavailable.MESSAGE)}, status_code=503)
 
 
 # 縮圖 / 預覽端點的頁碼在**路徑上**，所以「第 0 頁」「第 99 頁」這種是
@@ -1367,7 +1388,7 @@ from .core.pdf_preview import PageOutOfRange as _PageOutOfRange  # noqa: E402
 
 @app.exception_handler(_PageOutOfRange)
 async def _page_out_of_range_exc(request: Request, exc: Exception):
-    return _JSONResponse({"detail": str(exc) or "頁碼超出範圍。"}, status_code=404)
+    return _JSONResponse({"detail": _ui_text(request, str(exc) or "頁碼超出範圍。")}, status_code=404)
 
 
 # 參數驗證失敗（422）**不要把使用者送的原字串回填到回應裡**。
@@ -1725,12 +1746,12 @@ async def _auth_gate(request: Request, call_next):
                 # instead of the /login form.
                 if not proxy_sso.fallback_login_enabled():
                     return _JSONResponse({"error": "unauthorized",
-                                          "detail": "需經企業入口 (Kerberos SSO) 登入"},
+                                          "detail": _ui_text(request, "需經企業入口 (Kerberos SSO) 登入")},
                                          status_code=401)
                 # else fall through to the normal /login redirect below.
             if _looks_like_xhr(request):
                 return _JSONResponse({"error": "unauthorized",
-                                      "detail": "請先登入"}, status_code=401)
+                                      "detail": _ui_text(request, "請先登入")}, status_code=401)
             # Preserve where the user was trying to go.
             next_q = "?next=" + _qstr(path + ("?" + request.url.query if request.url.query else ""))
             return RedirectResponse("/login" + next_q, status_code=302)
@@ -1750,13 +1771,15 @@ async def _auth_gate(request: Request, call_next):
         rest = path[len("/tools/"):]
         tool_id = rest.split("/", 1)[0] if rest else ""
         if tool_id and not permissions.user_can_use_tool(user["user_id"], tool_id):
+            from .core import access_audit
+            access_audit.mark_denied(request, "tool_permission", tool=tool_id)
             if _looks_like_xhr(request):
                 return _JSONResponse({"error": "forbidden",
-                                      "detail": "您沒有使用此工具的權限"},
+                                      "detail": _ui_text(request, "您沒有使用此工具的權限")},
                                      status_code=403)
             return _JSONResponse(
                 {"error": "forbidden",
-                 "detail": f"您沒有使用「{tool_id}」的權限，請聯絡管理員"},
+                 "detail": _ui_text(request, f"您沒有使用「{tool_id}」的權限，請聯絡管理員")},
                 status_code=403,
             )
 
@@ -1911,7 +1934,10 @@ async def _api_token_gate(request: Request, call_next):
         presented = request.query_params.get("token")
 
     token_row = api_tokens.lookup(presented)
+    from .core import access_audit
     if token_row is None:
+        access_audit.mark_denied(
+            request, "api_token_invalid" if presented else "api_token_missing")
         return _JSONResponse(
             {"error": "unauthorized",
              "detail": "需要有效的 API token（Authorization: Bearer ...）"},
@@ -1935,6 +1961,7 @@ async def _api_token_gate(request: Request, call_next):
     # 要寫腳本呼叫 REST 的，另外建一張不勾「允許 MCP」的 Token。
     request.state.api_token_mcp = bool(token_row.get("mcp"))
     if request.state.api_token_mcp and not getattr(request.state, "api_via_mcp", False):
+        access_audit.mark_denied(request, "mcp_token_rest")
         return _JSONResponse(
             {"error": "forbidden", "code": "MCP_TOKEN_REST_DENIED",
              "detail": "這張 Token 已允許 MCP，只能經由 MCP 使用；要直接呼叫 API 請另外建一張沒有允許 MCP 的 Token"},
@@ -1948,6 +1975,7 @@ async def _api_token_gate(request: Request, call_next):
     if auth_settings.is_enabled():
         owner_id = token_row.get("owner_user_id")
         if not owner_id:
+            access_audit.mark_denied(request, "api_token_no_owner")
             return _JSONResponse(
                 {"error": "forbidden",
                  "detail": "API token 尚未指派持有者；請至 admin → API Token 設定"},
@@ -1959,6 +1987,8 @@ async def _api_token_gate(request: Request, call_next):
             (owner_id,),
         ).fetchone()
         if not urow or not urow["enabled"]:
+            access_audit.mark_denied(request, "api_token_owner_disabled",
+                                     username=urow["username"] if urow else "")
             return _JSONResponse(
                 {"error": "forbidden",
                  "detail": "Token 持有者帳號已停用或不存在"},
@@ -1978,10 +2008,11 @@ async def _api_token_gate(request: Request, call_next):
 # `request.state` 的使用者與 Token 名稱。判準與理由寫在 `access_audit`。
 @app.middleware("http")
 async def _audit_access(request: Request, call_next):
+    from .core import access_audit, audit_db
+    events = audit_db.watch_request()
     response = await call_next(request)
     try:
-        from .core import access_audit
-        access_audit.after_response(request, response)
+        access_audit.after_response(request, response, events)
     except Exception:  # noqa: BLE001 — 稽核寫不進去不可以讓使用者拿不到檔案
         logger.exception("下載 / API 稽核記錄寫入失敗")
     return response
@@ -2056,6 +2087,9 @@ def _job_access(job, request) -> bool:
             from .core import upload_owner as _uo
             return _uo.admin_override_allowed(
                 int(uid), f"job:{job.id}", owner_id=job.owner_id, request=request)
+        from .core import access_audit
+        access_audit.mark_denied(request, "not_owner", resource=f"job:{job.id}",
+                                 owner_id=job.owner_id)
         return False
     except Exception:
         return False
@@ -2156,7 +2190,7 @@ async def api_my_inbox(request: Request, limit: int = 10):
             "id": r["id"],
             "tool_id": _jl.display_id(r["tool_id"], r.get("meta")),
             "tool_name": _jl.display_name(r["tool_id"], r.get("meta"), tool_names),
-            "filename": _job_display_name(r.get("meta") or {},
+            "filename": _job_display_name(request, r.get("meta") or {},
                                           r["result_filename"]),
             "status": r["status"],
             "finished_at": fin,
@@ -2360,7 +2394,7 @@ def _safe_view_url(v) -> str:
     return "" if out == "/" and v != "/" else out
 
 
-def _job_display_name(meta: dict, result_filename: str | None) -> str:
+def _job_display_name(request: Request, meta: dict, result_filename: str | None) -> str:
     """作業清單上顯示的名稱。
 
     各工具塞進 job meta 的欄位長得不一樣（25 個呼叫點裡只有 5 個帶 filename，
@@ -2374,7 +2408,7 @@ def _job_display_name(meta: dict, result_filename: str | None) -> str:
         return str(result_filename)
     n = meta.get("count")
     if isinstance(n, int) and n > 0:
-        return f"{n} 個檔案"
+        return _ui_text(request, f"{n} 個檔案")
     return ""
 
 
@@ -2443,7 +2477,7 @@ async def api_job_list(request: Request, active: bool = False,
             "priority": bool(lv.get("priority")),
             "priority_rank": lv.get("priority_rank"),
             "error": r["error"],
-            "filename": _job_display_name(meta, r["result_filename"]),
+            "filename": _job_display_name(request, meta, r["result_filename"]),
             "result_filename": r["result_filename"],
             "created_at": r["created_at"],
             "updated_at": r["updated_at"],
@@ -2491,7 +2525,7 @@ async def api_job_cancel(job_id: str, request: Request):
     job = job_manager.get(job_id)
     if not job or not _job_access(job, request):
         return JSONResponse({"error": "job not found"}, status_code=404)
-    ok = job_manager.cancel(job_id)
+    ok = await asyncio.to_thread(job_manager.cancel, job_id)
     return {"ok": ok, "status": job.status}
 
 
@@ -2652,7 +2686,7 @@ async def api_llm_review(
         # v1.5.4 CodeQL py/stack-trace-exposure: 不漏 stack trace 給 user
         logger.exception("LLM review job failed")
         return JSONResponse(
-            {"error": "LLM 處理失敗,請查看 server log"}, status_code=500)
+            {"error": "LLM 處理失敗，請查看服務記錄"}, status_code=500)
     finally:
         for fp in (src, dst):
             try: fp.unlink()
@@ -2818,9 +2852,23 @@ async def _sweep_temp_files_loop():
         await asyncio.sleep(interval)
 
 
+@app.on_event("shutdown")
+async def _on_shutdown():
+    try:
+        from .core import service_state
+        service_state.record_stop(VERSION)
+    except Exception:  # noqa: BLE001
+        logger.exception("service_state stop record failed")
+
+
 @app.on_event("startup")
 async def _startup():
-    import asyncio
+    # `asyncio.to_thread` 的執行緒池。預設只有「核心數 + 4」條，而裡面有等 LLM、等語音服務、
+    # 等轉檔這種「幾乎不用 CPU、一等好幾分鐘」的工作：四核心的機器被八件佔滿之後，
+    # 連預覽圖都要排隊。放寬到跟 FastAPI 跑 `def` 端點的那個池一樣大（40）。
+    from concurrent.futures import ThreadPoolExecutor
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=40, thread_name_prefix="to-thread"))
     logger.info("%s starting on %s:%s", settings.app_name, settings.host, settings.port)
     logger.info("Loaded %d tool(s): %s", len(tools), [t.metadata.id for t in tools])
     # **只能單一 Web 行程**（稽核 F11）—— 只記錄不阻止，理由見那個模組。
@@ -2921,6 +2969,12 @@ async def _startup():
                     except Exception:  # noqa: BLE001
                         pass
         db_health.startup_check_async(_on_db_checked)
+        # 版本或監聽位址跟上次啟動時不同就留稽核（不管是用哪一種方式改的）
+        try:
+            from .core import service_state
+            service_state.record_start(VERSION, settings.host, settings.port)
+        except Exception:  # noqa: BLE001
+            logger.exception("service_state record failed")
         # 依設定（並依實際記憶體夾住上限）套用併行度
         concurrency_settings.apply()
         # Force-create the session secret on first boot so admin enabling

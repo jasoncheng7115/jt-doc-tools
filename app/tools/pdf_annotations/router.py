@@ -218,7 +218,7 @@ async def _save_upload(file: UploadFile) -> tuple[Path, str, str]:
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     src = settings.temp_dir / f"annot_{upload_id}_in.pdf"
     src.write_bytes(data)

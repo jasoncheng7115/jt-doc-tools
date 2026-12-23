@@ -868,7 +868,7 @@ def ocr_pdf_to_searchable(
                 except Exception as e:
                     dstage["note"] = f"LLM 直接辨識呼叫失敗：{e}"
                     log.warning("llm-direct page %d failed: %s", pno, e)
-                    llm_direct_fallback_note = f"LLM 失敗({e}),退回 OCR 引擎"
+                    llm_direct_fallback_note = f"LLM 失敗（{e}），退回 OCR 引擎"
                 stage_results.append({"page": cp, "llm_direct": dstage})
                 if did_llm_direct:
                     continue
@@ -958,10 +958,10 @@ def ocr_pdf_to_searchable(
                             astage["fallback_to_ocr"] = True
                             _emit(cp, "LLM 行數對不上，保留 EasyOCR 原字")
                     else:
-                        astage["note"] = "LLM 回空白，保留 EasyOCR 原字"
+                        astage["note"] = "LLM 回覆空白，保留 EasyOCR 原字"
                         astage["fallback_to_ocr"] = True
                 except Exception as e:
-                    astage["note"] = f"LLM 失敗（{e}）,保留 EasyOCR 原字"
+                    astage["note"] = f"LLM 失敗（{e}），保留 EasyOCR 原字"
                     astage["fallback_to_ocr"] = True
                     log.warning("llm-align page %d failed: %s", pno, e)
                     _emit(cp, f"LLM 對位辨識失敗，保留 EasyOCR 原字: {e}")
@@ -974,9 +974,9 @@ def ocr_pdf_to_searchable(
                 # 縮圖到該 model profile 偏好的長邊（minicpm-v=448 / llava=672 /
                 # internvl=1024 / 其他預設 1568px）
                 small_png = _shrink_png_for_vision(png, max_long_side=llm_vision_image_max)
-                shrink_note = (f"影像 {len(png)//1024}KB → {len(small_png)//1024}KB"
+                shrink_note = (f"{len(png)//1024} → {len(small_png)//1024} KB"
                                if len(small_png) < len(png)
-                               else f"影像 {len(png)//1024}KB")
+                               else f"{len(png)//1024} KB")
                 _emit(cp, f"LLM 視覺校對中{vmodel_tag}，{shrink_note} + {len(words)} 字…")
                 vstage: dict = {"used": False, "text": "", "note": ""}
                 try:

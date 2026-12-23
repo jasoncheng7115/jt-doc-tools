@@ -105,9 +105,7 @@
     <button class="btn btn-small" id="saveTplBtn" type="button" hidden>{{ icon('save') }}{{ tr('儲存為範本') }}</button>
   </div>
   <div class="preview-note">
-    <strong>{{ tr('💡 兩種檢視模式：') }}</strong>
-    <b>{{ tr('編輯模式') }}</b> {{ tr('顯示原始 PDF 加上藍色可拖動框，用來調整欄位位置（滑鼠滑到框上出現') }} <span data-s="s43327cce">×</span> {{ tr('可刪除，') }}<b>{{ tr('右鍵') }}</b>{{ tr('新增/覆寫）。') }}
-    <b>{{ tr('合成模式') }}</b> {{ tr('才是真正的填寫結果；調完位置請按「套用新位置」，切回合成模式就能看到實際效果。') }}
+    {{ tr('**💡 兩種檢視模式：** **編輯模式**顯示原始 PDF 加上藍色可拖動框，用來調整欄位位置（滑鼠滑到框上出現 {x} 可刪除，**右鍵**新增 / 覆寫）。**合成模式**才是真正的填寫結果；調完位置請按「套用新位置」，切回合成模式就能看到實際效果。')|marks|replace('{x}', '<span data-s="s43327cce">×</span>'|safe) }}
   </div>
   <div class="preview-toolbar">
     <div class="mode-switch" role="tablist">
@@ -328,7 +326,7 @@ if (companySwitch) {
       }),
     });
     if (!res.ok) {
-      alert(tr('重新填寫失敗：') + await res.text());
+      alert(tr('重新填寫失敗：') + await jtdtError(res));
       return;
     }
     const data = await res.json();
@@ -430,7 +428,7 @@ form.addEventListener('submit', async (e) => {
   try {
     const res = await pfFu.upload('/tools/pdf-fill/preview', fd, {processingLabel: isOffice ? '轉 PDF + 辨識欄位中…' : tr('辨識欄位中…')});
     if (!res.ok) {
-      const t = await res.text();
+      const t = await jtdtError(res);
       alert(tr('預覽失敗：') + t);
       return;
     }
@@ -1214,7 +1212,7 @@ function llmErrorCard(raw) {
       type: 'error',
       title: tr('LLM 校驗逾時'),
       detail: `LLM 伺服器在規定時間內沒有回應完成。原始訊息：${raw}`,
-      hint: `建議：到 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('把「單次 Timeout」調到')} <b>${tr('300 秒以上')}</b>${tr('（視覺模型冷啟動+推理常超過 120s）。也可換成較快的模型，或改用較小的圖片。')}<`,
+      hint: `建議：到 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('把「單次 Timeout」調到')} <b>${tr('300 秒以上')}</b>${tr('（視覺模型冷啟動+推理常超過 120s）。也可換成較快的模型，或改用較小的圖片。')}`,
     });
   }
   if (s.includes('connect') || s.includes('refused') || s.includes('unreachable')) {
@@ -1222,7 +1220,7 @@ function llmErrorCard(raw) {
       type: 'error',
       title: tr('LLM 伺服器連不上'),
       detail: `無法連線到 LLM 伺服器。原始訊息：${raw}`,
-      hint: `請確認 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('的 Base URL 正確且 server 有運行。可在該頁按「測試連線」驗證。')}<`,
+      hint: `請確認 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('的 Base URL 正確且 server 有運行。可在該頁按「測試連線」驗證。')}`,
     });
   }
   if (s.includes('no parseable json') || s.includes('valid json')) {
@@ -1246,7 +1244,7 @@ function llmErrorCard(raw) {
       type: 'info',
       title: tr('LLM 校驗未啟用'),
       detail: raw,
-      hint: `到 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('勾選「啟用 LLM 校驗」再儲存。')}<`,
+      hint: `到 <a href="/admin/llm-settings">${tr('LLM 設定')}</a> ${tr('勾選「啟用 LLM 校驗」再儲存。')}`,
     });
   }
   // Fallback —— 伺服器送來的是中文的固定句子（`llm_review_per_field.MESSAGES`），
@@ -1298,7 +1296,7 @@ async function startAsyncLlmReview(uploadId) {
       method: 'POST', body: fd,
     });
     if (!r.ok) {
-      const t = await r.text();
+      const t = await jtdtError(r);
       box.innerHTML = llmErrorCard(t);
       if (llmToggle) llmToggle.disabled = false;
       return;
@@ -1337,8 +1335,8 @@ async function startAsyncLlmReview(uploadId) {
     }
     lastState = {
       progress: status.progress || 0,
-      message: status.message || tr('處理中…'),
-      subtitle: status.status === 'error' ? (status.error || '錯誤') : '',
+      message: tr(status.message || '處理中…'),
+      subtitle: status.status === 'error' ? tr(status.error || '錯誤') : '',
     };
     renderProgress(lastState.progress, lastState.message, lastState.subtitle);
 
@@ -1347,7 +1345,7 @@ async function startAsyncLlmReview(uploadId) {
       stop();
       if (llmToggle) llmToggle.disabled = false;  // re-enable toggle
       if (status.status === 'error') {
-        box.innerHTML = llmErrorCard(status.error || 'unknown error');
+        box.innerHTML = llmErrorCard(tr(status.error || '未知錯誤'));
         return;
       }
       // fetch final result JSON
@@ -1355,7 +1353,7 @@ async function startAsyncLlmReview(uploadId) {
         const rr = await fetch(`/tools/pdf-fill/llm-review-result/${jobId}`);
         const data = await rr.json();
         if (data.error) {
-          box.innerHTML = llmErrorCard(data.error);
+          box.innerHTML = llmErrorCard(tr(data.error));
           return;
         }
         // Surface which model was used in the final panel too.
@@ -1551,7 +1549,7 @@ async function applyLlmCorrections(corrections) {
         })),
       }),
     });
-    if (!r.ok) { const t = await r.text(); showToast(tr('套用失敗：') + t.slice(0,120), 'err'); return; }
+    if (!r.ok) { const t = await jtdtError(r); showToast(tr('套用失敗：') + t.slice(0,120), 'err'); return; }
     const d = await r.json();
     if (!d.removed && !d.moved) { showToast(tr('沒有 placement 符合條件，未變動'), 'warn'); return; }
     // Swap in the new preview URLs (no inline cache-bust — applyMode adds one)

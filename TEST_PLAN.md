@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **631 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **638 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -774,8 +774,10 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_asset_thumbnails_resolve.py` | 資產縮圖必須載入得到 — 防「import 後 file_key/thumb_key 與磁碟檔名不一致 |
 | `test_assets_and_image_utils.py` | Asset upload + crop + match-aspect + remove-bg auto-crop. |
 | `test_audio_peaks.py` | 錄音的波形：WAV 由伺服器直接讀（`app/core/audio_peaks.py`、`/tools/meeting-transcribe/peaks/`） |
+| `test_audit_admin_changes.py` | 稽核缺口第二批（v1.17.88）：管理區的每一種變更、工作區刪除改名、上傳過大、作業失敗、服務啟停 |
 | `test_audit_forward_framing.py` | 稽核轉送的訊框格式（外部稽核 F07，v1.15.28） |
 | `test_audit_forward_per_destination.py` | 稽核轉送：每個目的地各自一個游標、失敗不前移、不自我餵食（F08，v1.15.28） |
+| `test_audit_gaps.py` | 稽核缺口補齊（v1.17.88） |
 | `test_audit_timezone.py` | 稽核 / 上傳記錄的時間解讀必須與畫面一致（GitHub issue #48） |
 | `test_audit_writer_follows_data_dir.py` | 稽核寫入執行緒要跟著資料目錄走（v1.17.0） |
 | `test_auditor_readonly.py` | 稽核員必須是唯讀角色 —— 而 admin 不該因為隱私規則而失去管理能力 |
@@ -794,6 +796,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_badhost_path_gate.py` | Regression test for the Starlette BADHOST path-poisoning bypass |
 | `test_boxed_digits_and_sublabel.py` | 兩種讓欄位「有偵測到卻填不進去」的版型 |
 | `test_broken_input_no_500.py` | 任何工具端點收到壞輸入都不可以回 500 |
+| `test_broken_upload_is_visible.py` | 上傳一份壞檔，畫面上一定要看得到原因（v1.17.88，真瀏覽器、每一支有上傳框的工具） |
 | `test_browser_profiles_are_cleaned_up.py` | 無頭瀏覽器每次啟動都要給**自己的**設定檔目錄，用完要刪 |
 | `test_business_card_admin_dialog_browser.py` | 設定 → 名片簿：新增共用名片簿的對話框（真瀏覽器；客戶回報 2026-11-23） |
 | `test_business_card_admin_member_picker.py` | 共用名片簿的成員選單：使用者與群組分兩段、各自有上限（客戶回報 2026-11-20：不能把個人加入名片簿） |
@@ -895,6 +898,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_einvoice_formatters.py` | Tests for einvoice-scan field formatters (M3.2). |
 | `test_einvoice_scan.py` | Tests for einvoice-scan tool — QR parser, buffer storage, HTTP endpoints. |
 | `test_error_message_scrub.py` | 錯誤訊息不可以把使用者送的字串原樣吐回去 |
+| `test_event_loop_call_chains.py` | async 函式呼叫的同步函式裡藏著重活：照呼叫鏈一路追下去也要是 0（v1.17.88） |
 | `test_every_job_has_a_way_back.py` | 每一件背景作業都要有回到結果的路徑（下載，或「開啟」） |
 | `test_extract_text_download_filenames.py` | 擷取文字的下載：**寫檔名與讀檔名一定要是同一個值** |
 | `test_extract_text_glyph_repair.py` | 壞掉的文字對應表：擷取文字 / 字數統計 / 逐句翻譯也要能還原 |
@@ -915,6 +919,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_html_conversion_uses_writer_not_web.py` | HTML 轉檔一律走 **Writer** 篩選器，不可以落到 Writer/Web |
 | `test_i18n_catalog.py` | 語系檔與樣板的一致性檢查 |
 | `test_i18n_dynamic_labels.py` | 程式端產生的顯示字串（`tr(變數)`）也必須有英文 |
+| `test_i18n_server_messages.py` | 伺服器送出去的中文訊息（錯誤、作業進度）在英日泰介面要翻得出來（v1.17.88） |
 | `test_i18n_thai.py` | 泰文介面語系檔（issue #63，v1.17.84） |
 | `test_icon_names_exist.py` | 樣板裡 `icon('名稱')` 用到的名稱一定要在 `components/icons.html` 裡有定義 |
 | `test_id_from_body_acl.py` | 「id 由使用者傳入」的端點一律要有 ACL —— 靜態全面掃描 |
@@ -948,6 +953,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_job_timestamps.py` | 作業的三個時間點：送出 / 開始 / 結束 |
 | `test_job_view_ok.py` | 「我的作業」的「開啟」：打得開才給、打不開不給 —— 與管理頁的作業結果檔用量 |
 | `test_js_set_attributes_go_through_tr.py` | JS 設定的**顯示屬性**（title / placeholder / aria-label / alt）要走 `tr()` |
+| `test_js_text_goes_through_tr.py` | JS 裡會顯示的中文都要經過 `tr()`（v1.17.88） |
 | `test_json_error_handling.py` | 非 JSON / 壞掉的 request body 應回 400（而非 500） |
 | `test_jtdt_reform_reports_page_progress.py` | `jtdt-reform` 引擎要**逐頁**回報進度 |
 | `test_jtlw_error_texts.py` | 語音服務失敗時，畫面上那句話要**指向對的方向** |
@@ -1333,6 +1339,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_upload_validation_parity.py` | 上傳的檔案不是 PDF 時要回 400，不是 500 |
 | `test_url_safety.py` | safe_next open-redirect sanitizer — including the encoded-slash hardening. |
 | `test_user_email.py` | 帳號上的信箱欄位（作業完成通知要寄給誰） |
+| `test_user_facing_errors.py` | 使用者看到的錯誤訊息：不出現整串 JSON、不露出伺服器路徑、照介面語言 |
 | `test_user_manager.py` | Tests for app.core.user_manager + app.core.group_manager. |
 | `test_user_usage_breakdown.py` | 系統狀態「使用者檔案用量」可以展開看各類別（2026-10-09 使用者：「現在有看每個使用者用量 |
 | `test_users_bulk_ops.py` | 使用者批次操作（啟用 / 停用 / 指派角色）與伺服器端分頁 |
@@ -6724,6 +6731,38 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 加密紙本備份離線還原包有泰文版，`SHA256SUMS` / `pack.json` 一起更新；資料夾 README 每種語言一段下載說明（`tests/test_paper_backup_offline_published.py`）
 - [ ] 截圖工具：泰文介面的文件 / 文字去識別化素材用泰國格式的杜撰資料（`seed_demo_data.DEIDENT_LINES_TH`，Office 引擎轉 PDF，抽出的泰文才不會歪）
 - [ ] 作業耗時、作業管理的工具名稱、系統狀態頁使用者用量表在非中文介面不顯示中文（有作業資料時跑 `tools/i18n_untranslated_scan.py`；空資料庫看不到這幾處）
+
+### 6.196 v1.17.88 — 英日泰介面不可以冒出中文（**每次發版必過**）
+
+- [ ] `tests/test_js_text_goes_through_tr.py`、`tests/test_i18n_server_messages.py`、`tests/test_i18n_catalog.py` 全過；例外清單只放資料與檔名，不可以為了轉綠把顯示文字加進去
+- [ ] 用英、日、泰介面各觸發幾種錯誤（傳錯檔案、檔案打不開、查無作業），看到的是該語言；作業進度帶檔名、頁數的句子也是
+- [ ] 沒帶語言資訊的 API 呼叫，`detail` 仍是繁體中文；帶 Cookie `jtdt_locale=en` 就是英文
+- [ ] 開不存在的網址是「找不到頁面」的說明頁，不是一行 JSON，**有套到樣式**（`<style>` 要帶 nonce）；程式呼叫（`Accept: application/json`）照舊拿 JSON；405 仍帶 `Allow`
+- [ ] 文字辨識的複製按鈕按過之後仍是圖示加文字，不是 HTML 原始碼
+- [ ] `tests/test_user_facing_errors.py` 全過：錯誤顯示一律走 `jtdtError`（不印整串 JSON）、作業失敗原因是一句話而且沒有伺服器路徑、「N 個檔案」照介面語言
+- [ ] 每支上傳類工具各丟一個壞檔（內容不是 PDF 的 `.pdf`）：畫面看得到原因，沒有 `{"detail"`、沒有英文例外、沒有完整路徑（`tests/test_broken_upload_is_visible.py` 用真瀏覽器逐支跑）；400 只顯示說明，不加「請求格式錯誤（400）」
+- [ ] 作業進度與完成訊息由好幾段組成時（帶檔名、頁數、引擎名稱），翻譯後每一段都在，沒有被截掉
+- [ ] `tests/test_split_sentence_translations.py`；新說明文字一句一個 `tr()`，粗體與程式碼用 `marks`，連結用 `{link}` 佔位
+
+### 6.195 v1.17.88 — 稽核記錄補齊（**每次發版必過**）
+
+- [ ] `tests/test_audit_gaps.py` 全過：印章資產六種異動＋匯入、設定匯出入（含排程、匯入失敗）、被擋下的存取、兩步驟驗證記帳號、版本 / 監聽位址變更、備份失敗、網頁與命令列切換登入方式、命令列還原資料庫
+- [ ] 命令列寫的稽核真的進資料庫：用子行程跑、結束後讀 `audit.sqlite`（原本 daemon 執行緒跟著程式消失，6 筆丟 6 筆）
+- [ ] 一般使用者逐頁瀏覽自己能用的工具、下載自己的成品，`access_denied` 是 0 筆；查無此作業（過期）不算被擋下
+- [ ] 節流：同一來源同一原因每分鐘 10 筆、全站 300 筆；偽造來源位址灌 2000 次只寫 300 筆
+- [ ] API Token 字串、設定內容不出現在稽核記錄裡
+- [ ] 立即備份失敗時畫面說得出是哪一個資料庫，不可以顯示成功
+- [ ] `tests/test_audit_admin_changes.py` 全過：管理區任何一種變更都有 `settings_change`（自己有寫事件的不重複記），只有測試連線 / 預覽 / 搜尋類端點例外，例外清單多一條就會紅
+- [ ] 同一支測試：工作區刪除與改名、上傳過大（413）、作業失敗（只記錯誤類別）、服務啟動與停止、稽核記錄到期清理
+
+### 6.194 v1.17.88 — 處理大檔時其他人的網頁不可以跟著停住（**每次發版必過**）
+
+- [ ] `python tools/check_event_loop_blocking.py` 回 0：照呼叫鏈追下去，沒有 async 函式直接做重活（轉檔、開存 PDF、圖片處理、對外連線、subprocess）；例外要在 `ALLOWED` 寫理由
+- [ ] `tests/test_event_loop_call_chains.py`：盤點工具自己抓得到（兩層之下、別名 import、類別方法、開出來的文件物件），也不誤報（to_thread、閉包、產生器）；5 支端點做到一半停下來等 `/healthz` 回應才放行，迴圈被卡住就等到逾時（判準不看秒數，忙碌的測試機不會誤報；變異驗證：換回改之前的程式會紅）
+- [ ] 背景執行緒池 40 條（預設「核心數＋4」會被等 LLM / 語音服務的工作佔滿，預覽圖跟著排隊）
+- [ ] 遠端 OCR 範本：`/ocr` 辨識期間 `/healthz` 照樣回、辨識一次一件
+- [ ] 每種介面語言開辦公文件編輯器都要送出自己的 `lang`、「更新說明」連到自己那一份 CHANGELOG（泰文曾兩處都漏；`test_editor_language_is_sent_for_every_ui_language`、`test_changelog_link_follows_every_documented_language`）
+- 已知限制：PyMuPDF 不放開 GIL，單一次很重的呼叫（實測 178 MB 的 PDF 存檔約 1 秒）期間仍會停一下；要再降只能搬到子行程
 
 ### 6.193 v1.17.86 — 升級後介面語言不可以變、單機模式要切得了語言（**每次發版必過**）
 

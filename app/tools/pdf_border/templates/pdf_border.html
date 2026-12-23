@@ -4,8 +4,7 @@
 
 {% block content %}
 <h1>{{ icon('border', size=22) }} {{ tr('頁面加框') }}</h1>
-<p class="muted">{{ tr('替每一頁加上框線。') }}<b>{{ tr('投影片加外框') }}</b>{{ tr('最常用；也可以用在文件、講義與獎狀。
-上傳') }} <b>PDF</b> {{ tr('或') }}<b>{{ tr('辦公文件') }}</b>{{ tr('，輸出一律是 PDF。') }}</p>
+<p class="muted">{{ tr('替每一頁加上框線。**投影片加外框**最常用；也可以用在文件、講義與獎狀。上傳 **PDF** 或**辦公文件**，輸出一律是 PDF。')|marks }}</p>
 
 <div class="panel">
   <h2>{{ tr('1. 上傳檔案') }}</h2>
@@ -40,7 +39,7 @@
             <rect x="22" y="45" width="54" height="5" rx="1" class="fig-ink2"/>
           </svg>
           <b>{{ tr('自頁緣內縮') }}</b>
-          <small>{{ tr('框線離') }}<b>{{ tr('頁面邊緣') }}</b>{{ tr('固定距離，每頁位置完全一致 —— 投影片加外框用這個。') }}</small>
+          <small>{{ tr('框線離**頁面邊緣**固定距離，每頁位置完全一致；投影片加外框用這個。')|marks }}</small>
         </span>
       </label>
       <label class="bd-mode">
@@ -54,7 +53,7 @@
             <rect x="25" y="47" width="30" height="5" rx="1" class="fig-ink2"/>
           </svg>
           <b>{{ tr('貼齊內容') }}</b>
-          <small>{{ tr('框線包住該頁') }}<b>{{ tr('實際內容') }}</b>{{ tr('，內容多寡不同時每頁位置也不同。') }}</small>
+          <small>{{ tr('框線包住該頁**實際內容**，內容多寡不同時每頁位置也不同。')|marks }}</small>
         </span>
       </label>
     </div>
@@ -532,7 +531,7 @@
   const jp = new JobProgress($('bdJob'), {
     onDone: (job) => {
       $('bdDownload').href = `/api/jobs/${jp.jobId}/download`;
-      $('bdDoneMsg').textContent = (job && job.message) || tr('完成');
+      $('bdDoneMsg').textContent = tr((job && job.message) || '完成');
       $('bdResult').hidden = false;
       // attachWorkspaceSave 的第二個參數是**函式**（回一個 spec），不是物件 ——
       // 傳物件進去 specFn() 會直接炸，而且是在按下按鈕時才炸。

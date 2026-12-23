@@ -30,7 +30,7 @@
   <div id="asset-source" class="wm-source-block">
     <div class="wm-source-block-title">{{ tr('選擇浮水印圖片') }}</div>
     {% if not assets %}
-      <div class="empty">{{ tr('還沒有共用浮水印資產。可請管理員到「') }}<a href="/admin/assets">{{ tr('資產管理') }}</a>{{ tr('」上傳（類型選「浮水印 watermark」），或使用下方「臨時上傳」一張（僅本次有效，不存於伺服器），或切到「文字」模式。') }}</div>
+      <div class="empty">{{ tr('還沒有共用浮水印資產。可請管理員到「{link}」上傳（類型選「浮水印 watermark」），或使用下方「臨時上傳」一張（僅本次有效，不存於伺服器），或切到「文字」模式。')|marks|replace('{link}', '<a href="/admin/assets">'|safe ~ tr('資產管理') ~ '</a>'|safe) }}</div>
     {% else %}
     <div class="wm-asset-grid">
       {% for s in assets %}
@@ -290,12 +290,11 @@ function renderBatchList() {
   // 一次上傳的總量大時，反向代理 / 伺服器可能拒收（issue #27）。提早提醒。
   const warn = totalMB > 80
     ? `<div data-s="s76f30d60">`
-      + `本次總量約 ${totalMB.toFixed(1)} MB，份數 / 容量較大時可能超過伺服器或反向代理的上傳上限而送出失敗。`
-      + `若送出沒反應，請分批上傳，或請管理員調高 client_max_body_size 與 proxy timeout。</div>`
+      + tr('本次總量約 {0} MB，份數 / 容量較大時可能超過伺服器或反向代理的上傳上限而送出失敗。', totalMB.toFixed(1))
+      + ` ${tr('若送出沒反應，請分批上傳，或請管理員調高 client_max_body_size 與 proxy timeout。')}</div>`
     : '';
   box.innerHTML = warn
-    + '<div class="muted" data-s="scac3de05">共 '
-    + pickedFiles.length + ` 份 PDF（約 ${totalMB.toFixed(1)} MB），將套用相同浮水印設定，完成後打包為 ZIP。</div>`
+    + `<div class="muted" data-s="scac3de05">${tr('共 {0} 份 PDF（約 {1} MB），將套用相同浮水印設定，完成後打包為 ZIP。', pickedFiles.length, totalMB.toFixed(1))}</div>`
     + '<ul data-s="s0eeb0191">'
     + pickedFiles.map(f => `<li>${escapeHTML(f.name)}</li>`).join('')
     + '</ul>';
@@ -443,7 +442,7 @@ async function applyAssetAspectToEditor(url, longEdgeMm = 60) {
 
 async function ensureEditor(){
   const url = getEditorAssetUrl();
-  if (!url) { alert(getSource() === 'text' ? '請先輸入浮水印文字' : '請先選擇浮水印圖片'); return; }
+  if (!url) { alert(getSource() === 'text' ? tr('請先輸入浮水印文字') : tr('請先選擇浮水印圖片')); return; }
   // Always make sure we have an up-to-date PDF preview to show as the
   // editor's background — calling loadPreviewInfo() is cheap (cached PNG)
   // and avoids the case where the user uploaded a new PDF after the
@@ -641,13 +640,13 @@ document.getElementById('btn-submit').addEventListener('click', async () => {
     let cr;
     try { cr = await fetch('/tools/pdf-watermark/batch/create', { method: 'POST', body: cfd }); }
     catch (e) { alert(tr('建立批次失敗（連線中斷），請稍後再試。')); return; }
-    if (!cr.ok) { alert(tr('建立批次失敗：') + (await cr.text().catch(() => 'HTTP ' + cr.status))); return; }
+    if (!cr.ok) { alert(tr('建立批次失敗：') + await jtdtError(cr)); return; }
     const batchId = (await cr.json()).batch_id;
 
     // 2) 逐檔上傳
     const total = pickedFiles.length;
     for (let i = 0; i < total; i++) {
-      setBtn(`上傳中… ${i + 1}/${total}`);
+      setBtn(tr('上傳中… {0}/{1}', i + 1, total));
       const afd = new FormData();
       afd.append('file', pickedFiles[i], pickedFiles[i].name);
       afd.append('index', String(i));
@@ -671,7 +670,7 @@ document.getElementById('btn-submit').addEventListener('click', async () => {
     // 3) 觸發處理
     setBtn(tr('排隊處理中…'));
     const pr = await fetch(`/tools/pdf-watermark/batch/${batchId}/process`, { method: 'POST' });
-    if (!pr.ok) { alert(tr('處理失敗：') + (await pr.text().catch(() => 'HTTP ' + pr.status))); return; }
+    if (!pr.ok) { alert(tr('處理失敗：') + await jtdtError(pr)); return; }
     progress.track((await pr.json()).job_id);
   } finally {
     btn.disabled = false;

@@ -12,7 +12,8 @@
 
 * 查得到原句 → 照舊（**不可以改變既有行為**）。
 * 查不到、但把數字換成 `{0}` 之後查得到 → 用那條並把數字填回去。
-* 兩個都查不到 → **原樣回傳**，跟現在一模一樣（最壞情況不變差）。
+* 還是查不到 → 跟帶變數的樣板逐條比對（v1.17.88，見 `test_i18n_server_messages.py`）。
+* 都查不到 → **原樣回傳**，跟現在一模一樣（最壞情況不變差）。
 """
 from __future__ import annotations
 
@@ -69,16 +70,14 @@ def test_several_numbers_are_matched_in_order():
     assert _run(_CAT, ["第 3 頁，共 12 頁"]) == ["Page 3 of 12"]
 
 
-def test_a_non_numeric_variable_is_out_of_scope():
-    """**這一層只處理「變數全部是數字」的句子。**
+def test_a_non_numeric_variable_is_recognised_too():
+    """v1.17.88 起，檔名、例外名稱這種非數字的變數也認得回來（逐條比對帶變數的樣板）。
 
-    `已上傳 a.pdf（6379.1 KB）` 的第一個變數是檔名不是數字，換不出
-    `已上傳 {0}（{1} KB）` 這把鍵 —— 這種要在**產生那句話的地方**自己包
-    `tr('已上傳 {0}（{1} KB）').replace(...)`，不要指望這個退路。
-    把界線寫成測試，免得下一個人以為它什麼都接得住。
+    以前這裡寫的是「不在範圍內」；作業訊息與錯誤訊息大半都帶檔名，等於大半都沒翻。
+    固定文字太少的樣板（`{0}：{1}`）不拿來比，免得隨便一句都套得上。
     """
-    cat = {"已上傳 {0}（{1} KB）": "Uploaded {0} ({1} KB)"}
-    assert _run(cat, ["已上傳 a.pdf（6379.1 KB）"]) == ["已上傳 a.pdf（6379.1 KB）"]
+    cat = {"已上傳 {0}（{1} KB）": "Uploaded {0} ({1} KB)", "{0}：{1}": "WRONG {0} {1}"}
+    assert _run(cat, ["已上傳 a.pdf（6379.1 KB）", "甲：乙"]) == ["Uploaded a.pdf (6379.1 KB)", "甲：乙"]
 
 
 def test_an_unknown_string_comes_back_unchanged():

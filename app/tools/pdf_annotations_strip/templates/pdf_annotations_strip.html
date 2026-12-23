@@ -72,7 +72,7 @@
 <h1>{{ icon('trash', size=22) }} {{ tr('註解清除') }}</h1>
 <p class="muted">{{ tr('把 PDF 中的註解全部刪掉，或依作者 / 類型篩選後刪除。產出新的 PDF 副本（原檔不動）。') }}</p>
 <div class="as-warn">
-  <b>{{ tr('注意') }}</b>{{ tr('：這是') }}<b>{{ tr('不可逆') }}</b>{{ tr('操作 — 刪除的註解資訊不會留在輸出檔內。建議保留原始檔案。') }}
+  {{ tr('**注意**：這是**不可逆**的操作，刪除的註解資訊不會留在輸出檔內。建議保留原始檔案。')|marks }}
 </div>
 
 <div class="panel">
@@ -238,14 +238,14 @@ function _willRemove(a) {
 function redrawList() {
   if (!lastResult) return;
   const annots = lastResult.annots || [];
-  $("asListCount").textContent = `(${fmt(annots.length)} 條)`;
+  $("asListCount").textContent = tr('（{0} 條）', fmt(annots.length));
   $("asListEmpty").hidden = annots.length > 0;
   if (!annots.length) { $("asList").innerHTML = ""; return; }
 
   // group by page
   const buckets = new Map();
   for (const a of annots) {
-    const k = `第 ${a.page} 頁`;
+    const k = tr('第 {0} 頁', a.page);
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push(a);
   }
@@ -256,14 +256,14 @@ function redrawList() {
     html += `<div class="as-group-h">${escapeHtml(k)} <span data-s="s1efd9ac4">(${items.length})</span></div>`;
     for (const a of items) {
       const who = a.author || tr("(未署名)");
-      const body = a.content || a.subject || "<em data-s='s8cd4ae71'>(無文字內容)</em>";
+      const body = a.content || a.subject || `<em data-s='s8cd4ae71'>${tr('（無文字內容）')}</em>`;
       const willRemove = _willRemove(a);
       const thumb = lastResult.upload_id
         ? `<div class="thumb"><img loading="lazy" class="loading" src="/tools/pdf-annotations-strip/preview/${lastResult.upload_id}/${a.page}" alt="${tr('第 ${a.page} 頁預覽')}" data-page="${a.page}"></div>`
         : "";
       html += `<div class="as-row${willRemove ? ' will-remove' : ''}">`;
       html += thumb;
-      html += `<div class="meta"><b>第 ${a.page} 頁</b><br>${escapeHtml(who)}<br><span class="as-type-pill">${escapeHtml(a.type_label)}</span></div>`;
+      html += `<div class="meta"><b>${tr('第 {0} 頁', a.page)}</b><br>${escapeHtml(who)}<br><span class="as-type-pill">${escapeHtml(a.type_label)}</span></div>`;
       html += `<div class="body">${escapeHtml(body).replace(/\n/g, "<br>")}</div>`;
       html += `</div>`;
     }

@@ -69,9 +69,9 @@
     });
     const meta = el('div', 'as-meta');
     const pg = it.tool === 'pdf-seam-stamp' ? tr('騎縫（全部頁面）')
-             : tr('第 {0} 頁').replace('{0}', it.pages.map(p => p + 1).join('、'));
-    [pg, 'Token：' + (it.token || '—'), tr('來源 IP') + '：' + (it.ip || '—'),
-     tr('送出時間') + '：' + jtTime.dt(it.created_at)].forEach(x => { const m = el('span', null, x); m.dataset.i18n = 'skip'; meta.append(m); });
+             : tr('第 {0} 頁').replace('{0}', it.pages.map(p => p + 1).join(tr('、')));
+    [pg, 'Token' + tr('：') + (it.token || '—'), tr('來源 IP') + tr('：') + (it.ip || '—'),
+     tr('送出時間') + tr('：') + jtTime.dt(it.created_at)].forEach(x => { const m = el('span', null, x); m.dataset.i18n = 'skip'; meta.append(m); });
     const act = el('div', 'as-actions');
     const no = iconBtn('btn', 'close', tr('退回'));
     const ok = iconBtn('btn btn-primary', 'check', tr('核准'));
@@ -108,7 +108,7 @@
     $('asApproveAll').disabled = true;
     const bad = [];
     for (const it of list) {
-      try { await post(it, 'approve'); } catch (e) { bad.push((it.filename || it.request_id) + '：' + (e.message || '')); }
+      try { await post(it, 'approve'); } catch (e) { bad.push((it.filename || it.request_id) + tr('：') + (e.message || '')); }
     }
     $('asApproveAll').disabled = false;
     await load();
@@ -155,7 +155,7 @@
       const data = await r.json();
       const rows = data.presets.map(pr => {
         const row = el('tr');
-        const what = pr.placements.map(it => (data.names[it.asset_id] || tr('（已刪除的章）')) + '：' + where(it)).join('；');
+        const what = pr.placements.map(it => (data.names[it.asset_id] || tr('（已刪除的章）')) + tr('：') + where(it)).join(tr('；'));
         const n = el('td', null, pr.name); n.dataset.i18n = 'skip';
         const w = el('td', 'as-ps-what', what); w.dataset.i18n = 'skip';
         row.append(n, w, el('td', null, jtTime.dt(pr.updated_at)));

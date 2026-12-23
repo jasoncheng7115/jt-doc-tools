@@ -37,7 +37,13 @@ def test_save_and_token_toggle_are_audited(client, auth_off, reset_mcp, monkeypa
     from app.core import api_tokens as at, audit_db, notify_settings
     from app.mcp import settings as ms
     seen = []
-    monkeypatch.setattr(audit_db, "log_event", lambda ev, **kw: seen.append((ev, kw)))
+    real = audit_db.log_event                      # 包一層、照樣寫：整支換掉的話，中介層會以為漏記而補一筆
+
+    def spy(ev, **kw):
+        seen.append((ev, kw))
+        real(ev, **kw)
+
+    monkeypatch.setattr(audit_db, "log_event", spy)
     r = client.post("/admin/mcp/save", json={"enabled": True, "site_url": "https://docs.example.test",
                                              "tools": ["pdf_merge", "nope"], "rate_per_minute": 9999,
                                              "max_concurrent": 3})

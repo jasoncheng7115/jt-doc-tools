@@ -886,7 +886,7 @@ def convert_to_pptx(src: Path, dst_pptx: Path, timeout: float = 120.0) -> None:
                 _kill_tree(proc)
                 raise RuntimeError(
                     f"office 轉 .pptx 卡住（超過 {int(timeout)} 秒）。"
-                    "簡報物件過多時會發生,可改輸出 .odp。"
+                    "簡報物件過多時會發生，可改輸出 .odp。"
                 )
             rc = proc.returncode
         produced = _require_output(

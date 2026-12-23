@@ -65,8 +65,7 @@
     <input class="field" type="url" id="jl-audio" value="{{ s.audio_base_url }}" placeholder="https://doc.example.internal">
   </div>
   <p class="muted jl-hint jl-hint-ca" id="jlAudioGuess" hidden>
-    {{ tr('這是你現在連進來的位址，先幫你帶上。') }}
-    <b>{{ tr('存之前請確認對方那台連得到它') }}</b>
+    {{ tr('這是你現在連進來的位址，先幫你帶上。**存之前請確認對方那台連得到它。**')|marks }}
     —— {{ tr('從內網直連或從測試機進來的話，帶出來的會是那條路的位址。') }}
   </p>
   {# **不要讓管理員打魔術字串** —— 清單由對方的 `/profiles` 給，
@@ -322,7 +321,7 @@ $('jlTest').addEventListener('click', async () => {
   const out = $('jlProbeOut');
   if (!r.ok) { say(await window.friendlyServerError(r, tr('測試失敗')), false); out.hidden = true; return; }
   const j = await r.json();
-  if (!j.ok) { say(j.error || tr('測試失敗'), false); out.hidden = true; return; }
+  if (!j.ok) { say(tr(j.error || '測試失敗'), false); out.hidden = true; return; }
   say(tr('連得上，而且金鑰有效'), true);
   $('jlProbe').textContent = tr('介面版本 {0}').replace('{0}', j.api_revision || '?');
   out.textContent = JSON.stringify(j.limits || {}, null, 2);

@@ -186,7 +186,7 @@ assetImportFile.addEventListener('change', async () => {
   const res = await fetch('/admin/assets/import', { method: 'POST', body: fd });
   assetImportFile.value = '';
   if (!res.ok) {
-    showToast(tr('匯入失敗：') + (await res.text()), 'err');
+    showToast(tr('匯入失敗：') + (await jtdtError(res)), 'err');
     return;
   }
   const j = await res.json();

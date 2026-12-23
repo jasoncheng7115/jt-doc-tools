@@ -285,7 +285,7 @@ async def extract(request: Request, file: UploadFile = File(...)):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     bid = uuid.uuid4().hex
     from ...core import upload_owner as _uo

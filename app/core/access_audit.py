@@ -1,4 +1,4 @@
-"""下載成品與根層級 API 呼叫的稽核記錄。
+"""下載成品、根層級 API 呼叫、被擋下的存取的稽核記錄。
 
 ## 為什麼另外寫一支
 
@@ -133,9 +133,91 @@ def _first_time(username: str, key: str, now: Optional[float] = None) -> bool:
 
 
 def reset() -> None:
-    """清掉去重表（測試用）。"""
+    """清掉去重表與節流表（測試用）。"""
     with _lock:
         _seen.clear()
+        _denied.clear()
+        _denied_all[:] = [0.0, 0, 0]
+
+
+# ---- 被擋下的存取（`access_denied`，v1.17.88）--------------------------------
+# 判斷的地方只要呼叫 `mark_denied()` 說明原因；真的回了 401 / 403 / 404 / 429
+# 才由 `after_response()` 寫一筆。這樣「拿來過濾清單、最後沒有拒絕」的判斷不會
+# 誤記。沒有說明原因的 403 記成 `forbidden` —— 之後新加的拒絕不用另外接。
+#
+# **一定要節流**：來源位址可以用 X-Forwarded-For 偽造，逐筆照寫等於讓外面的人
+# 可以把稽核資料庫灌滿。同一個來源、同一個帳號、同一個原因每分鐘最多記
+# `DENIED_PER_KEY` 筆，全站每分鐘最多 `DENIED_TOTAL` 筆；最後一筆帶
+# `throttled: true`，下一分鐘的第一筆帶前面略過的筆數。
+
+DENIED_WINDOW = 60.0
+DENIED_PER_KEY = 10
+DENIED_TOTAL = 300
+_DENIED_KEYS_MAX = 5_000
+
+_denied: dict[tuple[str, str, str], list] = {}      # key → [視窗起點, 已記, 略過]
+_denied_all: list = [0.0, 0, 0]
+
+
+def mark_denied(request, reason: str, **details) -> None:
+    """這個請求因為 `reason` 被擋下。Token 本身不可以放進 details。"""
+    try:
+        request.state.audit_denied = {"reason": reason, **details}
+    except Exception:  # noqa: BLE001 — 記不下來不可以影響拒絕本身
+        pass
+
+
+def _denied_slot(key: tuple[str, str, str], now: float) -> Optional[dict]:
+    """這一筆要不要寫。不寫回 None；要寫回要附在 details 的節流資訊。"""
+    extra: dict = {}
+    with _lock:
+        if now - _denied_all[0] >= DENIED_WINDOW:
+            if _denied_all[2]:
+                extra["suppressed_site"] = _denied_all[2]
+            _denied_all[:] = [now, 0, 0]
+        ent = _denied.get(key)
+        if ent is None or now - ent[0] >= DENIED_WINDOW:
+            if ent is not None and ent[2]:
+                extra["suppressed"] = ent[2]
+            if len(_denied) >= _DENIED_KEYS_MAX:
+                for k in [k for k, e in _denied.items() if now - e[0] >= DENIED_WINDOW]:
+                    _denied.pop(k, None)
+                if len(_denied) >= _DENIED_KEYS_MAX:
+                    _denied.clear()
+            ent = _denied[key] = [now, 0, 0]
+        if ent[1] >= DENIED_PER_KEY or _denied_all[1] >= DENIED_TOTAL:
+            ent[2] += 1
+            _denied_all[2] += 1
+            return None
+        ent[1] += 1
+        _denied_all[1] += 1
+        if ent[1] >= DENIED_PER_KEY or _denied_all[1] >= DENIED_TOTAL:
+            extra["throttled"] = True
+    return extra
+
+
+def log_denied(reason: str, *, username: str = "", ip: str = "", path: str = "",
+               details: Optional[dict] = None, now: Optional[float] = None) -> bool:
+    """寫一筆 `access_denied`（經過節流）。回有沒有寫。"""
+    extra = _denied_slot((ip, username, reason), time.time() if now is None else now)
+    if extra is None:
+        return False
+    from . import audit_db
+    audit_db.log_event("access_denied", username=username, ip=ip, target=path[:300],
+                       details={"reason": reason, **(details or {}), **extra})
+    return True
+
+
+def _after_denied(request, status: int, path: str, method: str) -> None:
+    mark = getattr(request.state, "audit_denied", None)
+    if status not in (403, 413) and not (mark and status in (401, 404, 410, 429)):
+        return
+    info = dict(mark or {"reason": "upload_too_large" if status == 413 else "forbidden"})
+    reason = info.pop("reason")
+    username = info.pop("username", "") or (_actor(request) or {}).get("username") or ""
+    from .client_ip import real_client_ip
+    log_denied(reason, username=username, ip=real_client_ip(request), path=path,
+               details={"method": method, "status": status, **info, **_via(request)})
 
 
 def _actor(request) -> Optional[dict]:
@@ -160,16 +242,56 @@ def _via(request) -> dict:
     return {"via": via, "token": str(label)[:64]}
 
 
-def after_response(request, response) -> None:
+# ---- 管理區的變更補記（v1.17.88）---------------------------------------------
+# 管理區有一百多個會改東西的端點，逐一接稽核一定會漏（公司資料、字型、站台名稱、
+# 統編資料庫都漏過）。所以反過來：處理期間**一筆事件都沒寫**的，這裡補一筆
+# `settings_change`。之後新加的設定頁不用另外接也會有紀錄；要記更多細節就自己寫。
+
+#: 用 POST 但沒有改到東西的（測試連線、預覽、搜尋…）。
+_ADMIN_READ_ONLY_RE = re.compile(
+    r"/(?:test|check|preview|simulate|probe|search|models|check-latest-version"
+    r"|[a-z-]*test-connection|[a-z-]*test-login)(?:/[^/]+)?/?$")
+
+
+def admin_change_target(method: str, path: str) -> str:
+    """這個請求是不是「在管理區改了東西」。是 → 回設定名稱，不是 → 空字串。"""
+    if method not in ("POST", "PUT", "PATCH", "DELETE") or not path.startswith("/admin/"):
+        return ""
+    if _ADMIN_READ_ONLY_RE.search(path):
+        return ""
+    parts = [p for p in path.split("/")[2:] if p and p != "api"]
+    return parts[0][:64] if parts else ""
+
+
+def _after_admin_change(request, status: int, headers, path: str, method: str) -> None:
+    target = admin_change_target(method, path)
+    where = headers.get("location") or ""
+    if not target or "error=" in where or re.match(r"/(?:login|setup|2fa)", where):
+        return                                      # 被轉去登入或帶著錯誤回來：沒有改到
+    from . import audit_db
+    from .client_ip import real_client_ip
+    audit_db.log_event("settings_change", username=(_actor(request) or {}).get("username") or "",
+                       ip=real_client_ip(request), target=target,
+                       details={"method": method, "path": path[:300], "status": status,
+                                **_via(request)})
+
+
+def after_response(request, response, events: Optional[list] = None) -> None:
     """請求處理完之後呼叫。符合條件就寫一筆稽核記錄；任何錯誤都吞掉
     （稽核寫不進去不可以讓使用者拿不到檔案）。"""
     from . import auth_settings
-    if not auth_settings.is_enabled():
-        return
     path = request.scope.get("path") or ""
     method = request.method.upper()
     status = int(getattr(response, "status_code", 0) or 0)
+    if status >= 400:
+        # 認證關閉時也記：強制檢查 API Token、CSRF 這幾種跟有沒有帳號無關
+        _after_denied(request, status, path, method)
+        return
     headers = getattr(response, "headers", {}) or {}
+    if events is not None and not events:
+        _after_admin_change(request, status, headers, path, method)
+    if not auth_settings.is_enabled():
+        return
 
     if is_download(method, status, headers):
         if path.startswith(_ALREADY_AUDITED):

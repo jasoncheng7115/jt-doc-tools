@@ -59,10 +59,10 @@
 .p2o-fmt .ttl .bdg-new { background:#d1fae5; color:#065f46; }
 .p2o-fmt .desc .body { margin:4px 0 0; color:#475569; }
 /* 適合 / 限制：兩欄網格，標籤同寬，後續文字整齊對齊；換行不縮排到標籤下 */
-.p2o-fmt .desc .erows { margin-top:6px; display:grid; gap:4px; }
-.p2o-fmt .desc .erow { display:grid; grid-template-columns:2.8em 1fr; gap:7px; align-items:start; }
+.p2o-fmt .desc .erows { margin-top:6px; display:grid; grid-template-columns:max-content 1fr; gap:4px 7px; align-items:start; }
+.p2o-fmt .desc .erow { display:contents; }
 .p2o-fmt .desc .etag { text-align:center; font-size:10px; font-weight:700;
-  padding:1px 0; border-radius:5px; line-height:1.5; }
+  padding:1px 5px; border-radius:5px; line-height:1.5; }
 .p2o-fmt .desc .etag-fit { background:#dcfce7; color:#166534; }
 .p2o-fmt .desc .etag-limit { background:#ffedd5; color:#9a3412; }
 .p2o-fmt .desc .etxt { padding-top:1px; }
@@ -242,7 +242,7 @@
     <label for="engDraw" class="eng-c-teal">
       <div class="ttl"><span class="nm"><span class="dot"></span><b>jtdt-layout</b></span><span class="bdg bdg-new">{{ tr('新') }}</span></div>
       <div class="desc">
-        <p class="body">{{ tr('把每頁內容依原始座標放進頁面錨定的文字方塊，') }}<b>{{ tr('位置、圖片、框線幾乎 1:1 保留') }}</b>{{ tr('，輸出 Word (.docx) / OpenDocument (.odt)。') }}</p>
+        <p class="body">{{ tr('把每頁內容依原始座標放進頁面錨定的文字方塊，**位置、圖片、框線幾乎 1:1 保留**，輸出 Word (.docx) / OpenDocument (.odt)。')|marks }}</p>
         <div class="erows">
           <div class="erow"><span class="etag etag-fit">{{ tr('適合') }}</span><span class="etxt">{{ tr('要一份「長得跟原 PDF 一樣、再微調」。') }}</span></div>
           <div class="erow"><span class="etag etag-limit">{{ tr('限制') }}</span><span class="etxt">{{ tr('浮動文字方塊、非流動文字、沒有真表格；要編輯內文 / 表格請用另兩顆引擎。') }}</span></div>
@@ -346,10 +346,8 @@ function renderHeavyNotice(rep, sm) {
     b.textContent = tr('大型文件，已自動分段轉換後合併　');
     tx.appendChild(b);
     tx.appendChild(document.createTextNode(
-      `這份 PDF 共 ${pages} 頁、${objs.toLocaleString()} 個文字方塊 / 圖形。整份一次`
-      + `轉換會慢到不可用，因此自動分成 ${parts} 段轉換再合併回單一檔案 —— `
-      + `你下載到的仍是一份完整文件。物件這麼多的文件，用 Word / Writer / Pages `
-      + `開啟仍可能需要數分鐘；若只需要部分頁面，建議先用「PDF 頁面管理」取出需要的頁再轉。`));
+      tr('這份 PDF 共 {0} 頁、{1} 個文字方塊 / 圖形。整份一次轉換會慢到不可用，因此自動分成 {2} 段轉換再合併回單一檔案，下載到的仍是一份完整文件。', pages, objs.toLocaleString(), parts)
+      + ' ' + tr('物件這麼多的文件，用 Word / Writer / Pages 開啟仍可能需要數分鐘；若只需要部分頁面，建議先用「頁面整理」取出需要的頁再轉。')));
     box.appendChild(tx);
     box.hidden = false;
     return;
@@ -367,11 +365,10 @@ function renderHeavyNotice(rep, sm) {
   head.textContent = bad ? tr('這份檔案物件很多，開啟會很慢　') : tr('這份檔案物件較多　');
   txt.appendChild(head);
   txt.appendChild(document.createTextNode(
-    `共 ${objs.toLocaleString()} 個文字方塊 / 圖形（${pages} 頁，平均每頁 ${perPage} 個）。` +
+    tr('共 {0} 個文字方塊 / 圖形（{1} 頁，平均每頁 {2} 個）。', objs.toLocaleString(), pages, perPage) +
     (bad
-      ? tr('用 Word / Writer / Pages 開啟可能需要數分鐘，捲動也會卡頓。若只需要少數頁面，')
-        + tr('建議先用「PDF 頁面管理」取出需要的頁再轉；若要編輯內文或表格，改用 ')
-        + tr('pdf2docx-refine 引擎（流動排版、物件少很多）。')
+      ? tr('用 Word / Writer / Pages 開啟可能需要數分鐘，捲動也會卡頓。')
+        + ' ' + tr('若只需要少數頁面，建議先用「頁面整理」取出需要的頁再轉；若要編輯內文或表格，改用 pdf2docx-refine 引擎（流動排版、物件少很多）。')
       : tr('用 Word / Writer / Pages 開啟時可能需要數十秒，屬正常現象。'))));
   box.appendChild(txt);
   box.hidden = false;
@@ -385,11 +382,11 @@ function fmtBytes(n) {
 
 async function readErr(r) {
   // FastAPI HTTPException 回 {"detail":"..."}；其他情況可能純文字 — 兩者都解出乾淨訊息
-  const txt = await r.text();
+  const txt = await jtdtError(r);
   try {
     const j = JSON.parse(txt);
     if (j && j.detail) return j.detail;
-    if (j && j.error) return j.error;
+    if (j && j.error) return tr(j.error);
   } catch (_) {}
   return txt;
 }
@@ -588,7 +585,7 @@ const jp = new JobProgress($('p2oJob'), {
       rows.push([tr('內文字型'), `${ds.primary_body_font_pdf || '-'}　${ds.primary_body_font_size_pdf}pt`]);
     }
     if (rep.alignment) {
-      rows.push([tr('對齊率'), `<b>${(rep.alignment.match_rate*100).toFixed(0)}%</b>　（已對齊段落 ${rep.alignment.matched}）`]);
+      rows.push([tr('對齊率'), `<b>${(rep.alignment.match_rate*100).toFixed(0)}%</b>　${tr('（已對齊段落 {0}）', rep.alignment.matched)}`]);
     }
     if (rep.fixers && rep.fixers.length) {
       const chips = rep.fixers.map(f => {

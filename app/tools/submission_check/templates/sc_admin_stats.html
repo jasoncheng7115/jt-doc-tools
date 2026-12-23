@@ -73,7 +73,7 @@
       <thead><tr><th>{{ tr('類型') }}</th><th>{{ tr('次數') }}</th></tr></thead>
       <tbody>
       {% for cat, n in stats.top_categories %}
-      <tr><td>{{ cat or "(未分類)" }}</td><td>{{ n }}</td></tr>
+      <tr><td>{{ cat or tr('(未分類)') }}</td><td>{{ n }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

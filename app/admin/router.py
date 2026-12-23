@@ -75,6 +75,27 @@ def build_router(templates) -> APIRouter:
             {"request": request, "assets": items, "type_filter": type},
         )
 
+    def _audit(request: Request, event: str, target: str, details: dict) -> None:
+        """管理區的異動留稽核。寫不進去只記錄，不可以讓已經做完的事回報失敗。"""
+        try:
+            from ..core import audit_db, client_ip as _cip
+            from ..core.access_audit import _via
+            user = getattr(request.state, "user", None) or {}
+            audit_db.log_event(event, username=user.get("username", ""),
+                               ip=_cip.real_client_ip(request), target=target,
+                               details={**details, **_via(request)})
+        except Exception:  # noqa: BLE001
+            logger.warning("稽核紀錄寫入失敗（%s）", event, exc_info=True)
+
+    def _import_summary(result: dict) -> dict:
+        return {"restored": result.get("restored_categories") or [],
+                "file_count": result.get("imported_files", 0),
+                "skipped": len(result.get("skipped") or [])}
+
+    def _audit_asset(request: Request, action: str, asset, **extra) -> None:
+        _audit(request, "asset_change", asset.id,
+               {"action": action, "name": asset.name, "type": asset.type, **extra})
+
     @router.post("/assets/upload")
     async def assets_upload(
         request: Request,
@@ -85,7 +106,7 @@ def build_router(templates) -> APIRouter:
     ):
         data = await file.read()
         if not data:
-            raise HTTPException(400, "empty file")
+            raise HTTPException(400, "檔案是空的")
         # Accept PNG / JPEG directly; a PDF is rendered to PNG (first page) so a
         # scanned-stamp PDF can be used as an asset. Anything else → friendly 400
         # (rather than a 500 deep inside image processing). Validate by magic
@@ -154,7 +175,7 @@ def build_router(templates) -> APIRouter:
             raise HTTPException(
                 400, "資產只接受 PNG / JPEG 圖片或 PDF（會自動取第一頁轉圖片）。請重新選擇檔案。")
         try:
-            asset = asset_manager.create_from_bytes(
+            asset = await asyncio.to_thread(asset_manager.create_from_bytes,
                 name=name, type=type, png_bytes=data, remove_bg=remove_bg
             )
         except HTTPException:
@@ -163,6 +184,7 @@ def build_router(templates) -> APIRouter:
             import logging
             logging.getLogger(__name__).exception("asset upload failed")
             raise HTTPException(400, "圖片處理失敗，請確認是有效的 PNG / JPEG 圖片。")
+        _audit_asset(request, "upload", asset, remove_bg=bool(remove_bg))
         edit_url = f"/admin/assets/{asset.id}/edit"
         # AJAX caller (fetch) → JSON so errors stay on-page; plain form → 303.
         if "application/json" in (request.headers.get("accept") or ""):
@@ -203,6 +225,7 @@ def build_router(templates) -> APIRouter:
 
     @router.post("/assets/import")
     async def assets_import(
+        request: Request,
         file: UploadFile = File(...),
         mode: str = Form("merge"),  # "merge" | "replace"
     ):
@@ -210,7 +233,7 @@ def build_router(templates) -> APIRouter:
 
         raw = await file.read()
         if not raw:
-            raise HTTPException(400, "empty file")
+            raise HTTPException(400, "檔案是空的")
         try:
             zf = zipfile.ZipFile(io.BytesIO(raw))
             # zip 炸彈：判斷集中在 `zip_guard`，全站一份
@@ -246,6 +269,7 @@ def build_router(templates) -> APIRouter:
 
         existing = (json.loads(_s.assets_meta_path.read_text(encoding="utf-8"))
                     if _s.assets_meta_path.exists() else {"assets": []})
+        before = len(existing.get("assets", []))
 
         if mode == "replace":
             # 砍掉現有的所有 PNG / thumb
@@ -289,6 +313,11 @@ def build_router(templates) -> APIRouter:
             added += 1
 
         atomic_json.write_json(_s.assets_meta_path, existing)
+        _audit(request, "asset_change", "import", {
+            "action": "import", "mode": mode, "added": added,
+            "removed": before if mode == "replace" else 0,
+            "names": [str(a.get("name") or "") for a in existing["assets"][-added:]][:20] if added else [],
+        })
         return {"ok": True, "mode": mode, "added": added,
                 "total": len(existing["assets"])}
 
@@ -296,7 +325,7 @@ def build_router(templates) -> APIRouter:
     async def asset_edit_page(asset_id: str, request: Request):
         asset = asset_manager.get(asset_id)
         if not asset:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
         # Self-heal: if the preset's aspect drifts from the image's natural
         # aspect by >10% the editor will visibly stretch the stamp. Snap it
         # back so users don't have to think about this.
@@ -329,9 +358,17 @@ def build_router(templates) -> APIRouter:
         type_ = body.get("type")
         preset_dict = body.get("preset")
         preset = PositionPreset(**preset_dict) if preset_dict else None
+        old = asset_manager.get(asset_id)
+        old_name, old_type = (old.name, old.type) if old else ("", "")
         asset = asset_manager.update(asset_id, name=name, type=type_, preset=preset)
         if not asset:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
+        extra = {}
+        if old_name != asset.name:
+            extra["old_name"] = old_name
+        if old_type != asset.type:
+            extra["old_type"] = old_type
+        _audit_asset(request, "update", asset, **extra)
         return {"ok": True, "asset": asset.to_dict()}
 
     @router.get("/assets/{asset_id}/watermark-preview")
@@ -355,7 +392,7 @@ def build_router(templates) -> APIRouter:
             from ..tools.pdf_watermark import service as wm_service
             asset = asset_manager.get(asset_id)
             if not asset:
-                raise HTTPException(404, "asset not found")
+                raise HTTPException(404, "找不到這張圖片，可能已被刪除")
             wm_path = asset_manager.file_path(asset)
 
             tmp_id = uuid.uuid4().hex
@@ -413,31 +450,37 @@ def build_router(templates) -> APIRouter:
             raise HTTPException(400, "x, y, w, h required")
         asset = asset_manager.get(asset_id)
         if not asset:
-            raise HTTPException(404, "asset not found")
-        updated = asset_manager.crop(asset_id, x, y, w, h)
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
+        updated = await asyncio.to_thread(asset_manager.crop, asset_id, x, y, w, h)
         if not updated:
             raise HTTPException(500, "crop failed")
+        _audit_asset(request, "crop", updated)
         return {"ok": True, "asset": updated.to_dict()}
 
     @router.post("/assets/{asset_id}/match-aspect")
-    async def asset_match_aspect(asset_id: str):
+    async def asset_match_aspect(asset_id: str, request: Request):
         updated = asset_manager.match_preset_aspect(asset_id)
         if not updated:
             raise HTTPException(404, "asset not found or image missing")
+        _audit_asset(request, "match_aspect", updated)
         return {"ok": True, "asset": updated.to_dict()}
 
     @router.post("/assets/{asset_id}/default")
-    async def asset_set_default(asset_id: str):
+    async def asset_set_default(asset_id: str, request: Request):
         asset = asset_manager.set_default(asset_id)
         if not asset:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
+        _audit_asset(request, "set_default", asset)
         return {"ok": True}
 
     @router.post("/assets/{asset_id}/delete")
-    async def asset_delete(asset_id: str):
+    async def asset_delete(asset_id: str, request: Request):
+        gone = asset_manager.get(asset_id)       # 刪掉之後就查不到名稱了
         ok = asset_manager.delete(asset_id)
         if not ok:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
+        if gone:
+            _audit_asset(request, "delete", gone)
         from ..core import seal_policy
         seal_policy.forget_asset(asset_id)   # 用印申請的管制設定一起清掉
         return {"ok": True}
@@ -446,14 +489,14 @@ def build_router(templates) -> APIRouter:
     async def asset_file(asset_id: str):
         asset = asset_manager.get(asset_id)
         if not asset:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
         return FileResponse(str(asset_manager.file_path(asset)), media_type="image/png")
 
     @router.get("/assets/{asset_id}/thumb")
     async def asset_thumb(asset_id: str):
         asset = asset_manager.get(asset_id)
         if not asset:
-            raise HTTPException(404, "asset not found")
+            raise HTTPException(404, "找不到這張圖片，可能已被刪除")
         return FileResponse(str(asset_manager.thumb_path(asset)), media_type="image/png")
 
     # Public API used by tool pages (e.g. the stamp tool lists stamps)
@@ -547,7 +590,7 @@ def build_router(templates) -> APIRouter:
     ):
         raw = await file.read()
         if not raw:
-            raise HTTPException(400, "empty file")
+            raise HTTPException(400, "檔案是空的")
         try:
             payload = json.loads(raw.decode("utf-8"))
         except Exception:
@@ -597,7 +640,7 @@ def build_router(templates) -> APIRouter:
             except ValueError as e:
                 # **指出是第幾條** —— 只說「格式錯誤」的話，一份幾百條的
                 # 字典要自己一條一條找。
-                raise HTTPException(400, f"第 {i} 條：{e}") from None
+                raise HTTPException(400, f"字典第 {i} 條：{e}") from None
             k = _tg.key_of(t)
             if k in seen:
                 raise HTTPException(400, f"第 {i} 條：同一個語言對裡「{t.source}」重複了")
@@ -721,7 +764,7 @@ def build_router(templates) -> APIRouter:
     ):
         raw = await file.read()
         if not raw:
-            raise HTTPException(400, "empty file")
+            raise HTTPException(400, "檔案是空的")
         try:
             payload = json.loads(raw.decode("utf-8"))
         except Exception:
@@ -796,8 +839,8 @@ def build_router(templates) -> APIRouter:
     @router.get("/conversion", response_class=HTMLResponse)
     async def conversion_page(request: Request):
         from ..core.office_convert import find_soffice
-        all_paths = conv_settings.list_paths()
-        active = find_soffice()
+        all_paths = await asyncio.to_thread(conv_settings.list_paths)
+        active = await asyncio.to_thread(find_soffice)
         active_version = ""
         if active:
             for p in all_paths:
@@ -863,7 +906,7 @@ def build_router(templates) -> APIRouter:
                 except ValueError as exc:
                     label = "送件位址" if key == "base_url" else "錄音檔對外位址"
                     return JSONResponse(
-                        {"ok": False, "error": f"{label}不合法：{exc}"}, status_code=400)
+                        {"ok": False, "error": f"{label}的內容不合法：{exc}"}, status_code=400)
             out[key] = raw
         if "profile_id" in body:
             out["profile_id"] = (body.get("profile_id") or "").strip() or _j.DEFAULT_PROFILE
@@ -950,7 +993,7 @@ def build_router(templates) -> APIRouter:
         """
         from ..core import jtlw_client as _c
         try:
-            rows = _c.JtlwClient(timeout=10).profiles()
+            rows = await asyncio.to_thread(_c.JtlwClient(timeout=10).profiles)
         except _c.JtlwError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=200)
         from ..core.ui_locale import current_locale
@@ -995,8 +1038,8 @@ def build_router(templates) -> APIRouter:
         from ..core import jtlw_client as _c
         try:
             client = _c.JtlwClient(timeout=10)
-            client.health()
-            cap = client.capabilities()
+            await asyncio.to_thread(client.health)
+            cap = await asyncio.to_thread(client.capabilities)
         except _c.JtlwError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=200)
         return {"ok": True, "api_revision": cap.api_revision, "limits": cap.limits}
@@ -1642,7 +1685,7 @@ def build_router(templates) -> APIRouter:
             # v1.5.8: 不漏 stack trace（CodeQL py/stack-trace-exposure）
             import logging as _lg
             _lg.getLogger("app.admin").exception("collect_sys_deps failed")
-            return {"deps": [], "error": "系統相依套件收集失敗,請查 server log"}
+            return {"deps": [], "error": "系統相依套件收集失敗，請查看服務記錄"}
 
     @router.post("/api/check-latest-version")
     async def check_latest_version():
@@ -1730,10 +1773,10 @@ def build_router(templates) -> APIRouter:
         from ..core import branding
         data = await file.read()
         try:
-            branding.save_logo(data, file.filename or "")
+            await asyncio.to_thread(branding.save_logo, data, file.filename or "")
         except ValueError:
             # v1.5.8: 不漏 stack trace,通用訊息（CodeQL py/stack-trace-exposure）
-            raise HTTPException(400, "Logo 檔案格式錯誤,僅支援 PNG / JPG / SVG")
+            raise HTTPException(400, "Logo 檔案格式錯誤，僅支援 PNG / JPG / SVG")
         from ..core import notify_email_assets
         notify_email_assets.invalidate()      # 通知信裡夾的 Logo 跟著換（原本要重啟才換）
         return {"ok": True, "url": branding.custom_logo_url()}
@@ -1856,6 +1899,8 @@ def build_router(templates) -> APIRouter:
         )
         out_path = settings.temp_dir / out_name
         result = settings_export.export_to_zip(out_path, selected, app_version=VERSION)
+        _audit(request, "settings_export", "download", {
+            "categories": selected if selected is not None else "default", "file_count": result["file_count"], "filename": out_name})
         return FileResponse(
             str(out_path), media_type="application/zip",
             filename=out_name, headers={"X-File-Count": str(result["file_count"])},
@@ -1863,7 +1908,7 @@ def build_router(templates) -> APIRouter:
 
     def _stash_import_zip(data: bytes) -> Path:
         if not data:
-            raise HTTPException(400, "empty file")
+            raise HTTPException(400, "檔案是空的")
         if len(data) > 200 * 1024 * 1024:
             raise HTTPException(400, "import file too large (>200 MB)")
         zip_path = settings.temp_dir / f"settings_import_{uuid.uuid4().hex}.zip"
@@ -1908,10 +1953,13 @@ def build_router(templates) -> APIRouter:
         except (ValueError, FileNotFoundError):
             import logging as _lg
             _lg.getLogger("app.admin").exception("import_settings failed")
+            _audit(request, "settings_import", "upload", {"ok": False, "categories": selected if selected is not None else "all"})
             raise HTTPException(400, "匯入設定失敗，請檢查 server log 取詳細錯誤")
         finally:
             try: zip_path.unlink()
             except OSError: pass
+        _audit(request, "settings_import", "upload", {
+            "ok": True, "categories": selected if selected is not None else "all", **_import_summary(result)})
         return result
 
     @router.post("/settings-export/schedule")
@@ -1922,17 +1970,22 @@ def build_router(templates) -> APIRouter:
             saved = scheduled_export.save_settings(body)
         except ValueError as e:
             raise HTTPException(400, str(e))
+        _audit(request, "settings_change", "settings_export_schedule", {
+            k: saved.get(k) for k in ("enabled", "interval", "target_dir", "keep", "categories")})
         return {"ok": True, "settings": saved}
 
     @router.post("/settings-export/run-now")
-    async def settings_export_run_now():
+    async def settings_export_run_now(request: Request):
         from ..core import scheduled_export
         try:
             res = scheduled_export.run_export_now()
         except Exception as e:  # noqa: BLE001
             import logging as _lg
             _lg.getLogger("app.admin").exception("run_export_now failed")
+            _audit(request, "settings_export", "run_now", {"ok": False, "error": type(e).__name__})
             raise HTTPException(400, f"排程匯出測試失敗：{type(e).__name__}")
+        _audit(request, "settings_export", "run_now", {
+            "ok": True, "file": res["file"], "file_count": res["file_count"]})
         return {"ok": True, "result": res}
 
     @router.get("/api/settings-export/categories")
@@ -1942,7 +1995,7 @@ def build_router(templates) -> APIRouter:
 
     # ---------- OCR 訓練檔（tesseract trained data） ----------
     @router.get("/ocr-langs", response_class=HTMLResponse)
-    async def ocr_langs_page(request: Request):
+    def ocr_langs_page(request: Request):
         from ..core import tessdata_manager as _tm
         from ..core import ocr_engine as _oe
         from ..core import ocr_remote_settings as _ors
@@ -2008,7 +2061,7 @@ def build_router(templates) -> APIRouter:
         q = str(body.get("quality") or "").strip().lower()
         if q not in ("fast", "best"):
             raise HTTPException(400, "quality must be 'fast' or 'best'")
-        ok = _tm.set_default_quality(q)
+        ok = await asyncio.to_thread(_tm.set_default_quality, q)
         return {"ok": ok, "quality": q}
 
     @router.post("/api/ocr-langs/switch-active")
@@ -2022,7 +2075,7 @@ def build_router(templates) -> APIRouter:
             raise HTTPException(400, "invalid lang code")
         if quality not in ("fast", "best"):
             raise HTTPException(400, "quality must be 'fast' or 'best'")
-        result = _tm.switch_active_quality(code, quality)
+        result = await asyncio.to_thread(_tm.switch_active_quality, code, quality)
         return {"ok": result.ok, "code": result.code, "error": result.error}
 
     @router.post("/ocr-langs/install")
@@ -2032,7 +2085,7 @@ def build_router(templates) -> APIRouter:
         code = str(body.get("code") or "").strip()
         if not _tm.is_valid_lang_code(code):
             raise HTTPException(400, "invalid lang code")
-        result = _tm.install_lang(code)
+        result = await asyncio.to_thread(_tm.install_lang, code)
         return {
             "ok": result.ok,
             "code": result.code,
@@ -2048,7 +2101,7 @@ def build_router(templates) -> APIRouter:
         code = str(body.get("code") or "").strip()
         if not _tm.is_valid_lang_code(code):
             raise HTTPException(400, "invalid lang code")
-        result = _tm.uninstall_lang(code)
+        result = await asyncio.to_thread(_tm.uninstall_lang, code)
         return {"ok": result.ok, "code": result.code,
                 "error": result.error, "hint": result.hint}
 
@@ -2126,45 +2179,48 @@ def build_router(templates) -> APIRouter:
         from ..core import ocr_remote_settings as _ors
         _log = _lg.getLogger("app.admin.ocr_external_test")
         body = await request.json()
-        d = _ors.get()
-        url = (body.get("url") or d.get("url") or "").strip().rstrip("/")
-        token = (body.get("token") or d.get("token") or "").strip()
-        if not url:
-            raise HTTPException(400, "URL 未填")
-        # SSRF 防護: 走 url_safety.safe_remote_base_url（CodeQL request-forgery barrier）。
-        # 只回乾淨 scheme://host[:port]，拋棄 user 的 path/query/credentials；
-        # 擋 cloud metadata；路徑寫死 /healthz /version，完全切斷 taint flow。
-        # 用「絕對 import」CodeQL API graph 才認得 barrier（見 jt-sanitizers.model.yml 註）。
-        from app.core.url_safety import safe_remote_base_url
-        try:
-            clean_base = safe_remote_base_url(url)
-        except ValueError as e:
-            raise HTTPException(400, f"URL 不合法: {e}")
-        healthz_url = clean_base + "/healthz"
-        version_url = clean_base + "/version"
-        try:
-            with httpx.Client(timeout=10.0, follow_redirects=False) as cli:
-                # /healthz 不需 auth
-                r = cli.get(healthz_url)
-                if r.status_code != 200:
-                    return {"ok": False, "error": f"healthz HTTP {r.status_code}"}
-                info = r.json()
-                # 若 token 也填了,順便驗 /version(要 auth)
-                if token:
-                    rv = cli.get(version_url,
-                                  headers={"Authorization": f"Bearer {token}"})
-                    if rv.status_code == 401:
-                        _ors.update_test_result(ok=False, info={"error": "token invalid"})
-                        return {"ok": False, "error": "Token 無效(/version 401)", "healthz": info}
-                    if rv.status_code != 200:
-                        return {"ok": False, "error": f"/version HTTP {rv.status_code}", "healthz": info}
-                _ors.update_test_result(ok=True, info=info)
-                return {"ok": True, "healthz": info}
-        except httpx.RequestError as e:
-            # 完整錯誤只進 log,response 給 user 一律泛用訊息(避免 info leak)
-            _log.warning("ocr_external_test request failed: %s", e)
-            _ors.update_test_result(ok=False, info={"error": e.__class__.__name__})
-            return {"ok": False, "error": "連線失敗(網路 / DNS / timeout)"}
+        def work():
+            d = _ors.get()
+            url = (body.get("url") or d.get("url") or "").strip().rstrip("/")
+            token = (body.get("token") or d.get("token") or "").strip()
+            if not url:
+                raise HTTPException(400, "URL 未填")
+            # SSRF 防護: 走 url_safety.safe_remote_base_url（CodeQL request-forgery barrier）。
+            # 只回乾淨 scheme://host[:port]，拋棄 user 的 path/query/credentials；
+            # 擋 cloud metadata；路徑寫死 /healthz /version，完全切斷 taint flow。
+            # 用「絕對 import」CodeQL API graph 才認得 barrier（見 jt-sanitizers.model.yml 註）。
+            from app.core.url_safety import safe_remote_base_url
+            try:
+                clean_base = safe_remote_base_url(url)
+            except ValueError as e:
+                raise HTTPException(400, f"URL 不合法：{e}")
+            healthz_url = clean_base + "/healthz"
+            version_url = clean_base + "/version"
+            try:
+                with httpx.Client(timeout=10.0, follow_redirects=False) as cli:
+                    # /healthz 不需 auth
+                    r = cli.get(healthz_url)
+                    if r.status_code != 200:
+                        return {"ok": False, "error": f"healthz HTTP {r.status_code}"}
+                    info = r.json()
+                    # 若 token 也填了,順便驗 /version(要 auth)
+                    if token:
+                        rv = cli.get(version_url,
+                                      headers={"Authorization": f"Bearer {token}"})
+                        if rv.status_code == 401:
+                            _ors.update_test_result(ok=False, info={"error": "token invalid"})
+                            return {"ok": False, "error": "Token 無效(/version 401)", "healthz": info}
+                        if rv.status_code != 200:
+                            return {"ok": False, "error": f"/version HTTP {rv.status_code}", "healthz": info}
+                    _ors.update_test_result(ok=True, info=info)
+                    return {"ok": True, "healthz": info}
+            except httpx.RequestError as e:
+                # 完整錯誤只進 log,response 給 user 一律泛用訊息(避免 info leak)
+                _log.warning("ocr_external_test request failed: %s", e)
+                _ors.update_test_result(ok=False, info={"error": e.__class__.__name__})
+                return {"ok": False, "error": "連線失敗(網路 / DNS / timeout)"}
+
+        return await asyncio.to_thread(work)
 
     # ─── 統編資料庫管理 (M4) ─────────────────────────────────────────
     @router.get("/vat-db", response_class=HTMLResponse)

@@ -239,7 +239,8 @@ def test_the_email_logo_follows_the_choice_without_a_restart(br_dir):
 def test_endpoint_saves_audits_and_rejects(client, auth_off, br_dir, monkeypatch):
     from app.core import audit_db, notify_email_assets
     seen, cleared = [], []
-    monkeypatch.setattr(audit_db, "log_event", lambda ev, **kw: seen.append((ev, kw)))
+    real = audit_db.log_event                      # 照樣往下寫：整支換掉的話，中介層會以為漏記而補一筆
+    monkeypatch.setattr(audit_db, "log_event", lambda ev, **kw: (seen.append((ev, kw)), real(ev, **kw)))
     monkeypatch.setattr(notify_email_assets, "invalidate", lambda: cleared.append(1))
     r = client.post("/admin/branding/appearance", json={"sidebar_theme": "wine", "builtin_logo": "doc"})
     assert r.status_code == 200, r.text

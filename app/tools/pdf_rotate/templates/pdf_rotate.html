@@ -243,7 +243,7 @@ const fu = new FileUpload($('upR'), async (f) => {
     fd.append('file', f);
     const r = await fetch('/tools/pdf-rotate/load', { method: 'POST', body: fd });
     if (!r.ok) {
-      const t = await r.text();
+      const t = await jtdtError(r);
       throw new Error(t || ('HTTP ' + r.status));
     }
     const j = await r.json();
@@ -272,7 +272,7 @@ function renderGrid(pages) {
       <div class="page-thumb">
         <img data-base="${p.thumb}" src="${p.thumb}" alt="${tr('第 ${p.page} 頁')}" loading="lazy"/>
       </div>
-      <div class="page-num">第 ${p.page} 頁<span class="mode-tag" data-mode-tag hidden></span></div>
+      <div class="page-num">${tr('第 {0} 頁', p.page)}<span class="mode-tag" data-mode-tag hidden></span></div>
       <div class="page-tools">
         ${VALID_MODES.map(m => `<button type="button" data-pm="${m}">${MODE_SHORT[m]}</button>`).join('')}
         <button type="button" class="clear-btn" data-pm="none" title="${tr('清除')}">─</button>

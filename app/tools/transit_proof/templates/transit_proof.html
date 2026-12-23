@@ -435,7 +435,7 @@
       msg.appendChild(line);
       failed.forEach(f => {
         const d = document.createElement('div'); d.className = 'tp-fail-item';
-        d.textContent = '• ' + f.file + '：' + f.error; msg.appendChild(d);
+        d.textContent = '• ' + f.file + tr('：') + tr(f.error); msg.appendChild(d);
       });
       if (j.added) toast(tr('已新增 ') + j.added + tr(' 筆'), 'ok');
     } catch (e) {

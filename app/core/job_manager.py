@@ -113,6 +113,23 @@ def _uid_of(user: Optional[dict]) -> Optional[int]:
         return None
 
 
+def _audit_failed(job: "Job", failure: str) -> None:
+    """作業失敗留稽核。錯誤訊息可能帶到文件內容，這裡只記例外類別，
+    細節用作業編號到「我的作業」或服務記錄查。"""
+    try:
+        from . import audit_db, auth_db
+        name = job.owner_label or ""
+        if job.owner_id is not None:
+            row = auth_db.conn().execute(
+                "SELECT username FROM users WHERE id=?", (job.owner_id,)).fetchone()
+            name = row["username"] if row else name
+        audit_db.log_event("job_failed", username=name, ip=job.client_ip or "",
+                           target=job.tool_id,
+                           details={"job_id": job.id, "error_type": failure})
+    except Exception:  # noqa: BLE001 — 稽核寫不進去不可以影響作業收尾
+        logger.warning("作業失敗的稽核記錄寫入失敗", exc_info=True)
+
+
 def set_current_actor(user: Optional[dict], client_ip: str = "",
                       origin: str = "") -> None:
     """由中介層在每個請求開頭呼叫，讓之後的 `submit()` 知道是誰送的工作。
@@ -541,6 +558,7 @@ class JobManager:
             job.updated_at = job.started_at
             job.message = ""
             self._persist(job)
+            failure = ""
             try:
                 fn(job)
                 if job.cancelled:
@@ -552,17 +570,24 @@ class JobManager:
                 if job.cancelled:
                     job.status = "cancelled"
                 else:
+                    from .user_errors import friendly
+                    job.error = friendly(e)    # 先填原因再改狀態，畫面不會讀到原文
                     job.status = "error"
-                    job.error = str(e)
+                    failure = type(e).__name__
                     logger.warning("job %s (%s) failed: %s",
                                    job.id, job.tool_id, e)
             finally:
                 job.updated_at = time.time()
+                if job.status == "error":      # 工具自己填的 `job.error` 也要過這一關
+                    from .user_errors import friendly
+                    job.error = friendly(job.error)
                 # **先把最終狀態寫進 DB**。自動存入工作區要複製檔案，可能花上
                 # 幾百毫秒到幾秒；在那之前 DB 還停在 running，而記憶體已經是
                 # done —— 這段窗口內從 DB 讀到的狀態是錯的（作業從記憶體淘汰後
                 # 更會讀到 running 的殭屍狀態）。
                 self._persist(job)
+                if job.status == "error":
+                    _audit_failed(job, failure)
                 # 自動存入送出者的工作區（工作區停用 / 額度不足時只記原因，
                 # 不影響作業本身的成敗）。結果寫進 job.meta，所以**做完要再 persist
                 # 一次**，使用者重新整理才看得到「已自動存入」。

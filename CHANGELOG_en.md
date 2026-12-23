@@ -5,11 +5,35 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1016 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1017 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.88] - 2026-12-23
+
+### Fixed
+
+- **Other people's pages stalled while a large file was processed or an external service was slow**: some features held up the whole service until they finished. Every endpoint was checked and more than 80 places now run in the background. The most noticeable ones were the meeting transcription API (which could block everyone for minutes), previews of stamps and watermarks, form auto-fill, the document de-identification API with Office files, the LLM pass in text and document de-identification, object detection in the PDF editor, and the admin pages that install OCR languages or test external services.
+- When many people are waiting for an LLM, a speech service or a conversion, page previews no longer queue behind them (background slots raised from "cores + 4" to 40).
+- Remote OCR server template 1.1.1: health checks keep answering while a page is being recognised, so the server is no longer mistaken for offline. Existing remote OCR hosts need to be redeployed from the admin page to pick this up.
+- Thai interface: the office document editor followed the browser language instead of the interface language, and the “What's new” link opened the Chinese changelog. Both now follow the interface.
+- **Account operations from the command line were missing from the audit log**: events from `jtdt reset-password`, `jtdt auth disable` and `jtdt audit-user create` were lost when the command exited, and so were the last few events before the service stopped. They are now written before exit.
+- Two-step verification events recorded the user number; they now record the account name.
+- The manual database backup reported success even when the disk could not be written. It now lists the databases that failed.
+- **Chinese text remained in the English, Japanese and Thai interfaces**: most error messages, progress messages and result texts had no translation, so pressing a button or hitting an error showed Chinese. About 880 texts were added, error messages from the server now follow the interface language (API calls that do not specify a language still get Chinese), and hard-coded full-width punctuation was corrected.
+- Some hints ended with a stray “<”, and the copy button in OCR turned into HTML source after it was pressed.
+- An unknown address showed a line of JSON; it now shows the “Page not found” page. The “Access denied” page, which was shown without any styling, is fixed too.
+- **Readable failure messages**: about 30 pages showed raw JSON when something was wrong with an uploaded file, and the reason for a failed job was an internal program error that included the full path of a temporary file on the server. Both are now a plain sentence, and a file that cannot be opened says why that may be.
+- **No reason was shown for a damaged file**: “N-up” and “PDF editor” did not react at all, “Organise pages” and “Add page numbers” only said that loading failed, “Extract images” stayed on “Extracting…”, and “e-Invoice processing” did not say which file failed or why. All of them now give the reason.
+- About 40 errors that only existed in English (such as “empty file” or “upload expired”) now follow the interface language, and error messages no longer start with an extra “bad request (400)”.
+- About 135 explanations had been translated in fragments and read awkwardly; they are now translated as whole sentences. Some progress messages made of several parts had lost the middle parts in translation; this is fixed too.
+
+### Added
+
+- **More complete audit log** (forwarded to a SIEM like every other event): `access_denied` (invalid API token, someone else's file or job, missing tool or admin permission, failed CSRF check, upload over the size limit; rate-limited so it cannot fill the database), `asset_change` (stamps, signatures and logos), `settings_export` / `settings_import` (categories and counts only, never the contents), `system_update` and `service_bind_change` (compared with the previous start, however the change was made), `auth_backend_change`, `db_backup_failed` and `db_restore`. `settings_change` now covers every change in the admin area, including company data, templates, fonts, synonyms, OCR and conversion settings, site name and logo, and the company number database. Also new: `workspace_delete` / `workspace_rename`, `job_failed` (tool, job number and error type only), `service_start` / `service_stop` (an unclean previous stop is visible), and a `retention_sweep` record when expired audit records are removed.
+- The Thai website now shows the Thai interface in the 10 screenshots of the office document editor and workspace sharing / co-editing.
 
 ## [1.17.87] - 2026-12-22
 

@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import asyncio as _asyncio
 import io
 import uuid
@@ -154,7 +155,7 @@ async def stamp_upload(request: Request, upload_id: str = Form(...),
 
 
 @router.post("/stamp-preview")
-async def stamp_preview(request: Request, upload_id: str = Form(...),
+def stamp_preview(request: Request, upload_id: str = Form(...),
                         source: str = Form("generate"),
                         asset_id: str = Form(""), text: str = Form("騎縫章"),
                         shape: str = Form("circle"), color: str = Form("#c81414"),
@@ -170,7 +171,7 @@ async def stamp_preview(request: Request, upload_id: str = Form(...),
 
 
 @router.post("/assembled")
-async def assembled(request: Request, upload_id: str = Form(...),
+def assembled(request: Request, upload_id: str = Form(...),
                     source: str = Form("generate"), asset_id: str = Form(""),
                     text: str = Form("騎縫章"), shape: str = Form("circle"),
                     color: str = Form("#c81414"), style: str = Form("hei"),
@@ -246,7 +247,7 @@ async def preview(request: Request, upload_id: str = Form(...),
 
 
 @router.post("/submit")
-async def submit(request: Request, upload_id: str = Form(...),
+def submit(request: Request, upload_id: str = Form(...),
                  source: str = Form("generate"), asset_id: str = Form(""),
                  text: str = Form("騎縫章"), shape: str = Form("circle"),
                  color: str = Form("#c81414"), style: str = Form("hei"),
@@ -338,19 +339,22 @@ async def api(request: Request, file: UploadFile = File(...),
             raise HTTPException(400, "只支援 PDF 與文書檔")
         # **公開 API 也要驗** —— 與網頁 `/load` 是不同的一段程式碼。
         ensure_readable_pdf(src, min_pages=2)
-        png = (SS.normalize_upload(await stamp.read()) if stamp
+        png = (await asyncio.to_thread(SS.normalize_upload, await stamp.read()) if stamp
                else SS.generate(text, shape=shape, color=color))
         spec = _spec_from_form(mode=mode, group=group, edge=edge,
                                size_mm=size_mm, offset_mm=offset_mm,
                                pos_mm=pos_mm, angle_deg=angle_deg,
                                opacity=opacity, jitter_pos=jitter_pos,
                                jitter_angle=jitter_angle, seed=seed)
-        png = SS.apply_opacity(png, spec.opacity)
-        with fitz.open(str(src)) as doc:
-            if doc.page_count < 2:
-                raise HTTPException(400, "騎縫章至少需要 2 頁")
-            SC.apply_seam(doc, png, spec)
-            doc.save(str(out), garbage=3, deflate=True)
+        png = await asyncio.to_thread(SS.apply_opacity, png, spec.opacity)
+
+        def work():
+            with fitz.open(str(src)) as doc:
+                if doc.page_count < 2:
+                    raise HTTPException(400, "騎縫章至少需要 2 頁")
+                SC.apply_seam(doc, png, spec)
+                doc.save(str(out), garbage=3, deflate=True)
+        await asyncio.to_thread(work)
         return FileResponse(str(out), media_type="application/pdf",
                             filename="seam.pdf")
     finally:

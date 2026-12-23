@@ -89,7 +89,7 @@ async def preview(
     """
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     upload_id = uuid.uuid4().hex
     # 寫入 owner 紀錄供 /preview/{name} 與 /download/{upload_id} ACL 使用
@@ -99,12 +99,12 @@ async def preview(
     filled = settings.temp_dir / f"{upload_id}_filled.pdf"
     png = settings.temp_dir / f"{upload_id}_p1.png"
     try:
-        _write_upload_as_pdf(data, file.filename, src)
+        await asyncio.to_thread(_write_upload_as_pdf, data, file.filename, src)
     except RuntimeError as e:
         raise HTTPException(500, str(e))
 
     profile = profile_manager.get(company_id or None)
-    report = service.fill_pdf(src, filled, profile["fields"], font_id=font_id)
+    report = await asyncio.to_thread(service.fill_pdf, src, filled, profile["fields"], font_id=font_id)
     preview_dpi = 120
     # Render every page — both the filled and the raw (edit-mode) versions.
     import fitz as _fitz
@@ -123,7 +123,7 @@ async def preview(
         )
     png = settings.temp_dir / f"{upload_id}_p1.png"
     raw_png = settings.temp_dir / f"{upload_id}_raw_p1.png"
-    unmatched = pdf_form_detect.find_unmatched_candidates(src)
+    unmatched = await asyncio.to_thread(pdf_form_detect.find_unmatched_candidates, src)
 
     # 寫一筆 fill_history（admin 可在 /admin/history/fill 看到）。
     # best-effort — 任何錯誤都不能擋 user request。
@@ -238,7 +238,7 @@ async def preview(
         # already cached by PyMuPDF) to grab them.
         from ...core.pdf_form_detect import detect_fields as _detect_fields
         try:
-            detected, _ = _detect_fields(src)
+            detected, _ = await asyncio.to_thread(_detect_fields, src)
             detected_cells = [
                 {
                     "page": d.page,
@@ -478,7 +478,7 @@ async def llm_review_apply(request: Request):
 
     # Re-render filled PDF with the kept placements only
     tp_list = placements_to_text_placements(kept)
-    pdf_text_overlay.overlay_text(src, filled, tp_list, font_id=font_id)
+    await asyncio.to_thread(pdf_text_overlay.overlay_text, src, filled, tp_list, font_id=font_id)
 
     # Re-render preview PNGs (all pages) and return URLs
     import fitz as _fitz
@@ -575,7 +575,7 @@ async def regenerate(request: Request):
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"{upload_id}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     filled = settings.temp_dir / f"{upload_id}_filled.pdf"
     png = settings.temp_dir / f"{upload_id}_p1.png"
 
@@ -593,7 +593,7 @@ async def regenerate(request: Request):
             kind=str(p.get("kind", "text")),
             option_text=str(p.get("option_text", "")),
         ))
-    pdf_text_overlay.overlay_text(src, filled, placements, font_id=font_id)
+    await asyncio.to_thread(pdf_text_overlay.overlay_text, src, filled, placements, font_id=font_id)
     import fitz as _fitz
     with _fitz.open(str(filled)) as _doc:
         total = _doc.page_count
@@ -635,12 +635,12 @@ async def save_template(request: Request):
     _uo.require(upload_id, request)
     src = settings.temp_dir / f"{upload_id}_in.pdf"
     if not src.exists():
-        raise HTTPException(404, "upload not found or expired")
+        raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     profile = profile_manager.get(company_id or None)
     if placements:
-        t = service.save_template_from_placements(src, name, placements)
+        t = await asyncio.to_thread(service.save_template_from_placements, src, name, placements)
     else:
-        t = service.save_template_from_detection(src, name, profile["fields"])
+        t = await asyncio.to_thread(service.save_template_from_detection, src, name, profile["fields"])
     return {"ok": True, "template": {"id": t["id"], "name": t["name"],
                                         "fingerprint": t["fingerprint"],
                                         "fields": len(t.get("fields", [])),
@@ -673,7 +673,7 @@ async def submit(
     standard job-status endpoint."""
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
 
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
@@ -681,7 +681,7 @@ async def submit(
     src = settings.temp_dir / f"{upload_id}_in.pdf"
     dst = settings.temp_dir / f"{upload_id}_filled.pdf"
     try:
-        _write_upload_as_pdf(data, file.filename, src)
+        await asyncio.to_thread(_write_upload_as_pdf, data, file.filename, src)
     except RuntimeError as e:
         raise HTTPException(500, str(e))
 
@@ -808,7 +808,7 @@ async def history_refill(hid: str, request: Request):
     src.write_bytes(orig.read_bytes())
 
     profile = profile_manager.get(company_id or None)
-    report = service.fill_pdf(src, filled, profile["fields"], font_id=font_id)
+    report = await asyncio.to_thread(service.fill_pdf, src, filled, profile["fields"], font_id=font_id)
     preview_dpi = 120
     import fitz as _fitz
     with _fitz.open(str(filled)) as _doc:
@@ -826,7 +826,7 @@ async def history_refill(hid: str, request: Request):
         )
     png = settings.temp_dir / f"{upload_id}_p1.png"
     raw_png = settings.temp_dir / f"{upload_id}_raw_p1.png"
-    unmatched = pdf_form_detect.find_unmatched_candidates(src)
+    unmatched = await asyncio.to_thread(pdf_form_detect.find_unmatched_candidates, src)
 
     # Save a fresh history entry too (this is a new generation)
     try:
@@ -923,14 +923,14 @@ async def api_pdf_fill(
         raise HTTPException(400, "找不到這個 company_id；公司清單見 GET /tools/pdf-fill/api/companies")
     data = await file.read()
     if not data:
-        raise HTTPException(400, "empty file")
+        raise HTTPException(400, "檔案是空的")
     upload_id = uuid.uuid4().hex
     from ...core import upload_owner as _uo
     _uo.record(upload_id, request)
     src = settings.temp_dir / f"{upload_id}_in.pdf"
     dst = settings.temp_dir / f"{upload_id}_filled.pdf"
     try:
-        _write_upload_as_pdf(data, file.filename or "uploaded.pdf", src)
+        await asyncio.to_thread(_write_upload_as_pdf, data, file.filename or "uploaded.pdf", src)
     except RuntimeError as e:
         raise HTTPException(500, str(e))
     profile = profile_manager.get(company_id or None)

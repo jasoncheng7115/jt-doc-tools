@@ -645,7 +645,7 @@ class LLMClient:
         except httpx.ConnectError as e:
             return ConnectionResult(ok=False, error=f"連線失敗：{e}")
         except httpx.TimeoutException:
-            return ConnectionResult(ok=False, error=f"逾時 ({self.timeout:.0f}s)")
+            return ConnectionResult(ok=False, error=f"逾時，{self.timeout:.0f} 秒內沒有回應")
         except httpx.HTTPStatusError as e:
             return ConnectionResult(
                 ok=False,

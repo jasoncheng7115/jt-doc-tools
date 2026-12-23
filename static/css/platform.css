@@ -963,7 +963,8 @@ details.panel > summary select {
 .job-actions { display: flex; gap: 8px; margin-top: 12px; margin-bottom: 4px;
   flex-wrap: wrap; }
 .job-actions:empty { margin: 0; }
-.job-status { font-size: 13px; color: var(--muted); min-width: 60px; white-space: nowrap; }
+/* 失敗原因是一整句話：要能換行，不然整頁被撐出橫向捲軸 */
+.job-status { font-size: 13px; color: var(--muted); min-width: 60px; max-width: 75%; overflow-wrap: anywhere; }
 /* 按下停止之後的樣子。
    **只停輪詢是不夠的**：進度條停在原處、狀態文字還寫著「擷取重點 4/5」，
    畫面跟「卡住了」長得一模一樣（2026-09-19 使用者回報「時間是沒走了，

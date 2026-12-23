@@ -156,7 +156,7 @@ sudo update-ca-certificates`；Windows 匯入「受信任的根憑證授權單�
 
 **建議加上**
 
-- [ ] 稽核紀錄轉送到 SIEM（例如 Wazuh），登入失敗異常增加時發出警示
+- [ ] 稽核紀錄轉送到 SIEM（例如 Wazuh），登入失敗（`login_fail`）、被擋下的存取（`access_denied`）異常增加時發出警示
 - [ ] 伺服器限制對外連線，只放行更新、LLM、OCR 等確實需要的目的地
 - [ ] LLM、OCR、網頁 Office 伺服器都留在內網；網頁 Office 伺服器只開放編輯頁需要的路徑，管理介面與轉檔 API 擋掉（NCODS 的轉檔不需要權杖，一定要擋）
 - [ ] 前面加 CDN（例如 Cloudflare）隱藏伺服器的真實 IP

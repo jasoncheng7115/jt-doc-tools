@@ -4,7 +4,7 @@
 {% block content %}
 <h1>{{ icon('image', size=22) }} {{ tr('企業 Logo / 識別') }}</h1>
 <p class="muted">{{ tr('上傳一張企業 Logo，自動套用到左側 sidebar、瀏覽器頁籤 favicon、首頁與登入頁。
-建議使用 PNG（含透明）/ JPG / WEBP，正方形或近正方形最佳；最大') }} {{ max_dim }} px、{{ max_mb }} MB。</p>
+建議使用 PNG（含透明）/ JPG / WEBP，正方形或近正方形最佳；最大') }} {{ max_dim }} px{{ tr('、') }}{{ max_mb }} MB{{ tr('。') }}</p>
 
 <div class="panel" data-s="s714ca188">
   <div data-s="s01551c63">
@@ -27,7 +27,7 @@
       <span class="br-drop-icon">{{ icon('upload', size=22) }}</span>
       <span class="br-drop-text">
         <b>{{ tr('點此挑選') }}</b>{{ tr('或拖曳檔案到此') }}
-        <span class="br-drop-hint">{{ tr('PNG / JPG / WEBP，正方形最佳，最大') }} {{ max_dim }} px、{{ max_mb }} MB</span>
+        <span class="br-drop-hint">{{ tr('PNG / JPG / WEBP，正方形最佳，最大') }} {{ max_dim }} px{{ tr('、') }}{{ max_mb }} MB</span>
       </span>
     </label>
 
@@ -62,7 +62,7 @@
       <button class="btn" id="btnReset" {% if not has_custom %}disabled{% endif %}>{{ icon('refresh', size=14) }} {{ tr('還原預設') }}</button>
     </div>
     <p class="muted" data-s="s3cce2c11">
-      <b>{{ tr('套用範圍') }}</b>：<br>
+      <b>{{ tr('套用範圍') }}</b>{{ tr('：') }}<br>
       {{ tr('• 左側 sidebar 上方品牌列') }}<br>
       {{ tr('• 瀏覽器頁籤 favicon（重新整理頁籤後生效）') }}<br>
       {{ tr('• 首頁 hero logo') }}<br>
@@ -79,7 +79,7 @@
   <h3 data-s="sc56508cb">{{ icon('edit', size=18) }} {{ tr('站台名稱') }}</h3>
   <p class="muted" data-s="sc56c652f">
     {{ tr('出現在左上 sidebar、瀏覽器分頁標題、首頁與登入頁。
-    留空可還原預設「') }}<code>{{ default_site_name }}</code>」。
+    留空可還原預設「') }}<code>{{ default_site_name }}</code>{{ tr('」') }}{{ tr('。') }}
   </p>
   <div class="br-name-row">
     <input type="text" id="siteName" maxlength="60"
@@ -133,7 +133,7 @@
   <p class="muted br-lead">{{ tr('點一下就套用到全站。文字顏色會配合背景調整：深色背景用白字，淺色背景用深色字。') }}</p>
   {% for kind, label in (('gradient', '漸層'), ('solid', '純色')) %}
   <h4 class="br-th-k">{{ tr(label) }}</h4>
-  <div class="br-themes" role="radiogroup" aria-label="{{ tr('左側選單配色') }}：{{ tr(label) }}">
+  <div class="br-themes" role="radiogroup" aria-label="{{ tr('左側選單配色') }}{{ tr('：') }}{{ tr(label) }}">
     {% for t in sidebar_themes if t.kind == kind %}
     <button type="button" class="br-theme{% if t.id == appearance.sidebar_theme %} is-on{% endif %}"
             data-theme-pick="{{ t.id }}" role="radio"
@@ -679,8 +679,9 @@ btnUpload.addEventListener('click', async () => {
   try {
     const r = await fetch('/admin/branding/upload', {method: 'POST', body: fd});
     if (!r.ok) {
-      const t = await r.text();
-      status.innerHTML = '<span data-s="sbc8099b4">上傳失敗：' + t + '</span>';
+      const t = await window.friendlyServerError(r, tr('上傳失敗'));
+      status.innerHTML = '<span data-s="sbc8099b4"></span>';
+      status.firstChild.textContent = t;
       btnUpload.disabled = false;
       return;
     }
