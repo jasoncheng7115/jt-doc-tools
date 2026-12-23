@@ -208,16 +208,18 @@ def log_denied(reason: str, *, username: str = "", ip: str = "", path: str = "",
     return True
 
 
-def _after_denied(request, status: int, path: str, method: str) -> None:
+def _after_denied(request, status: int, path: str, method: str) -> bool:
+    """被擋下的存取記一筆 `access_denied`；有記回 True。"""
     mark = getattr(request.state, "audit_denied", None)
     if status not in (403, 413) and not (mark and status in (401, 404, 410, 429)):
-        return
+        return False
     info = dict(mark or {"reason": "upload_too_large" if status == 413 else "forbidden"})
     reason = info.pop("reason")
     username = info.pop("username", "") or (_actor(request) or {}).get("username") or ""
     from .client_ip import real_client_ip
     log_denied(reason, username=username, ip=real_client_ip(request), path=path,
                details={"method": method, "status": status, **info, **_via(request)})
+    return True
 
 
 def _actor(request) -> Optional[dict]:
@@ -285,10 +287,11 @@ def after_response(request, response, events: Optional[list] = None) -> None:
     status = int(getattr(response, "status_code", 0) or 0)
     if status >= 400:
         # 認證關閉時也記：強制檢查 API Token、CSRF 這幾種跟有沒有帳號無關
-        _after_denied(request, status, path, method)
-        return
+        if _after_denied(request, status, path, method):
+            return
+        # 不是被擋下、只是處理失敗（檔案有問題、沒有裝 Office…）：往下照樣記使用了哪支工具
     headers = getattr(response, "headers", {}) or {}
-    if events is not None and not events:
+    if status < 400 and events is not None and not events:
         _after_admin_change(request, status, headers, path, method)
     if not auth_settings.is_enabled():
         return

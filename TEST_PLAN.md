@@ -6732,6 +6732,11 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 截圖工具：泰文介面的文件 / 文字去識別化素材用泰國格式的杜撰資料（`seed_demo_data.DEIDENT_LINES_TH`，Office 引擎轉 PDF，抽出的泰文才不會歪）
 - [ ] 作業耗時、作業管理的工具名稱、系統狀態頁使用者用量表在非中文介面不顯示中文（有作業資料時跑 `tools/i18n_untranslated_scan.py`；空資料庫看不到這幾處）
 
+### 6.197 v1.17.89 — 根層級 API 呼叫失敗也要有稽核（**每次發版必過**）
+
+- [ ] 沒有 Office 引擎的機器上用 API Token 呼叫 `/api/convert-to-pdf`：回 503，稽核有一筆 `tool_invoke`（`status` 503），沒有 `access_denied`；不支援的格式回 400 也一樣（`test_a_failed_root_api_call_is_still_recorded`）
+- [ ] 推送前在公開樹（沒有 `.venv`）跑有改到的測試；CI 用 pip 安裝，沒有 `.venv`
+
 ### 6.196 v1.17.88 — 英日泰介面不可以冒出中文（**每次發版必過**）
 
 - [ ] `tests/test_js_text_goes_through_tr.py`、`tests/test_i18n_server_messages.py`、`tests/test_i18n_catalog.py` 全過；例外清單只放資料與檔名，不可以為了轉綠把顯示文字加進去

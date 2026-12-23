@@ -253,7 +253,7 @@ def test_the_404_page_follows_the_interface_language(client, monkeypatch):
     # 樣式區塊沒帶 CSP 的 nonce 就整頁沒有樣式：畫面只剩左上角幾行字，內容比對看不出來
     import re
     nonce = re.search(r"style-src [^;]*'nonce-([^']+)'", zh.headers["content-security-policy"]).group(1)
-    blocks = re.findall(r"<(?:style|script)\b([^>]*)>", zh.text)
+    blocks = re.findall(r"<(?:style|script)\b([^>]*)>", zh.text, re.I)
     assert blocks and all(f'nonce="{nonce}"' in b for b in blocks), blocks
     api = client.get("/no-such-page", headers={"accept": "application/json"})
     assert api.status_code == 404 and api.json() == {"detail": "Not Found"}

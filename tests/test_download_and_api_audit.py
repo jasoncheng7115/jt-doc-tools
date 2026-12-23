@@ -321,3 +321,22 @@ def test_root_api_tool_endpoints_are_recorded(token_for_admin):
     assert d.get("via") == "api_token" and d.get("token") == "報表排程"
     assert d.get("filename") == "會議紀錄.txt", "要抓得到上傳的檔名"
     assert d.get("status") == r.status_code
+
+
+def test_a_failed_root_api_call_is_still_recorded(token_for_admin, monkeypatch):
+    """呼叫失敗也要記、而且只記一筆。這裡把 Office 引擎拿掉，有裝的機器才測得到失敗那條路
+    （v1.17.88 漏記過，開發機轉檔成功所以沒發現）。"""
+    from app.core import office_convert
+    monkeypatch.setattr(office_convert, "find_soffice", lambda *a, **k: None)
+    token, admin = token_for_admin
+    api = TestClient(app_main.app)
+    for name, body, expected in (("會議紀錄.txt", "第一行\n".encode("utf-8"), 503),
+                                 ("不支援.xyz", b"x", 400)):
+        start = _max_id()
+        r = api.post("/api/convert-to-pdf", headers={"Authorization": f"Bearer {token}"},
+                     files={"file": (name, body, "application/octet-stream")})
+        assert r.status_code == expected, r.text[:200]
+        rows = _rows(start, "tool_invoke")
+        assert [(x["target"], x["username"], x["details"]["status"]) for x in rows] == [
+            ("office-to-pdf", admin, expected)]
+        assert not _rows(start, "access_denied"), "處理失敗不是被擋下"

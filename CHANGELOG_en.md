@@ -5,11 +5,17 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1017 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1018 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.89] - 2026-12-23
+
+### Fixed
+
+- When a call to `/api/convert-to-pdf` or `/api/llm-review` with an API token failed (for example, an unsupported file format, or no Office engine installed on the server), the call was missing from the audit log. This only affected v1.17.88.
 
 ## [1.17.88] - 2026-12-23
 
