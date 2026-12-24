@@ -606,19 +606,31 @@ jtdt bind 0.0.0.0:8765
 
 ## 備份 / 還原
 
-`data/` 目錄含所有設定 + 上傳記錄 + 簽章 / 印章 / 浮水印 asset + audit log。手動備份：
+資料目錄含所有設定、帳號、上傳記錄、印章與簽名、工作區與稽核記錄。**備份與還原都要先停服務**：執行中複製，資料庫可能不完整。
 
 ```bash
-# Linux
-sudo tar -czf jtdt-backup-$(date +%Y%m%d).tgz -C /var/lib jt-doc-tools/data
+# 備份（Linux）
+sudo jtdt stop
+sudo tar -czf jtdt-backup-$(date +%Y%m%d).tgz -C /var/lib/jt-doc-tools data
+sudo jtdt start
 
 # 還原
-sudo tar -xzf jtdt-backup-20260509.tgz -C /var/lib
+sudo jtdt stop
+sudo mv /var/lib/jt-doc-tools/data /var/lib/jt-doc-tools/data.before   # 確認還原沒問題再刪
+sudo tar -xzf jtdt-backup-20260509.tgz -C /var/lib/jt-doc-tools
 sudo chown -R jtdt:jtdt /var/lib/jt-doc-tools
-sudo jtdt restart
+sudo jtdt start
 ```
 
-`jtdt update` 升級時自動 snapshot，最近 3 份保留在 `data/.backup-YYYYMMDD-HHMMSS/`。
+- **不要直接解開蓋在現有的資料夾上**：備份之後才產生的檔案會混在裡面，殘留的資料庫暫存檔（`*.sqlite-wal`）也可能讓還原沒有生效，而且不會顯示錯誤。
+- 以前照舊版說明做的備份檔，解開後第一層是 `jt-doc-tools/data`，還原時改用 `-C /var/lib`。
+- 備份檔與資料目錄一樣含文件、帳號資料與金鑰，要加密存放，並限制誰拿得到。
+- 還原後檢查：`/readyz` 回 200、用原本的帳號登入、打開一個工作區的檔案、看得到印章圖。
+- `.session_secret` 遺失時，本機帳號仍可登入，但加密存放的密碼（LDAP / AD 綁定密碼、SMTP、SSO 等）要重新輸入。
+- Windows 與 macOS 的資料目錄位置見下一節的表格，步驟相同。
+
+`jtdt update` 升級前會自動備份一份到資料目錄旁邊的 `data.backup-YYYYMMDD-HHMMSS/`，保留最近 3 份。
+統編資料庫、暫存檔與作業產出不在裡面，所以它是升級失敗時用的，不能取代定期備份。
 
 ## 搬到另一台主機
 

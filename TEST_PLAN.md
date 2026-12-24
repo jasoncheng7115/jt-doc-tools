@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **643 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **645 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -955,6 +955,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_js_set_attributes_go_through_tr.py` | JS 設定的**顯示屬性**（title / placeholder / aria-label / alt）要走 `tr()` |
 | `test_js_text_goes_through_tr.py` | JS 裡會顯示的中文都要經過 `tr()`（v1.17.88） |
 | `test_json_error_handling.py` | 非 JSON / 壞掉的 request body 應回 400（而非 500） |
+| `test_jt_select_same_height_browser.py` | 下拉選單不管選到什麼字都一樣高：全英數（A4、PDF）跟有中文、日文、泰文的排在同一排要對齊 |
 | `test_jtdt_reform_reports_page_progress.py` | `jtdt-reform` 引擎要**逐頁**回報進度 |
 | `test_jtlw_error_texts.py` | 語音服務失敗時，畫面上那句話要**指向對的方向** |
 | `test_jtlw_name_is_uppercase.py` | jt-live-whisper 的縮寫在**使用者看得到的文字**裡一律寫 `JTLW`（使用者 2026-09-23 指示） |
@@ -1227,6 +1228,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_redos_ad_dn.py` | ReDoS regression for RE_AD_DN — closes CodeQL alert #13 |
 | `test_release_installer_must_be_signed.py` | Release 上掛的安裝程式**只能是簽章過的** |
 | `test_request_body_limits.py` | 請求內容的上限要照實際收到的位元組算（v1.17.90） |
+| `test_restore_drill.py` | 還原演練：備份一整站 → 在全新的位置還原 → 重新啟動，逐項核對東西真的回來了 |
 | `test_restrict_stamp_render.py` | 個資限用章的渲染 —— 橫式 / 直式 / 對角線 |
 | `test_retention_keeps_job_artifacts.py` | 作業還在保留期內，它放在暫存區的東西就不可以先被清掉 |
 | `test_retention_periods.py` | 檔案保留期：**設定頁上的每一個數字都要真的生效** |
@@ -6726,6 +6728,22 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 ---
 
 ---
+
+### 6.200 還原演練（備份要真的還原得回來）🆕
+
+自動：`tests/test_restore_drill.py`（約 1 分鐘，每次發版跟著完整測試跑，全部用假資料）
+
+- [ ] 整站備份 → 全新位置還原 → 重新啟動：`/readyz` 200、原密碼可登入、錯的密碼不行、工作區檔案內容一致、印章圖讀得到、加密的密碼與 API Token 可用、原本登入中的人不必重新登入
+- [ ] 備份裡沒有 `.session_secret`：服務照樣啟動、本機帳號可登入，加密欄位當成沒設定
+- [ ] `auth.sqlite` 毀損 → 用資料庫備份單獨還原 → 可登入
+- [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
+- [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
+
+### 6.201 事務機掃描按鈕與下拉高度（v1.17.92）🆕
+
+- [ ] 按「開始掃描」後按鈕變成「掃描中」而且不能按，連按不會多送一件；掃完、失敗、取消都恢復；掃描途中重新整理再開回同一台仍不能按（`tests/test_mfp_scan_page_browser.py::test_scan_button_stays_off_until_the_scan_ends`）
+- [ ] 信箱取件與檔案分享取件的「取件」「取件並刪除」同樣要等作業結束；跑的時候勾選檔案不可以讓按鈕又能按
+- [ ] 下拉選單不管選到中文、英數、日文、泰文都一樣高（`tests/test_jt_select_same_height_browser.py`）
 
 ## 6.9 i18n（介面語言）—— 分階段驗收
 

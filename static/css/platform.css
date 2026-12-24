@@ -1060,6 +1060,8 @@ select.jt-select-native {
   flex: 1; min-width: 0;
   text-align: left;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* 行高要明定：不寫的話跟著字型走，選到「A4」「PDF」這種全英數的會比有中文的矮，同一排高低不齊 */
+  line-height: 20px;
 }
 .jt-select-arrow {
   width: 0; height: 0;

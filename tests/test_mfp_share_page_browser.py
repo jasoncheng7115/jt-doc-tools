@@ -116,9 +116,23 @@ def test_share_retrieval_flow(live):
         t.js("document.querySelector('#mfShareTable input[data-file]').click()")
         assert "1" in t.js("document.getElementById('mfShareFetchLabel').innerText")
         t.shot("mfp_share_list_1280", 1280)
+        # 送出後到作業結束前，取件按鈕都不能按；中途勾選檔案（會重算按鈕狀態）也不可以打開它
+        t.js("""window.__seen = []; window.__iv = setInterval(() => {
+            const cb = document.querySelector('#mfShareTable input[data-file]');
+            if (cb) cb.dispatchEvent(new Event('change', {bubbles: true}));
+            const st = document.getElementById('mfShareState');
+            window.__seen.push({done: !st.hidden && /done|error/.test(st.className),
+              off: ['mfShareFetchBtn'].every(id => document.getElementById(id).disabled),
+              text: document.getElementById('mfShareFetchBtn').innerText.trim()}); }, 20); 0""")
         t.js("document.getElementById('mfShareFetchBtn').click()")
         assert t.wait_for("document.getElementById('mfShareState').classList.contains('done')", 60), \
             t.js("document.getElementById('mfShareState').innerText")
+        seen = t.js("(clearInterval(window.__iv), window.__seen)")
+        assert [x for x in seen if x["text"] == "取件中"], "要顯示取件中"
+        first = next(n for n, x in enumerate(seen) if x["off"])
+        assert all(x["off"] for x in seen[first:] if not x["done"]), "還在取件，按鈕卻能按了"
+        assert t.wait_for("!document.getElementById('mfShareFetchBtn').disabled", 10), "取完要恢復"
+        assert "1" in t.js("document.getElementById('mfShareFetchLabel').innerText")
         state = t.js("document.getElementById('mfShareState').innerText")
         assert "WebDAV" in state and "合約" in state, state
         assert t.js("!!document.querySelector('#mfShareState a[href^=\"/workspace/file/\"]')")

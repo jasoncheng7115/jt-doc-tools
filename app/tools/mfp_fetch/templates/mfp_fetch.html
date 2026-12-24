@@ -155,7 +155,7 @@
 .mf-scan-opts { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px 12px; margin:6px 0 10px; }
 .mf-scan-opts label { display:block; font-size:13px; color:#475569; margin-bottom:4px; }
 .mf-scan-opts .jt-select-wrap { display:block; width:100%; }
-.mf-scan-opts input { width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
+.mf-scan-opts input { width:100%; height:34px; box-sizing:border-box; padding:0 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
 .mf-scan-note { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; margin:0 0 10px; border-radius:8px;
   background:#f0f9ff; border:1px solid #bae6fd; color:#075985; font-size:13px; line-height:1.6; }
 .mf-scan-note .ic { flex:0 0 auto; margin-top:3px; }
@@ -744,12 +744,13 @@
   function fmtTime(ts) { return ts ? (jtTime.dt(ts) || String(ts)) : tr('尚未測試'); }
   function busy(btn, on, label) {
     if (on) {
-      btn.dataset.origHtml = btn.innerHTML;
+      if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.replaceChildren(el('span', 'mf-spin'), txt(' ' + label));
     } else if (btn.dataset.origHtml !== undefined) {
       btn.disabled = false;
       btn.innerHTML = btn.dataset.origHtml;
+      delete btn.dataset.origHtml;
     }
   }
   async function api(method, path, body) {
@@ -1298,7 +1299,32 @@
                         deleting: tr('刪除事務機上的原件') };
   const OUTPUT_NAMES = { pdf: 'PDF', jpeg: tr('JPEG（每頁一個檔）') };
   let scanConn = null;
-  let scanTimer = null;
+  // 進行中的掃描 / 取件：每台事務機各記一件。那台還在跑的時候，它的「開始掃描」「取件」不能再按，
+  // 跑完、失敗或取消才恢復；換到另一台的面板不受影響（那台沒有在跑就可以按）
+  const RUNS = {
+    mfScanState: { kind: 'scan', conn: () => scanConn, btns: ['mfScanStart'], label: tr('掃描中'), jobs: new Map() },
+    mfBoxState: { kind: 'box', conn: () => boxConn, btns: ['mfBoxFetchBtn', 'mfBoxFetchDelBtn'], label: tr('取件中'), jobs: new Map() },
+    mfShareState: { kind: 'share', conn: () => shareConn, btns: ['mfShareFetchBtn'], label: tr('取件中'), jobs: new Map() },
+  };
+  function isRunning(target) {
+    const c = RUNS[target].conn();
+    return !!c && RUNS[target].jobs.has(c.id);
+  }
+  function syncRunBtns(target) {
+    const run = RUNS[target];
+    const on = isRunning(target);
+    run.btns.forEach((id, i) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      if (on && i === 0) busy(b, true, run.label);
+      else if (on) b.disabled = true;
+      else busy(b, false);
+    });
+    if (on) return;
+    if (target === 'mfScanState') { const b = document.getElementById('mfScanStart'); if (b) b.disabled = false; }
+    if (target === 'mfBoxState') syncFetchBtn();
+    if (target === 'mfShareState') syncShareFetch();
+  }
   function fillSelect(id, values, names, pick) {
     const s = document.getElementById(id);
     if (!s) return;
@@ -1328,6 +1354,7 @@
     document.getElementById('mfScanTitle').textContent = tr('掃描') + P.colon + c.display_name;
     document.getElementById('mfScanError').hidden = true;
     document.getElementById('mfScanState').hidden = true;
+    syncRunBtns('mfScanState');
     const srcKeys = Object.keys(c.scan.sources || {});
     fillSelect('mfScanSource', srcKeys, SOURCE_NAMES, srcKeys[0]);
     fillSelect('mfScanPaper', ['a4', 'letter', 'max'], PAPER_NAMES, 'a4');
@@ -1352,12 +1379,13 @@
       document.getElementById('mfScanPanel').hidden = true;
     });
     document.getElementById('mfScanStart').addEventListener('click', async () => {
-      if (!scanConn) return;
+      if (!scanConn || isRunning('mfScanState')) return;
+      const conn = scanConn;
       const btn = document.getElementById('mfScanStart');
       const errBox = document.getElementById('mfScanError');
       errBox.hidden = true;
       busy(btn, true, tr('送出中…'));
-      const res = await api('POST', '/connections/' + scanConn.id + '/scan', {
+      const res = await api('POST', '/connections/' + conn.id + '/scan', {
         source: document.getElementById('mfScanSource').value,
         color: document.getElementById('mfScanColor').value,
         resolution: Number(document.getElementById('mfScanRes').value),
@@ -1369,9 +1397,8 @@
         // 沒填檔名就用**瀏覽器這邊**的時間（伺服器可能是 UTC：正式機上實際差了 8 小時）
         file_name: document.getElementById('mfScanName').value.trim() || defaultScanName(),
       });
-      busy(btn, false);
-      if (!res.ok) { showError(errBox, res); return; }
-      watchScan(res.scan.id, 'mfScanState');
+      if (!res.ok) { busy(btn, false); syncRunBtns('mfScanState'); showError(errBox, res); return; }
+      watchScan(res.scan.id, 'mfScanState', conn.id);
       loadScans();
     });
   }
@@ -1658,20 +1685,38 @@
     if (s.kind === 'box') showTrace((s.error_detail || {}).trace, 'mfBox');
     if (s.kind === 'share') showTrace((s.error_detail || {}).trace, 'mfShare');
   }
-  function watchScan(id, targetId) {
-    if (scanTimer) clearTimeout(scanTimer);
+  function watchScan(id, target, connId) {
+    const run = RUNS[target];
+    if (run.jobs.get(connId) === id) return;
+    run.jobs.set(connId, id);
+    syncRunBtns(target);
+    let misses = 0;
+    const shown = () => { const c = run.conn(); return !!c && c.id === connId; };
+    const finish = () => {
+      if (run.jobs.get(connId) === id) run.jobs.delete(connId);
+      syncRunBtns(target);
+    };
     const tick = async () => {
       const res = await api('GET', '/scans/' + encodeURIComponent(id));
-      if (!res.ok) return;
-      renderScanState(res.scan, targetId);
-      if (res.scan.status === 'queued' || res.scan.status === 'running') {
-        scanTimer = setTimeout(tick, 1500);
-      } else {
-        scanTimer = null;
-        if (res.scan.workspace_note === 'HELD') addToTray(res.scan);
-        loadScans();
-        loadList();
+      if (!res.ok) {
+        // 一時連不上（例如服務重新啟動）就再試；一直問不到才放開按鈕，不可以永遠鎖著
+        if (++misses < 20) { setTimeout(tick, 1500); return; }
+        finish();
+        const box = document.getElementById(target);
+        if (box && shown()) {
+          box.className = 'mf-scan-state error';
+          box.replaceChildren(el('div', null, tr(res.message || '發生錯誤')));
+          box.hidden = false;
+        }
+        return;
       }
+      misses = 0;
+      if (shown()) renderScanState(res.scan, target);
+      if (res.scan.status === 'queued' || res.scan.status === 'running') { setTimeout(tick, 1500); return; }
+      finish();
+      if (res.scan.workspace_note === 'HELD' && shown()) addToTray(res.scan);
+      loadScans();
+      loadList();
     };
     tick();
   }
@@ -1707,7 +1752,12 @@
     const tb = el('tbody');
     let active = false;
     for (const s of items) {
-      if (s.status === 'queued' || s.status === 'running') active = true;
+      if (s.status === 'queued' || s.status === 'running') {
+        active = true;
+        // 重新整理頁面後，還在跑的那一件接著看（按鈕維持不能按）
+        const target = Object.keys(RUNS).find(k => RUNS[k].kind === (s.kind || 'scan'));
+        if (target && s.conn_id && !RUNS[target].jobs.has(s.conn_id)) watchScan(s.id, target, s.conn_id);
+      }
       const r = el('tr');
       const whatTd = el('td');
       const what = el('div', 'mf-cap wide');
@@ -1806,6 +1856,7 @@
     fillSelect('mfBoxTarget', reach, Object.fromEntries(reach.map(r => [r, targetName(r)])), pick);
     boxEl('mfBoxTargetWrap').hidden = reach.length < 2;
     for (const id of ['mfBoxConfirm', 'mfBoxError', 'mfBoxDocs', 'mfBoxState', 'mfBoxTech']) boxEl(id).hidden = true;
+    syncRunBtns('mfBoxState');
     boxPanel.hidden = false;
     boxPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     (pr.box ? boxEl('mfBoxPw') : boxEl('mfBoxNo')).focus({ preventScroll: true });
@@ -1922,12 +1973,16 @@
         : tr('可以在上面的「連線方式」改用 {0} 再試一次。').replace('{0}', targetName(alt))));
     }
   }
+  // 送出中或還在跑：按鈕維持不能按（勾選檔案會重算按鈕狀態，不可以把它打開）；那時按鈕裡沒有份數那個 span
+  function locked(btn, target) { return btn.dataset.origHtml !== undefined || isRunning(target); }
+  function setText(id, text) { const e = document.getElementById(id); if (e) e.textContent = text; }
   function syncFetchBtn() {
     const n = boxEl('mfBoxTable').querySelectorAll('input[data-doc]:checked').length;
-    boxEl('mfBoxFetchBtn').disabled = n === 0;
-    boxEl('mfBoxFetchLabel').textContent = n ? tr('取件（{0} 份）').replace('{0}', n) : tr('取件');
-    boxEl('mfBoxFetchDelBtn').disabled = n === 0;
-    boxEl('mfBoxFetchDelLabel').textContent = n ? tr('取件並刪除（{0} 份）').replace('{0}', n) : tr('取件並刪除');
+    const lock = locked(boxEl('mfBoxFetchBtn'), 'mfBoxState') || locked(boxEl('mfBoxFetchDelBtn'), 'mfBoxState');
+    boxEl('mfBoxFetchBtn').disabled = n === 0 || lock;
+    setText('mfBoxFetchLabel', n ? tr('取件（{0} 份）').replace('{0}', n) : tr('取件'));
+    boxEl('mfBoxFetchDelBtn').disabled = n === 0 || lock;
+    setText('mfBoxFetchDelLabel', n ? tr('取件並刪除（{0} 份）').replace('{0}', n) : tr('取件並刪除'));
     boxEl('mfBoxTable').querySelectorAll('tr[data-row]').forEach(tr_ => {
       tr_.classList.toggle('picked', !!tr_.querySelector('input:checked'));
     });
@@ -2001,7 +2056,8 @@
     renderDocs(res);
   }
   async function boxFetch(withDelete) {
-    if (!boxConn) return;
+    if (!boxConn || isRunning('mfBoxState')) return;
+    const conn = boxConn;
     withDelete = withDelete === true;
     const ids = [...boxEl('mfBoxTable').querySelectorAll('input[data-doc]:checked')].map(cb => cb.dataset.doc);
     if (!ids.length) return;
@@ -2020,12 +2076,12 @@
     const btn = boxEl(withDelete ? 'mfBoxFetchDelBtn' : 'mfBoxFetchBtn');
     boxEl('mfBoxError').hidden = true;
     busy(btn, true, tr('送出中…'));
-    const res = await api('POST', '/connections/' + boxConn.id + '/box/fetch', boxBody({
+    const res = await api('POST', '/connections/' + conn.id + '/box/fetch', boxBody({
       documents: ids, output: boxEl('mfBoxOutput').value || 'pdf', confirm_delete_after_get: confirmDag,
       delete_after: withDelete }));
     busy(btn, false);
-    if (!res.ok) { handleBoxError(res, () => boxFetch(withDelete)); return; }
-    watchScan(res.scan.id, 'mfBoxState');
+    if (!res.ok) { syncRunBtns('mfBoxState'); handleBoxError(res, () => boxFetch(withDelete)); return; }
+    watchScan(res.scan.id, 'mfBoxState', conn.id);
     loadScans();
   }
   if (boxPanel) {
@@ -2096,6 +2152,7 @@
     if (boxEl('mfShareMode')._jtSelect) boxEl('mfShareMode')._jtSelect.refresh();
     syncShareFields();
     for (const id of ['mfShareConfirm', 'mfShareError', 'mfShareFiles', 'mfShareState', 'mfShareTech']) boxEl(id).hidden = true;
+    syncRunBtns('mfShareState');
     sharePanel.hidden = false;
     sharePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -2150,9 +2207,9 @@
     const n = boxEl('mfShareTable').querySelectorAll('input[data-file]:checked').length;
     // 唯讀的位置（KYOCERA 遙控資料盒：取件參數還沒確認）只能列，不能取
     const ro = !!((shareState.roots || []).find(r => r.id === shareState.root) || {}).readonly;
-    boxEl('mfShareFetchBtn').disabled = n === 0 || ro;
+    boxEl('mfShareFetchBtn').disabled = n === 0 || ro || locked(boxEl('mfShareFetchBtn'), 'mfShareState');
     boxEl('mfShareReadonly').hidden = !ro;
-    boxEl('mfShareFetchLabel').textContent = n ? tr('取件（{0} 份）').replace('{0}', n) : tr('取件');
+    setText('mfShareFetchLabel', n ? tr('取件（{0} 份）').replace('{0}', n) : tr('取件'));
   }
   function renderShare(res) {
     shareState.root = res.root;
@@ -2253,17 +2310,19 @@
     renderShare(res);
   }
   async function shareFetch() {
+    if (!shareConn || isRunning('mfShareState')) return;
+    const conn = shareConn;
     const names = [...boxEl('mfShareTable').querySelectorAll('input[data-file]:checked')].map(cb => cb.dataset.file);
     if (!names.length) return;
     const btn = boxEl('mfShareFetchBtn');
     boxEl('mfShareError').hidden = true;
     busy(btn, true, tr('送出中…'));
-    const res = await api('POST', '/connections/' + shareConn.id + '/share/fetch', shareBody({
+    const res = await api('POST', '/connections/' + conn.id + '/share/fetch', shareBody({
       root: shareState.root, files: names.map(n => shareState.path.concat([n])),
       output: boxEl('mfShareOutput').value || 'pdf' }));
     busy(btn, false);
-    if (!res.ok) { handleShareError(res, shareFetch); return; }
-    watchScan(res.scan.id, 'mfShareState');
+    if (!res.ok) { syncRunBtns('mfShareState'); handleShareError(res, shareFetch); return; }
+    watchScan(res.scan.id, 'mfShareState', conn.id);
     loadScans();
   }
   if (sharePanel) {

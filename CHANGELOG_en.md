@@ -5,11 +5,23 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1020 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1021 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.92] - 2026-12-24
+
+### Fixed
+
+- In MFP Scan & Fetch, the "Start scan" and "Retrieve" buttons stay disabled until the job finishes, fails or is cancelled, including after the page is reloaded.
+- Scan progress no longer stops updating when documents are retrieved during a scan.
+- Drop-down lists in the same row now have the same height whichever option is selected.
+
+### Documentation
+
+- The backup and restore steps in the operations guide were rewritten: stop the service, move the old data aside, then extract. The location of the automatic pre-upgrade backup was corrected.
 
 ## [1.17.91] - 2026-12-24
 

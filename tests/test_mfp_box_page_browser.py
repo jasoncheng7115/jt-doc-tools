@@ -160,9 +160,23 @@ def test_mailbox_retrieval_flow(live):
                          return [r('mfBoxNo').bottom, r('mfBoxPw').bottom, r('mfBoxListBtn').bottom].map(Math.round); })()""")
         assert max(tops) - min(tops) <= 2, ("信箱編號、密碼、列出文件要在同一列", tops)
         t.shot("mfp_box_list_1280", 1280)
+        # 送出後到作業結束前，取件按鈕都不能按；中途勾選檔案（會重算按鈕狀態）也不可以打開它
+        t.js("""window.__seen = []; window.__iv = setInterval(() => {
+            const cb = document.querySelector('#mfBoxTable input[data-doc]');
+            if (cb) cb.dispatchEvent(new Event('change', {bubbles: true}));
+            const st = document.getElementById('mfBoxState');
+            window.__seen.push({done: !st.hidden && /done|error/.test(st.className),
+              off: ['mfBoxFetchBtn', 'mfBoxFetchDelBtn'].every(id => document.getElementById(id).disabled),
+              text: document.getElementById('mfBoxFetchBtn').innerText.trim()}); }, 20); 0""")
         t.js("document.getElementById('mfBoxFetchBtn').click()")
         assert t.wait_for("document.getElementById('mfBoxState').classList.contains('done')", 60), \
             t.js("document.getElementById('mfBoxState').innerText")
+        seen = t.js("(clearInterval(window.__iv), window.__seen)")
+        assert [x for x in seen if x["text"] == "取件中"], "要顯示取件中"
+        first = next(n for n, x in enumerate(seen) if x["off"])
+        assert all(x["off"] for x in seen[first:] if not x["done"]), "還在取件，按鈕卻能按了"
+        assert t.wait_for("!document.getElementById('mfBoxFetchBtn').disabled", 10), "取完要恢復"
+        assert "1" in t.js("document.getElementById('mfBoxFetchLabel').innerText")
         state = t.js("document.getElementById('mfBoxState').innerText")
         assert "WebDAV" in state and "3" in state and "報價單" in state, state
         assert t.js("!!document.querySelector('#mfBoxState a[href^=\"/workspace/file/\"]')"), "完成後要能打開工作區的檔案"

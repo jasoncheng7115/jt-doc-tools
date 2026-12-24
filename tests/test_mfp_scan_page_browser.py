@@ -310,3 +310,56 @@ def test_shared_admin_page(live):
         t.js("document.querySelector('.modal-ok').click()")
         assert t.wait_for("!document.querySelector('#mfListWrap [data-mf-dup]')")
         assert not t.errs, t.errs
+
+
+_BTN = """(() => { const b = document.getElementById('mfScanStart');
+  return {off: b.disabled, text: b.innerText.trim()}; })()"""
+
+
+def test_scan_button_stays_off_until_the_scan_ends(live):
+    """按下「開始掃描」之後不能再按，掃完或取消才恢復；重新整理頁面、開回同一台也一樣。"""
+    port, cdp, fake = live
+    base = f"http://localhost:{port}"
+    posts = lambda: sum(r["method"] == "POST" and r["path"] == "/eSCL/ScanJobs" for r in fake.requests)
+    with _open(cdp) as ws:
+        t = _Tab(ws)
+        _start(t, base, "/tools/mfp-fetch/")
+        if not t.js("!!document.querySelector('[data-mf-scan]')"):
+            _test_and_save(t, fake.port, "Busy Test")
+        opened = "document.querySelector('[data-mf-scan]').click()"
+        t.js(opened)
+        assert t.wait_for("!document.getElementById('mfScanPanel').hidden")
+        assert t.js(_BTN) == {"off": False, "text": "開始掃描"}
+        heights = t.js("[...document.querySelectorAll('#mfScanPanel .jt-select-trigger, #mfScanName')].map(b => b.getBoundingClientRect().height)")
+        assert len(heights) == 7 and len(set(heights)) == 1, heights
+
+        # 掃描中：一直不能按，再按也不會多送一件
+        n = posts()
+        fake.docs = [503] * 80 + [pdf_bytes(1)]
+        t.js("document.getElementById('mfScanStart').click()")
+        assert t.wait_for("document.getElementById('mfScanState').innerText.includes('掃描中')", 20)
+        for _ in range(8):
+            assert t.js(_BTN) == {"off": True, "text": "掃描中"}
+            t.js("document.getElementById('mfScanStart').click()")
+            time.sleep(0.25)
+        t.shot("mfp_scan_button_busy", 1280)
+        # 重新整理：還在跑，按鈕仍然不能按
+        t.send("Page.reload")
+        time.sleep(0.5)
+        assert t.wait_for("!!document.querySelector('[data-mf-scan]')", 20)
+        t.js(opened)
+        assert t.wait_for("document.getElementById('mfScanStart').disabled", 10), "重新整理之後按鈕又能按了"
+        assert t.wait_for("!document.getElementById('mfScanStart').disabled", 60), "掃完要恢復"
+        assert t.js(_BTN)["text"] == "開始掃描"
+        assert posts() == n + 1, "只能送出一件掃描"
+        assert t.wait_for("document.querySelectorAll('#mfTrayGrid .mf-tray-page').length >= 1", 10), "掃好的頁面要出現在預覽"
+
+        # 取消：恢復，而且可以再掃
+        fake.states = ["Processing"]
+        t.js("document.getElementById('mfScanStart').click()")
+        assert t.wait_for("!!document.querySelector('#mfScanState .mf-actions button')", 20)
+        assert t.js(_BTN)["off"] is True
+        t.js("document.querySelector('#mfScanState .mf-actions button').click()")
+        assert t.wait_for("!document.getElementById('mfScanStart').disabled", 30), "取消之後要恢復"
+        assert t.js(_BTN)["text"] == "開始掃描"
+        fake.states = ["Idle"]
