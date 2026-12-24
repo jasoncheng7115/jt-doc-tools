@@ -64,6 +64,8 @@ def test_av_install_on_debian_waits_for_signatures_and_checks_the_test_string(tm
     monkeypatch.setattr(cli, "_service_user", lambda: "")
     monkeypatch.setattr(cli, "CLAMD_SOCKET_DEBIAN", sock)
     monkeypatch.setattr(cli, "CLAMAV_DB", db)
+    monkeypatch.setattr(cli, "CLAMD_CONF", tmp_path / "clamd.conf")
+    monkeypatch.setattr(cli, "CLAMD_DROPIN", tmp_path / "d" / "jtdt-cpu.conf")
     monkeypatch.setattr(cli, "_av_quiet", lambda cmd: calls.append(cmd) or 0)
 
     srv = {}
@@ -111,3 +113,28 @@ def test_av_on_windows_only_checks_defender(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "nothing to install" in out and "NOT available" in out and "Windows Security" in out
     assert out.isascii() and "error 0x80004005" in out, "命令列訊息一律英文（中文在 Windows 主控台是亂碼）"
+
+
+def test_clamd_limits_only_move_in_the_safe_direction():
+    from app import cli
+    out = cli._clamd_tuned("StreamMaxLength 25M\nMaxThreads 12\nMaxFileSize 0\nMaxScanSize 9G\nUser clamav\n", 100)
+    assert out.splitlines() == ["StreamMaxLength 110M", "MaxThreads 4", "MaxFileSize 0", "MaxScanSize 9G", "User clamav"]
+    assert cli._clamd_tuned(out, 100) == out
+    low = cli._clamd_tuned("MaxThreads 2\n", 100)
+    assert "MaxThreads 2" in low and "StreamMaxLength 110M" in low
+
+
+def test_clamd_tune_keeps_an_edited_cpu_limit(tmp_path, monkeypatch):
+    from app import cli
+    conf, drop = tmp_path / "clamd.conf", tmp_path / "d" / "jtdt-cpu.conf"
+    conf.write_text("StreamMaxLength 25M\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "CLAMD_CONF", conf)
+    monkeypatch.setattr(cli, "CLAMD_DROPIN", drop)
+    monkeypatch.setattr(cli.subprocess, "call", lambda *a, **k: 0)
+    cli._clamd_tune(100)
+    assert "CPUQuota=" in drop.read_text(encoding="utf-8")
+    assert (tmp_path / "clamd.conf.jtdt-orig").read_text(encoding="utf-8") == "StreamMaxLength 25M\n"
+    drop.write_text("[Service]\nCPUQuota=50%\n", encoding="utf-8")
+    cli._clamd_tune(200)
+    assert "CPUQuota=50%" in drop.read_text(encoding="utf-8")
+    assert "StreamMaxLength 210M" in conf.read_text(encoding="utf-8")

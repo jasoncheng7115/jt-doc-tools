@@ -308,7 +308,10 @@ def default_server() -> Optional[dict]:
 
 
 def wopi_base(request=None) -> str:
-    """網頁 Office 伺服器回連本站的網址：設定值 → 站台網址 → 這次請求的網址。"""
+    """網頁 Office 伺服器回連本站的網址：設定值 → 站台網址 → 這次連線確實連到的本機位址。
+
+    權杖會照這個網址送出去，所以**不可以直接用請求的 Host**（那是用戶端自己填的）。兩項都沒設定時，
+    只收「Host 就是這台主機自己」的情況（`_direct_base`）；其他回空字串，請管理員填。"""
     s = get()
     if s["wopi_base"]:
         return s["wopi_base"]
@@ -320,10 +323,32 @@ def wopi_base(request=None) -> str:
             return safe_remote_base_url(su)
     except Exception:                               # noqa: BLE001
         pass
-    if request is not None:
-        from ..mcp.server import request_base
-        return request_base(request)
-    return ""
+    return _direct_base(request) if request is not None else ""
+
+
+def _direct_base(request) -> str:
+    """直接用這台主機的 IP（或主機名稱）連進來時的網址；對不上就回空字串。
+
+    IP 跟這條連線在本機這一端的位址比（作業系統給的，用戶端改不了）；本機迴路位址不算：
+    那是反向代理轉進來的，文件伺服器也連不到。"""
+    import socket
+    from urllib.parse import urlsplit
+    from ..mcp.server import request_base
+    base = request_base(request)
+    host = (urlsplit(base).hostname or "").lower() if base else ""
+    if not host:
+        return ""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        name = socket.gethostname().lower()
+        return base if host in {name, name.split(".", 1)[0]} and host != "localhost" else ""
+    try:
+        local = ipaddress.ip_address(str((request.scope.get("server") or ("",))[0]))
+    except ValueError:
+        return ""
+    local = getattr(local, "ipv4_mapped", None) or local
+    return base if ip == local and not ip.is_loopback else ""
 
 
 # --------------------------------------------------------------------------- #
@@ -517,22 +542,41 @@ def parse_discovery(xml_bytes: bytes) -> Discovery:
     return d
 
 
+class _TooLarge(Exception):
+    pass
+
+
+def _get_limited(url: str, max_bytes: int, *, total: float = 20.0) -> tuple[int, bytes]:
+    """讀網頁 Office 伺服器的小檔案：邊收邊數，太大或太久就停（不是整份收完才量）。不跟轉址。"""
+    import httpx
+    deadline = time.monotonic() + total
+    buf = bytearray()
+    with httpx.stream("GET", url, timeout=10.0, follow_redirects=False) as r:
+        for chunk in r.iter_bytes():
+            buf.extend(chunk)
+            if len(buf) > max_bytes:
+                raise _TooLarge()
+            if time.monotonic() > deadline:
+                raise TimeoutError()
+        return r.status_code, bytes(buf)
+
+
 def fetch_discovery(srv: dict, *, force: bool = False) -> Discovery:
     with _disc_lock:
         d = _discovery.get(srv["id"])
         if d and not force and time.time() - d.fetched_at < DISCOVERY_TTL:
             return d
-    import httpx
     from .url_safety import safe_remote_base_url
     base = safe_remote_base_url(srv["url"])
     try:
-        r = httpx.get(f"{base}/hosting/discovery", timeout=10.0, follow_redirects=False)
-        r.raise_for_status()
-        if len(r.content) > 2 * 1024 * 1024:
-            raise OfficeEditorError("DISCOVERY_FAILED", 502, "too large")
-        d = parse_discovery(r.content)
+        status, content = _get_limited(f"{base}/hosting/discovery", 2 * 1024 * 1024)
+        if status != 200:
+            raise OfficeEditorError("DISCOVERY_FAILED", 502, f"HTTP {status}")
+        d = parse_discovery(content)
     except OfficeEditorError:
         raise
+    except _TooLarge:
+        raise OfficeEditorError("DISCOVERY_FAILED", 502, "too large")
     except Exception as exc:                        # noqa: BLE001
         raise OfficeEditorError("DISCOVERY_FAILED", 502, f"{type(exc).__name__}")
     with _disc_lock:
@@ -542,13 +586,11 @@ def fetch_discovery(srv: dict, *, force: bool = False) -> Discovery:
 
 def capabilities(srv: dict) -> dict:
     """伺服器自報的產品名與版本（COOL / OxOOL 都有 /hosting/capabilities）；讀不到回空。"""
-    import httpx
     from .url_safety import safe_remote_base_url
     try:
-        r = httpx.get(f"{safe_remote_base_url(srv['url'])}/hosting/capabilities", timeout=10.0,
-                      follow_redirects=False)
-        if r.status_code == 200 and len(r.content) < 200_000:
-            j = r.json()
+        status, content = _get_limited(f"{safe_remote_base_url(srv['url'])}/hosting/capabilities", 200_000)
+        if status == 200:
+            j = json.loads(content)
             if isinstance(j, dict):
                 return {k: j.get(k) for k in ("productName", "productVersion", "productVersionHash",
                                               "hasProxyPrefix", "hasWOPIExtendedData") if k in j}
@@ -715,6 +757,32 @@ def get_lock(key: str) -> str:
             return v[0]
         _locks.pop(key, None)
         return ""
+
+
+def lock_op(key: str, op: str, lock: str, server_id: str, old: str = "") -> tuple[bool, str]:
+    """取得 / 更新 / 放開鎖，**檢查與寫入在同一把鎖裡**（分開做的話，兩個同時的 LOCK 都會先看到沒鎖）。
+
+    回（有沒有成功, 失敗時目前的鎖值）。鎖綁在拿到它的那台伺服器：值一樣但來自別台也算衝突，
+    不然另一台拿到同一個字串就能更新、放開或蓋掉別人的鎖。`old` 是換鎖（UnlockAndRelock）的舊值。"""
+    now = time.time()
+    with _locks_guard:
+        v = _locks.get(key)
+        if v and v[1] <= now:
+            _locks.pop(key, None)
+            v = None
+        cur = v[0] if v else ""
+        mine = bool(v) and v[2] == server_id
+        if op == "LOCK":
+            ok = (mine and cur == old) if old else (not v or (mine and cur == lock))
+        else:                                        # REFRESH_LOCK / UNLOCK
+            ok = mine and cur == lock
+        if not ok:
+            return False, cur
+        if op == "UNLOCK":
+            _locks.pop(key, None)
+        else:
+            _locks[key] = (lock, now + LOCK_TTL, server_id)
+        return True, lock
 
 
 def lock_server(key: str) -> str:
@@ -1083,6 +1151,8 @@ def revoke_now(sid: str, by: str) -> bool:
         exp = v["exp"]
     _revoke(sid, exp, at=now)
     _persist_sessions()
+    from . import doc_commit
+    doc_commit.barrier(v["key"])                 # 正在寫的那一次寫完才算撤銷完成
     return True
 
 

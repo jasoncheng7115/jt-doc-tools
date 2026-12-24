@@ -2583,3 +2583,9 @@ async def api_official_doc(request: Request):
             "issues": pub["issues"], "llm_calls": pub["llm_calls"],
             "references": pub["references"], "kb_note": kb_note, "history_note": history_note,
             "contact_unplaced": inputs.get("contact_unplaced") or []}
+
+
+# 收到的電子公文（v1.17.91）：端點在自己的檔案裡
+from . import incoming as _incoming  # noqa: E402
+
+router.include_router(_incoming.router)

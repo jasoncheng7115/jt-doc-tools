@@ -17,6 +17,7 @@ PATCH/DELETE）比對「提交的 token」與「cookie 的 token」是否一致�
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -116,18 +117,59 @@ def _form_token(body: bytes) -> str | None:
     return v[0] if v else None
 
 
+#: 沒帶標頭的只有原生小表單（登入、語言切換…）：內容、時間、同時幾件都有上限
+_FORM_MAX = 1024 * 1024
+_FORM_TIMEOUT = 30.0
+_FORM_CONCURRENT = 64
+_buffering = 0
+
+
+class _FormRefused(Exception):
+    def __init__(self, status: int):
+        super().__init__(status)
+        self.status = status
+
+
 async def _buffer_body(receive):
-    """讀完整個 request body（只用於 urlencoded 小表單）並保留原始訊息供 replay。"""
-    messages, body = [], b""
-    while True:
-        msg = await receive()
-        messages.append(msg)
-        if msg["type"] != "http.request":
-            break
-        body += msg.get("body", b"")
-        if not msg.get("more_body", False):
-            break
-    return body, messages
+    """讀完整個 request body（只用於 urlencoded 小表單），回（內容, 要重播的訊息）。
+    太大丟 413、太慢 408、同時太多件 503（`_FormRefused`）；讀到一半就停，不留已經收到的。"""
+    global _buffering
+    if _buffering >= _FORM_CONCURRENT:
+        raise _FormRefused(503)
+    _buffering += 1
+    try:
+        body = bytearray()
+
+        async def _read():
+            while True:
+                msg = await receive()
+                if msg["type"] != "http.request":
+                    return msg
+                body.extend(msg.get("body", b""))
+                if len(body) > _FORM_MAX:
+                    raise _FormRefused(413)
+                if not msg.get("more_body", False):
+                    return None
+        try:
+            last = await asyncio.wait_for(_read(), _FORM_TIMEOUT)
+        except asyncio.TimeoutError:
+            raise _FormRefused(408) from None
+        data = bytes(body)
+        return data, [last or {"type": "http.request", "body": data, "more_body": False}]
+    finally:
+        _buffering -= 1
+
+
+_REFUSED = {413: "送出的內容太大。", 408: "送出的內容沒有收完，請再試一次。", 503: "系統忙碌中，請稍後再試。"}
+
+
+async def _refuse_form(send, status: int):
+    body = json.dumps({"detail": _REFUSED[status]}, ensure_ascii=False).encode("utf-8")
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json; charset=utf-8"),
+                            (b"connection", b"close"),
+                            (b"content-length", str(len(body)).encode())]})
+    await send({"type": "http.response.body", "body": body})
 
 
 async def _reject(send, scope=None):
@@ -195,7 +237,12 @@ class CSRFMiddleware:
             else:
                 ctype = _header(scope, b"content-type").decode("latin-1").lower()
                 if ctype.startswith("application/x-www-form-urlencoded"):
-                    body, replay_messages = await _buffer_body(receive)
+                    if not cookie_tok:              # 一定不會過，不必收內容
+                        return await _reject(send, scope)
+                    try:
+                        body, replay_messages = await _buffer_body(receive)
+                    except _FormRefused as e:
+                        return await _refuse_form(send, e.status)
                     if not _valid(cookie_tok, _form_token(body)):
                         return await _reject(send, scope)
                 else:
@@ -226,7 +273,7 @@ class CSRFMiddleware:
                 try:
                     return next(_it)
                 except StopIteration:
-                    return {"type": "http.request", "body": b"", "more_body": False}
+                    return await receive()          # 內容已經收完，再來的只會是「斷線」
 
             return await self.app(scope, _replay, _send)
         return await self.app(scope, receive, _send)

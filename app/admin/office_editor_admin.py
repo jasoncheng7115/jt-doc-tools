@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -98,6 +99,15 @@ def register(router, templates) -> None:
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "message": "需要 JSON"}, status_code=400, headers=_NS)
         before = oe.get()
+        # 回連網址與站台網址都沒填：先用管理員這時候連的網址（文件伺服器通常也連得到），
+        # 不要等使用者開檔時才從請求裡猜。填錯了在同一頁就看得到、改得掉。
+        if body.get("enabled") and not str(body.get("wopi_base") or "").strip():
+            from ..core import notify_settings
+            from ..core.http_utils import browser_origin
+            here = browser_origin(request.headers)
+            if here and not (notify_settings.get().get("site_url") or "").strip() \
+                    and (urlsplit(here).hostname or "") not in ("localhost", "127.0.0.1", "::1"):
+                body["wopi_base"] = here
         try:
             after = await asyncio.to_thread(oe.save, {k: body[k] for k in
                                                       ("enabled", "servers", "strategy", "wopi_base",

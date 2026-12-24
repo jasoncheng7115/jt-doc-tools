@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ [English](README_en.md) ｜ **日本語** ｜ [ไทย](README_th.md)
 
-# Jason Tools ドキュメントツールボックス v1.17.89
+# Jason Tools ドキュメントツールボックス v1.17.91
 
 > ### ⚠ 2026-09-13 より前に git でインストールした場合、このバージョンにアップグレードする前に 1 行実行してください
 >
@@ -380,7 +380,7 @@ server {
         proxy_pass http://127.0.0.1:8765/;          # 後端只聽 127.0.0.1
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;  # 必設：後端據此設 Secure cookie + HSTS
     }
 }

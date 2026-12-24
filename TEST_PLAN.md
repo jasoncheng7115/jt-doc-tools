@@ -703,7 +703,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - **`app/core/audit_db.py`**：`_m1_initial`
 - **`app/core/job_store.py`**：`_m1_initial`、`_m2_metrics`、`_m3_started_at`
 - **`app/core/seal_store.py`**：`_m1_initial`（v1.17.29：用印申請的流程、案件、版本、票、事件，全新建立）、`_m2_stamping`（v1.17.30：`seal_cases` 加用印相關欄位（ADD COLUMN），第 2 版的案件都還在、新欄位是預設值：`tests/test_seal_stamp.py::test_migration_from_v1_keeps_cases`）、`_m3_watermark`（v1.17.32：`seal_flows` 與 `seal_case_versions` 各加 `watermark`（ADD COLUMN），第 3 版的流程與版本都還在、浮水印預設 `{}`：`tests/test_seal_simulate_watermark.py::test_migration_v2_to_v3_keeps_flows_and_versions`）、`_m4_documents`（v1.17.35：`seal_case_versions` 加 `documents`（ADD COLUMN），第 3 版的版本都還在、`documents` 預設 `[]`，舊案件的單一文件當成一份：`tests/test_seal_multi_documents.py::test_migration_v3_to_v4_keeps_versions`）
-- **`app/core/ai_stamp.py`**：`_m1_initial`（v1.17.38：AI 用印的紀錄與用量，全新建立）、`_m2_presets`（v1.17.54：只新增常用組合的表，第 1 版的紀錄與用量都還在：`tests/test_ai_stamp_layout.py::test_presets_migration_keeps_existing_records`）
+- **`app/core/ai_stamp.py`**：`_m1_initial`（v1.17.38：AI 用印的紀錄與用量，全新建立）、`_m2_presets`（v1.17.54：只新增常用組合的表，第 1 版的紀錄與用量都還在：`tests/test_ai_stamp_layout.py::test_presets_migration_keeps_existing_records`）；`_m3_token_ref`（v1.17.90：送出時的 Token 代號，舊紀錄留空、核准時視為要重新送出：`tests/test_token_revalidation.py::test_migration_keeps_old_rows`）
 - **`app/core/mfp_store.py`**：`_m1_initial`、`_m2_shared_and_scans`（v1.16.87：只新增 `mfp_members`、`mfp_scans` 兩張表，不動 `mfp_connections`；v1 的事務機升上來都還在：`tests/test_mfp_shared_and_scan.py::test_migration_from_v1_keeps_existing_connections`）、`_m3_job_kind_and_items`（v1.16.89：`mfp_scans` 加 `kind`、`items` 兩欄（ADD COLUMN），舊紀錄都還在、一律是掃描：`tests/test_mfp_shared_and_scan.py::test_migration_from_v2_keeps_existing_scans`）、`_m4_prefs`（v1.17.5：只新增 `mfp_prefs`（記住的設定，FK cascade），v3 的事務機都還在、刪事務機時設定一起刪：`tests/test_mfp_prefs_and_ownership.py::test_migration_from_v3_keeps_connections_and_adds_prefs`）、`_m5_canon_ou_members`（v1.17.52：`mfp_members` 的組織單位鍵改成登入時算出來的寫法（`OU=` → `ou=`），使用者與群組列不動：`tests/test_ou_member_keys_canonical.py::test_mfp_migration_canonicalises_existing_ou_members`）
 - **`app/core/kb/store.py`**（知識庫；在子資料夾裡，上面那條自動比對不會掃到，這裡手動列）：
   - [ ] **`_m2_gov_imports`**：只新增 `kb_gov_items`、`kb_gov_versions` 兩張表，不重建既有的表；
@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **638 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **643 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1100,6 +1100,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_office_convert_output_first.py` | soffice 的離開碼不可靠 —— 判準是「有沒有拿到可用的檔案」 |
 | `test_office_editor.py` | 辦公文件編輯器（office-editor，v1.17.64 試做）：WOPI 檔案主機的資安與行為 |
 | `test_office_editor_coedit.py` | 工作區檔案分享第二期：多人共編（v1.17.70；規格 docs-share/workspace-share/spec-draft-v0.md） |
+| `test_office_editor_commit.py` | 存檔的最後一步（v1.17.90）：收完內容之後重新檢查權限，跟版本比對、寫檔綁在同一把鎖裡 |
 | `test_office_paper_and_profile.py` | soffice 的拋棄式設定檔：巨集硬化要真的生效，紙張預設要是 A4 |
 | `test_office_source_validation.py` | 辦公文件的**來源檔**壞掉時，要在送進 soffice 之前就擋下來 |
 | `test_office_timeout_kills_the_whole_tree.py` | soffice 逾時要殺掉**整棵行程樹**，不是只殺我們拿到的那個 PID |
@@ -1122,6 +1123,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_official_doc_gov_refs.py` | 公文撰擬 × 知識庫的政府公開資料（v1.16.66） |
 | `test_official_doc_history_browser.py` | 公文撰擬「參考歷史案件」—— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_history_refs.py` | 公文撰擬「參考歷史案件」（2026-10-09 使用者：「加入一個勾選 歷史案件 這樣可以從之前的也做查詢或處理 |
+| `test_official_doc_incoming.py` | 收到的電子公文（v1.17.91）：讀交換系統下載的那一包、附件檢查、列印標記、端點歸屬 |
 | `test_official_doc_letter_layout.py` | 公文撰擬：函的版面細節（2026-10-08 使用者看產出的預覽圖回報） |
 | `test_official_doc_llm_progress.py` | 公文撰擬：叫模型時，進度文字要講出「資料已送到 LLM 伺服器、AI 正在回覆」（v1.16.71） |
 | `test_official_doc_odt.py` | 公文撰擬的匯出（`app/core/official_doc_odt.py`） |
@@ -1224,6 +1226,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_real_samples_smoke.py` | 拿**真實的**樣本檔掃過所有吃單一 PDF 的工具 |
 | `test_redos_ad_dn.py` | ReDoS regression for RE_AD_DN — closes CodeQL alert #13 |
 | `test_release_installer_must_be_signed.py` | Release 上掛的安裝程式**只能是簽章過的** |
+| `test_request_body_limits.py` | 請求內容的上限要照實際收到的位元組算（v1.17.90） |
 | `test_restrict_stamp_render.py` | 個資限用章的渲染 —— 橫式 / 直式 / 對角線 |
 | `test_retention_keeps_job_artifacts.py` | 作業還在保留期內，它放在暫存區的東西就不可以先被清掉 |
 | `test_retention_periods.py` | 檔案保留期：**設定頁上的每一個數字都要真的生效** |
@@ -1305,6 +1308,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_text_diff.py` | Tests for the new 文字差異比對 tool — paste-text variant of doc-diff. |
 | `test_text_list.py` | Tests for text-list tool — pipeline ops, file extraction, export formats. |
 | `test_thai_output.py` | 泰文輸出（issue #63，v1.17.84）：PDF / 圖片裡的泰文要有泰文字形、聲調位置對、依詞換行 |
+| `test_token_revalidation.py` | Token 撤銷之後，它先前發出的東西都不可以再用（v1.17.90）：MCP 傳檔票證、待確認的 AI 用印； |
 | `test_tool_inputs.py` | 「我的工作區 → 交給工具」（v1.17.70，使用者 2026-12-13）：`app/core/tool_inputs.py` 與 `/workspace/api/handoff-tools` |
 | `test_tool_search_keywords.py` | 每一支工具都要有搜尋關鍵字（中文 + 英文） |
 | `test_tool_ui_locales.py` | 工具的介面語系白名單（`ToolMetadata.locales`） |
@@ -1321,6 +1325,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_translation_prompt_injection.py` | 翻譯的提示：原文是資料不是指令（逐句翻譯、文件翻譯共用同一份指令） |
 | `test_troubleshooting_page_is_reachable.py` | 安裝 / 升級失敗時，要給得出「接下來怎麼辦」 |
 | `test_troubleshooting_search.py` | 疑難排解頁的搜尋要真的會過濾（要真的瀏覽器才驗得到） |
+| `test_trusted_client_ip.py` | 判斷權限用的來源 IP（v1.17.90）：轉送標頭只有從受信任的代理來的才算，而且從右往左看 |
 | `test_ttc_subfont.py` | `.ttc` 要挑對子字型，否則寫進 PDF 的中文是**日文字形** |
 | `test_ui_locale.py` | 介面語言切換端點 `/ui-locale` 的安全性（開放重導） |
 | `test_ui_locale_browser_default.py` | 沒選過語言時依瀏覽器語言決定介面語言（使用者 2026-12-20，issue #63） |
@@ -3400,6 +3405,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `/admin/auth-settings/ldap-test-connection`
 - [ ] `/admin/auth-settings/ldap-test-login`
 - [ ] `/admin/auth-settings/policy-save`
+- [ ] `/admin/auth-settings/trusted-proxies`：POST 受信任的反向代理清單（v1.17.90），範圍太大的（例如 `0.0.0.0/0`）要擋，見 §6.198
 - [ ] `/admin/auth-settings/unlock-all`
 - [ ] `/admin/auth-settings/unlock-key`
 
@@ -3582,7 +3588,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **339 支**（工具首頁不列，§2 已逐支驗收）。
+共 **344 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3911,6 +3917,11 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       驗：①下載的是最新那一版 ②簽辦意見 **400**；批次裡略過的件數在 `X-Jtdt-Di-Skipped`、全部略過 **400** ③`case_ids` 不是字串陣列、空的、超過 100 件 **400**
       ④別人的、不存在的、已刪除的 **404**；批次裡夾一件別人的整批 **404**；管理員寫稽核
 - [ ] `POST /tools/official-doc/cases/import` —— 上傳 DI 檔變成歷史案件（v1.16.75）。
+- [ ] `/tools/official-doc/incoming`：收到的電子公文頁面；LLM 沒啟用時沒有「擬簽辦意見」「擬復函」（§6.199）
+- [ ] `/tools/official-doc/incoming/read`：整包 zip 或 .di＋附件，附件逐一檢查；讀不了回 400 帶原因
+- [ ] `/tools/official-doc/incoming/{upload_id}/pdf`：頁碼、騎縫標識、戳記；`marks=false` 是原本的 PDF；別人的回 403、過期 410
+- [ ] `/tools/official-doc/incoming/{upload_id}/attachment/{index}`：內容一個位元組不差、一律當下載；缺少的 404
+- [ ] `/tools/official-doc/incoming/{upload_id}/prefill`：來文帶進簽辦意見 / 復函表單
       驗：①回 `{imported, failed, skipped}`，讀不進來的一份不影響其他份 ②超過 50 份 **400**、總大小超過 20 MB **413** ③不是 `.di` / `.xml` / `.zip` 列在 `failed`（`ext`）
       ④壞掉的壓縮檔、zip 炸彈 → `bad_zip` ⑤外部實體不展開、不連網路 ⑥擁有者是上傳的人
 - [ ] `POST /tools/official-doc/preview`、`GET /tools/official-doc/preview/{case_id}/{h}/{n}` —— 草稿旁的版面預覽圖（v1.16.63）。
@@ -6731,6 +6742,27 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 加密紙本備份離線還原包有泰文版，`SHA256SUMS` / `pack.json` 一起更新；資料夾 README 每種語言一段下載說明（`tests/test_paper_backup_offline_published.py`）
 - [ ] 截圖工具：泰文介面的文件 / 文字去識別化素材用泰國格式的杜撰資料（`seed_demo_data.DEIDENT_LINES_TH`，Office 引擎轉 PDF，抽出的泰文才不會歪）
 - [ ] 作業耗時、作業管理的工具名稱、系統狀態頁使用者用量表在非中文介面不顯示中文（有作業資料時跑 `tools/i18n_untranslated_scan.py`；空資料庫看不到這幾處）
+
+### 6.199 v1.17.91 — 收到的電子公文、ClamAV 的上限（**每次發版必過**）
+
+- 自動化：`tests/test_official_doc_incoming.py`、`tests/test_upload_scan_cli.py`、`tests/test_upload_scan.py`
+- [ ] `/tools/official-doc/incoming`：上傳整包 zip → 欄位、附件檢查、內容都出來；缺附件、內容與副檔名不符、可執行類型、空檔、公文沒列出的檔案各自講出來；`.dm`（修正重發、錯發）排在第一條
+- [ ] 六種對外文別都讀得進來；簽、便簽講明不支援；兩份 `.di`、壞掉的 zip、不是 XML 各有說明；實體一律不展開
+- [ ] 下載 PDF：每兩頁之間一個騎縫標識、兩半接得起來；只有一頁不印；戳記只在最後一頁；取消勾選就是原本的 PDF；字型只嵌用到的字（不是每份多 2 MB）
+- [ ] 「擬簽辦意見」「擬復函」把來文帶進表單，不自動產生；LLM 沒啟用時沒有這兩顆按鈕
+- [ ] 別人的 `upload_id` 回 403、過期回 410；附件一律當下載
+- [ ] PDF 浮水印的三個入口（預覽、送出、批次建立）只收種類是浮水印的資產（`tests/test_pdf_watermark.py::test_only_watermark_assets_are_accepted`，修正前 9 條紅）；`tests/test_seal_policy_entry_points.py` 的例外一律寫到函式，不可整個檔案豁免
+- [ ] **Windows 實機**讀一份附件檔名是中文的公文包（Windows 版 lxml 帶的 libxml2 較舊，會拒收中文檔名；`test_file_names_are_valid_uris_before_parsing`）。這一條要在 Windows 上跑，Linux 測不出來
+- [ ] 畫面寫明不驗證電子簽章，不可出現「已驗證」
+- [ ] `jtdt av install`：`clamd.conf` 的大小只加大、執行緒只減少、原檔留備份；管理員改過的 `jtdt-cpu.conf` 不覆蓋；超過 clamd 上限的檔案訊息講出原因
+
+### 6.198 v1.17.90 — 權限撤銷、來源 IP 與上傳上限（**每次發版必過**）
+
+- [ ] `tests/test_request_body_limits.py`：大小照實際收到的位元組算（分塊傳輸、標頭寫假的都一樣），超過就停止接收；大小限制那一層在**最外層**；被擋的有稽核；不必登入的入口與未登入的 `/api/` 只收小的；處理時間長（內容已收完）不算逾時
+- [ ] `tests/test_trusted_client_ip.py`：轉送標頭只有受信任的代理送的才算、從右往左取；站台網址指到的代理自動認得、DNS 一時查不到沿用上一次；登入鎖定換假位址照樣到頂、不會鎖到別人
+- [ ] `tests/test_office_editor_commit.py`：內容收到一半撤銷分享 / 停用帳號 / 收回權限 / 中止 / 到期 → 不寫入；撤銷等進行中的寫入結束才回；同一版的四次同時存檔只有一次成功；鎖綁伺服器；沒有鎖也沒有版本依據的存檔回 409；停用中的伺服器仍能存完
+- [ ] `tests/test_token_revalidation.py`：Token 撤銷 / 停用 / 過期 / 收回 MCP / 改綁之後，傳檔票證與待確認的 AI 用印失效，同名新 Token 不能替舊的背書；下載次數不會超用；MCP 直接帶內容與事務機取件有掃描；存取記錄的各種編碼變形都遮得掉
+- [ ] 部署後在反向代理在另一台的站台實測：用辦公文件編輯器開檔、存檔、關閉，稽核沒有 `office_editor_denied`（原因 `ip`）；「認證設定」顯示的來源 IP 是自己的電腦
 
 ### 6.197 v1.17.89 — 根層級 API 呼叫失敗也要有稽核（**每次發版必過**）
 

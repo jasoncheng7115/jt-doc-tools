@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -53,6 +54,27 @@ def generate_token() -> str:
 def _digest(token: str) -> str:
     """比對用的雜湊。Token 本身是 256 位元的亂數（不是人選的密碼），SHA-256 就夠，不必用慢雜湊。"""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _ref(row: dict) -> str:
+    """這張 Token 的代號：從雜湊再算一次，推不回 Token，也不能拿來比對登入。發出去的票證與
+    待確認的用印記這個，之後才查得到「當初那張」還在不在（名稱可以重複，不能用來認）。"""
+    return hashlib.sha256(b"jtdt-token-ref:" + str(row.get("token_sha256") or "").encode("ascii")).hexdigest()[:32]
+
+
+def _usable(row: dict, now: float) -> bool:
+    return bool(row.get("enabled", True)) and not (row.get("expires_at") and now > row["expires_at"])
+
+
+def _drop_tickets(refs: list[str]) -> None:
+    """Token 被撤銷 / 改綁 / 收回 MCP：它發出去、還沒用的傳檔票證一併作廢。
+    兌換時本來就會重查 Token；這裡是為了「收回又打開」之後，舊票證不會跟著復活。"""
+    try:
+        from ..mcp import tickets
+        for r in refs:
+            tickets.drop_for_token(r)
+    except Exception:  # noqa: BLE001 —— 票證清不掉不可以擋住撤銷
+        logging.getLogger(__name__).warning("清除 Token 的傳檔票證失敗", exc_info=True)
 
 
 def _preview(token: str) -> str:
@@ -251,12 +273,15 @@ class ApiTokenManager:
         with self._lock:
             data = self._read()
             before = len(data.get("tokens", []))
+            gone = [_ref(t) for t in data.get("tokens", []) if _matches(t, token_preview_or_full)]
             data["tokens"] = [t for t in data.get("tokens", [])
                               if not _matches(t, token_preview_or_full)]
             changed = len(data["tokens"]) != before
             if changed:
                 self._write(data)
-            return changed
+        if changed:
+            _drop_tickets(gone)
+        return changed
 
     def check(self, presented: Optional[str]) -> bool:
         """Returns True iff ``presented`` matches any enabled non-expired
@@ -273,9 +298,7 @@ class ApiTokenManager:
             data = self._read()
             now = time.time()
             for t in data.get("tokens", []):
-                if not t.get("enabled", True):
-                    continue
-                if t.get("expires_at") and now > t["expires_at"]:
+                if not _usable(t, now):
                     continue
                 if hmac.compare_digest(str(t.get("token_sha256") or ""), want):
                     t["last_used_at"] = now
@@ -284,8 +307,27 @@ class ApiTokenManager:
                     except OSError:
                         pass
                     # 呼叫端只需要標籤與擁有者；雜湊與密文不帶出去
-                    return {k: v for k, v in t.items() if k not in ("token_sha256", "token_enc")}
+                    return {**{k: v for k, v in t.items() if k not in ("token_sha256", "token_enc")},
+                            "ref": _ref(t)}
             return None
+
+    def by_ref(self, ref: str) -> Optional[dict]:
+        """代號 → 現在還能用的那張 Token（不含祕密）；撤銷、停用、過期都回 None。不更新最後使用時間。"""
+        if not ref:
+            return None
+        with self._lock:
+            now = time.time()
+            for t in self._read().get("tokens", []):
+                if hmac.compare_digest(_ref(t), str(ref)) and _usable(t, now):
+                    return _public(t)
+        return None
+
+    def usable_with_label(self, label: str) -> list[dict]:
+        """同名而且還能用的 Token（不含祕密）。只給沒有記代號的舊資料用。"""
+        with self._lock:
+            now = time.time()
+            return [_public(t) for t in self._read().get("tokens", [])
+                    if str(t.get("label") or "") == label and _usable(t, now)]
 
     def assign_owner(self, token_preview_or_full: str,
                      owner_user_id: Optional[int]) -> bool:
@@ -294,15 +336,18 @@ class ApiTokenManager:
         with self._lock:
             data = self._read()
             changed = False
+            moved = []
             for t in data.get("tokens", []):
                 if _matches(t, token_preview_or_full):
                     if t.get("owner_user_id") != owner_user_id:
                         t["stamp"] = False      # 改綁給別人：用印權限不跟著轉過去，要重新允許
+                        moved.append(_ref(t))
                     t["owner_user_id"] = owner_user_id
                     changed = True
             if changed:
                 self._write(data)
-            return changed
+        _drop_tickets(moved)
+        return changed
 
     def set_mcp(self, token_preview_or_full: str, allowed: bool) -> bool:
         """打開 / 關閉這張 Token 連 MCP 的權限（v1.17.1）。"""
@@ -311,13 +356,17 @@ class ApiTokenManager:
         with self._lock:
             data = self._read()
             changed = False
+            off = []
             for t in data.get("tokens", []):
                 if _matches(t, token_preview_or_full):
                     t["mcp"] = bool(allowed)
                     changed = True
+                    if not allowed:
+                        off.append(_ref(t))
             if changed:
                 self._write(data)
-            return changed
+        _drop_tickets(off)
+        return changed
 
     def set_stamp(self, token_preview_or_full: str, allowed: bool) -> bool:
         """打開 / 關閉這張 Token 經 MCP 用印（v1.17.38）。打開要先綁使用者（呼叫端檢查）。"""

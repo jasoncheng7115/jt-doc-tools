@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.89"
+VERSION = "1.17.91"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -70,15 +70,14 @@ app.add_middleware(CSRFMiddleware)
 
 
 class _UploadSizeLimitMiddleware:
-    """**最外層**的上傳大小粗篩（純 ASGI）。
+    """**最外層**的上傳大小上限（純 ASGI）。掛在所有 `@app.middleware` **之後**才是最外層 ——
+    放在前面的話，外面那幾層（擷取上傳檔名）會先把整份內容讀進記憶體才輪到這裡。
 
     在此之前大小完全靠反向代理擋 —— 而**直連應用程式埠就沒有任何限制**，
     內網直連又是很常見的部署。沒有帳號的人送一個超大 body 就能吃光資源。
 
-    判準刻意簡單：只看 `Content-Length`，超過就直接回 **413**，
-    **body 一個位元組都不讀**。沒有 Content-Length 的（分塊傳輸）交給
-    後面的既有防線，這裡不做串流計數 —— 那要攔 receive，複雜度與風險
-    都高得多，而分塊上傳在瀏覽器端的檔案上傳並不會發生。
+    兩道：`Content-Length` 已經超過就直接回 **413**，**body 一個位元組都不讀**；
+    沒有這個標頭（分塊傳輸）或說謊的，邊收邊數，超過就停（`core/body_limits.py`）。
     """
 
     def __init__(self, app):
@@ -88,58 +87,87 @@ class _UploadSizeLimitMiddleware:
         if scope.get("type") != "http":
             return await self.app(scope, receive, send)
 
-        # **每一個 413 都要說得出是哪一段擋的**（使用者 2026-10-02）。本系統回的 413
-        # 一律帶 `x-jtdt-limit`：`site`＝這裡的全站上限、`tool`＝個別工具自己的上限。
-        # 沒帶這個標頭的 413 就是**網站前面的反向代理**擋的 —— 那種回應連到不了我們，
-        # 只能由前端從「沒有這個標記」反推（`static/js/friendly_error.js`）。
-        async def send_marked(message):
-            if message.get("type") == "http.response.start" and message.get("status") == 413:
-                headers = list(message.get("headers") or [])
-                if not any(k.lower() == b"x-jtdt-limit" for k, _ in headers):
-                    headers.append((b"x-jtdt-limit", b"tool"))
-                    message = {**message, "headers": headers}
-            await send(message)
-
+        from app.core import body_limits
         limit = 0
         try:
             from app.core.upload_settings import max_upload_bytes
             limit = max_upload_bytes()
         except Exception:
             limit = 0          # 讀不到設定就不擋，不可以讓整站上傳不了
-        if limit > 0:
+        st = body_limits.start(scope, limit)
+        started = replaced = False
+
+        # **每一個 413 都要說得出是哪一段擋的**（使用者 2026-10-02）。本系統回的 413
+        # 一律帶 `x-jtdt-limit`：`site`＝這裡的全站上限、`tool`＝個別工具自己的上限。
+        # 沒帶這個標頭的 413 就是**網站前面的反向代理**擋的 —— 那種回應連到不了我們，
+        # 只能由前端從「沒有這個標記」反推（`static/js/friendly_error.js`）。
+        async def send_marked(message):
+            nonlocal started, replaced
+            if replaced:
+                return                      # 已經換成 413 / 408，裡面那一份回應不送
+            if message.get("type") == "http.response.start":
+                if st.exceeded or st.timed_out:
+                    # 內容沒收完，裡面回什麼（400、500…）都不是真正的原因
+                    replaced = True
+                    return await self._refuse(scope, send, st)
+                started = True
+                if message.get("status") == 413:
+                    headers = list(message.get("headers") or [])
+                    if not any(k.lower() == b"x-jtdt-limit" for k, _ in headers):
+                        headers.append((b"x-jtdt-limit", b"tool"))
+                        message = {**message, "headers": headers}
+            await send(message)
+
+        if st.limit > 0:
             for k, v in scope.get("headers") or []:
                 if k == b"content-length":
                     try:
-                        if int(v) > limit:
-                            import json as _j
-                            from app.core import access_audit
-                            access_audit.mark_denied(
-                                Request(scope), "upload_too_large",
-                                size_bytes=int(v), limit_bytes=limit)
-                            mb = limit // (1024 * 1024)
-                            body = _j.dumps(
-                                {"detail": f"檔案太大 —— 本系統的單次上傳上限是 {mb} MB。"
-                                           f"請分批上傳，或請管理員到「系統狀態 → "
-                                           f"可上傳的檔案大小」調整。"},
-                                ensure_ascii=False).encode("utf-8")
-                            await send({"type": "http.response.start",
-                                        "status": 413,
-                                        "headers": [
-                                            (b"content-type",
-                                             b"application/json; charset=utf-8"),
-                                            (b"content-length",
-                                             str(len(body)).encode()),
-                                            (b"x-jtdt-limit", b"site"),
-                                            (b"x-jtdt-limit-mb", str(mb).encode())]})
-                            await send({"type": "http.response.body", "body": body})
-                            return
+                        if int(v) > st.limit:
+                            st.received = int(v)
+                            st.exceeded = True
+                            return await self._refuse(scope, send, st)
                     except ValueError:
                         pass
                     break
-        return await self.app(scope, receive, send_marked)
+        try:
+            return await self.app(scope, body_limits.counting_receive(receive, st), send_marked)
+        except Exception:
+            # 讀到一半被停掉：裡面照「用戶端斷線」丟例外，不是程式錯誤
+            if not (st.exceeded or st.timed_out):
+                raise
+            if not started and not replaced:
+                await self._refuse(scope, send, st)
+
+    @staticmethod
+    async def _refuse(scope, send, st):
+        import json as _j
+        headers = [(b"content-type", b"application/json; charset=utf-8"), (b"connection", b"close"),
+                   (b"x-content-type-options", b"nosniff"), (b"cache-control", b"no-store")]
+        if st.timed_out:
+            status, detail = 408, "上傳中斷：太久沒有收到資料，請重新上傳。"
+        else:
+            from app.core import access_audit
+            status = 413
+            # 這一層在稽核中介層外面，要自己記
+            req = Request(scope)
+            access_audit.mark_denied(req, "upload_too_large",
+                                     size_bytes=st.received, limit_bytes=st.limit)
+            access_audit.record_denied(req, status)
+            if st.limit == st.site_limit:
+                mb = st.limit // (1024 * 1024)
+                detail = (f"檔案太大 —— 本系統的單次上傳上限是 {mb} MB。"
+                          f"請分批上傳，或請管理員到「系統狀態 → "
+                          f"可上傳的檔案大小」調整。")
+                headers += [(b"x-jtdt-limit", b"site"), (b"x-jtdt-limit-mb", str(mb).encode())]
+            else:
+                detail = "送出的內容太大。"
+                headers.append((b"x-jtdt-limit", b"tool"))
+        body = _j.dumps({"detail": detail}, ensure_ascii=False).encode("utf-8")
+        headers.append((b"content-length", str(len(body)).encode()))
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
 
 
-app.add_middleware(_UploadSizeLimitMiddleware)
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR.parent / "static"
@@ -1915,6 +1943,13 @@ async def _api_token_gate(request: Request, call_next):
     # 對 `/api/` 要求 token 保護不到任何東西，而讓畫面卡住是實際的傷害。
     # 所以一併放行，並且把設定頁的說明改成事實。
     if not has_bearer_attempt:
+        if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
+            # `/api/` 不經過 `_auth_gate`，端點的權限檢查排在解析內容**之後** ——
+            # 沒登入的人送大檔，會先整份收下來才被拒絕。沒有 session 就只收小的。
+            from .core import auth_settings as _as_body, body_limits as _bl, sessions as _s_body
+            if _as_body.is_enabled() and not _s_body.lookup(
+                    request.cookies.get(_s_body.COOKIE_NAME) or ""):
+                _bl.lower(request, _bl.SMALL)
         if not enforce or is_dual_access:
             return await call_next(request)
         from .core import auth_settings as _as_gate
@@ -1946,6 +1981,7 @@ async def _api_token_gate(request: Request, call_next):
     # 稽核記錄要寫得出「這筆是用哪一張 Token 呼叫的」（`tool_invoke` 與
     # `file_download` 都會帶上）。只放名稱，不放 Token 本身。
     request.state.api_token_label = token_row.get("label") or ""
+    request.state.api_token_ref = token_row.get("ref") or ""
     # AI 用印（v1.17.38）：這張 Token 有沒有勾「允許用印」
     request.state.api_token_stamp = bool(token_row.get("stamp"))
     # MCP 在行程內轉呼叫時帶程序內的密值（`app.mcp.runner.VIA_SECRET`），稽核標成「經由 MCP」；外部偽造不了
@@ -2016,6 +2052,10 @@ async def _audit_access(request: Request, call_next):
     except Exception:  # noqa: BLE001 — 稽核寫不進去不可以讓使用者拿不到檔案
         logger.exception("下載 / API 稽核記錄寫入失敗")
     return response
+
+
+# 最後加的在最外層：後面不可以再加別的中介層（`tests/test_request_body_limits.py` 會檢查）
+app.add_middleware(_UploadSizeLimitMiddleware)
 
 
 # ---- Legacy redirects (renamed tools) ----

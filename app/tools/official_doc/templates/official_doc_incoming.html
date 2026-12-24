@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block title %}{{ tr('公文撰擬') }} — {{ tr('收到的電子公文') }} · {{ app_name }}{% endblock %}
+
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.odi-bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:0 0 14px; }
+.odi-notes { list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; }
+.odi-notes li { padding:9px 12px; border-radius:8px; background:#fffbeb; border:1px solid #fde68a; color:#78350f;
+                font-size:13.5px; overflow-wrap:anywhere; }
+.odi-notes li.bad { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+.odi-notes li.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
+.odi-f { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 16px; margin:0 0 16px; font-size:14px; }
+.odi-f dt { color:var(--muted); }
+.odi-f dd { margin:0; overflow-wrap:anywhere; }
+.odi-tbl { width:100%; border-collapse:collapse; font-size:13.5px; margin:0 0 16px; }
+.odi-tbl th, .odi-tbl td { padding:8px; border-bottom:1px solid var(--border); text-align:left; }
+.odi-tbl td:first-child { overflow-wrap:anywhere; }
+.odi-text { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; line-height:1.8; margin:0;
+            padding:14px 16px; background:#f8fafc; border:1px solid var(--border); border-radius:8px;
+            max-height:460px; overflow:auto; }
+.odi-act { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 16px; }
+.odi-mark { display:inline-flex; gap:6px; align-items:center; font-size:13.5px; }
+.odi-hint { font-size:12.5px; color:var(--muted); margin:10px 0 0; }
+#odiResult h2 { font-size:16px; margin:18px 0 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }} — {{ tr('收到的電子公文') }}</h1>
+<p class="muted">{{ tr('上傳從公文電子交換系統下載的公文，檢查附件是否齊全、列印，再接著擬簽辦意見或復函。') }}</p>
+<div class="odi-bar">
+  <a class="btn" href="/tools/official-doc/cases">{{ icon('clock', size=14) }} {{ tr('歷史案件') }}</a>
+  <a class="btn" href="/tools/official-doc/">{{ icon('plus', size=14) }} {{ tr('撰擬新公文') }}</a>
+</div>
+
+<div class="panel">
+  {% with upload_id='odiUp', accept=accept, multiple=True, hint='整包 .zip，或把 .di 與附件一起選取' %}
+  {% include "components/file_upload.html" with context %}
+  {% endwith %}
+  <p class="odi-hint">{{ tr('支援函、書函、令、公告、開會通知單與會勘通知單，合計最多 {0} MB。這裡檢查附件與格式，不驗證電子簽章；確認收文與退文請在公文電子交換系統辦理。').replace('{0}', max_mb|string) }}</p>
+</div>
+
+<div class="panel" id="odiResult" hidden data-notes='{{ note_templates|tojson }}' data-errors='{{ error_templates|tojson }}'>
+  <ul class="odi-notes" id="odiNotes"></ul>
+  <dl class="odi-f" id="odiFields"></dl>
+  <div class="odi-act">
+    <button type="button" class="btn btn-primary" id="odiPdf">{{ icon('download', size=16) }} <span>{{ tr('下載 PDF') }}</span></button>
+    <label class="odi-mark"><input type="checkbox" id="odiMarks" checked> {{ tr('加印頁碼、騎縫標識與電子公文交換戳記') }}</label>
+    {% if can_draft %}
+    <a class="btn" id="odiEndorse" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬簽辦意見') }}</span></a>
+    <a class="btn" id="odiReply" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬復函') }}</span></a>
+    {% endif %}
+  </div>
+  <div id="odiAttBox">
+    <h2>{{ tr('附件') }}</h2>
+    <table class="odi-tbl">
+      <thead><tr><th>{{ tr('檔名') }}</th><th>{{ tr('大小') }}</th><th>{{ tr('檢查結果') }}</th><th></th></tr></thead>
+      <tbody id="odiAtt"></tbody>
+    </table>
+  </div>
+  <h2>{{ tr('公文內容') }}</h2>
+  <pre class="odi-text" id="odiText"></pre>
+</div>
+<template id="odiDl">{{ icon('download', size=14) }}</template>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/file_upload.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  var BASE = '/tools/official-doc/incoming';
+  var el = function (id) { return document.getElementById(id); };
+  var box = el('odiResult'), cur = null;
+  var NOTES = JSON.parse(box.dataset.notes || '{}'), ERRORS = JSON.parse(box.dataset.errors || '{}');
+  var STATUS = { ok: tr('正常'), missing: tr('缺少'), mismatch: tr('內容與副檔名不符'),
+                 risky: tr('可執行的檔案類型'), empty: tr('空的檔案'), extra: tr('公文沒有列出') };
+  var FIELDS = [['kind', tr('文別')], ['org', tr('發文機關')], ['receiver', tr('受文者')], ['date', tr('發文日期')],
+                ['doc_no', tr('發文字號')], ['speed', tr('速別')], ['secrecy', tr('密等')], ['subject', tr('主旨')],
+                ['when', tr('開會或會勘時間')], ['place', tr('開會或會勘地點')]];
+
+  function fill(tpl, args) {
+    return tr(tpl).replace(/\{(\d)\}/g, function (_m, i) { var v = (args || [])[i]; return v == null ? '' : tr(v); });
+  }
+  function add(parent, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    parent.appendChild(e);
+    return e;
+  }
+  function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+  function paint(d) {
+    cur = d.upload_id;
+    var notes = el('odiNotes'); notes.textContent = '';
+    d.notes.forEach(function (n) {
+      add(notes, 'li', fill(NOTES[n.code] || n.message, n.args),
+          ['missing', 'mismatch', 'risky', 'empty', 'encrypted'].indexOf(n.code) >= 0 ? 'bad' : '');
+    });
+    if (!d.notes.length) add(notes, 'li', d.attachments.length ? tr('附件齊全，格式正確。') : tr('這份公文沒有附件。'), 'ok');
+    var dl = el('odiFields'); dl.textContent = '';
+    FIELDS.forEach(function (f) {
+      if (!d.fields[f[0]]) return;
+      add(dl, 'dt', f[1]); add(dl, 'dd', d.fields[f[0]]);
+    });
+    var tb = el('odiAtt'); tb.textContent = '';
+    d.attachments.forEach(function (a) {
+      var row = add(tb, 'tr');
+      add(row, 'td', a.name);
+      add(row, 'td', a.status === 'missing' ? '' : size(a.size));
+      add(row, 'td', STATUS[a.status] || a.status);
+      var td = add(row, 'td');
+      if (a.status === 'missing' || a.status === 'empty') return;
+      var link = add(td, 'a', null, 'btn');
+      link.href = BASE + '/' + d.upload_id + '/attachment/' + a.index;
+      link.setAttribute('download', '');
+      link.appendChild(el('odiDl').content.cloneNode(true));
+      add(link, 'span', tr('下載'));
+    });
+    el('odiAttBox').hidden = !d.attachments.length;
+    el('odiText').textContent = d.text;
+    // 沒有啟用 LLM 時這兩顆不在頁面上（公文撰擬本身用不了）
+    [['odiEndorse', 'endorse'], ['odiReply', 'letter']].forEach(function (p) {
+      if (el(p[0])) el(p[0]).href = '/tools/official-doc/?incoming=' + d.upload_id + '&as=' + p[1];
+    });
+    box.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function errorOf(r) {
+    try {
+      var det = (await r.clone().json()).detail;
+      if (det && det.code) return fill(ERRORS[det.code] || det.message, det.args);
+    } catch (e) { /* 交給共用的訊息 */ }
+    return window.friendlyServerError(r, tr('讀取公文失敗'));
+  }
+
+  var fu = new FileUpload(el('odiUp'), async function (files) {
+    if (!files || !files.length) return;
+    box.hidden = true;
+    var fd = new FormData();
+    files.forEach(function (f) { fd.append('files', f); });
+    try {
+      var r = await fu.upload(BASE + '/read', fd, { processingLabel: tr('讀取公文中…') });
+      if (!r.ok) { fu.reset(); window.showAlert(await errorOf(r)); return; }
+      paint(await r.json());
+    } catch (e) { fu.reset(); window.showAlert(tr('讀取公文失敗')); }
+  });
+
+  el('odiPdf').addEventListener('click', async function () {
+    var btn = el('odiPdf'), label = btn.querySelector('span'), old = label.textContent;
+    if (btn.disabled || !cur) return;
+    btn.disabled = true; label.textContent = tr('產生中…');
+    try {
+      var r = await fetch(BASE + '/' + cur + '/pdf?marks=' + (el('odiMarks').checked ? 'true' : 'false'));
+      if (!r.ok) { window.showAlert(await window.friendlyServerError(r, tr('產生 PDF 失敗'))); return; }
+      var name = /filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition') || '');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = name ? decodeURIComponent(name[1]) : 'document.pdf';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    } catch (e) { window.showAlert(tr('產生 PDF 失敗')); }
+    finally { btn.disabled = false; label.textContent = old; }
+  });
+})();
+</script>
+{% endblock %}

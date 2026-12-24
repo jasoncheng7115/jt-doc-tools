@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 LATEST = SUPPORTED_VERSIONS[0]
 MAX_BODY = 1024 * 1024              # 一則 JSON-RPC 請求的上限
+BLOCKED_TEXT = "the antivirus scan found malware in this file; it was not saved"
 INLINE_MAX = 256 * 1024             # workspace_upload_inline 解碼後的上限
 RUN_WAIT = 45                       # jtdt_run 同步等多久（秒），超過回 job_id
 STATUS_WAIT_MAX = 50
@@ -210,6 +211,12 @@ def _ip(request: Request) -> str:
     return real_client_ip(request) or ""
 
 
+def _trusted_ip(request: Request) -> str:
+    """票證綁定用的來源 IP（轉送標頭只有從受信任的代理來的才算）。"""
+    from ..core.client_ip import trusted_client_ip
+    return trusted_client_ip(request)
+
+
 def authenticate(request: Request) -> tuple[runner.Ctx, str]:
     """回（呼叫身分, Token 雜湊）。錯了丟 McpHttpError（401 / 403）。"""
     from ..core import api_tokens as _at, auth_settings, auth_db, workspace as ws
@@ -247,7 +254,8 @@ def authenticate(request: Request) -> tuple[runner.Ctx, str]:
     except ws.WorkspaceError:
         raise McpHttpError(403, -32001, "No workspace for this token") from None
     ctx = runner.Ctx(token=presented, token_label=str(row.get("label") or ""), ws_key=key, user=user,
-                     ip=_ip(request), base=request_base(request), stamp=bool(row.get("stamp")))
+                     ip=_ip(request), base=request_base(request), stamp=bool(row.get("stamp")),
+                     token_ref=str(row.get("ref") or ""), trusted_ip=_trusted_ip(request))
     return ctx, hashlib.sha256(presented.encode("utf-8")).hexdigest()
 
 
@@ -456,7 +464,8 @@ def _ws_upload_url(ctx, args):
     base = _ticket_base(ctx)
     try:
         t = tickets.issue("upload", ws_key=ctx.ws_key, user_id=(ctx.user or {}).get("user_id"),
-                          user_label=ctx.user_label, token_label=ctx.token_label, ip=ctx.ip,
+                          user_label=ctx.user_label, token_label=ctx.token_label, token_ref=ctx.token_ref,
+                          ip=ctx.trusted_ip,
                           filename=name, max_bytes=size, sha256=sha)
     except tickets.TicketError as e:
         raise ToolError(f"cannot issue a ticket: {e.code}") from None
@@ -480,6 +489,11 @@ def _ws_upload_inline(ctx, args):
         raise ToolError("content_base64 is not valid base64") from None
     if not data or len(data) > INLINE_MAX:
         raise ToolError("file is empty or larger than 256 KB; use workspace_upload_url")
+    # 跟一般上傳同一套檢查（選用）：在存檔與解析之前掃，判定有毒就不收
+    from ..core import upload_scan
+    v = upload_scan.check_upload_bytes(data, name=name, username=ctx.user_label, ip=ctx.ip, path="/mcp")
+    if v.blocked:
+        raise ToolError(f"{BLOCKED_TEXT} ({v.signature})")
     try:
         meta = ws.save_bytes_for_key(ctx.ws_key, data, name, "mcp", user_label=ctx.user_label)
     except ws.WorkspaceError as e:
@@ -510,7 +524,8 @@ def _ws_download_url(ctx, args):
     sha = _sha256_file(path)
     try:
         t = tickets.issue("download", ws_key=ctx.ws_key, user_id=(ctx.user or {}).get("user_id"),
-                          user_label=ctx.user_label, token_label=ctx.token_label, ip=ctx.ip,
+                          user_label=ctx.user_label, token_label=ctx.token_label, token_ref=ctx.token_ref,
+                          ip=ctx.trusted_ip,
                           file_id=meta["file_id"], filename=str(meta.get("name") or ""), sha256=sha)
     except tickets.TicketError as e:
         raise ToolError(f"cannot issue a ticket: {e.code}") from None
@@ -558,7 +573,7 @@ async def call_tool(ctx: runner.Ctx, token_hash: str, name: str, args: dict) -> 
     if name == "workspace_upload_url":
         return _ws_upload_url(ctx, args)
     if name == "workspace_upload_inline":
-        return _ws_upload_inline(ctx, args)
+        return await asyncio.to_thread(_ws_upload_inline, ctx, args)
     if name == "workspace_download_url":
         return _ws_download_url(ctx, args)
     if name == "workspace_read_text":
@@ -629,6 +644,16 @@ async def _handle(msg: Any, ctx: runner.Ctx, token_hash: str, version: str) -> O
     return _err(mid, -32601, f"Method not found: {method[:60]}")
 
 
+async def _read_limited(request: Request, limit: int) -> Optional[bytes]:
+    """邊收邊數，超過就停（回 None）；不能整份收完才量，分塊傳輸沒有 Content-Length。"""
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf.extend(chunk)
+        if len(buf) > limit:
+            return None
+    return bytes(buf)
+
+
 def _http_error(e: McpHttpError) -> JSONResponse:
     return JSONResponse(_err(None, e.code, e.message), status_code=e.status)
 
@@ -646,8 +671,8 @@ async def mcp_post(request: Request):
     clen = request.headers.get("content-length")
     if clen and clen.isdigit() and int(clen) > MAX_BODY:
         return JSONResponse(_err(None, -32600, "Request too large"), status_code=413)
-    body = await request.body()
-    if len(body) > MAX_BODY:
+    body = await _read_limited(request, MAX_BODY)
+    if body is None:
         return JSONResponse(_err(None, -32600, "Request too large"), status_code=413)
     try:
         payload = json.loads(body)
@@ -681,7 +706,7 @@ async def mcp_delete():
 def _ticket_ctx(request: Request, purpose: str) -> dict:
     if not mcp_settings.get()["enabled"]:
         raise tickets.TicketError("MCP_DISABLED")
-    return tickets.take(request.headers.get("x-jtdt-ticket") or "", purpose, ip=_ip(request),
+    return tickets.take(request.headers.get("x-jtdt-ticket") or "", purpose, ip=_trusted_ip(request),
                         bind_ip=mcp_settings.get()["ticket_bind_ip"])
 
 
@@ -718,6 +743,8 @@ async def files_upload(request: Request):
         return JSONResponse({"ok": False, "error": "TOO_LARGE",
                              "detail": f"larger than the size declared for this ticket ({limit} bytes)"},
                             status_code=413)
+    from ..core import body_limits
+    body_limits.lower(request, limit + 64 * 1024)    # 分塊傳輸沒有 Content-Length：收的時候照實數
     _uploading.add(row["hash"])
     tmp = None
     try:
@@ -747,14 +774,16 @@ async def files_upload(request: Request):
                                 status_code=422)
         # 上傳檔案檢查（選用）：這支自己解析表單，全站的相依掃不到，在這裡另外掃
         from ..core import upload_scan
-        v = await asyncio.to_thread(upload_scan.check_path, tmp)
-        if v.blocked or v.unscanned or v.rule_hits:
-            upload_scan.record(v, name=row["filename"] or "file", size=n, username=row.get("user_label") or "",
-                               ip=_ip(request), path="/mcp/files/upload")
+        v = await asyncio.to_thread(upload_scan.check_upload_path, tmp, name=row["filename"] or "file",
+                                    username=row.get("user_label") or "", ip=_ip(request), path="/mcp/files/upload")
         if v.blocked:
             return JSONResponse({"ok": False, "error": "BLOCKED", "signature": v.signature,
-                                 "detail": "the antivirus scan found malware in this file; it was not saved"},
+                                 "detail": BLOCKED_TEXT},
                                 status_code=400)
+        try:
+            tickets.ensure_token(row)                # 收檔案的這段時間 Token 可能已經被撤銷
+        except tickets.TicketError as e:
+            return _ticket_error(e)
         try:
             meta = await asyncio.to_thread(ws.save_file_for_key, row["ws_key"], tmp, row["filename"] or "file",
                                            "mcp", user_label=row["user_label"], move=True, verify=True)
@@ -785,7 +814,10 @@ async def files_download(request: Request):
         return JSONResponse({"ok": False, "error": "GONE", "detail": "the file is no longer in the workspace"},
                             status_code=410)
     path = ws._root() / row["ws_key"] / meta["file_id"] / f"file{meta.get('ext', '')}"
-    tickets.download_used(row)
+    try:
+        tickets.download_used(row)
+    except tickets.TicketError as e:
+        return _ticket_error(e)
     _audit_ticket("mcp_download", row, request, {"file": meta["file_id"], "bytes": meta.get("size")})
     return FileResponse(str(path), filename=str(meta.get("name") or path.name),
                         media_type=str(meta.get("mime") or "application/octet-stream"),

@@ -5,11 +5,56 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1018 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1020 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.91] - 2026-12-24
+
+### Added
+
+- Official document drafting: a new "Received electronic documents" page. Upload the whole zip downloaded from the official document exchange system (or the `.di` file with its attachments). Letters, informal letters, orders, announcements, meeting notices and site inspection notices are supported.
+  - It lists the content and attachments, points out attachments that are missing, empty, executable or whose content does not match the extension, and shows notes from the issuing agency such as a corrected resend or a document sent by mistake.
+  - Download a PDF with page numbers, seam marks and the electronic exchange mark. The issuing agency's own layout is used when the package includes it.
+  - Carry the document over to the handling comments or letter form.
+  - Electronic signatures are not verified here. Confirm receipt or return a document in the exchange system.
+- `jtdt av install` also sets limits for ClamAV: at most one third of the CPU cores, and a scannable file size no smaller than the maximum file size on the settings page.
+
+### Fixed
+
+- PDF watermarking now accepts only assets of the watermark type, matching the checks in stamping, seam stamps and the PDF editor. Sites that restrict seals through seal requests should update.
+- On Windows, `.di` documents whose attachments have Chinese file names can now be imported.
+- When a file exceeded ClamAV's own size limit, only "scan interrupted" was shown. The reason and what to do are now shown.
+
+### Upgrade notes
+
+- On Ubuntu / Debian hosts that already have ClamAV, run `sudo jtdt av install` again after updating to apply the new limits. The package accepts only 25 MB by default, so larger files were not scanned. A CPU limit edited by the administrator is kept.
+
+## [1.17.90] - 2026-12-23
+
+This release tightens permission revocation, source IP handling and upload limits; updating is recommended. **If your reverse proxy runs on a different machine, read "Upgrade notes" below first.**
+
+### Added
+
+- Authentication settings: a new "Trusted reverse proxies" list. Sign-in lockout, the allowed source IPs of the office document editor and MCP file transfer all depend on the source IP, which is now accepted only from the listed proxies. The page also shows the source IP determined for the current connection.
+
+### Fixed
+
+- **The upload size limit is now measured on the data actually received**, and receiving stops as soon as it is exceeded. Entry points that never need large files, such as sign-in, have a smaller limit. An upload that sends nothing for two minutes is dropped.
+- **Revocation takes effect immediately**: after a share is revoked, an account disabled, a tool permission removed or a session terminated, a save already in progress in the office document editor is checked again.
+- **Simultaneous saves**: locking, version comparison and writing now happen as one step, so two saves at the same time cannot overwrite each other. A save whose starting version is unknown asks for confirmation.
+- Revoking an API token, turning off its MCP permission or assigning it to another user also invalidates its unused MCP file transfer tickets. Pending AI stamping requests re-check the token on approval.
+- Antivirus scanning now covers content sent directly through MCP and files fetched from device mailboxes and file shares.
+- When no callback URL is set, the office document editor no longer guesses it from the user's connection; it is filled in when an administrator saves the settings. Reading information from the document server has size and time limits.
+- Access and audit logs mask more kinds of token and password parameters.
+
+### Upgrade notes
+
+- **Reverse proxy on another machine**: the proxy that the site URL or callback URL points to is recognised automatically, so usually nothing needs to be set. If the site's host name does not resolve to that proxy on the server, add its IP under Authentication settings → Trusted reverse proxies; otherwise the office document editor cannot open files. With several layers of proxies, list each of them.
+- **No callback URL and no site URL set**: after updating, open the office document editor settings and save once.
+- Unused MCP file transfer tickets issued before the update become invalid; ask the AI to request new ones.
 
 ## [1.17.89] - 2026-12-23
 

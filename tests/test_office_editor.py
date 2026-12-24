@@ -100,15 +100,23 @@ def _sign(key, token, url, ts):
 
 
 def _call(e, method, src, token, suffix="", *, query=None, key=None, ts=None, headers=None, data=None,
-          sign_url=None, client=None):
+          sign_url=None, client=None, blind=False):
+    """`blind`：存檔時不帶鎖也不帶時間。平常照真的編輯器一樣，自動帶上它拿到的那一版的時間。"""
     qs = query if query is not None else f"access_token={token}&access_token_ttl=0"
     url = f"{src}{suffix}?{qs}"
     t = ts if ts is not None else _ticks()
     h = {"X-WOPI-TimeStamp": str(t), "X-Forwarded-For": SRV_IP,
          "X-WOPI-Proof": _sign(key or e["key"], token, sign_url or url, t)}
     h.update(headers or {})
+    if (method == "POST" and suffix == "/contents" and not blind
+            and not any(k.lower() == "x-wopi-lock" or k.lower().endswith("-wopi-timestamp") and k != "X-WOPI-TimeStamp"
+                        for k in h)):
+        ukey, fid = urlsplit(src).path.rsplit("/", 1)[-1].split("-", 1)
+        f = next((p for p in (e["ws"]._root() / ukey / fid).glob("file.*")), None)
+        if f is not None:
+            h["X-COOL-WOPI-Timestamp"] = e["oe"].iso_mtime(f)
     path = urlsplit(url).path + "?" + urlsplit(url).query
-    c = client or TestClient(app_main.app)
+    c = client or TestClient(app_main.app, client=("127.0.0.1", 50000))    # 本機的反向代理轉進來
     return c.request(method, path, headers=h, content=data)
 
 

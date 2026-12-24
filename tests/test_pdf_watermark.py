@@ -112,3 +112,31 @@ def test_preview_watermarked_per_page(tmp_path):
     assert req(2)["page"] == 2          # last page selectable
     assert req(5)["page"] == 2          # out-of-range clamped to last
     assert req(-1)["page"] == 0         # negative clamped to first
+
+
+@pytest.mark.parametrize("url", ["preview-watermarked", "submit", "batch/create"])
+@pytest.mark.parametrize("kind,ok", [("watermark", True), ("stamp", False), ("signature", False), ("logo", False)])
+def test_only_watermark_assets_are_accepted(url, kind, ok):
+    """資產庫的印章、簽名、Logo 不能當浮水印圖（v1.17.91）：三個入口都要擋。"""
+    import io
+    import json
+
+    import fitz
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    import app.main as app_main
+    from app.core.asset_manager import asset_manager
+    buf = io.BytesIO()
+    Image.new("RGBA", (32, 32), (200, 0, 0, 255)).save(buf, "PNG")
+    doc = fitz.open()
+    doc.new_page()
+    pdf = doc.tobytes()
+    asset = asset_manager.create_from_bytes(f"wm_guard_{kind}", kind, buf.getvalue())
+    try:
+        kw = {} if url == "batch/create" else {"files": {"file": ("a.pdf", pdf, "application/pdf")}}
+        r = TestClient(app_main.app).post(f"/tools/pdf-watermark/{url}", data={
+            "params": json.dumps({"mode": "single", "opacity": 1.0}), "asset_id": asset.id}, **kw)
+        assert (r.status_code == 200) if ok else (r.status_code == 400), r.text[:200]
+    finally:
+        asset_manager.delete(asset.id)

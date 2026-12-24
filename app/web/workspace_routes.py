@@ -208,7 +208,7 @@ def build_router(templates) -> APIRouter:
         _require_enabled()
         try:
             old = ws.file_name(request, file_id)
-            ws.delete_file(request, file_id)
+            await asyncio.to_thread(ws.delete_file, request, file_id)
         except ws.WorkspaceError as e:
             raise _err_to_http(e)
         _audit_file(request, "workspace_delete", file_id, filename=old)

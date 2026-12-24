@@ -3196,6 +3196,65 @@ def svc_rules(action: str) -> int:
 AV_LOG = "/var/log/jtdt-av-install.log"
 CLAMD_SOCKET_DEBIAN = "/var/run/clamav/clamd.ctl"
 CLAMAV_DB = Path("/var/lib/clamav")
+CLAMD_CONF = Path("/etc/clamav/clamd.conf")
+CLAMD_DROPIN = Path("/etc/systemd/system/clamav-daemon.service.d/jtdt-cpu.conf")
+
+
+def _conf_mb(value: str) -> int:
+    """clamd.conf 的大小（`25M`、`100000000`、`2G`；0 ＝ 不限）→ MB。看不懂回 -1。"""
+    m = re.fullmatch(r"(\d+)\s*([KMG]?)", value.strip(), re.I)
+    if not m:
+        return -1
+    n = int(m.group(1)) * {"": 1, "K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}[m.group(2).upper()]
+    return 1 << 40 if n == 0 else n // 1024 ** 2
+
+
+def _clamd_tuned(text: str, max_mb: int) -> str:
+    """clamd.conf 的內容 → 調過的內容。大小上限只加大、執行緒只減少，管理員調過的不會被改回去。
+
+    Debian 套件的 StreamMaxLength 是 25 MB，比設定頁的「最大檔案」小 —— 超過的檔案 clamd 直接斷線，
+    結果是沒有掃描。執行緒預設 12，同時掃好幾個檔會把處理器用滿。"""
+    want = {"StreamMaxLength": max_mb + 10, "MaxFileSize": max_mb + 10, "MaxScanSize": (max_mb + 10) * 4}
+    lines, seen = [], set()
+    for line in text.splitlines():
+        key, _, value = line.strip().partition(" ")
+        if key in want:
+            seen.add(key)
+            if 0 <= _conf_mb(value) < want[key]:
+                line = f"{key} {want[key]}M"
+        elif key == "MaxThreads":
+            seen.add(key)
+            if value.strip().isdigit() and int(value) > 4:
+                line = "MaxThreads 4"
+        lines.append(line)
+    lines += [f"{k} {v}M" for k, v in want.items() if k not in seen]
+    if "MaxThreads" not in seen:
+        lines.append("MaxThreads 4")
+    return "\n".join(lines) + "\n"
+
+
+def _clamd_tune(max_mb: int) -> None:
+    """大小與處理器用量的上限。做不到只講一聲，不讓安裝失敗。"""
+    try:
+        old = CLAMD_CONF.read_text(encoding="utf-8")
+        new = _clamd_tuned(old, max_mb)
+        if new != old:
+            backup = CLAMD_CONF.with_name("clamd.conf.jtdt-orig")
+            if not backup.exists():
+                backup.write_text(old, encoding="utf-8")
+            CLAMD_CONF.write_text(new, encoding="utf-8")
+        if not CLAMD_DROPIN.exists():
+            cores = max(1, (os.cpu_count() or 1) // 3)
+            CLAMD_DROPIN.parent.mkdir(parents=True, exist_ok=True)
+            CLAMD_DROPIN.write_text(
+                "[Service]\n# Written by: jtdt av install. 100% = one core; edit, then run:\n"
+                "#   systemctl daemon-reload && systemctl restart clamav-daemon\n"
+                f"CPUQuota={cores * 100}%\nCPUWeight=50\n", encoding="utf-8")
+            print(f"clamd may use up to {cores} CPU core(s); change it in {CLAMD_DROPIN}")
+        subprocess.call(["systemctl", "daemon-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        print(f"Could not adjust the clamd limits ({type(exc).__name__}); large files may not be scanned.",
+              file=sys.stderr)
 
 
 #: 剛開機的主機上 unattended-upgrades 常常正拿著 dpkg 的鎖，apt-get 會直接失敗
@@ -3360,6 +3419,7 @@ def svc_av(action: str) -> int:
         print("The signatures did not finish downloading in 20 minutes; check: journalctl -u clamav-freshclam",
               file=sys.stderr)
         return 1
+    _clamd_tune(int(us.get()["av"].get("max_mb") or 100))
     subprocess.call(["systemctl", "enable", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.call(["systemctl", "restart", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("Starting clamd (loading the signatures takes up to a minute) ...")

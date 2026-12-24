@@ -170,6 +170,9 @@ class PageExtras:
     endorse_frame: bool = False
     #: 「來文：」那一行的內容。**由伺服器從這份案件整理出來的資料填**，不收畫面送來的字
     endorse_source: str = ""
+    #: 收到的公文（開會通知單、公告、令…）的標題列：跟這一行相同的段落照「標題」排。
+    #: 同樣由伺服器給，不收畫面送來的字；公文撰擬自己只有「函」，靠 `parse_text` 認得出來
+    title_line: str = ""
 
     @property
     def header_items(self) -> bool:
@@ -177,7 +180,8 @@ class PageExtras:
 
     def cache_key(self) -> list:
         return [self.page_numbers, self.binding_line, self.copy_mark, self.send_method,
-                self.delegate, self.receiver_address, self.endorse_frame, self.endorse_source]
+                self.delegate, self.receiver_address, self.endorse_frame, self.endorse_source,
+                self.title_line]
 
 
 NO_EXTRAS = PageExtras()
@@ -881,6 +885,8 @@ def _para_xml(style: str, t: str) -> str:
 
 def _content_xml(text: str, font_family: str, extras: PageExtras = NO_EXTRAS) -> str:
     paras = _paragraphs(text)
+    if extras.title_line:
+        paras = [("OD_Title", t) if t == extras.title_line else (st, t) for st, t in paras]
     if extras.receiver_address:
         # 開窗信封：受文者的郵遞區號與地址放在「受文者」上面
         at = next((i for i, (st, _t) in enumerate(paras) if st == "OD_Receiver"), None)

@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md) ｜ [ไทย](README_th.md)
 
-# Jason Tools Document Toolbox v1.17.89
+# Jason Tools Document Toolbox v1.17.91
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -380,7 +380,7 @@ server {
         proxy_pass http://127.0.0.1:8765/;          # 後端只聽 127.0.0.1
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;  # 必設：後端據此設 Secure cookie + HSTS
     }
 }

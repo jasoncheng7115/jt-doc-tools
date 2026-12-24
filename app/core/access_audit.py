@@ -222,6 +222,14 @@ def _after_denied(request, status: int, path: str, method: str) -> bool:
     return True
 
 
+def record_denied(request, status: int) -> None:
+    """給跑在稽核中介層外面的那一層用（上傳大小上限）。寫不進去不可以影響拒絕本身。"""
+    try:
+        _after_denied(request, status, request.scope.get("path") or "", request.scope.get("method") or "")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _actor(request) -> Optional[dict]:
     """這個請求是誰。`/api/` 底下的請求 `_auth_gate` 不會設 `request.state.user`，
     瀏覽器帶 session 下載作業結果時要自己查一次。"""

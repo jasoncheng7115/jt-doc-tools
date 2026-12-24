@@ -51,6 +51,19 @@
     <span id="lkMsg" class="muted"></span>
   </p>
 
+  <h3 class="lk-sub">{{ tr('受信任的反向代理') }}</h3>
+  <p class="muted">{{ tr('登入鎖定、網頁 Office 伺服器的允許清單、MCP 傳檔都看來源 IP。經反向代理進來時，只有這裡列出的代理送來的來源 IP 才採信；本機的代理與站台網址指到的那台會自動認得。') }}</p>
+  <div class="grid2"><div><label for="tpList">{{ tr('反向代理的 IP 或網段（每行一個）') }}</label><textarea class="field" id="tpList" rows="3" placeholder="192.0.2.10">{{ (settings.trusted_proxies or []) | join('\n') }}</textarea></div></div>
+  <p class="muted lk-hint">{{ tr('自動認得：') }}<code>{{ (['127.0.0.1', '::1'] + proxy_view.auto) | join(', ') }}</code></p>
+  <p class="muted lk-hint">{{ tr('這次連線：') }}<code>{{ proxy_view.peer or '—' }}</code>{{ tr('；判定的來源 IP：') }}<code>{{ proxy_view.client or '—' }}</code></p>
+  {% if proxy_view.forwarded and not proxy_view.peer_trusted %}
+  <p class="tp-warn">{{ tr('這次連線帶著轉送的來源 IP，但送來的那台不在受信任清單。如果它是你的反向代理，請把它的 IP 加進來，不然來源 IP 會判斷成代理自己。') }}</p>
+  {% endif %}
+  <p>
+    <button class="btn btn-primary" id="tpSave" type="button">{{ icon('save', size=14) }} <span>{{ tr('儲存反向代理') }}</span></button>
+    <span id="tpMsg" class="muted"></span>
+  </p>
+
   <h3 class="lk-sub">{{ tr('目前鎖定中') }}</h3>
   {% if locked_accounts or locked_ips %}
   <table class="kv lk-list">
@@ -430,8 +443,9 @@
   .lk-enable { display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:13px; margin:8px 0 4px; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px 16px; margin:10px 0; }
   .grid2 label { font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:3px; }
-  .grid2 input { width:100%; box-sizing:border-box; }
+  .grid2 input, .grid2 textarea { width:100%; box-sizing:border-box; }
   .lk-hint { font-size:11.5px; }
+  .tp-warn { color:#b91c1c; font-size:13px; }
   .lk-sub { font-size:13px; margin:16px 0 6px; }
   table.lk-list { width:100%; border-collapse:collapse; font-size:12.5px; }
   table.lk-list thead th { text-align:left; padding:6px 10px; background:#f8fafc; color:#6b7280; font-size:11px; border-bottom:1px solid #e2e8f0; }
@@ -486,6 +500,21 @@ if (lkSave) lkSave.addEventListener('click', async () => {
     $('lkMsg').textContent = r.ok ? tr('✓ 已儲存') : ('✗ ' + await window.friendlyServerError(r, tr('儲存失敗')));
   } catch(e){ $('lkMsg').textContent = '✗ ' + e; }
   finally { lkSave.disabled = false; }
+});
+
+// ---- 受信任的反向代理 ----
+const tpSave = document.getElementById('tpSave');
+if (tpSave) tpSave.addEventListener('click', async () => {
+  const msg = document.getElementById('tpMsg');
+  tpSave.disabled = true; msg.textContent = tr('儲存中…');
+  try {
+    const r = await fetch('/admin/auth-settings/trusted-proxies', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ trusted_proxies: document.getElementById('tpList').value })});
+    if (!r.ok) { msg.textContent = '✗ ' + await window.friendlyServerError(r, tr('儲存失敗')); return; }
+    location.reload();
+  } catch(e){ msg.textContent = '✗ ' + e; }
+  finally { tpSave.disabled = false; }
 });
 
 // ---- 設定檔裡的密碼加密存放 ----

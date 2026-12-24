@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from ...config import settings
 from ...core.asset_manager import asset_manager
 from ...core.job_manager import job_manager
-from ...core import atomic_json, pdf_preview
+from ...core import asset_access, atomic_json, pdf_preview
 from . import service
 
 router = APIRouter()
@@ -95,7 +95,8 @@ async def _resolve_watermark_source(
     if not asset_id:
         return None  # caller may be using text watermark
     asset = asset_manager.get(asset_id)
-    if not asset:
+    # 只收浮水印。印章與簽名有自己的使用權限與用印申請管制，不能換個工具就繞過去
+    if not asset or asset.type != "watermark" or asset_access.is_controlled_asset(asset):
         raise HTTPException(400, "找不到這張圖片，可能已被刪除")
     return asset_manager.file_path(asset)
 

@@ -385,6 +385,7 @@ def set_share(owner_uid: int, file_id: str, targets: Any, expires_at: Any, by: s
         for t in clean:
             c.execute("INSERT INTO share_targets(share_id, subject_type, subject_key, can_view, can_download, can_edit, added_at)"
                       " VALUES (?,?,?,?,?,?,?)", (sid, t["type"], t["key"], 1, int(t["download"]), int(t["edit"]), now))
+    _settle(owner_uid, file_id)                      # 換掉的對象可能少了編輯權
     added = [t for t in clean if (t["type"], t["key"]) not in before]
     return get_share(owner_uid, file_id), added
 
@@ -396,7 +397,14 @@ def revoke(owner_uid: int, file_id: str, by: str = "") -> bool:
     with db.tx(c):
         cur = c.execute("UPDATE shares SET ended_at=?, updated_at=? WHERE owner_uid=? AND file_id=? AND ended_at IS NULL",
                         (now, now, int(owner_uid), file_id))
+    _settle(owner_uid, file_id)
     return cur.rowcount > 0
+
+
+def _settle(owner_uid: int, file_id: str) -> None:
+    """分享改好之後：等正在進行的共編存檔寫完。回去之後就不會再有用舊權限寫進來的內容。"""
+    from . import doc_commit
+    doc_commit.barrier(f"u{int(owner_uid)}-{file_id}")
 
 
 def revoke_by_id(share_id: str, by: str = "") -> Optional[dict]:
@@ -410,6 +418,7 @@ def revoke_by_id(share_id: str, by: str = "") -> Optional[dict]:
     now = time.time()
     with db.tx(c):
         c.execute("UPDATE shares SET ended_at=?, updated_at=? WHERE id=?", (now, now, share_id))
+    _settle(r["owner_uid"], r["file_id"])
     return dict(r)
 
 

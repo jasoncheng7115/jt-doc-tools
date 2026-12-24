@@ -60,7 +60,7 @@ MESSAGES = {
     "TOKEN_NOT_MCP": "這張 Token 沒有允許 MCP（設定 → MCP）",
     "NOT_VIA_MCP": "AI 用印只能經由 MCP 呼叫",
     "TOO_MANY_PENDING": "待你確認的 AI 用印太多了，請先到「AI 用印確認」頁處理",
-    "NO_LONGER_ALLOWED": "送出之後條件已經改變（章的 AI 授權、工具權限或 AI 用印開關），這件已作廢",
+    "NO_LONGER_ALLOWED": "送出之後條件已經改變（章的 AI 授權、工具權限、API Token 或 AI 用印開關），這件已作廢",
     "PRESET_NOT_FOUND": "找不到這個常用組合",
     "PRESET_NAME": "常用組合的名稱要是 1～40 字，不可以有控制字元或 < >",
     "TOO_MANY_PRESETS": "常用組合最多 50 個，請先刪掉用不到的",
@@ -141,7 +141,14 @@ def _m2_presets(conn: sqlite3.Connection) -> None:
     """)
 
 
-_MIGRATIONS = [_m1_initial, _m2_presets]
+def _m3_token_ref(conn: sqlite3.Connection) -> None:
+    """送出時用的是哪一張 Token（代號，推不回 Token）：核准時要重新確認它還在、還允許用印。"""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(ai_stamp_requests)")}
+    if "token_ref" not in cols:
+        conn.execute("ALTER TABLE ai_stamp_requests ADD COLUMN token_ref TEXT NOT NULL DEFAULT ''")
+
+
+_MIGRATIONS = [_m1_initial, _m2_presets, _m3_token_ref]
 _INITED: set[str] = set()
 _INIT_LOCK = threading.Lock()
 
@@ -193,7 +200,7 @@ def require(request, tool_id: str) -> dict[str, Any]:
     hdrs = getattr(request, "headers", None) or {}
     base = browser_origin({"origin": hdrs.get("X-JTDT-MCP-Base") or ""})
     return {"id": uid, "label": sessions.user_label(user) or str(uid), "token": str(token)[:64],
-            "base": base}
+            "token_ref": str(getattr(st, "api_token_ref", "") or ""), "base": base}
 
 
 def _subjects(uid: int) -> set[tuple[str, str]]:
@@ -386,7 +393,7 @@ def finish(*, user: dict, ip: str, tool_id: str, filename: str, src: Path, out: 
     assets = [{"id": aid, "name": p["asset"].name, "type": p["asset"].type, "count": uses.get(aid, 0)}
               for aid, p in policies.items()]
     row = {"id": req_id, "created_at": now, "user_id": user["id"], "user_label": user["label"],
-           "token_label": user.get("token", ""), "ip": ip or "", "tool": tool_id, "filename": filename[:200],
+           "token_label": user.get("token", ""), "token_ref": user.get("token_ref", ""), "ip": ip or "", "tool": tool_id, "filename": filename[:200],
            "ws_key": workspace.key_for_user_id(user["id"]), "status": "pending" if need else "done",
            "need_confirm": 1 if need else 0, "expires_at": now + CONFIRM_HOURS * 3600 if need else 0,
            "src_sha256": _sha(src), "out_sha256": _sha(out), "pages": json.dumps(sorted(set(pages))),
@@ -549,9 +556,21 @@ def approve(req_id: str, uid: int, label: str, ip: str = "") -> dict:
     return public(r)
 
 
+def _token_ok(r: dict) -> bool:
+    """送出這件的那張 Token 還在、沒過期，仍允許 MCP 與用印，而且還是同一個人的。"""
+    from .api_tokens import api_tokens
+    ref = str(r.get("token_ref") or "")
+    if ref:
+        t = api_tokens.by_ref(ref)
+        cands = [t] if t else []
+    else:                                            # 升級前送出、沒有記代號的：只能用名稱找（24 小時內就會消化完）
+        cands = [t for t in api_tokens.usable_with_label(str(r.get("token_label") or ""))]
+    return any(t.get("mcp") and t.get("stamp") and t.get("owner_user_id") == int(r["user_id"]) for t in cands)
+
+
 def _still_allowed(r: dict) -> bool:
     """核准那一刻再檢查一次送出時的條件：送出之後管理員收回章的 AI 授權、拿掉工具權限、
-    關掉 AI 用印或 MCP、停用帳號，這件就不可以再生效。"""
+    關掉 AI 用印或 MCP、停用帳號、撤銷或改綁那張 Token，這件就不可以再生效。"""
     from . import auth_db, auth_settings, permissions
     from ..mcp import settings as mcp_settings
     try:
@@ -562,6 +581,8 @@ def _still_allowed(r: dict) -> bool:
         if not u or not u["enabled"]:
             return False
         if not permissions.user_can_use_tool(int(r["user_id"]), r["tool"]):
+            return False
+        if not _token_ok(r):
             return False
         ids = [a.get("id") for a in json.loads(r["assets"] or "[]")]
         if not ids:

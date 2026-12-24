@@ -219,7 +219,7 @@ async def api_session_state(sid: str, request: Request):
         # 共編：分享撤銷、到期、拿掉編輯權 → 這個人的權杖立刻失效，畫面收到 revoked 就關掉
         from ...core import workspace_share as wsh
         if not await asyncio.to_thread(wsh.can_coedit, uid, info["share"]):
-            oe.revoke_now(sid, "分享已結束")
+            await asyncio.to_thread(oe.revoke_now, sid, "分享已結束")
     st = oe.page_poll(sid, uid)
     if st is None:
         raise HTTPException(404, "not found")

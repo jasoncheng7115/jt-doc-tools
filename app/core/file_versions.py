@@ -256,13 +256,17 @@ def restore(key: str, file_id: str, vid: str, by: str = "") -> dict:
         raise VersionError("EDITING", 409)
     path, v = found
     data = path.read_bytes()
-    snapshot(key, file_id, by=by, reason="restore", force=True)
-    try:
-        meta = workspace.replace_content_for_key(key, file_id, data)
-    except workspace.QuotaExceeded:
-        raise VersionError("QUOTA", 413) from None
-    note_saved(key, file_id)
-    return meta
+    from . import doc_commit
+    with doc_commit.lock(f"{key}-{file_id}"):
+        if is_being_edited(key, file_id):            # 拿到鎖之後再看一次：剛好有人開始編輯
+            raise VersionError("EDITING", 409)
+        snapshot(key, file_id, by=by, reason="restore", force=True)
+        try:
+            meta = workspace.replace_content_for_key(key, file_id, data)
+        except workspace.QuotaExceeded:
+            raise VersionError("QUOTA", 413) from None
+        note_saved(key, file_id)
+        return meta
 
 
 def prune_all() -> int:

@@ -506,6 +506,7 @@ a.od-ref-title:hover { text-decoration:underline; }
 <h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }}</h1>
 <p class="muted">{{ tr('把白話需求寫成「簽」或「函」，或依來文與你的辦理方向擬「簽辦意見」。格式照公文慣例排好，金額、日期與辦理方向照你寫的，沒提供的標成待補。') }}</p>
 <div class="od-toplinks">
+  <a class="btn" href="/tools/official-doc/incoming" id="odIncomingLink">{{ icon('download', size=14) }} {{ tr('收到的電子公文') }}</a>
   <a class="btn" href="/tools/official-doc/cases" id="odCasesLink">{{ icon('clock', size=14) }} {{ tr('歷史案件') }}</a>
   <span class="muted">{{ tr('撰擬過的公文都會留著，可以重新打開接著改') }}</span>
 </div>
@@ -4121,6 +4122,16 @@ a.od-ref-title:hover { text-decoration:underline; }
         if (!info.has_result) { showAlert(tr('這個案件還沒有草稿（產生的作業沒有完成）。請重新產生一次。')); return; }
         caseId = cidParam;
         await loadResult(true);
+        return;
+      }
+      // `?incoming=<編號>&as=endorse|letter`（「收到的電子公文」的擬簽辦意見 / 擬復函）：只填表單，不自動產生
+      var inc = qs.get('incoming');
+      if (inc) {
+        var as = qs.get('as') === 'letter' ? 'letter' : 'endorse';
+        var ri = await fetch(BASE + '/incoming/' + encodeURIComponent(inc) + '/prefill?as=' + as);
+        if (!ri.ok) { showAlert(await window.friendlyServerError(ri, tr('讀不到這份來文'))); return; }
+        var got = await ri.json();
+        fillForm(got.mode, got.inputs);
         return;
       }
       if (!jid) return;

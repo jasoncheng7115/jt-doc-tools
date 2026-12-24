@@ -44,13 +44,15 @@ def default_realm() -> str:
 
 
 def authenticate(username: str, password: str, *,
-                 ip: str = "", realm: str = "") -> dict:
+                 ip: str = "", realm: str = "", ip_keys=None) -> dict:
     """Authenticate against the chosen realm.
 
     - realm='' or 'auto' → use the primary backend
     - realm='local'      → always try local (rescue path; works even when
                             primary backend is LDAP/AD)
     - realm='ldap'/'ad'  → must match primary backend, else rejected
+
+    `ip` 只寫進稽核；失敗次數記在 `ip_keys`（`client_ip.throttle_keys`）。
     """
     backend = auth_settings.get_backend()
     if backend == "off":
@@ -64,7 +66,7 @@ def authenticate(username: str, password: str, *,
     if chosen == "local":
         from . import auth_local
         try:
-            return auth_local.authenticate(username, password, ip=ip)
+            return auth_local.authenticate(username, password, ip=ip, ip_keys=ip_keys)
         except auth_local.AuthError as e:
             raise AuthError(str(e))
 
@@ -80,7 +82,7 @@ def authenticate(username: str, password: str, *,
         # 失敗 N 次鎖 15 分）。先前只有 local 路徑有鎖定，目錄帳號可被無限嘗試
         # （憑證填充 / 密碼噴灑）——已補上。
         try:
-            auth_local.lockout_precheck(username, ip)
+            auth_local.lockout_precheck(username, ip, ip_keys)
         except auth_local.AuthError as e:
             raise AuthError(str(e))
         try:
@@ -89,9 +91,9 @@ def authenticate(username: str, password: str, *,
             # 密碼是對的、只是本站停用了：不算猜密碼（同本機帳號停用的處理）
             raise AuthError(str(e))
         except auth_ldap.AuthError as e:
-            auth_local.lockout_record_fail(username, ip)
+            auth_local.lockout_record_fail(username, ip, ip_keys)
             raise AuthError(str(e))
-        auth_local.lockout_clear(username, ip)
+        auth_local.lockout_clear(username, ip, ip_keys)
         return user
 
     _audit_fail(username, ip, "realm_invalid", chosen)

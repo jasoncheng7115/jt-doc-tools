@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional
+from typing import Optional, Sequence
 
 from . import audit_db, auth_db, auth_settings, db, passwords
 
@@ -98,19 +98,37 @@ def _lockout_settings():
             float(int(s.get("lockout_window_minutes", 10))) * 60.0)
 
 
-def _keys(username: str, ip: str) -> tuple[str, str]:
-    return (f"user:{(username or '').lower().strip()}", f"ip:{ip or ''}")
+#: 連線來源（不認得的代理）的總量門檻是 IP 門檻的幾倍，見 `client_ip.throttle_keys`
+PEER_FACTOR = 10
 
 
-def lockout_precheck(username: str, ip: str) -> None:
+def _keys(username: str, ip: str, ip_keys: Optional[Sequence[str]] = None) -> tuple[str, list[str]]:
+    return (f"user:{(username or '').lower().strip()}",
+            [f"ip:{k or ''}" for k in (ip_keys or (ip,))])
+
+
+def _locked_until(conn, uk: str, iks: list[str], uth: int, ith: int) -> Optional[float]:
+    found = [_check_lockout(conn, uk, uth)]
+    found += [_check_lockout(conn, k, ith * (PEER_FACTOR if i else 1)) for i, k in enumerate(iks)]
+    return max(filter(None, found), default=None)
+
+
+def _fail_all(conn, uk: str, iks: list[str], uth: int, ith: int, lmin: int, win: float) -> tuple[bool, bool]:
+    user_locked = _record_fail(conn, uk, uth, lmin, win)
+    ip_locked = False
+    for i, k in enumerate(iks):
+        ip_locked = _record_fail(conn, k, ith * (PEER_FACTOR if i else 1), lmin, win) or ip_locked
+    return bool(user_locked), bool(ip_locked)
+
+
+def lockout_precheck(username: str, ip: str, ip_keys: Optional[Sequence[str]] = None) -> None:
     """鎖定中則 raise AuthError（不消耗一次嘗試）。lockout 關閉時 no-op。"""
     enabled, uth, ith, _lmin, _win = _lockout_settings()
     if not enabled:
         return
     conn = auth_db.conn()
-    uk, ik = _keys(username, ip)
-    locked_until = max(filter(None, [_check_lockout(conn, uk, uth),
-                                     _check_lockout(conn, ik, ith)]), default=None)
+    uk, iks = _keys(username, ip, ip_keys)
+    locked_until = _locked_until(conn, uk, iks, uth, ith)
     if locked_until:
         secs = int(locked_until - time.time())
         mins = max(1, (secs + 59) // 60)
@@ -119,32 +137,32 @@ def lockout_precheck(username: str, ip: str) -> None:
         raise AuthError(f"嘗試次數過多，請於 {mins} 分鐘後再試")
 
 
-def lockout_record_fail(username: str, ip: str) -> None:
+def lockout_record_fail(username: str, ip: str, ip_keys: Optional[Sequence[str]] = None) -> None:
     """記一次失敗（per-user + per-IP）；剛跨門檻時送 account_locked 稽核事件。"""
     enabled, uth, ith, lmin, win = _lockout_settings()
     if not enabled:
         return
     conn = auth_db.conn()
-    uk, ik = _keys(username, ip)
+    uk, iks = _keys(username, ip, ip_keys)
     with db.tx(conn):
-        ujl = _record_fail(conn, uk, uth, lmin, win)
-        ijl = _record_fail(conn, ik, ith, lmin, win)
+        ujl, ijl = _fail_all(conn, uk, iks, uth, ith, lmin, win)
     if ujl or ijl:
         audit_db.log_event("account_locked", username=username, ip=ip, target=username,
-                           details={"locked_user": bool(ujl), "locked_ip": bool(ijl),
+                           details={"locked_user": ujl, "locked_ip": ijl,
                                     "lockout_minutes": lmin, "user_threshold": uth,
                                     "ip_threshold": ith})
 
 
-def lockout_clear(username: str, ip: str) -> None:
-    """登入成功後清掉該 user + IP 的失敗計數。"""
+def lockout_clear(username: str, ip: str, ip_keys: Optional[Sequence[str]] = None) -> None:
+    """登入成功後清掉該 user + IP 的失敗計數（連線來源的總量不清：一次成功不可以抵掉一輪亂試）。"""
     conn = auth_db.conn()
-    uk, ik = _keys(username, ip)
+    uk, iks = _keys(username, ip, ip_keys)
     with db.tx(conn):
-        _clear_lockout(conn, [uk, ik])
+        _clear_lockout(conn, [uk, iks[0]])
 
 
-def authenticate(username: str, password: str, *, ip: str = "") -> dict:
+def authenticate(username: str, password: str, *, ip: str = "",
+                 ip_keys: Optional[Sequence[str]] = None) -> dict:
     """Verify credentials, return user dict on success.
 
     Raises ``AuthError`` with a user-facing 中文 message on any failure
@@ -160,18 +178,14 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
     lockout_minutes = int(s.get("lockout_minutes", 15))
     window_seconds = float(int(s.get("lockout_window_minutes", 10))) * 60.0
 
-    user_key = f"user:{(username or '').lower().strip()}"
-    ip_key = f"ip:{ip or ''}"
+    user_key, ip_key_list = _keys(username, ip, ip_keys)
 
     conn = auth_db.conn()
 
     # ---- pre-flight lockout check (don't even try the password) ----
     locked_until = None
     if lockout_enabled:
-        locked_user_until = _check_lockout(conn, user_key, user_threshold)
-        locked_ip_until = _check_lockout(conn, ip_key, ip_threshold)
-        locked_until = max(filter(None, [locked_user_until, locked_ip_until]),
-                           default=None)
+        locked_until = _locked_until(conn, user_key, ip_key_list, user_threshold, ip_threshold)
     if locked_until:
         secs = int(locked_until - time.time())
         mins = max(1, (secs + 59) // 60)
@@ -198,10 +212,9 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
         user_just_locked = ip_just_locked = False
         if lockout_enabled:
             with db.tx(conn):
-                user_just_locked = _record_fail(
-                    conn, user_key, user_threshold, lockout_minutes, window_seconds)
-                ip_just_locked = _record_fail(
-                    conn, ip_key, ip_threshold, lockout_minutes, window_seconds)
+                user_just_locked, ip_just_locked = _fail_all(
+                    conn, user_key, ip_key_list, user_threshold, ip_threshold,
+                    lockout_minutes, window_seconds)
         # 畫面上一律「帳號或密碼錯誤」（不讓人試出哪些帳號存在）；稽核只給管理員看，
         # 要分得出「沒有這個帳號」還是「密碼錯」
         audit_db.log_event(
@@ -236,7 +249,7 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
 
     # Success path — clear lockouts + bump last_login_at + audit.
     with db.tx(conn):
-        _clear_lockout(conn, [user_key, ip_key])
+        _clear_lockout(conn, [user_key, ip_key_list[0]])
         conn.execute("UPDATE users SET last_login_at=? WHERE id=?",
                      (time.time(), row["id"]))
     audit_db.log_event(

@@ -189,7 +189,7 @@ sudo update-ca-certificates`；Windows 匯入「受信任的根憑證授權單�
    > 收 Secure cookie** —— 所以在伺服器本機上怎麼測都正常，只有遠端會壞
    > （客戶回報過：「本機 8765 或 localhost:80 都不會有問題，只要在遠端電腦
    > 就會」）。v1.15.26 起後端偵測得到這個情況，會把原因寫進錯誤訊息與日誌。
-4. **傳 `X-Forwarded-For`（真實用戶端 IP）** — 稽核 / 歷史顯示來源 IP 靠它。**並且要覆寫進站的 XFF**（見下方防偽造）。
+4. **傳 `X-Forwarded-For`（真實用戶端 IP）** — 稽核、登入鎖定、辦公文件編輯器的「允許的來源 IP」、MCP 傳檔票證都看它。**要覆寫進站的 XFF**，代理在另一台機器時還要確認它在受信任清單（見下方）。
 5. **read / send 逾時 ≥ 900s** — LLM 工具（翻譯 / OCR 校驗 / pdf-fill 視覺校驗）單筆推理常 5–15 分鐘，預設 60s 會 504。
 6. **安全標頭由後端 app 統一設定**（CSP / HSTS / X-Frame-Options…）— 代理**不要**再加一次，否則重複標頭（ZAP「Multiple Header Entries」）。
 7. **後端只聽 `127.0.0.1:8765`** — 對外只由代理提供 HTTPS，並隱藏代理版本號。
@@ -198,11 +198,15 @@ sudo update-ca-certificates`；Windows 匯入「受信任的根憑證授權單�
    - 改回只綁本機：Linux / macOS `sudo jtdt bind 127.0.0.1`；Windows 以系統管理員身分執行 `jtdt bind 127.0.0.1`（會自動重啟服務）。
    - 安裝程式預設就只綁本機；只有自己執行過 `jtdt bind 0.0.0.0` 這類指令才會對區網開放。
 
-> **防 `X-Forwarded-For` 偽造（稽核 IP 正確性）**：稽核 / 歷史記錄的來源 IP 取 `X-Forwarded-For` 最左側。若代理是用「附加」模式（nginx `$proxy_add_x_forwarded_for`、HAProxy `option forwardfor`…），惡意的內部使用者可先自己帶一個假 XFF，就能把稽核記到假 IP。要杜絕，讓代理**先移除進站的 `X-Forwarded-For`，再由代理自己填真實用戶端**（各範例已標註）。這是**選用的硬化**，不影響一般顯示；跟「反向代理下稽核 IP 變 127.0.0.1」的修正（v1.12.65）無關，該問題只要升級即解。
+> **`X-Forwarded-For` 與受信任的反向代理**
+>
+> - **判斷權限時**（登入鎖定、辦公文件編輯器的允許清單、MCP 傳檔票證）：只有從受信任的代理連進來的，才採信它送的 `X-Forwarded-For`，而且取最靠近代理的那個位址。從其他地方連進來的，一律用實際的連線位址。
+> - **受信任的代理**：本機（`127.0.0.1`、`::1`）與「站台網址」、「回連網址」指到的那台會自動認得。代理在另一台機器、而且本站的主機名稱在這台伺服器上解析不到那台代理時，要到「認證設定 → 受信任的反向代理」填它的 IP。有多層代理時每一層都要填。同一頁會顯示這次連線判定的來源 IP，可以用來確認。
+> - **稽核與歷史的來源 IP** 取 `X-Forwarded-For` 最左側。代理用「附加」模式（nginx `$proxy_add_x_forwarded_for`、HAProxy `option forwardfor`…）時，使用者自己帶的值會留在最左邊，稽核會記到那個值。請讓代理**先移除進站的 `X-Forwarded-For`，再填真實用戶端**（各範例已標註）。
 
 ### nginx
 
-`$proxy_add_x_forwarded_for` 會沿用進站 XFF 再附加；要防偽造改用 `proxy_set_header X-Forwarded-For $remote_addr;`（覆寫成真實 peer）。
+下面的範例用 `$remote_addr` 覆寫 `X-Forwarded-For`。前面還有一層代理時才改用 `$proxy_add_x_forwarded_for`，並由最外層的代理負責覆寫。
 
 ```nginx
 server {
@@ -236,7 +240,7 @@ server {
         proxy_pass http://127.0.0.1:8765/;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
@@ -564,7 +568,9 @@ jtdt bind 0.0.0.0:8765
 - clamd 預設找本機常見的 socket（`/var/run/clamav/clamd.ctl` 等）；放在另一台時填 `tcp://主機:埠`，**只放內網**（clamd 本身沒有認證）。
 - 服務帳號要讀得到 clamd 的 socket（Debian / Ubuntu 預設可以）。
 - `jtdt rules install` 會記在安裝目錄的 `.jtdt-extras`，之後 `jtdt update` 與重跑安裝程式都會保留；重新安裝到新的目錄時要再裝一次。
+- `jtdt av install` 會限制 ClamAV 最多用三分之一的處理器核心，並把 `clamd.conf` 的大小上限調到不小於設定頁的「最大檔案」。要改處理器用量，編輯 `/etc/systemd/system/clamav-daemon.service.d/jtdt-cpu.conf` 的 `CPUQuota`（`100%` 等於一核），再執行 `systemctl daemon-reload && systemctl restart clamav-daemon`；設定頁的「最大檔案」調大之後，重跑一次 `sudo jtdt av install`。
 - `jtdt av install` 與 `jtdt av status`：裝好、確認之後**不會自動打開掃描**，要到設定頁打開並按「測試」。
+- **掃描範圍**：網頁與 API 上傳、MCP 傳檔（票證上傳與直接帶內容）、「事務機取件」從設備信箱與檔案分享取回的檔案（在轉檔與存檔之前掃）。不掃的是辦公文件編輯器存回來的內容（由你自己的文件伺服器產生）與掃描器直接產生的影像。
 - 稽核事件：`upload_blocked`（拒收）、`upload_unscanned`（未掃描）、`upload_rule_match`（文件規則命中），記使用者、位置、檔名與大小，不記內容。
 
 ## 處理程序隔離（Linux，bubblewrap）

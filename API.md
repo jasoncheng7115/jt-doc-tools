@@ -52,6 +52,8 @@ Authorization: Bearer 64char-hex-token-here
 GET /api/jobs/abc123?token=64char-hex-token-here
 ```
 
+建議一律用標頭：網址會留在代理的存取記錄與瀏覽器歷史裡。query string 只給沒辦法帶標頭的程式用。
+
 未帶或 token 無效 → `401 Unauthorized` JSON：
 
 ```json
@@ -2189,6 +2191,10 @@ curl -X POST http://localhost:8765/tools/official-doc/api/official-doc \
 | `GET /tools/official-doc/case/{case_id}/di` | 下載案件**最新那一版**的 DI 檔（檔名是案件名稱或標題）；簽辦意見沒有 DI 檔，回 **400**。標頭 `X-Jtdt-Di-Valid` 是有沒有通過 DTD 檢查，`X-Jtdt-Di-Notes` 是注意事項有幾條 |
 | `POST /tools/official-doc/cases/di` | 送 `{"case_ids": ["...", "..."]}`（最多 100 件），回 zip，一件一個 DI 檔。簽辦意見與還沒有草稿的略過：打包了幾件在標頭 `X-Jtdt-Di-Count`，略過幾件在 `X-Jtdt-Di-Skipped`；全部都略過回 **400**。**任何一件不是你的就整批回 404** |
 | `POST /tools/official-doc/cases/import` | multipart `files`（可以好幾個，DI 檔或整包 zip，一次最多 50 份），每一份 DI 檔變成一件歷史案件，擁有者是上傳的人。回 `{"imported": [{filename, case_id, title, mode, mode_name, notes, issues}], "failed": [{filename, code, args, error}], "skipped": 2}`：讀不進來的一份不影響其他份；`skipped` 是壓縮檔裡不是 DI 檔的檔案數。只收函與簽；讀檔時不展開實體、不連網路，每份上限 1 MB |
+| `POST /tools/official-doc/incoming/read` | 收到的電子公文：multipart `files`（整包 zip，或 `.di` 與附件，合計最多 20 MB）。回 `{upload_id, fields, text, attachments, notes, has_presentation}`：`attachments` 每一項有 `index`、`name`、`size`、`status`（`ok` / `missing` / `mismatch` / `risky` / `empty` / `extra`），`notes` 每一項有 `code`、`args`、`message`。讀不了回 **400**，`detail` 是 `{code, args, message}`。不驗證電子簽章；上傳的檔案是暫存檔，過期後以下端點回 **410** |
+| `GET /tools/official-doc/incoming/{upload_id}/pdf` | 可以列印的 PDF，加印頁碼、騎縫標識與「電子公文交換戳記」；`?marks=false` 不加。包裡沒有本文呈現檔時需要 Office 引擎，沒有引擎回 **503** |
+| `GET /tools/official-doc/incoming/{upload_id}/attachment/{index}` | 下載一個附件（`index` 來自 `attachments`）；公文列了但包裡沒有的回 **404** |
+| `GET /tools/official-doc/incoming/{upload_id}/prefill` | 來文整理成公文撰擬的輸入 `{mode, inputs}`；`?as=endorse`（預設，簽辦意見）或 `?as=letter`（復函） |
 
 案件（輸入、草稿、版本）存在伺服器上，照「檔案保留 / 清理」的保留期留著，不跟著暫存檔的保留期走。
 別人的、不存在的、已刪除的案件一律回同一個 **404**（分得出來的話，就能拿任意編號問「這個案件存不存在」）。

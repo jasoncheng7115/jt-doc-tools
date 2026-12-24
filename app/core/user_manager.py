@@ -298,6 +298,9 @@ def update(user_id: int, *, display_name: Optional[str] = None,
     elif groups is not None:
         # Group membership change affects effective perms — invalidate cache.
         permissions.invalidate_cache()
+    if enabled is False or roles is not None or groups is not None:
+        from . import doc_commit
+        doc_commit.barrier()                         # 正在寫的存檔寫完，才算停用 / 收回完成
 
 
 def reset_password(user_id: int, new_password: str) -> None:

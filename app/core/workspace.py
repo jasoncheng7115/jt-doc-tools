@@ -1246,7 +1246,9 @@ def delete_file(request: Request, file_id: str) -> bool:
     if not is_enabled():
         raise WorkspaceDisabled("工作區功能未啟用")
     d = _entry_dir(request, file_id)
-    shutil.rmtree(d, ignore_errors=True)
+    from . import doc_commit
+    with doc_commit.lock(f"{user_key(request)}-{file_id}"):
+        shutil.rmtree(d, ignore_errors=True)
     _forget_shares(user_key(request), file_id)
     return True
 
@@ -1298,7 +1300,10 @@ def replace_content_for_key(key: str, file_id: str, data: bytes) -> dict[str, An
         raise UnsupportedType(UNEXPECTED_KIND_MESSAGE)
     d = _root() / key / file_id
     fp = d / f"file{ext}"
-    with _REPLACE_LOCK:
+    from . import doc_commit
+    with doc_commit.lock(f"{key}-{file_id}"), _REPLACE_LOCK:
+        if not d.is_dir():                           # 等鎖的時候檔案被刪了
+            raise NotFound("檔案不存在")
         old = fp.stat().st_size if fp.exists() else 0
         with _reserve(key, ext, max(0, len(data) - old)):
             lim = max_bytes_for(ext)

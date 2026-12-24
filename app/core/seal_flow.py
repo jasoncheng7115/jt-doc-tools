@@ -1417,7 +1417,7 @@ def _stamp_one(src: Path, workdir: Path, placements: list[dict], wm: dict, case:
         png = None
         if wm.get("source") == "asset":
             wa = asset_manager.get(wm.get("asset_id") or "")
-            if wa is None:
+            if wa is None or wa.type != "watermark":      # 存流程之後種類可能被改過
                 raise FlowError("WATERMARK_MISSING")
             png = asset_manager.file_path(wa)
         wmd = workdir / "watermarked.pdf"

@@ -35,7 +35,7 @@ def test_guard_is_on_every_route_and_mcp_upload_scans_itself():
     assert not missing, f"這些路由沒有掛上傳檢查：{missing[:10]}"
     src = (Path(__file__).resolve().parents[1] / "app/mcp/server.py").read_text(encoding="utf-8")
     seg = src[src.index('@router.post("/mcp/files/upload")'):src.index('@router.get("/mcp/files/download")')]
-    assert "upload_scan.check_path" in seg and '"BLOCKED"' in seg and seg.index("check_path") < seg.index("save_file_for_key")
+    assert "upload_scan.check_upload_path" in seg and '"BLOCKED"' in seg and seg.index("check_upload_path") < seg.index("save_file_for_key")
 
 
 def test_eicar_is_never_written_literally_in_the_repo():

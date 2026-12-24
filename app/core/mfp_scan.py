@@ -60,6 +60,7 @@ MESSAGES: dict[str, str] = {
     "MERGE_FAILED": "合併成 PDF 時失敗",
     # 工作區不收的格式（例如檔案分享裡的 DocuWorks .xdw）：原本混在 WS_FAILED 裡，畫面說「可能超過大小上限」，
     # 讓人以為是檔案太大（2026-11-02 文章查證時發現）
+    "UPLOAD_BLOCKED": "病毒碼掃描判定這份檔案含有惡意程式，已拒收",
     "WS_UNSUPPORTED": "有檔案的格式工作區不收（例如 DocuWorks 的 .xdw），沒有轉成 PDF，原樣留在暫存區 24 小時，請下載",
     "BOX_PARTIAL": "部分文件沒有取到（每份文件的原因列在下面）",
     "BOX_ALL_FAILED": "選的文件都沒有取到",
@@ -373,6 +374,7 @@ def _run_box(*, job_id: str, ticket, cancel: threading.Event, user_id: Optional[
                                        budget_bytes=mfp_box.MAX_TOTAL_BYTES - total,
                                        is_cancelled=cancel.is_set,
                                        on_progress=lambda d: _set(job_id, files=d.get("files", 0)))
+                _scan_sources([Path(f["path"]) for f in got], name or f"{box}-{doc_id}", job_id)
             except mfp_box.BoxError as e:
                 item.update(status="error", error_code=e.code)
                 if e.code in mfp_box.FATAL:
@@ -585,6 +587,7 @@ def _run_share(*, job_id: str, ticket, cancel: threading.Event, user_id: Optiona
                 item.update(doc="/".join(segs[:-1] + [name])[:300], name=name[:120])
                 # 設備上的文件名稱可以有斜線（KYOCERA / RICOH）：先換掉，不然取檔名時只剩最後一段
                 fname = re.sub(r"\s*[\\/]+\s*", " ", name).strip() or "file"
+                _scan_sources([Path(p) for p in got.get("parts") or [dest]], fname, job_id)
                 if got.get("parts"):
                     files, note = _share_parts_outputs(got["parts"], fname, output, d)
                 else:
@@ -729,6 +732,20 @@ def _box_outputs(got: list[dict], workdir: Path, stem: str, output: str,
     return [{"path": Path(f["path"]), "kind": f["kind"], "pages": f.get("pages"),
              "name": stem + (f"-p{i:03d}" if multi else "") + mfp_output.EXT[f["kind"]]}
             for i, f in enumerate(got, 1)], note
+
+
+def _scan_sources(paths: list[Path], name: str, job_id: str) -> None:
+    """從設備或檔案分享取回的檔案：轉檔與存檔之前先掃（跟上傳同一套設定）。有毒就刪掉、丟 `UPLOAD_BLOCKED`。
+    掃描器自己產生的影像（eSCL）不是外部檔案，不在這裡。"""
+    from . import upload_scan
+    who = _WHO.get(job_id) or {}
+    for p in paths:
+        v = upload_scan.check_upload_path(Path(p), name=name, username=who.get("user", ""), ip=who.get("ip", ""),
+                                          path="/tools/mfp-fetch")
+        if v.blocked:
+            for q in paths:
+                Path(q).unlink(missing_ok=True)
+            raise mfp_box.BoxError("UPLOAD_BLOCKED")
 
 
 def _save_files(files: list[dict], user_id: Optional[int], user_label: str, job_id: str,

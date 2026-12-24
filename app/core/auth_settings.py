@@ -38,6 +38,9 @@ _DEFAULTS: dict[str, Any] = {
     "lockout_threshold": 5,           # 帳號：視窗內失敗幾次鎖帳號
     "lockout_ip_threshold": 20,       # IP：視窗內失敗幾次鎖 IP（較寬，避免鎖死整個 NAT 出口）
     "lockout_minutes": 15,            # 鎖多久
+    # 反向代理的 IP / CIDR（本機與站台網址指到的那台會自動認得，見 client_ip）。
+    # 只有從這些位址連進來的，才採信 X-Forwarded-For 來做權限與限流判斷。
+    "trusted_proxies": [],
     "ldap": {
         # Filled in by admin; only consulted when backend ∈ {ldap, ad}
         "server_url": "",             # e.g. ldaps://ad.example.com:636

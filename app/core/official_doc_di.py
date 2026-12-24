@@ -28,6 +28,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import quote, unquote
 
 from . import official_doc as od
 
@@ -380,7 +381,7 @@ def _validate_with_subset(data: bytes, mode: str) -> tuple[bool, list[str]]:
                              resolve_entities=False)
     base = (DTD_DIR / f"check.{mode}.di").as_uri()
     try:
-        etree.fromstring(data, parser, base_url=base)
+        etree.fromstring(uri_safe(data), parser, base_url=base)
     except etree.XMLSyntaxError as e:
         # 錯誤訊息開頭帶著 DTD 在伺服器上的路徑 —— 拿掉，不外露
         errs = ([str(x).replace(base, "")[:200] for x in parser.error_log.filter_from_errors()[:5]]
@@ -884,6 +885,31 @@ def _as_utf8(data: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+#: 宣告裡的外部檔名：`<!DOCTYPE 函 SYSTEM "…"`、`<!ENTITY ATTCH1 SYSTEM "清單.pdf"`（PUBLIC 多一段識別碼）
+_SYSTEM_RE = re.compile(
+    rb"""(<!(?:DOCTYPE|ENTITY)\s+(?:%\s+)?[^\s"'<>%]+\s+(?:SYSTEM|PUBLIC\s+(?:"[^"]*"|'[^']*'))\s+)"""
+    rb"""("[^"]*"|'[^']*')""")
+
+
+def uri_safe(data: bytes) -> bytes:
+    """把宣告裡的檔名轉成合法的 URI（`清單.pdf` → `%E6…`），用 `system_name()` 還原。
+
+    舊版 libxml2（Windows 版 lxml 帶的 2.11）遇到檔名有中文就丟 `Invalid URI`，**整份公文讀不進來**；
+    2.14 之後不檢查，所以 Linux 上測不出來。"""
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    head, cdata, rest = data.partition(b"<![CDATA[")
+    head = _SYSTEM_RE.sub(
+        lambda m: m[1] + m[2][:1] + quote(m[2][1:-1], safe="/:").encode("ascii") + m[2][-1:], head)
+    return head + cdata + rest
+
+
+def system_name(uri: str) -> str:
+    return unquote(uri)
+
+
 def read(data: bytes, *, max_chars: int = READ_MAX_CHARS) -> dict:
     """DI 檔 → `{mode, text, subject, fields, org_codes, notes}`。讀不進來丟 `DiReadError`。
 
@@ -896,7 +922,7 @@ def read(data: bytes, *, max_chars: int = READ_MAX_CHARS) -> dict:
                              dtd_validation=False, huge_tree=False,
                              remove_comments=True, remove_pis=True)
     try:
-        root = etree.fromstring(_as_utf8(data), parser)
+        root = etree.fromstring(uri_safe(_as_utf8(data)), parser)
     except (etree.XMLSyntaxError, ValueError):
         raise DiReadError("not_xml") from None
     if root is None or not isinstance(root.tag, str):

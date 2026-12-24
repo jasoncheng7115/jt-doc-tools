@@ -54,6 +54,9 @@ class Ctx:
     base: str = ""
     #: 這張 Token 有沒有勾「允許用印」（AI 用印的工具只在這時候看得到，v1.17.38）
     stamp: bool = False
+    #: Token 的代號（推不回 Token）與判斷權限用的來源 IP：票證綁這兩個
+    token_ref: str = ""
+    trusted_ip: str = ""
 
     @property
     def user_label(self) -> str:

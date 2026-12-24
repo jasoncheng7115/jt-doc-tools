@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
@@ -25,7 +26,7 @@ from typing import Optional, Union
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from ..core import office_editor as oe
+from ..core import doc_commit, office_editor as oe
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +66,9 @@ def _audit(event: str, request: Request, key: str, details: dict, username: str 
         log.warning("office_editor 稽核寫入失敗", exc_info=True)
 
 
-def _deny(request: Request, key: str, reason: str, status: int = 401) -> Response:
-    _audit("office_editor_denied", request, key, {"reason": reason, "path": request.scope.get("path", "")[:200]})
+def _deny(request: Request, key: str, reason: str, status: int = 401, details: Optional[dict] = None) -> Response:
+    _audit("office_editor_denied", request, key,
+           {"reason": reason, "path": request.scope.get("path", "")[:200], **(details or {})})
     return Response(status_code=status, headers=_NO_STORE)
 
 
@@ -91,12 +93,39 @@ def _authorize(request: Request, key: str, *, write: bool = False, unlock: bool 
     srv = oe.server(g.server_id)
     if srv is None:
         return _deny(request, key, "server")
-    from ..core.client_ip import real_client_ip
-    if not oe.ip_allowed(srv, real_client_ip(request)):
-        return _deny(request, key, "ip")
+    # 判斷權限用的來源 IP：轉送標頭只有從受信任的代理來的才算（稽核那一份仍記宣稱的位址）
+    from ..core.client_ip import trusted_client_ip
+    ip = trusted_client_ip(request, wait=2.0)
+    if not oe.ip_allowed(srv, ip):
+        return _deny(request, key, "ip", details={"source": ip})
     url = f"{g.base}{request.scope.get('path', '')}?{raw_qs}"
     if not oe.check_proof(srv, token, url, request.headers):
         return _deny(request, key, "proof")
+    return _entitled(request, key, g, srv, write=write, unlock=unlock, revoked=revoked)
+
+
+def _still_entitled(request: Request, key: str, ctx: _Ctx) -> Union[_Ctx, Response]:
+    """寫檔前（在 `doc_commit.lock` 裡）重新檢查會變的那些：權杖到期、強制中止、伺服器、分享、帳號、工具權限、檔案。
+    簽章與來源 IP 是這一個請求本身的性質，不會變。"""
+    if not oe.is_enabled():
+        return Response(status_code=404, headers=_NO_STORE)
+    g = ctx.grant
+    if g.exp < time.time():
+        return _deny(request, key, "token")
+    if oe.session_revoked(g.sid):
+        return _deny(request, key, "terminated")
+    srv = oe.server(g.server_id)
+    if srv is None:
+        return _deny(request, key, "server")
+    return _entitled(request, key, g, srv, write=True)
+
+
+def _entitled(request: Request, key: str, g: oe.Grant, srv: dict, *, write: bool = False, unlock: bool = False,
+              revoked: bool = False) -> Union[_Ctx, Response]:
+    """這張權杖代表的人，現在還能不能碰這份檔案。
+
+    停用中的伺服器（設定頁關掉、但沒刪）仍放行：停用只是不再開新的，正在編輯的人要能存完；
+    要立刻中斷用「強制中止」或刪掉那台。"""
     parts = oe.split_key(key)
     if parts is None:
         return _deny(request, key, "key")
@@ -119,6 +148,9 @@ def _authorize(request: Request, key: str, *, write: bool = False, unlock: bool 
         user = user_manager.get_by_id(who)
         if not user or not user.get("enabled"):
             return _deny(request, key, "user")
+    from ..core import permissions
+    if not unlock and not permissions.user_can_use_tool(g.user_id, oe.TOOL_ID):
+        return _deny(request, key, "permission")      # 收回工具權限立刻生效；鎖照樣放得開
     if write and g.mode != "edit":
         return _deny(request, key, "read-only")
     ukey = f"u{uid}"
@@ -205,29 +237,17 @@ def file_operation(key: str, request: Request):
     old = (request.headers.get("x-wopi-oldlock") or "").strip()
     if len(lock) > 1024 or len(old) > 1024:
         return Response(status_code=400, headers=_NO_STORE)
-    cur = oe.get_lock(key)
     if override == "GET_LOCK":
-        return Response(status_code=200, headers={**_NO_STORE, "X-WOPI-Lock": cur})
-    if override == "LOCK":
+        return Response(status_code=200, headers={**_NO_STORE, "X-WOPI-Lock": oe.get_lock(key)})
+    if write:
         if not lock:
-            return Response(status_code=400, headers=_NO_STORE)
-        if old:                                     # UnlockAndRelock
-            if cur != old:
-                return _conflict(cur)
-        elif cur and cur != lock:
+            return Response(status_code=400, headers=_NO_STORE) if override == "LOCK" else _conflict(oe.get_lock(key))
+        with doc_commit.lock(key):                  # 存檔進行到一半時，鎖不可以換人
+            ok, cur = oe.lock_op(key, override, lock, ctx.server["id"], old if override == "LOCK" else "")
+        if not ok:
             return _conflict(cur)
-        oe.set_lock(key, lock, ctx.server["id"])
-        return Response(status_code=200, headers={**_NO_STORE, "X-WOPI-ItemVersion": oe.version(ctx.path)})
-    if override == "REFRESH_LOCK":
-        if not lock or cur != lock:
-            return _conflict(cur)
-        oe.set_lock(key, lock, ctx.server["id"])
-        return Response(status_code=200, headers=_NO_STORE)
-    if override == "UNLOCK":
-        if not lock or cur != lock:
-            return _conflict(cur)
-        oe.clear_lock(key)
-        return Response(status_code=200, headers={**_NO_STORE, "X-WOPI-ItemVersion": oe.version(ctx.path)})
+        extra = {} if override == "REFRESH_LOCK" else {"X-WOPI-ItemVersion": oe.version(ctx.path)}
+        return Response(status_code=200, headers={**_NO_STORE, **extra})
     # 另存新檔（PUT_RELATIVE）、改名、刪除、分享 …… 第一版不做（CheckFileInfo 也宣告了不支援）
     return Response(status_code=501, headers=_NO_STORE)
 
@@ -281,13 +301,31 @@ def _conflict_copy(request: Request, key: str, ctx: _Ctx, data: bytes) -> Respon
 
 
 def _put(request: Request, key: str, ctx: _Ctx, data: bytes) -> Response:
+    """收完內容之後：重新檢查權限、比對鎖與版本、寫檔，全部在這份文件的鎖裡做完。"""
+    with doc_commit.lock(key):
+        fresh = _still_entitled(request, key, ctx)
+        if isinstance(fresh, Response):
+            return fresh
+        return _commit(request, key, fresh, data)
+
+
+def _commit(request: Request, key: str, ctx: _Ctx, data: bytes) -> Response:
     from ..core import workspace
     lock = (request.headers.get("x-wopi-lock") or "").strip()
     cur = oe.get_lock(key)
-    if cur and lock != cur:
+    if cur and (lock != cur or oe.lock_server(key) != ctx.server["id"]):
         return _conflict(cur)
     # 伺服器以為的檔案時間跟現在的不一樣＝別人（另一個分頁）先存過了：回 1010，編輯器會問使用者要怎麼辦
     ts = _vendor_header(request, "timestamp")
+    if not cur and not ts and ctx.path.stat().st_size > 0:
+        # 沒拿鎖、也沒說它的內容是從哪一版改來的：分不出會不會蓋掉別人的修改，照 WOPI 的規定拒絕。
+        # （拿著鎖而沒帶時間的是使用者在衝突視窗選了「覆寫」，那是有意的，放行）
+        if oe.save_on_close(ctx.server):
+            # NCODS 關閉後才存、不會告訴使用者失敗；鎖放在記憶體，服務重啟過就沒有了 → 另存一份，不丟內容
+            return _conflict_copy(request, key, ctx, data)
+        _audit("office_editor_save_failed", request, key,
+               {"file": _file_name(ctx.meta), "reason": "no_baseline"}, ctx.grant.label)
+        return _conflict("")
     if ts and not oe.same_time(ts, oe.iso_mtime(ctx.path)):
         if oe.save_on_close(ctx.server) and _vendor_header(request, "isexitsave").lower() == "true":
             # NCODS 只在最後一位編輯者離開後才存、對誰都不顯示衝突：回 409 的話這次的修改只留在它那邊的備份，

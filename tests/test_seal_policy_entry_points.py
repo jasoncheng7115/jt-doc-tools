@@ -20,7 +20,9 @@ READS = {"get", "list", "get_default"}
 ALLOWED = {
     ("app/tools/pdf_stamp/router.py", "submit"):
         "主章已在 `_resolve_stamp_source` 擋過，這裡只是再取一次同一顆章的名稱寫歷史",
-    ("app/tools/pdf_watermark/router.py", "*"): "浮水印不是用印，不在管制範圍（seal_policy.CONTROLLABLE_TYPES）",
+    # 不可以整個檔案列例外：v1.17.90 以前就是這樣，漏看了 `_resolve_watermark_source` 收任何種類的資產
+    ("app/tools/pdf_watermark/router.py", "_eligible_assets"): "只列種類是浮水印的資產",
+    ("app/tools/pdf_watermark/router.py", "index"): "只取預設的浮水印，不收使用者送來的編號",
     # 用印申請本身（核准流程）：只讀章的名稱、尺寸、圖檔雜湊，不把圖交給使用者
     ("app/core/seal_flow.py", "clean_flow"): "流程範本檢查章存不存在",
     ("app/core/seal_flow.py", "requestable_assets"): "列出可以申請的受管制章（只給名稱與尺寸）",
@@ -83,7 +85,7 @@ def test_every_asset_reader_is_guarded():
             continue
         tree = ast.parse(src)
         for f in _innermost_readers(tree):
-            if (rel, f.name) in ALLOWED or (rel, "*") in ALLOWED:
+            if (rel, f.name) in ALLOWED:
                 continue
             if not _has_guard(f):
                 missing.append(f"{rel}:{f.lineno} {f.name}")

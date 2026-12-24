@@ -36,7 +36,7 @@ def mcp(auth_off):
     runner._reset_for_tests()
     server._calls.clear()
     tickets._reset_for_tests()
-    with TestClient(app_main.app) as c:
+    with TestClient(app_main.app, client=("198.51.100.5", 50000)) as c:
         yield c, tok.token
     at.api_tokens.revoke(tok.token)
     ms.save({"enabled": False, "tools": None})
@@ -397,7 +397,7 @@ def test_ticket_checks(mcp, monkeypatch):
     r = c.post("/mcp/files/upload", headers={"X-JTDT-Ticket": t}, files={"file": ("b.pdf", data, "application/pdf")})
     assert r.status_code == 413, "比申報的大就拒收"
     t = _upload_ticket(c, tok, "c.pdf", data)
-    monkeypatch.setattr(server, "_ip", lambda request: "10.9.9.9")
+    monkeypatch.setattr(server, "_trusted_ip", lambda request: "10.9.9.9")
     r = c.post("/mcp/files/upload", headers={"X-JTDT-Ticket": t}, files={"file": ("c.pdf", data, "application/pdf")})
     assert r.status_code == 403, "票證綁發出時的來源 IP"
     monkeypatch.undo()

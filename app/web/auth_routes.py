@@ -244,7 +244,9 @@ def build_router(templates) -> APIRouter:
             # 丟到執行緒：AD 登入要等 DC、本機帳號要算密碼雜湊，都不可以佔住事件迴圈
             # （DC 一慢，所有人的請求一起停 —— 客戶 2026-10-15 回報整個 jtdt 卡死）
             import asyncio as _asyncio
-            user = await _asyncio.to_thread(_auth.authenticate, username, password, ip=ip, realm=realm)
+            from ..core.client_ip import throttle_keys
+            user = await _asyncio.to_thread(_auth.authenticate, username, password, ip=ip, realm=realm,
+                                            ip_keys=throttle_keys(request))
         except (_auth.AuthError, auth_local.AuthError) as e:
             # Re-render login form with error. Status 200 (form-style) — we
             # don't want POST→302→GET to lose the password field's flash.

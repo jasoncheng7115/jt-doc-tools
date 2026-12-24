@@ -21,6 +21,7 @@ from ..core import (audit_db, audit_forward, auth_db, auth_settings,
                     user_manager)
 from ..core import db
 from ..core import secret_storage as _secret_storage
+from ..core.client_ip import clean_proxies as _clean_proxies, proxy_view as _proxy_view
 from ..core.i18n import translate as _translate
 from ..core.ui_locale import resolve as _resolve_locale
 from ..core import sessions as _ss
@@ -267,6 +268,7 @@ def build_auth_router(templates) -> APIRouter:
             "locked_accounts": locked_accounts,
             "locked_ips": locked_ips,
             "secret_status": _secret_storage.status(),
+            "proxy_view": _proxy_view(request),
         })
 
     @router.post("/auth-settings/secret-storage")
@@ -313,6 +315,22 @@ def build_auth_router(templates) -> APIRouter:
                                        "lockout_threshold", "lockout_ip_threshold",
                                        "lockout_minutes")})
         return JSONResponse({"ok": True})
+
+    @router.post("/auth-settings/trusted-proxies")
+    async def auth_settings_trusted_proxies(request: Request):
+        """受信任的反向代理（IP / CIDR）。只有從這些位址連進來的，才採信轉送標頭來判斷允許清單與鎖定。"""
+        body = await request.json()
+        try:
+            proxies = _clean_proxies(body.get("trusted_proxies"))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        s = auth_settings.get()
+        before = list(s.get("trusted_proxies") or [])
+        s["trusted_proxies"] = proxies
+        auth_settings.save(s)
+        audit_db.log_event("settings_change", username=_actor(request), ip=_client_ip(request),
+                           target="trusted_proxies", details={"before": before, "after": proxies})
+        return JSONResponse({"ok": True, "trusted_proxies": proxies, "view": _proxy_view(request)})
 
     @router.post("/auth-settings/unlock-key")
     async def auth_settings_unlock_key(request: Request):
@@ -599,7 +617,7 @@ def build_auth_router(templates) -> APIRouter:
     async def users_update(uid: int, request: Request):
         body = await request.json()
         try:
-            user_manager.update(
+            await _asyncio.to_thread(user_manager.update,
                 uid,
                 display_name=body.get("display_name"),
                 enabled=body.get("enabled"),
@@ -682,7 +700,7 @@ def build_auth_router(templates) -> APIRouter:
                     400, "這樣會停用最後一個管理員 —— 請至少保留一個可登入的管理員")
         for uid in done:
             try:
-                user_manager.update(uid, enabled=enabled)
+                await _asyncio.to_thread(user_manager.update, uid, enabled=enabled)
             except ValueError as e:
                 skipped.append({"id": uid, "reason": str(e)})
         done = [u for u in done if u not in {s["id"] for s in skipped}]

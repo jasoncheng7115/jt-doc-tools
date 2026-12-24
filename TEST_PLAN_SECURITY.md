@@ -74,6 +74,10 @@
 | `test_broken_input_no_500.py` | 毀損檔案一律 400 不可 500（全工具端點自動列舉，2026-08-16 掃出 28 處） |
 | `test_preview_acl_failopen.py` | 預覽端點認不出 upload_id 時**拒絕**（不可 no-op） |
 | `test_auditor_readonly.py` | 稽核員唯讀：讀得到但不可刪紀錄、不可觸發備份輪替 |
+| `test_request_body_limits.py` | 請求內容的上限照實際收到的位元組算（v1.17.90） |
+| `test_trusted_client_ip.py` | 判斷權限用的來源 IP：轉送標頭只有從受信任的代理來的才算（v1.17.90） |
+| `test_office_editor_commit.py` | 存檔的最後一步重新檢查權限，跟版本比對、寫檔綁在同一把鎖裡（v1.17.90） |
+| `test_token_revalidation.py` | Token 撤銷之後它發出的票證與用印申請都失效；MCP 上傳掃描；存取記錄遮罩（v1.17.90） |
 | `test_audit_gaps.py` | 被擋下的存取（別人的作業 / 上傳檔、管理頁、壞的 API Token、CSRF）、資產與設定匯出入、備份、命令列操作都要留稽核紀錄；Token 本身與設定內容不可寫進紀錄；偽造來源 IP 也灌不爆資料庫 |
 | `test_audit_admin_changes.py` | 管理區每一種變更（沒有自己寫紀錄的端點由中介層補記，排除清單逐條核對）、工作區刪除改名、上傳過大、作業失敗、服務啟動停止、稽核到期清理 |
 | `test_roles_rbac.py` | 內建角色名實相符、工具 id 存在、升級步驟編號連續 |

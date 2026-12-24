@@ -13,8 +13,9 @@
 
 掛在哪裡：`main.py` 把 `guard_uploads` 掛成全站的 FastAPI 相依 —— FastAPI 在呼叫相依之前
 就把 multipart 表單解析好並快取在 `request._form`，這裡只掃那份快取，不自己讀請求內容
-（自己讀會把串流讀掉，讓讀原始內容的端點壞掉）。自己解析表單的端點（MCP 傳檔）另外呼叫
-`check_path()`。網頁 Office 伺服器存檔（WOPI PutFile）的內容來自 Office 伺服器、不是使用者
+（自己讀會把串流讀掉，讓讀原始內容的端點壞掉）。不是從表單進來的外部檔案（MCP 傳檔、MCP 直接帶內容、
+從事務機與檔案分享取件）走 `check_upload_path()` / `check_upload_bytes()`：同一套判斷、同樣寫稽核。
+新增這類入口時，存檔與解析之前要先呼叫。網頁 Office 伺服器存檔（WOPI PutFile）的內容來自 Office 伺服器、不是使用者
 上傳，不在範圍內。
 """
 from __future__ import annotations
@@ -411,7 +412,13 @@ def _clamd_scan(f: IO[bytes], cfg_av: dict) -> tuple[bool, str]:
         s.sendall(struct.pack("!I", 0))
         reply = _clamd_reply(s)
     except OSError as exc:
-        raise Unavailable(f"clamd 掃描中斷（{type(exc).__name__}）") from None
+        # 超過 clamd 自己的上限時它先回一句再斷線，我們這邊看到的是 BrokenPipe —— 把那一句讀出來
+        try:
+            reply = _clamd_reply(s)
+        except OSError:
+            reply = ""
+        if "size limit exceeded" not in reply.lower():
+            raise Unavailable(f"clamd 掃描中斷（{type(exc).__name__}）") from None
     finally:
         s.close()
     if reply.endswith("OK") and "FOUND" not in reply:
@@ -419,6 +426,9 @@ def _clamd_scan(f: IO[bytes], cfg_av: dict) -> tuple[bool, str]:
     if reply.endswith("FOUND"):
         sig = reply.split(":", 1)[-1].rsplit("FOUND", 1)[0].strip()
         return True, sig[:200] or "unknown"
+    if "size limit exceeded" in reply.lower():
+        raise Unavailable("檔案超過 clamd 的大小上限（clamd.conf 的 StreamMaxLength）；"
+                          "在主機上執行 sudo jtdt av install 會自動調整")
     raise Unavailable(f"clamd 回應：{reply[:120]}")
 
 
@@ -549,6 +559,31 @@ def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict
 def check_path(path: Path, *, cfg: Optional[dict] = None) -> Verdict:
     with open(path, "rb") as f:
         return check_stream(f, size=Path(path).stat().st_size, cfg=cfg)
+
+
+def _check_and_record(v: Verdict, *, name: str, size: int, username: str, ip: str, path: str) -> Verdict:
+    if v.blocked or v.unscanned or v.rule_hits:
+        record(v, name=name, size=size, username=username, ip=ip, path=path)
+    return v
+
+
+def check_upload_path(p: Path, *, name: str, username: str = "", ip: str = "", path: str = "") -> Verdict:
+    """外部來的檔案（路徑）：掃描＋寫稽核。`blocked` 由呼叫端拒收。沒有啟用時不讀檔、直接放行。"""
+    cfg = get()
+    if not enabled_any(cfg):
+        return Verdict()
+    return _check_and_record(check_path(p, cfg=cfg), name=name, size=Path(p).stat().st_size,
+                             username=username, ip=ip, path=path)
+
+
+def check_upload_bytes(data: bytes, *, name: str, username: str = "", ip: str = "", path: str = "") -> Verdict:
+    """外部來的檔案（記憶體裡的內容），規則同 `check_upload_path`。"""
+    cfg = get()
+    if not enabled_any(cfg):
+        return Verdict()
+    import io
+    return _check_and_record(check_stream(io.BytesIO(data), size=len(data), cfg=cfg), name=name, size=len(data),
+                             username=username, ip=ip, path=path)
 
 
 # --------------------------------------------------------------------------------- 紀錄與通知
