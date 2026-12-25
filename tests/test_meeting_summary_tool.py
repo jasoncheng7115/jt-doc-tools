@@ -974,7 +974,7 @@ def test_export_timeout_is_reported_as_timeout(monkeypatch, fmt):
     with tempfile.TemporaryDirectory() as td:
         fake = Path(td) / "soffice"
         fake.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
-        os.chmod(fake, 0o755)
+        os.chmod(fake, 0o700)
         monkeypatch.setattr(oc, "find_soffice", lambda: str(fake))
         name = mod.DOC_FORMATS[fmt][0]
         real = getattr(oc, name)
