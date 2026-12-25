@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block title %}{{ tr('公文撰擬') }} — {{ tr('開會與會勘通知單') }} · {{ app_name }}{% endblock %}
+
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.odn-bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:0 0 14px; }
+.odn-kind { display:flex; flex-wrap:wrap; gap:8px 20px; margin:0 0 4px; font-size:14px; }
+.odn-kind label { display:inline-flex; gap:6px; align-items:center; }
+.odn-grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:14px 16px; margin-top:14px; }
+.odn-f { display:flex; flex-direction:column; gap:6px; min-width:0; grid-column:span 2; }
+.odn-f.w3 { grid-column:span 3; } .odn-f.w6 { grid-column:1 / -1; }
+.odn-f > label { font-size:13.5px; font-weight:600; color:#334155; }
+.odn-f .field { width:100%; max-width:100%; box-sizing:border-box; }
+.odn-f input.field { height:38px; }
+.odn-f textarea.field { resize:vertical; line-height:1.7; font-family:inherit; font-size:14px; }
+.odn-f .jt-select-wrap { display:block; width:100%; }
+.odn-f .jt-select-trigger { width:100%; height:38px; }
+.odn-req { color:#b91c1c; margin-left:2px; }
+.odn-hint { font-size:12.5px; color:var(--muted); margin:0; line-height:1.6; }
+.odn-warn { color:#b45309; }
+.odn-text { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; line-height:1.8; margin:0 0 14px;
+            padding:14px 16px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; }
+.odn-act { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0 0; }
+.odn-tbl { width:100%; border-collapse:collapse; font-size:13.5px; }
+.odn-tbl th, .odn-tbl td { padding:8px; border-bottom:1px solid var(--border); text-align:left; overflow-wrap:anywhere; }
+.odn-tbl td.no { color:#b45309; } .odn-tbl td.ok { color:#166534; }
+.odn-err { color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:9px 12px; font-size:13.5px;
+           margin:14px 0 0; }
+.odn-opt { display:inline-flex; gap:6px; align-items:center; font-size:13.5px; }
+.odn-opts { display:flex; flex-wrap:wrap; gap:8px 20px; margin:14px 0 0; }
+.odn-files { list-style:none; margin:8px 0 0; padding:0; font-size:13.5px; }
+.odn-files li { display:flex; gap:10px; align-items:center; padding:4px 0; }
+.odn-files span { overflow-wrap:anywhere; min-width:0; }
+.odn-off { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+#odnOut { margin-top:16px; }
+.panel h2 { font-size:16px; margin:0 0 10px; }
+@media (max-width:720px) { .odn-f, .odn-f.w3 { grid-column:1 / -1; } .odn-f.half { grid-column:span 3; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }} — {{ tr('開會與會勘通知單') }}</h1>
+<p class="muted">{{ tr('填好欄位就能產生通知單與電子交換包，星期由系統計算，不使用語言模型。') }}</p>
+<div class="odn-bar">
+  <a class="btn" href="/tools/official-doc/register">{{ icon('list', size=14) }} {{ tr('收發文登記') }}</a>
+  <a class="btn" href="/tools/official-doc/">{{ icon('plus', size=14) }} {{ tr('撰擬新公文') }}</a>
+</div>
+
+<form id="odnForm" autocomplete="off">
+<div class="panel">
+  <h2>{{ tr('通知單內容') }}</h2>
+  <div class="odn-kind" role="radiogroup" aria-label="{{ tr('文別') }}">
+    <label><input type="radio" name="kind" value="meeting" checked> {{ tr('開會通知單') }}</label>
+    <label><input type="radio" name="kind" value="site"> {{ tr('會勘通知單') }}</label>
+  </div>
+  <div id="orgPickerCfg" hidden data-endpoint="/tools/official-doc/orgs"
+       data-installed="{{ '1' if orgs_info.installed else '0' }}" data-stale="{{ '1' if orgs_info.stale else '0' }}"
+       data-days="{{ orgs_info.days }}" data-updated="{{ orgs_info.updated }}"
+       data-admin="{{ '1' if orgs_info.admin else '0' }}" data-settings="/admin/official-doc"></div>
+  <div class="odn-grid">
+    {% macro f(name, label, cls='', req=False, type='text', ph='', pick='') %}
+    <div class="odn-f {{ cls }}"><label for="odn_{{ name }}">{{ label }}{% if req %}<span class="odn-req">*</span>{% endif %}</label>
+      <input class="field" type="{{ type }}" id="odn_{{ name }}" name="{{ name }}" maxlength="{{ max_line }}"
+             {% if ph %}placeholder="{{ ph }}"{% endif %} {% if pick %}data-org-pick="{{ pick }}"{% endif %}></div>
+    {% endmacro %}
+    {{ f('org', tr('發文機關'), 'w3', True, pick='single') }}
+    {{ f('receiver', tr('受文者'), 'w3', ph=tr('留空：如出、列席者及副本行文單位')) }}
+    {{ f('subject', tr('事由'), 'w6', True) }}
+    {{ f('date', tr('日期'), '', True, 'date') }}
+    {{ f('start', tr('開始時間'), 'half', True, 'time') }}
+    {{ f('end', tr('結束時間'), 'half', False, 'time') }}
+    {{ f('place', tr('地點'), 'w6', True) }}
+    {{ f('host', tr('主持人'), 'w3', True) }}
+    {{ f('host_title', tr('主持人職稱'), 'w3') }}
+    {{ f('contact', tr('聯絡人')) }}
+    {{ f('contact_title', tr('聯絡人職稱')) }}
+    {{ f('phone', tr('聯絡電話')) }}
+    {{ f('attendees', tr('出席者'), 'w6', True, ph=tr('多位用「、」隔開'), pick='multi') }}
+    {{ f('observers', tr('列席者'), 'w3', ph=tr('多位用「、」隔開'), pick='multi') }}
+    {{ f('cc', tr('副本'), 'w3', ph=tr('多位用「、」隔開'), pick='multi') }}
+    <div class="odn-f w6"><label for="odn_notes">{{ tr('備註') }}</label>
+      <textarea class="field" id="odn_notes" name="notes" rows="3" maxlength="4000" placeholder="{{ tr('一行一點，兩行以上會自動編號') }}"></textarea></div>
+    {{ f('doc_date', tr('發文日期'), '', False, 'date') }}
+    {{ f('doc_no', tr('發文字號')) }}
+    <div class="odn-f"><label for="odn_speed">{{ tr('速別') }}</label>
+      <select class="field jt-select" id="odn_speed" name="speed">{% for s in speeds %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+    {{ f('attachment', tr('附件說明'), 'w3', ph=tr('例如：會議議程 1 份')) }}
+    {{ f('signature', tr('署名'), 'w3') }}
+  </div>
+  {% if not orgs_info.installed %}
+  <p class="odn-hint odn-warn">{{ tr('機關地址簿還沒下載，挑不到機關，也帶不出機關代碼（電子公文要用）。') }}</p>
+  {% endif %}
+  <p class="odn-err" id="odnErr" role="alert" hidden></p>
+  <div class="odn-act">
+    <button type="submit" class="btn btn-primary" id="odnMake">{{ icon('eye', size=16) }} <span>{{ tr('產生通知單') }}</span></button>
+  </div>
+</div>
+</form>
+
+<div id="odnOut" hidden data-errors='{{ error_templates|tojson }}' data-reasons='{{ reasons|tojson }}'>
+  <div class="panel">
+    <h2>{{ tr('通知單') }}</h2>
+    <pre class="odn-text" id="odnText" data-i18n="skip"></pre>
+    <div class="odn-act">
+      <button type="button" class="btn btn-primary" data-fmt="pdf">{{ icon('download', size=16) }} <span>PDF</span></button>
+      <button type="button" class="btn btn-secondary" data-fmt="odt">{{ icon('download', size=16) }} <span>ODT</span></button>
+      <button type="button" class="btn btn-secondary" data-fmt="docx">{{ icon('download', size=16) }} <span>DOCX</span></button>
+      <button type="button" class="btn btn-secondary" data-fmt="di">{{ icon('download', size=16) }} <span>{{ tr('DI 檔') }}</span></button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>{{ tr('電子交換包') }}</h2>
+    <table class="odn-tbl">
+      <thead><tr><th>{{ tr('受文者') }}</th><th>{{ tr('本別') }}</th><th>{{ tr('機關代碼') }}</th><th>{{ tr('交換表單') }}</th></tr></thead>
+      <tbody id="odnRcpt"></tbody>
+    </table>
+    <div class="odn-act">
+      <label class="btn btn-secondary" for="odnFiles">{{ icon('paperclip', size=16) }} <span>{{ tr('加入附件') }}</span></label>
+      <input type="file" id="odnFiles" class="odn-off" multiple accept="{{ exts }}">
+      <span class="odn-hint">{{ tr('合計不可超過 2 MB') }}</span>
+    </div>
+    <ul class="odn-files" id="odnList"></ul>
+    <div class="odn-grid">
+      <div class="odn-f w3"><label for="odnDm">{{ tr('文書訊息') }}</label>
+        <select class="field jt-select" id="odnDm"><option value="">{{ tr('一般發文') }}</option>
+          {% for k, v in dm_codes.items() %}<option value="{{ k }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="odn-f w3"><label for="odnMemo">{{ tr('訊息備註') }}</label>
+        <input class="field" type="text" id="odnMemo" maxlength="200" placeholder="{{ tr('重發、錯發或測試時填寫') }}"></div>
+    </div>
+    <div class="odn-opts">
+      <label class="odn-opt"><input type="checkbox" id="odnPres"> {{ tr('放進本文呈現檔（PDF）') }}</label>
+      <label class="odn-opt"><input type="checkbox" id="odnReg"> {{ tr('加進收發文登記') }}</label>
+    </div>
+    <div class="odn-act">
+      <button type="button" class="btn btn-primary" id="odnPack">{{ icon('archive', size=16) }} <span>{{ tr('下載交換包') }}</span></button>
+      <span class="odn-hint">{{ tr('只產生檔案，不會替你送出公文。') }}</span>
+    </div>
+  </div>
+</div>
+<template id="odnTrash">{{ icon('trash', size=14) }}</template>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/custom_select.js"></script>
+<script src="/static/js/org_picker.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  'use strict';
+  var BASE = '/tools/official-doc/notice';
+  var el = function (id) { return document.getElementById(id); };
+  var form = el('odnForm'), out = el('odnOut'), files = [];
+  var ERRORS = JSON.parse(out.dataset.errors || '{}'), REASONS = JSON.parse(out.dataset.reasons || '{}');
+
+  function values() {
+    var d = {};
+    new FormData(form).forEach(function (v, k) { d[k] = v; });
+    d.org_codes = window.OrgPicker ? window.OrgPicker.collect() : {};
+    return d;
+  }
+  function fill(tpl, args) {
+    return tr(tpl).replace(/\{(\d)\}/g, function (_m, i) {
+      // 「還沒填：主持人、地點」：欄位名稱要一個一個翻
+      return String((args || [])[i] || '').split('、').map(function (x) { return tr(x); }).join(tr('、'));
+    });
+  }
+  async function errorOf(r) {
+    try {
+      var det = (await r.clone().json()).detail;
+      if (det && det.code) return fill(ERRORS[det.code] || det.message, det.args);
+    } catch (e) { /* 交給共用的訊息 */ }
+    return window.friendlyServerError(r, tr('產生失敗'));
+  }
+  function add(p, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    p.appendChild(e);
+    return e;
+  }
+  async function busy(btn, fn) {
+    if (btn.disabled) return;
+    var label = btn.querySelector('span'), old = label.textContent;
+    btn.disabled = true; label.textContent = tr('產生中…');
+    try { await fn(); }
+    catch (e) { window.showAlert((e && e.message) || tr('產生失敗')); }
+    finally { btn.disabled = false; label.textContent = old; }
+  }
+  async function save(r) {
+    if (!r.ok) throw new Error(await errorOf(r));
+    var name = /filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition') || '');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = name ? decodeURIComponent(name[1]) : 'notice';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+  }
+  function post(path, body) {
+    return fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    el('odnErr').hidden = true;
+    busy(el('odnMake'), async function () {
+      var r = await post('/preview', values());
+      if (!r.ok) {
+        el('odnErr').textContent = await errorOf(r);
+        el('odnErr').hidden = false;
+        out.hidden = true;
+        return;
+      }
+      var d = await r.json();
+      el('odnText').textContent = d.text;
+      var tb = el('odnRcpt'); tb.textContent = '';
+      d.recipients.forEach(function (x) {
+        var row = add(tb, 'tr');
+        add(row, 'td', x.name).dataset.i18n = 'skip';
+        add(row, 'td', tr(x.kind));
+        add(row, 'td', x.code || '—');
+        add(row, 'td', x.included ? tr('放進交換表單') : tr(REASONS[x.reason] || x.reason), x.included ? 'ok' : 'no');
+      });
+      el('odnPack').disabled = !d.recipients.some(function (x) { return x.included; });
+      el('odnPack').title = el('odnPack').disabled ? tr(ERRORS.no_recipient) : '';
+      out.hidden = false;
+      out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  // 改了內容，下面的結果就不是這一份了
+  form.addEventListener('input', function () { out.hidden = true; });
+  form.addEventListener('change', function () { out.hidden = true; });
+
+  document.querySelectorAll('[data-fmt]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      busy(b, async function () { await save(await post('/export', Object.assign(values(), { format: b.dataset.fmt }))); });
+    });
+  });
+
+  function paintFiles() {
+    var ul = el('odnList'); ul.textContent = '';
+    files.forEach(function (f, i) {
+      var li = add(ul, 'li');
+      add(li, 'span', f.name + '（' + Math.max(1, Math.round(f.size / 1024)) + ' KB）').dataset.i18n = 'skip';
+      var b = add(li, 'button', null, 'btn btn-small');
+      b.type = 'button'; b.title = tr('移除'); b.setAttribute('aria-label', tr('移除'));
+      b.appendChild(el('odnTrash').content.cloneNode(true));
+      b.addEventListener('click', function () { files.splice(i, 1); paintFiles(); });
+    });
+  }
+  el('odnFiles').addEventListener('change', function (e) {
+    files = files.concat(Array.prototype.slice.call(e.target.files || []));
+    e.target.value = '';
+    paintFiles();
+  });
+  el('odnPack').addEventListener('click', function () {
+    busy(el('odnPack'), async function () {
+      var fd = new FormData(), reg = el('odnReg').checked;
+      fd.append('inputs', JSON.stringify(values()));
+      fd.append('dm_code', el('odnDm').value);
+      fd.append('dm_memo', el('odnMemo').value);
+      fd.append('presentation', el('odnPres').checked ? 'true' : 'false');
+      fd.append('add_to_register', reg ? 'true' : 'false');
+      files.forEach(function (f) { fd.append('attachments', f, f.name); });
+      var r = await fetch(BASE + '/package', { method: 'POST', body: fd });
+      await save(r);
+      if (reg) el('odnReg').checked = false;          // 再下載一次不會重複登記
+      if (r.headers.get('X-Jtdt-Di-Valid') === '0') window.showAlert(tr('交換包已下載，但格式檢查沒有通過，請先確認內容。'));
+    });
+  });
+
+  // 從收發文登記打開：把當初填的帶回來
+  (async function () {
+    var from = new URLSearchParams(location.search).get('from');
+    if (!/^[0-9a-f]{32}$/.test(from || '')) return;
+    var r = await fetch('/tools/official-doc/register/' + from);
+    if (!r.ok) { window.showAlert(await window.friendlyServerError(r, tr('讀取失敗'))); return; }
+    var n = (await r.json()).notice;
+    if (!n) return;
+    Object.keys(n).forEach(function (k) {
+      if (k === 'org_codes') return;
+      var c = form.elements[k];
+      if (!c || n[k] == null) return;
+      c.value = n[k];
+      if (c._jtSelect) c._jtSelect.refresh();
+    });
+    if (window.OrgPicker) window.OrgPicker.restore(n.org_codes || {});
+  })();
+})();
+</script>
+{% endblock %}

@@ -473,6 +473,7 @@ def _paragraphs(text: str) -> list[tuple[str, str]]:
     is_letter = any(b.get("kind") == "title" for b in blocks)
     contact = _contact_zone(blocks)
     copies_started = False
+    notice = any(re.match(r"(?:開會|會勘)事由：", str(b.get("text") or "")) for b in blocks)
     for i, b in enumerate(blocks):
         kind = b.get("kind")
         t = str(b.get("text") or "")
@@ -514,6 +515,8 @@ def _paragraphs(text: str) -> list[tuple[str, str]]:
             else:
                 # 「敬陳」縮四個字（官方範本），陳核對象與署名頂格
                 out.append(("OD_Jingchen" if t == "敬陳" else "OD_Ending", t))
+        elif notice and re.match(r"(?:出席者|列席者)：", t):
+            out.append(("OD_Meta4", t))          # 跟副本同一級的小字
         else:
             out.append(("OD_Para", t))
     return out

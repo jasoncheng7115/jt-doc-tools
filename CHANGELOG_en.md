@@ -5,11 +5,26 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1021 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1022 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.93] - 2026-12-25
+
+### Added
+
+- Official Document Drafting has new meeting and site inspection notices: fill in the fields to create the notice. The weekday is worked out for you and no language model is used. Export as PDF, ODT, DOCX, a DI file or an exchange package.
+- Official Document Drafting has a new document register for documents received and sent, their due dates and whether each recipient has received them, with CSV export. Each person sees only their own entries.
+  - You are reminded when a due date or an exchange deadline is near or reached, using the notification method in your personal settings.
+  - The site does not connect to the exchange system; you mark what has been received yourself.
+- Exchange packages can include a document message (corrected resend, sent in error or test) and a readable PDF copy of the document.
+
+### Fixed
+
+- When a meeting summary export to ODT, DOCX or PDF times out, the message now says so instead of saying an Office engine is needed.
+- On Linux hosts where Docker containers start or stop at the same time, document conversion, PDF compression and hidden content scans occasionally failed. They now retry automatically, still inside the sandbox.
 
 ## [1.17.92] - 2026-12-24
 

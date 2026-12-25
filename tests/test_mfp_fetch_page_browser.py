@@ -112,7 +112,8 @@ class _Tab:
                 self.errs.append("例外：" + (d.get("exception", {}).get("description") or d.get("text", "?"))[:200])
             elif m.get("method") == "Log.entryAdded" and m["params"]["entry"].get("level") == "error":
                 t = m["params"]["entry"].get("text", "")
-                if "status of 400" not in t:      # 被擋的位址本來就回 400
+                # 被擋的位址本來就回 400；NETWORK_CHANGED 是主機上別的容器起停時瀏覽器自己中斷的，不是頁面的錯
+                if "status of 400" not in t and "ERR_NETWORK_CHANGED" not in t:
                     self.errs.append("主控台：" + t[:200])
 
     def js(self, expr):
@@ -164,7 +165,7 @@ def test_connection_test_save_detail_and_refusal(live, locale):
         t.send("Network.setCookie", {"name": "jtdt_locale", "value": locale, "url": base})
         t.send("Page.navigate", {"url": base + "/tools/mfp-fetch/"})
         assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                          "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')"), \
+                          "&& !document.querySelector('#mfListWrap [data-loading]')"), \
             "「我的事務機」沒有載入（JS 沒跑起來？）"
         assert not t.js("!!document.querySelector('h1 .tool-beta')"), "v1.17.2 起標題旁不標 Beta"
         # ---- eSCL 旁的「?」（使用者 2026-10-15）：按下才出現本站樣式的說明，不是瀏覽器原生提示

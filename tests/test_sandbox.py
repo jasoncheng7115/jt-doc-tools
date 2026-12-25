@@ -400,3 +400,67 @@ def test_install_dir_under_a_hidden_dir_still_runs(monkeypatch, tmp_path):
         assert "core" in p.stdout, p.stderr                 # 安裝目錄看得到
     finally:
         shutil.rmtree(data, ignore_errors=True)
+
+
+# ---- bwrap 自己沒啟動成功就重試（v1.17.93）----
+# 掛載點在它啟動的那一瞬間消失（Docker 容器結束）會讓那一次失敗；轉檔不該因此失敗，更不該改成不隔離。
+
+def _flaky_bwrap(tmp_path, monkeypatch, fails):
+    """前 `fails` 次照真的錯誤訊息失敗，之後交給真的 bwrap。"""
+    real, box = sandbox.bwrap_path(), tmp_path / "flaky"
+    box.mkdir()
+    exe = box / "bwrap"
+    exe.write_text(f'''#!/bin/sh
+n=$(cat {box}/n 2>/dev/null || echo 0); echo $((n+1)) > {box}/n
+if [ "$n" -lt {fails} ]; then
+  echo "bwrap: Can't bind mount /oldroot/ on /newroot/: Unable to apply mount flags: remount: Invalid argument" >&2; exit 1
+fi
+exec {real} "$@"
+''', encoding="utf-8")
+    exe.chmod(0o755)
+    monkeypatch.setattr(sandbox, "bwrap_path", lambda: str(exe))
+    monkeypatch.setattr(sandbox, "RETRY_WAIT", 0.01)
+    return box / "n"
+
+
+@needs_bwrap
+def test_probe_survives_one_transient_failure(monkeypatch, tmp_path):
+    _flaky_bwrap(tmp_path, monkeypatch, 1)
+    try:
+        assert sandbox.probe(force=True) == (True, ""), "碰巧失敗一次就變成 10 分鐘不隔離"
+    finally:
+        monkeypatch.undo()
+        sandbox.probe(force=True)
+
+
+@needs_bwrap
+@pytest.mark.parametrize("fails,ok", [(2, True), (99, False)])
+def test_soffice_is_retried_inside_the_sandbox(monkeypatch, tmp_path, fails, ok):
+    from app.core import office_convert as oc
+    assert sandbox.usable()
+    n = _flaky_bwrap(tmp_path, monkeypatch, fails)
+    work = tmp_path / "work"; work.mkdir()
+    cmd = sandbox.wrap(["/bin/sh", "-c", "echo ran; ls /root 2>&1 | wc -l"], writable=[work])
+    assert sandbox.is_wrapped(cmd)
+    rc, out, err = oc._run_soffice(cmd, {}, 30, "逾時")
+    assert (rc == 0) is ok and (b"ran" in out) is ok, (rc, out, err)
+    assert int(n.read_text()) == (fails + 1 if ok else sandbox.ATTEMPTS), "要有上限，不可以一直重跑"
+
+
+@needs_bwrap
+def test_pdf_isolate_is_retried(monkeypatch, tmp_path):
+    import fitz
+    from app.core import pdf_isolate
+    assert sandbox.usable()
+    n = _flaky_bwrap(tmp_path, monkeypatch, 1)
+    pdf = tmp_path / "a.pdf"
+    d = fitz.open(); d.new_page().insert_text((72, 72), "hello"); d.save(pdf); d.close()
+    assert pdf_isolate.run_isolated("hidden_scan", {"src": str(pdf)}) is not None
+    assert int(n.read_text()) == 2
+
+
+def test_failures_of_the_program_itself_are_not_retried():
+    wrapped = ["/usr/bin/bwrap", "--", "soffice"]
+    assert not sandbox.should_retry(wrapped, 1, b"Error: source file could not be loaded", 0)
+    assert not sandbox.should_retry(wrapped, 0, b"bwrap: x", 0)
+    assert not sandbox.should_retry(["soffice"], 1, b"bwrap: x", 0)

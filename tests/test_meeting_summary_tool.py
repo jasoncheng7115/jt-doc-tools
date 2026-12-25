@@ -955,3 +955,47 @@ def test_every_card_kind_has_an_icon():
     shield = re.search(r"name == 'shield' -%\}\s*(.*?)\s*\{%-", macro, re.S).group(1)
     norm = lambda s: re.sub(r"\s*/>", "/>", s.strip())
     assert norm(have["shield"]) == norm(shield), "事件與影響的圖示跟全站的 shield 不一樣"
+
+
+# ---- 匯出失敗要講對原因（v1.17.93）：逾時、沒裝引擎、引擎沒產出是三件事 ----
+
+@pytest.mark.parametrize("fmt", ["odt", "docx", "pdf"])
+def test_export_timeout_is_reported_as_timeout(monkeypatch, fmt):
+    """真的讓 soffice 跑到逾時（假的引擎一直睡），不是 mock 掉轉檔函式。"""
+    import sys
+    from fastapi import HTTPException
+    from app.core import office_convert as oc
+    if sys.platform == "win32":
+        pytest.skip("假引擎是 shell script")
+    import importlib
+    mod = importlib.import_module("app.tools.meeting_summary.router")
+    import tempfile, os
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as td:
+        fake = Path(td) / "soffice"
+        fake.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+        os.chmod(fake, 0o755)
+        monkeypatch.setattr(oc, "find_soffice", lambda: str(fake))
+        name = mod.DOC_FORMATS[fmt][0]
+        real = getattr(oc, name)
+        monkeypatch.setattr(oc, name, lambda a, b: real(a, b, timeout=1.0))
+        with pytest.raises(HTTPException) as e:
+            mod._report_doc(_sample_analysis(), "週會", fmt)
+    assert e.value.status_code == 504 and "逾時" in e.value.detail, e.value.detail
+    assert "需要 Office 引擎" not in e.value.detail
+
+
+def test_export_says_engine_needed_only_when_missing(monkeypatch):
+    from fastapi import HTTPException
+    from app.core import office_convert as oc
+    import importlib
+    mod = importlib.import_module("app.tools.meeting_summary.router")
+    monkeypatch.setattr(oc, "find_soffice", lambda: None)
+    with pytest.raises(HTTPException) as e:
+        mod._report_doc(_sample_analysis(), "週會", "odt")
+    assert e.value.status_code == 503 and "需要 Office 引擎" in e.value.detail
+    monkeypatch.setattr(oc, "find_soffice", lambda: "/bin/true")
+    monkeypatch.setattr(oc, "convert_to_odt", lambda a, b: None)
+    with pytest.raises(HTTPException) as e:
+        mod._report_doc(_sample_analysis(), "週會", "odt")
+    assert e.value.status_code == 500 and "沒有產出檔案" in e.value.detail

@@ -534,6 +534,11 @@ def sweep_all() -> dict[str, Any]:
             s["official_doc_cases_days"])
     except Exception:
         logger.exception("official-doc cases sweep failed")
+    try:
+        from . import official_doc_register
+        report["official_doc_register"] = official_doc_register.purge_deleted()
+    except Exception:
+        logger.exception("official-doc register purge failed")
     # 用印申請：保存期限由管理員依規定設定（設定 → 用印申請），0 ＝ 不自動刪除
     try:
         from . import seal_flow

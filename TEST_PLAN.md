@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **645 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **647 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1131,6 +1131,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_official_doc_org_data.py` | 公文撰擬 × 政府資料開放的機關範本與地址簿（管理員在「公文撰擬設定」下載的） |
 | `test_official_doc_org_picker_browser.py` | 公文撰擬：機關名稱從地址簿挑、DI 檔的匯出預覽 —— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_org_search_counts.py` | 機關地址簿查詢：講出總筆數、可以「全部顯示」、主機關排在內部單位前面（2026-10-10） |
+| `test_official_doc_outgoing.py` | 公文發文補齊（v1.17.93）：文書訊息檔、本文呈現檔、開會與會勘通知單、收發文登記與期限 |
+| `test_official_doc_outgoing_browser.py` | 公文發文補齊（v1.17.93）的畫面，用真的瀏覽器走一次：填通知單 → 下載交換包並登記 → 登記頁標記接收 → |
 | `test_official_doc_page_extras.py` | 公文撰擬：匯出的「版面加註」與 PNG / SVG 圖片（使用者 2026-10-08：「匯出那邊，版面下方加選項 是否加入 |
 | `test_official_doc_quality.py` | 公文撰擬：2026-10-08 這一輪的品質修正（使用者回報 ＋ 採購簽的審閱意見） |
 | `test_official_doc_references.py` | 公文撰擬 × 知識庫：參考資料怎麼進提示、哪些算依據、查詢失敗時怎麼辦 |
@@ -3590,7 +3592,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **344 支**（工具首頁不列，§2 已逐支驗收）。
+共 **353 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3919,13 +3921,22 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       驗：①下載的是最新那一版 ②簽辦意見 **400**；批次裡略過的件數在 `X-Jtdt-Di-Skipped`、全部略過 **400** ③`case_ids` 不是字串陣列、空的、超過 100 件 **400**
       ④別人的、不存在的、已刪除的 **404**；批次裡夾一件別人的整批 **404**；管理員寫稽核
 - [ ] `POST /tools/official-doc/cases/import` —— 上傳 DI 檔變成歷史案件（v1.16.75）。
+      驗：①回 `{imported, failed, skipped}`，讀不進來的一份不影響其他份 ②超過 50 份 **400**、總大小超過 20 MB **413** ③不是 `.di` / `.xml` / `.zip` 列在 `failed`（`ext`）
+      ④壞掉的壓縮檔、zip 炸彈 → `bad_zip` ⑤外部實體不展開、不連網路 ⑥擁有者是上傳的人
 - [ ] `/tools/official-doc/incoming`：收到的電子公文頁面；LLM 沒啟用時沒有「擬簽辦意見」「擬復函」（§6.199）
 - [ ] `/tools/official-doc/incoming/read`：整包 zip 或 .di＋附件，附件逐一檢查；讀不了回 400 帶原因
 - [ ] `/tools/official-doc/incoming/{upload_id}/pdf`：頁碼、騎縫標識、戳記；`marks=false` 是原本的 PDF；別人的回 403、過期 410
 - [ ] `/tools/official-doc/incoming/{upload_id}/attachment/{index}`：內容一個位元組不差、一律當下載；缺少的 404
 - [ ] `/tools/official-doc/incoming/{upload_id}/prefill`：來文帶進簽辦意見 / 復函表單
-      驗：①回 `{imported, failed, skipped}`，讀不進來的一份不影響其他份 ②超過 50 份 **400**、總大小超過 20 MB **413** ③不是 `.di` / `.xml` / `.zip` 列在 `failed`（`ext`）
-      ④壞掉的壓縮檔、zip 炸彈 → `bad_zip` ⑤外部實體不展開、不連網路 ⑥擁有者是上傳的人
+- [ ] `POST /tools/official-doc/incoming/{upload_id}/register`：來文加進登記，主旨、字號、辦理期限帶進去；別人的上傳回 403、過期 410（§6.203）
+- [ ] `/tools/official-doc/notice`：開會、會勘通知單頁面，兩種切換時欄位跟著變（§6.203）
+- [ ] `POST /tools/official-doc/notice/preview`：星期由程式算對；缺必填、日期或時間不對回 400，講得出是哪一欄
+- [ ] `POST /tools/official-doc/notice/export`：下載的檔案打得開，出席者、列席者、時間、地點都在裡面
+- [ ] `POST /tools/official-doc/notice/package`：交換包解得開，用收文頁讀回來欄位一致
+- [ ] `/tools/official-doc/register`：收發文登記頁面；逾期與快到期的標得出來（§6.203）
+- [ ] `GET /tools/official-doc/register/list`：只有自己的，管理員也看不到別人的
+- [ ] `GET /tools/official-doc/register/export.csv`：中文在試算表不亂碼，`=` 開頭的內容不會變成公式
+- [ ] `GET|POST|DELETE /tools/official-doc/register/{entry_id}`：看、改、刪自己的；別人的與不存在的都回 404；日期不對回 400
 - [ ] `POST /tools/official-doc/preview`、`GET /tools/official-doc/preview/{case_id}/{h}/{n}` —— 草稿旁的版面預覽圖（v1.16.63）。
       驗：①跟匯出 PDF 走同一條路（範本、草稿頁首、標題一樣）②同一份內容第二次**不再呼叫 soffice**（快取）、每案只留最近幾份
       ③別人的案件 **403**、雜湊不是十六進位或頁碼超出 **400 / 404**，讀檔之前就擋 ④沒有 Office 引擎回 **503**，畫面講「無法產生預覽圖」不跳錯誤
@@ -6744,6 +6755,24 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 按「開始掃描」後按鈕變成「掃描中」而且不能按，連按不會多送一件；掃完、失敗、取消都恢復；掃描途中重新整理再開回同一台仍不能按（`tests/test_mfp_scan_page_browser.py::test_scan_button_stays_off_until_the_scan_ends`）
 - [ ] 信箱取件與檔案分享取件的「取件」「取件並刪除」同樣要等作業結束；跑的時候勾選檔案不可以讓按鈕又能按
 - [ ] 下拉選單不管選到中文、英數、日文、泰文都一樣高（`tests/test_jt_select_same_height_browser.py`）
+
+### 6.202 隔離工具啟動失敗要重試、匯出逾時照實說（v1.17.93）🆕
+
+自動化：`tests/test_sandbox.py`（結尾四條）、`tests/test_meeting_summary_tool.py`（`export`）。
+- [ ] 轉檔期間有 Docker 容器結束（掛載點消失）：轉檔照樣成功，而且仍在隔離環境裡執行。
+- [ ] 檢查隔離能不能用時碰巧失敗一次，不可以變成 10 分鐘不隔離。
+- [ ] 被包的程式自己的錯誤不重試；重試有上限。
+- [ ] 會議摘要匯出：逾時 504、沒裝引擎 503、引擎沒產出 500，三句話不同。
+
+### 6.203 公文發文、通知單、收發文登記（v1.17.93）🆕
+
+自動化：`tests/test_official_doc_outgoing.py`、`tests/test_official_doc_outgoing_browser.py`、`tests/test_official_doc_org_picker_browser.py`。
+- [ ] 交換包選「修正重發」等文書訊息、放進本文呈現檔：通過 DTD；拿回「收到的電子公文」讀得到訊息。
+- [ ] 開會、會勘通知單：星期正確；產生的 DI 讀回來跟畫面一字不差；PDF、ODT、DOCX 開得起來。
+- [ ] 下載交換包時加進登記：再下載一次不會重複登記；從登記頁打開通知單，欄位與機關代碼都在。
+- [ ] 每個機關都確認過就自動辦畢，改回等確認會重新變成辦理中。
+- [ ] 期限提醒每一種只寄一次；停機很久之後只寄最新的那一則；辦畢後不再寄。
+- [ ] 甲的登記，乙與管理員都看不到、改不了、刪不了（404）；CSV 不會變成公式。
 
 ## 6.9 i18n（介面語言）—— 分階段驗收
 

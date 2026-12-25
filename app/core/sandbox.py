@@ -53,6 +53,11 @@ logger = logging.getLogger(__name__)
 PROBE_TTL = 600.0
 PROBE_TIMEOUT = 10.0
 
+#: bwrap 自己啟動失敗時最多試幾次。它把整個根目錄唯讀掛進去時會逐一處理底下的掛載點，
+#: 這中間剛好有掛載點消失（Docker 容器結束就會）便失敗，再跑一次就好。
+ATTEMPTS = 4
+RETRY_WAIT = 0.15
+
 #: 子行程保留的環境變數（其餘一律清掉 —— 服務的環境變數可能帶設定或權杖）
 KEEP_ENV = ("PATH", "LANG", "LANGUAGE", "TZ", "PYTHONPATH", "PYTHONIOENCODING",
             "JTDT_ISOLATED")
@@ -240,10 +245,15 @@ def probe(force: bool = False) -> tuple[bool, str]:
         else:
             import tempfile
             try:
-                with tempfile.TemporaryDirectory() as td:
-                    p = subprocess.run([exe, *build_args([td]), "--", "/bin/true"],
-                                       capture_output=True, text=True,
-                                       timeout=PROBE_TIMEOUT)
+                # 要重試：碰巧失敗一次就記成「不能用」的話，接下來 10 分鐘都不隔離
+                for left in range(ATTEMPTS - 1, -1, -1):
+                    with tempfile.TemporaryDirectory() as td:
+                        p = subprocess.run([exe, *build_args([td]), "--", "/bin/true"],
+                                           capture_output=True, text=True,
+                                           timeout=PROBE_TIMEOUT)
+                    if p.returncode == 0 or not left:
+                        break
+                    time.sleep(RETRY_WAIT)
                 ok = p.returncode == 0
                 reason = "" if ok else _reason_from(p.stderr, p.returncode)
             except subprocess.TimeoutExpired:
@@ -274,6 +284,20 @@ def note_stderr(stderr: bytes | str | None) -> None:
     s = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else stderr
     if s.lstrip().startswith("bwrap:"):
         invalidate(s.strip().splitlines()[0])
+
+
+def should_retry(argv: list[str], rc: Optional[int], stderr: bytes | str | None, attempt: int) -> bool:
+    """這次失敗是不是 bwrap 自己沒啟動成功（被包的程式根本沒跑），可以原樣再跑一次。
+
+    `attempt` 從 0 起算。回 True 之前會先等一下；**重跑的仍是包好的指令**，不會退回不隔離。
+    """
+    if not rc or attempt >= ATTEMPTS - 1 or not is_wrapped(argv):
+        return False
+    s = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else (stderr or "")
+    if not s.lstrip().startswith("bwrap:"):
+        return False
+    time.sleep(RETRY_WAIT)
+    return True
 
 
 def wrap(argv: list[str], *, writable: Iterable[os.PathLike | str] = (),

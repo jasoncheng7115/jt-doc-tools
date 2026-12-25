@@ -205,3 +205,34 @@ def test_the_exchange_package_dialog_lists_recipients_and_downloads_a_zip(live):
     _js(send, "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})), true")
     assert _js(send, "document.getElementById('odX').hidden")
     assert not errs, errs
+
+
+def test_the_dialog_sends_message_presentation_and_register(live):  # noqa: F811
+    """文書訊息、本文呈現檔、收發文登記（v1.17.93）：接著上一條，選了真的送出去、真的登記。"""
+    port, send, errs = live
+    if _js(send, "document.getElementById('odX').hidden"):
+        _js(send, "document.getElementById('odXchg').click(), true")
+    assert _wait(send, "!document.getElementById('odX').hidden && document.getElementById('odXDm').options.length > 1", 20)
+    import base64, os, pathlib
+    if os.environ.get("JTDT_SHOT_DIR"):
+        pathlib.Path(os.environ["JTDT_SHOT_DIR"], "exchange-dialog.png").write_bytes(
+            base64.b64decode(send("Page.captureScreenshot", {"format": "png"})["result"]["data"]))
+    _js(send, """(function () {
+        document.getElementById('odXDm').value = '4'; document.getElementById('odXMemo').value = '更正';
+        document.getElementById('odXPres').checked = true; document.getElementById('odXReg').checked = true;
+        var orig = window.fetch;
+        window.fetch = async function (u, o) {
+            var r = await orig(u, o);
+            if (String(u).indexOf('/exchange-package') >= 0) {
+                window.__sent = Object.fromEntries(Array.from(o.body.entries()).filter(function (x) { return typeof x[1] === 'string'; }));
+                window.__ok = r.status + ' ' + r.headers.get('X-Jtdt-Di-Valid'); }
+            return r; };
+        document.getElementById('odXDownload').click(); return true; })()""")
+    assert _wait(send, "!!window.__ok && !document.getElementById('odXDownload').disabled", 120)
+    sent = _js(send, "window.__sent")
+    assert (sent["dm_code"], sent["dm_memo"], sent["presentation"], sent["add_to_register"]) == ("4", "更正", "true", "true")
+    assert _js(send, "window.__ok") == "200 1"
+    rows = _js(send, "fetch('/tools/official-doc/register/list').then(r => r.json()).then(d => d.entries)")
+    assert len(rows) == 1 and rows[0]["direction"] == "out" and rows[0]["subject"], rows
+    assert _js(send, "document.getElementById('odXReg').checked") is False
+    assert not errs, errs

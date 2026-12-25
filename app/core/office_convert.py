@@ -523,6 +523,14 @@ class OfficeUnavailableError(RuntimeError):
     """
 
 
+class OfficeTimeoutError(RuntimeError):
+    """**引擎有裝，只是這次沒在時限內轉完** —— 多半是主機忙碌。
+
+    跟 `OfficeUnavailableError` 分開：說成「需要 Office 引擎」會讓管理員去查一個
+    明明裝好的東西（2026-12-25 完整測試時，會議記錄匯出 ODT 就是這樣講錯）。
+    """
+
+
 class OfficeSourceError(RuntimeError):
     """來源檔本身就讀不出來（毀損 / 被截斷 / 不是它宣稱的格式）。
 
@@ -606,6 +614,32 @@ def ensure_readable(src: Path) -> None:
     except OSError as e:
         raise OfficeSourceError(f"檔案讀不到：{e}") from e
 
+
+
+def _run_soffice(cmd: list, popen_kwargs: dict, timeout: float,
+                 timeout_message: str) -> tuple[Optional[int], bytes, bytes]:
+    """跑一次 soffice，回 `(離開碼, stdout, stderr)`；逾時丟 `OfficeTimeoutError`。
+
+    一次只跑一個：即使各自有設定檔目錄，macOS 上兩個 osascript→soffice 仍會搶
+    WindowServer。逾時要連子行程一起停掉，不然會留下佔住設定檔的 soffice。
+    隔離工具自己沒啟動成功時（soffice 根本沒跑）原樣重跑，見 `sandbox.should_retry`。
+    """
+    from . import sandbox
+    attempt = 0
+    while True:
+        with _soffice_lock:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, **popen_kwargs)
+            _track(proc)
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _kill_tree(proc)
+                raise OfficeTimeoutError(timeout_message)
+            rc = proc.returncode
+        if not sandbox.should_retry(cmd, rc, stderr, attempt):
+            return rc, stdout, stderr
+        attempt += 1
 
 
 def _require_output(produced: Path, *, rc, stdout: bytes, stderr: bytes,
@@ -708,28 +742,10 @@ def convert_to_pdf(src: Path, dst_pdf: Path, timeout: float = 60.0,
             soffice_args += ["--infilter=" + input_filter]
         soffice_args += [str(src)]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        # Serialise: at most one soffice at a time. Even though each call now
-        # has its own profile, two concurrent osascript→soffice on macOS still
-        # race on the WindowServer/Aqua bootstrap. Cheap to lock; ~no overhead
-        # in the common single-user case.
-        with _soffice_lock:
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                **popen_kwargs,
-            )
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                # Hung parsing the file — force-kill so it doesn't leave a
-                # zombie soffice holding the profile lock.
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"office 轉 PDF 卡住（超過 {int(timeout)} 秒）。這份檔案可能已毀損或"
-                    f"含有 LibreOffice/OxOffice 無法解析的內容。請用 Word/Pages 另存"
-                    f"一份乾淨的版本再試，或直接請對方提供 PDF 版。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"office 轉 PDF 卡住（超過 {int(timeout)} 秒）。這份檔案可能已毀損或"
+            f"含有 LibreOffice/OxOffice 無法解析的內容。請用 Word/Pages 另存"
+            f"一份乾淨的版本再試，或直接請對方提供 PDF 版。"))
         produced = _require_output(
             Path(td) / (src.stem + ".pdf"), rc=rc, stdout=stdout, stderr=stderr,
             what="office 轉 PDF")
@@ -771,21 +787,9 @@ def convert_to_odg(src: Path, dst_odg: Path, timeout: float = 120.0) -> None:
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                **popen_kwargs,
-            )
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"PDF 匯入 Draw 卡住（超過 {int(timeout)} 秒）。這份 PDF 可能已毀損"
-                    f"或含 LibreOffice/OxOffice 無法解析的內容。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"PDF 匯入 Draw 卡住（超過 {int(timeout)} 秒）。這份 PDF 可能已毀損"
+            f"或含 LibreOffice/OxOffice 無法解析的內容。"))
         produced = _require_output(
             Path(td) / (src.stem + ".odg"), rc=rc, stdout=stdout, stderr=stderr,
             what="PDF 匯入 Draw", missing_hint="可能缺 LibreOffice-draw 模組")
@@ -829,18 +833,8 @@ def convert_to_docx(src: Path, dst_docx: Path, timeout: float = 60.0,
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     **popen_kwargs)
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"office 轉 .docx 卡住（超過 {int(timeout)} 秒）。檔案可能已毀損或含 LibreOffice 無法解析的內容。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"office 轉 .docx 卡住（超過 {int(timeout)} 秒）。檔案可能已毀損或含 LibreOffice 無法解析的內容。"))
         produced = _require_output(
             Path(td) / (src.stem + ".docx"), rc=rc, stdout=stdout, stderr=stderr,
             what="office 轉 .docx")
@@ -876,19 +870,9 @@ def convert_to_pptx(src: Path, dst_pptx: Path, timeout: float = 120.0) -> None:
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                     stderr=subprocess.PIPE, **popen_kwargs)
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"office 轉 .pptx 卡住（超過 {int(timeout)} 秒）。"
-                    "簡報物件過多時會發生，可改輸出 .odp。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"office 轉 .pptx 卡住（超過 {int(timeout)} 秒）。"
+            "簡報物件過多時會發生，可改輸出 .odp。"))
         produced = _require_output(
             Path(td) / (src.stem + ".pptx"), rc=rc, stdout=stdout, stderr=stderr,
             what="office 轉 .pptx",
@@ -937,18 +921,8 @@ def convert_to_odt(src: Path, dst_odt: Path, timeout: float = 60.0,
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     **popen_kwargs)
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"office 轉 .odt 卡住（超過 {int(timeout)} 秒）。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"office 轉 .odt 卡住（超過 {int(timeout)} 秒）。"))
         produced = _require_output(
             Path(td) / (src.stem + ".odt"), rc=rc, stdout=stdout, stderr=stderr,
             what="office 轉 .odt")
@@ -991,21 +965,9 @@ def convert_to_text(src: Path, timeout: float = 60.0) -> str:
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                **popen_kwargs,
-            )
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"office 轉文字卡住（超過 {int(timeout)} 秒）。"
-                    "這份檔案可能已毀損或含有 LibreOffice/OxOffice 無法解析的內容。"
-                )
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"office 轉文字卡住（超過 {int(timeout)} 秒）。"
+            "這份檔案可能已毀損或含有 LibreOffice/OxOffice 無法解析的內容。"))
         produced = _require_output(
             Path(td) / (src.stem + ".txt"), rc=rc, stdout=stdout, stderr=stderr,
             what="office 轉文字")
@@ -1057,18 +1019,9 @@ def convert_with_filter(src: Path, dst: Path, ext: str, filter_name: str,
             str(src),
         ]
         cmd, popen_kwargs = _build_soffice_cmd(soffice, soffice_args)
-        with _soffice_lock:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, **popen_kwargs)
-            _track(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc)
-                raise RuntimeError(
-                    f"轉換卡住（超過 {int(timeout)} 秒）。文件物件過多時會發生，"
-                    "可改轉 ODF 格式（.odt / .ods / .odp）試試。")
-            rc = proc.returncode
+        rc, stdout, stderr = _run_soffice(cmd, popen_kwargs, timeout, (
+            f"轉換卡住（超過 {int(timeout)} 秒）。文件物件過多時會發生，"
+            "可改轉 ODF 格式（.odt / .ods / .odp）試試。"))
 
         # **先看產出、再看回傳碼。** soffice 的離開碼不可靠 —— 它可能一邊
         # 印無關的警告（javaldx 找不到 Java）一邊正常轉完，也可能在收尾階段

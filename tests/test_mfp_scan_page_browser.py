@@ -91,8 +91,10 @@ def _start(t, base, path, locale="zh-Hant"):
     t.send("Network.enable")
     t.send("Network.setCookie", {"name": "jtdt_locale", "value": locale, "url": base})
     t.send("Page.navigate", {"url": base + path})
+    # 等的是跟語言無關的標記：以前等「載入中」三個字消失，英文介面一開始就沒有這三個字，
+    # 忙的時候會在按鈕接好之前就點下去，表單直接送出、頁面重新載入（整批時偶爾紅、單跑都過）
     assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                      "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')"), \
+                      "&& !document.querySelector('#mfListWrap [data-loading]')"), \
         "清單沒有載入（JS 沒跑起來？）"
 
 

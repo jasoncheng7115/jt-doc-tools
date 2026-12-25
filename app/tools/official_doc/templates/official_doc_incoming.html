@@ -31,6 +31,7 @@
 <h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }} — {{ tr('收到的電子公文') }}</h1>
 <p class="muted">{{ tr('上傳從公文電子交換系統下載的公文，檢查附件是否齊全、列印，再接著擬簽辦意見或復函。') }}</p>
 <div class="odi-bar">
+  <a class="btn" href="/tools/official-doc/register">{{ icon('list', size=14) }} {{ tr('收發文登記') }}</a>
   <a class="btn" href="/tools/official-doc/cases">{{ icon('clock', size=14) }} {{ tr('歷史案件') }}</a>
   <a class="btn" href="/tools/official-doc/">{{ icon('plus', size=14) }} {{ tr('撰擬新公文') }}</a>
 </div>
@@ -52,6 +53,11 @@
     <a class="btn" id="odiEndorse" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬簽辦意見') }}</span></a>
     <a class="btn" id="odiReply" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬復函') }}</span></a>
     {% endif %}
+  </div>
+  <div class="odi-act">
+    <label class="odi-mark" for="odiDue">{{ tr('辦理期限') }} <input type="date" class="field" id="odiDue"></label>
+    <button type="button" class="btn btn-secondary" id="odiReg">{{ icon('list', size=16) }} <span>{{ tr('加進收發文登記') }}</span></button>
+    <a id="odiRegDone" href="#" hidden>{{ tr('已登記，前往查看') }}</a>
   </div>
   <div id="odiAttBox">
     <h2>{{ tr('附件') }}</h2>
@@ -125,6 +131,7 @@
     [['odiEndorse', 'endorse'], ['odiReply', 'letter']].forEach(function (p) {
       if (el(p[0])) el(p[0]).href = '/tools/official-doc/?incoming=' + d.upload_id + '&as=' + p[1];
     });
+    el('odiReg').disabled = false; el('odiRegDone').hidden = true; el('odiDue').value = '';
     box.hidden = false;
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -147,6 +154,21 @@
       if (!r.ok) { fu.reset(); window.showAlert(await errorOf(r)); return; }
       paint(await r.json());
     } catch (e) { fu.reset(); window.showAlert(tr('讀取公文失敗')); }
+  });
+
+  el('odiReg').addEventListener('click', async function () {
+    var btn = el('odiReg'), done = false;
+    if (btn.disabled || !cur) return;
+    btn.disabled = true;
+    try {
+      var r = await fetch(BASE + '/' + cur + '/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                          body: JSON.stringify({ due_date: el('odiDue').value }) });
+      if (!r.ok) { window.showAlert(await window.friendlyServerError(r, tr('儲存失敗'))); return; }
+      el('odiRegDone').href = '/tools/official-doc/register?id=' + (await r.json()).id;
+      el('odiRegDone').hidden = false;
+      done = true;                       // 登記過就不再收第二次，免得重複
+    } catch (e) { window.showAlert(tr('儲存失敗')); }
+    finally { if (!done) btn.disabled = false; }
   });
 
   el('odiPdf').addEventListener('click', async function () {

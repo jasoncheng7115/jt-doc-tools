@@ -507,6 +507,8 @@ a.od-ref-title:hover { text-decoration:underline; }
 <p class="muted">{{ tr('把白話需求寫成「簽」或「函」，或依來文與你的辦理方向擬「簽辦意見」。格式照公文慣例排好，金額、日期與辦理方向照你寫的，沒提供的標成待補。') }}</p>
 <div class="od-toplinks">
   <a class="btn" href="/tools/official-doc/incoming" id="odIncomingLink">{{ icon('download', size=14) }} {{ tr('收到的電子公文') }}</a>
+  <a class="btn" href="/tools/official-doc/notice" id="odNoticeLink">{{ icon('clipboard-list', size=14) }} {{ tr('開會與會勘通知單') }}</a>
+  <a class="btn" href="/tools/official-doc/register" id="odRegisterLink">{{ icon('list', size=14) }} {{ tr('收發文登記') }}</a>
   <a class="btn" href="/tools/official-doc/cases" id="odCasesLink">{{ icon('clock', size=14) }} {{ tr('歷史案件') }}</a>
   <span class="muted">{{ tr('撰擬過的公文都會留著，可以重新打開接著改') }}</span>
 </div>
@@ -1412,6 +1414,15 @@ a.od-ref-title:hover { text-decoration:underline; }
         </div>
         <ul class="od-x-files" id="odXList"></ul>
         <p class="muted od-x-note">{{ tr('收 PDF、ODF、Office、純文字與圖片；DI、交換表單與附件合計不可超過 2 MB。附件太大時，請在說明裡改附下載位址。') }}</p>
+      </section>
+      <section class="od-x-sec">
+        <h4>{{ tr('文書訊息') }}</h4>
+        <div class="od-x-pick">
+          <select id="odXDm" class="field jt-select" aria-label="{{ tr('文書訊息') }}"><option value="">{{ tr('一般發文') }}</option></select>
+          <input type="text" id="odXMemo" class="field" maxlength="200" placeholder="{{ tr('重發、錯發或測試時填寫') }}" aria-label="{{ tr('訊息備註') }}">
+        </div>
+        <p><label><input type="checkbox" id="odXPres"> {{ tr('放進本文呈現檔（PDF）') }}</label></p>
+        <p><label><input type="checkbox" id="odXReg"> {{ tr('加進收發文登記') }}</label></p>
       </section>
       <section class="od-x-sec">
         <h4>{{ tr('怎麼發文') }}</h4>
@@ -4009,6 +4020,11 @@ a.od-ref-title:hover { text-decoration:underline; }
       if (!r.ok) throw new Error(await xError(r, tr('產生交換包失敗')));
       xPlan = await r.json();
       el('odXFiles').accept = (xPlan.exts || []).join(',');
+      var dm = el('odXDm');
+      if (dm.options.length < 2) {
+        Object.keys(xPlan.dm_codes || {}).forEach(function (k) { dm.add(new Option(tr(xPlan.dm_codes[k]), k)); });
+        if (dm._jtSelect) dm._jtSelect.refresh();
+      }
       renderXPlan(xPlan);
       renderXFiles();
       xLastFocus = document.activeElement;
@@ -4040,6 +4056,10 @@ a.od-ref-title:hover { text-decoration:underline; }
       fd.append('case_id', caseId || '');
       fd.append('text', el('odDraft').value);
       fd.append('title', (result && result.title) || '');
+      fd.append('dm_code', el('odXDm').value);
+      fd.append('dm_memo', el('odXMemo').value);
+      fd.append('presentation', el('odXPres').checked ? 'true' : 'false');
+      fd.append('add_to_register', el('odXReg').checked ? 'true' : 'false');
       xFiles.forEach(function (f) { fd.append('attachments', f, f.name); });
       var r = await fetch(BASE + '/exchange-package', { method: 'POST', body: fd });
       if (!r.ok) throw new Error(await xError(r, tr('產生交換包失敗')));
@@ -4052,6 +4072,7 @@ a.od-ref-title:hover { text-decoration:underline; }
       a.click();
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      el('odXReg').checked = false;        // 再下載一次不會重複登記
       if (r.headers.get('X-Jtdt-Di-Valid') === '0') {
         showAlert(tr('交換包已下載，但 DI 或交換表單沒有通過格式檢查，請先用「匯出預覽」看哪裡有問題。'));
       } else {

@@ -90,7 +90,7 @@ def test_share_retrieval_flow(live):
         t.send("Network.setCookie", {"name": "jtdt_locale", "value": "zh-Hant", "url": base})
         t.send("Page.navigate", {"url": base + "/tools/mfp-fetch/"})
         assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                          "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')")
+                          "&& !document.querySelector('#mfListWrap [data-loading]')")
         t.js(f"""(() => {{ const s = document.getElementById('mfTarget');
                  const o = document.createElement('option'); o.value = 'http:{fake.port}'; o.textContent = 'x';
                  s.append(o); s.value = 'http:{fake.port}';

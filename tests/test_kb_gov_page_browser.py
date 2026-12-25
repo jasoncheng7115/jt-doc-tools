@@ -325,7 +325,8 @@ def test_gov_page_boots_searches_selects_and_imports(live):
         assert click_text(moj, "取消全選")
         assert wait_for("document.querySelector('section[data-gid=\"moj\"] .gv-stat[data-stat=\"selected\"] .gv-stat-num')"
                         f".textContent.trim() === '{sel0:,}'")
-        assert js("[...document.querySelectorAll('section[data-gid=\"moj\"] .gv-items li input')].every((i) => !i.checked)")
+        # 計數先更新、清單隨後才重畫，跟上面全選一樣要等勾選狀態本身
+        assert wait_for("[...document.querySelectorAll('section[data-gid=\"moj\"] .gv-items li input')].every((i) => !i.checked)")
         # 「已勾選」那一頁：取消全選 → 一項都不剩；再回「全部清單」勾回那一部
         assert click_text(moj, "已勾選" + f"{sel0:,}")
         assert wait_for(items + f".length === {sel0}")

@@ -2202,38 +2202,71 @@ async def exchange_plan(request: Request):
         raise _exchange_error(e)
     return {"recipients": recipients, "reasons": dict(di.RECIPIENT_REASONS),
             "messages": dict(di.EXCHANGE_MESSAGES),
-            "max_bytes": di.EXCHANGE_MAX_BYTES, "max_files": di.EXCHANGE_MAX_ATTACHMENTS,
+            "dm_codes": dict(di.DM_CODES), "max_bytes": di.EXCHANGE_MAX_BYTES, "max_files": di.EXCHANGE_MAX_ATTACHMENTS,
             "exts": list(di.EXCHANGE_ATTACH_EXTS)}
 
 
-@router.post("/exchange-package")
-async def exchange_package(request: Request, case_id: str = Form(""), text: str = Form(""),
-                           title: str = Form(""),
-                           attachments: list[UploadFile] = File(default=[])):
-    """DI＋SW＋附件打包成 zip（WebjAgent 上傳用）。合計超過 2 MB、沒有可交換的機關 → 400。"""
+def register_sent(request: Request, recipients: list[dict], fields: dict, *,
+                  case_id: str = "", notice: Optional[dict] = None) -> str:
+    """下載交換包時順便登記發文。對不到代碼的機關本來就不經交換，直接記成「改寄紙本」。
+    登記失敗不擋下載（檔案已經做好了）—— 寫進記錄，回空字串。"""
+    from ...core import official_doc_register as reg
+    rows = [{"name": r["name"], "kind": r["kind"], "state": "waiting" if r["included"] else "paper"}
+            for r in recipients if r["reason"] not in ("internal", "duplicate")]
+    try:
+        return reg.add(_uo.current_user_id(request), "out",
+                       {**fields, "org": "、".join(r["name"] for r in rows)[:80],
+                        "recipients": rows}, case_id=case_id, notice=notice)["id"]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("official-doc：發文登記失敗（%s）", type(e).__name__)
+        return ""
+
+
+async def read_attachments(uploads: list[UploadFile]) -> list[tuple[str, bytes]]:
+    """交換包的附件（公文與通知單共用）：個數、合計 2 MB 的上限在這裡擋。"""
     from ...core import official_doc_di as di
-    case_id = case_id.strip()
-    await asyncio.to_thread(_require_case, case_id, request)
-    text = _edit_text({"text": text})
-    if not text.strip():
-        raise HTTPException(400, "沒有可以匯出的內容。")
-    if len(attachments) > di.EXCHANGE_MAX_ATTACHMENTS:
+    if len(uploads) > di.EXCHANGE_MAX_ATTACHMENTS:
         raise _exchange_error(di.ExchangeError("too_many", str(di.EXCHANGE_MAX_ATTACHMENTS)))
     files: list[tuple[str, bytes]] = []
     budget = di.EXCHANGE_MAX_BYTES
-    for f in attachments:
+    for f in uploads:
         # 讀到超過上限的那一個位元組就停 —— 不把大檔整個讀進記憶體
         data = await f.read(budget + 1)
         budget -= len(data)
         if budget < 0:
             raise _exchange_error(di.ExchangeError("too_big", "> 2 MB"))
         files.append((f.filename or "", data))
+    return files
+
+
+@router.post("/exchange-package")
+async def exchange_package(request: Request, case_id: str = Form(""), text: str = Form(""),
+                           title: str = Form(""), dm_code: str = Form(""),
+                           dm_memo: str = Form(""), presentation: bool = Form(False),
+                           add_to_register: bool = Form(False),
+                           attachments: list[UploadFile] = File(default=[])):
+    """DI＋SW＋附件打包成 zip（WebjAgent 上傳用）。合計超過 2 MB、沒有可交換的機關 → 400。
+
+    `dm_code`（1～6）：夾帶文書訊息檔（修正重發、錯發、測試…），`dm_memo` 是備註；
+    `presentation`：放進本文呈現檔（PDF，要 Office 引擎）；`register`：同時加一筆發文登記。"""
+    from ...core import official_doc_di as di
+    case_id = case_id.strip()
+    await asyncio.to_thread(_require_case, case_id, request)
+    text = _edit_text({"text": text})
+    if not text.strip():
+        raise HTTPException(400, "沒有可以匯出的內容。")
+    files = await read_attachments(attachments)
     title = _clean_title(title, 40) or "公文"
 
     def _build() -> dict:
         ctx = _exchange_ctx(case_id)
         mode = ctx.pop("mode")
-        return di.build_exchange(text, mode, base=f"{title}-交換包", attachments=files, **ctx)
+        # 本文呈現檔是給收文機關看的正式版面：不加「草稿」浮水印，加頁碼
+        pdf = (_office_bytes(case_id, text, "pdf", title, False, "",
+                             _odx().PageExtras(page_numbers=True))[0]
+               if presentation and mode == "letter" else None)
+        return di.build_exchange(text, mode, base=f"{title}-交換包", attachments=files,
+                                 dm_code=dm_code.strip(), dm_memo=dm_memo, presentation=pdf, **ctx)
 
     try:
         res = await asyncio.to_thread(_build)
@@ -2257,6 +2290,12 @@ async def exchange_package(request: Request, case_id: str = Form(""), text: str 
                                     "bytes": res["size"]})
     except Exception:  # noqa: BLE001 —— 稽核寫不進去不擋下載
         logger.warning("official-doc：交換包的稽核寫不進去")
+    if add_to_register:
+        blocks = {b.get("key") or b.get("label"): str(b.get("value") or b.get("text") or "")
+                  for b in od.parse_text(text) if b.get("kind") in ("meta", "label")}
+        await asyncio.to_thread(register_sent, request, res["recipients"], {
+            "kind": "函", "subject": blocks.get("主旨", "").strip() or title,
+            "doc_no": blocks.get("發文字號", "")}, case_id=case_id)
     return Response(content=res["zip"], media_type="application/zip", headers={
         "Content-Disposition": content_disposition(f"{title}-交換包.zip"),
         "X-Jtdt-Exchange-Recipients": str(included),
@@ -2586,6 +2625,8 @@ async def api_official_doc(request: Request):
 
 
 # 收到的電子公文（v1.17.91）：端點在自己的檔案裡
-from . import incoming as _incoming  # noqa: E402
+from . import incoming as _incoming, notice as _notice, register as _register  # noqa: E402
 
 router.include_router(_incoming.router)
+router.include_router(_notice.router)
+router.include_router(_register.router)

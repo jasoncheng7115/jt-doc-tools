@@ -134,7 +134,7 @@ def test_kyocera_and_ricoh_retrieval_flow(live):
         t.send("Network.setCookie", {"name": "jtdt_locale", "value": "zh-Hant", "url": base})
         t.send("Page.navigate", {"url": base + "/tools/mfp-fetch/"})
         assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                          "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')"), "清單沒有載入"
+                          "&& !document.querySelector('#mfListWrap [data-loading]')"), "清單沒有載入"
 
         # ---- KYOCERA
         _add_device(t, kyo.port)
@@ -206,7 +206,7 @@ def test_ricoh_sign_in_method_choice(live):
         t.send("Network.setCookie", {"name": "jtdt_locale", "value": "zh-Hant", "url": base})
         t.send("Page.navigate", {"url": base + "/tools/mfp-fetch/"})
         assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                          "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')"), "清單沒有載入"
+                          "&& !document.querySelector('#mfListWrap [data-loading]')"), "清單沒有載入"
         if t.js("document.querySelectorAll('[data-mf-share]').length") < 2:     # 單獨跑這一支：自己加設備
             if not t.js("document.querySelectorAll('[data-mf-share]').length"):
                 _add_device(t, _kyo.port)
@@ -264,7 +264,7 @@ def test_ricoh_folders_and_folder_password(live):
             t.send("Network.setCookie", {"name": "jtdt_locale", "value": "zh-Hant", "url": base})
             t.send("Page.navigate", {"url": base + "/tools/mfp-fetch/"})
             assert t.wait_for("document.querySelector('#mfListWrap .mf-empty, #mfListWrap table') "
-                              "&& !document.querySelector('#mfListWrap').textContent.includes('載入中')")
+                              "&& !document.querySelector('#mfListWrap [data-loading]')")
             if t.js("document.querySelectorAll('[data-mf-share]').length") < 2:
                 if not t.js("document.querySelectorAll('[data-mf-share]').length"):
                     _add_device(t, _kyo.port)

@@ -96,11 +96,16 @@ def run_isolated(name: str, payload: dict[str, Any], *,
     argv = sandbox.wrap([sys.executable, "-m", "app.core.pdf_isolate_worker"],
                         readable=readable, chdir=_ROOT)
     try:
-        proc = subprocess.run(
-            argv,
-            input=json.dumps({"target": list(ALLOWED[name]), "payload": payload}),
-            capture_output=True, text=True, timeout=timeout,
-            cwd=str(_ROOT), env=env)
+        attempt = 0
+        while True:
+            proc = subprocess.run(
+                argv,
+                input=json.dumps({"target": list(ALLOWED[name]), "payload": payload}),
+                capture_output=True, text=True, timeout=timeout,
+                cwd=str(_ROOT), env=env)
+            if not sandbox.should_retry(argv, proc.returncode, proc.stderr, attempt):
+                break
+            attempt += 1
     except subprocess.TimeoutExpired as e:
         raise IsolatedTimeout(
             f"解析超過 {timeout:.0f} 秒還沒完成，已中止。"

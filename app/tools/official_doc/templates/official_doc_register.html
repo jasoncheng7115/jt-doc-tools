@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block title %}{{ tr('公文撰擬') }} — {{ tr('收發文登記') }} · {{ app_name }}{% endblock %}
+
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.odr-bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:0 0 14px; }
+.odr-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 12px; }
+.odr-tools .field { height:36px; } .odr-tools input[type=search] { flex:1 1 220px; min-width:0; }
+.odr-tools .jt-select-trigger { height:36px; }
+.odr-wrap { overflow-x:auto; }
+.odr-tbl { width:100%; border-collapse:collapse; font-size:13.5px; }
+.odr-tbl th, .odr-tbl td { padding:10px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+.odr-tbl th { white-space:nowrap; } .odr-tbl td.s { min-width:200px; overflow-wrap:anywhere; }
+.odr-tbl tr.done td { color:var(--muted); }
+.odr-tbl tr.hit td { background:#eff6ff; }
+.odr-nw { white-space:nowrap; }
+.odr-sub { display:block; font-size:12.5px; color:var(--muted); margin-top:3px; overflow-wrap:anywhere; }
+.odr-tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap;
+           background:#e0e7ff; color:#3730a3; }
+.odr-tag.out { background:#dcfce7; color:#166534; }
+.odr-dl { display:block; font-size:12.5px; margin-top:2px; }
+.odr-dl.over { color:#b91c1c; font-weight:600; } .odr-dl.soon { color:#b45309; font-weight:600; } .odr-dl.later { color:var(--muted); }
+.odr-act { display:flex; gap:6px; justify-content:flex-end; }
+.odr-card { position:fixed; inset:0; z-index:1500; background:rgba(15,23,42,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+.odr-card[hidden] { display:none; }
+.odr-box { width:min(680px, 100%); max-height:90vh; overflow:auto; background:#fff; border-radius:12px; padding:20px 22px; }
+.odr-box h2 { font-size:17px; margin:0 0 14px; }
+.odr-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px 16px; }
+.odr-grid > div { display:flex; flex-direction:column; gap:5px; min-width:0; } .odr-grid > .w { grid-column:1 / -1; }
+.odr-grid label { font-size:13px; font-weight:600; color:#334155; }
+.odr-grid .field { width:100%; max-width:100%; box-sizing:border-box; } .odr-grid input.field { height:36px; }
+.odr-grid .jt-select-wrap { display:block; width:100%; } .odr-grid .jt-select-trigger { width:100%; height:36px; }
+.odr-rcpt { width:100%; border-collapse:collapse; font-size:13.5px; margin:4px 0 0; }
+.odr-rcpt td { padding:6px 4px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.odr-rcpt td:last-child { width:150px; }
+.odr-chk { display:inline-flex; gap:6px; align-items:center; font-weight:400 !important; }
+.odr-foot { display:flex; gap:10px; justify-content:flex-end; margin:18px 0 0; }
+.odr-hint { font-size:12.5px; color:var(--muted); line-height:1.6; margin:12px 0 0; }
+.odr-warn { color:#b91c1c; }
+@media (max-width:600px) { .odr-grid { grid-template-columns:minmax(0, 1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }} — {{ tr('收發文登記') }}</h1>
+<p class="muted">{{ tr('記下收到與發出的公文、辦理期限，以及每個受文機關是否已接收。') }}</p>
+<div class="odr-bar">
+  <a class="btn" href="/tools/official-doc/incoming">{{ icon('download', size=14) }} {{ tr('收到的電子公文') }}</a>
+  <a class="btn" href="/tools/official-doc/notice">{{ icon('clipboard-list', size=14) }} {{ tr('開會與會勘通知單') }}</a>
+  <a class="btn" href="/tools/official-doc/">{{ icon('plus', size=14) }} {{ tr('撰擬新公文') }}</a>
+</div>
+
+<div class="panel">
+  <div class="odr-tools">
+    <select class="field jt-select" id="odrDir" aria-label="{{ tr('收發別') }}">
+      <option value="">{{ tr('收文與發文') }}</option><option value="in">{{ tr('收文') }}</option><option value="out">{{ tr('發文') }}</option></select>
+    <select class="field jt-select" id="odrStatus" aria-label="{{ tr('狀態') }}">
+      <option value="open">{{ tr('辦理中') }}</option><option value="done">{{ tr('已辦畢') }}</option><option value="">{{ tr('全部') }}</option></select>
+    <input type="search" class="field" id="odrQ" maxlength="100" placeholder="{{ tr('搜尋主旨、機關、字號') }}" aria-label="{{ tr('搜尋主旨、機關、字號') }}">
+    <a class="btn btn-secondary" id="odrCsv" href="/tools/official-doc/register/export.csv">{{ icon('download', size=16) }} <span>CSV</span></a>
+    <button type="button" class="btn btn-primary" id="odrNew">{{ icon('plus', size=16) }} <span>{{ tr('新增登記') }}</span></button>
+  </div>
+  <div class="odr-wrap">
+    <table class="odr-tbl">
+      <thead><tr><th>{{ tr('收發別') }}</th><th>{{ tr('收發時間') }}</th><th>{{ tr('主旨') }}</th><th>{{ tr('期限') }}</th><th>{{ tr('狀態') }}</th><th></th></tr></thead>
+      <tbody id="odrRows"></tbody>
+    </table>
+  </div>
+  <p class="odr-hint" id="odrEmpty" hidden>{{ tr('沒有符合的登記。') }}</p>
+  <p class="odr-hint">{{ tr('交換期限依經濟部商工電子公文交換服務使用條款計算：發文後 24 至 72 小時內查看發送結果，未接收的改寄紙本；14 天內要登入更新狀態；90 天後不能再下載檔案。政府機關依各機關規定，可以逐筆關閉。') }}
+    {{ tr('系統不會連到交換系統，是否已接收請查看後自行標記。') }}</p>
+  {% if auth_on %}
+  <p class="odr-hint">{{ tr('期限快到或已到時，依你在個人設定選擇的通知方式提醒。') }}</p>
+  {% else %}
+  <p class="odr-hint odr-warn">{{ tr('目前未啟用登入：能連到本站的人都看得到這裡的登記，期限也只顯示在畫面上，不會寄出通知。') }}</p>
+  {% endif %}
+</div>
+
+<div class="odr-card" id="odrCard" hidden data-labels='{{ labels|tojson }}'>
+  <form class="odr-box" id="odrForm" role="dialog" aria-modal="true" aria-labelledby="odrTitle" autocomplete="off">
+    <h2 id="odrTitle"></h2>
+    <div class="odr-grid">
+      <div><label for="odrFDir">{{ tr('收發別') }}</label><select class="field jt-select" id="odrFDir" name="direction">
+        <option value="in">{{ tr('收文') }}</option><option value="out">{{ tr('發文') }}</option></select></div>
+      <div><label for="odrFAt">{{ tr('收發時間') }}</label><input class="field" type="datetime-local" id="odrFAt" name="event_at" required></div>
+      <div class="w"><label for="odrFSubj">{{ tr('主旨') }}</label><input class="field" type="text" id="odrFSubj" name="subject" maxlength="300" required></div>
+      <div><label for="odrFOrg">{{ tr('對方機關') }}</label><input class="field" type="text" id="odrFOrg" name="org" maxlength="80"></div>
+      <div><label for="odrFNo">{{ tr('發文字號') }}</label><input class="field" type="text" id="odrFNo" name="doc_no" maxlength="60"></div>
+      <div><label for="odrFDue">{{ tr('辦理期限') }}</label><input class="field" type="date" id="odrFDue" name="due_date"></div>
+      <div><label for="odrFStatus">{{ tr('狀態') }}</label><select class="field jt-select" id="odrFStatus" name="status">
+        <option value="open">{{ tr('辦理中') }}</option><option value="done">{{ tr('已辦畢') }}</option></select></div>
+      <div class="w"><label for="odrFNote">{{ tr('備註') }}</label><textarea class="field" id="odrFNote" name="note" rows="2" maxlength="1000"></textarea></div>
+      <div class="w"><label class="odr-chk"><input type="checkbox" id="odrFTrack" checked> {{ tr('提醒交換期限') }}</label></div>
+      <div class="w" id="odrFRcptBox" hidden><label>{{ tr('受文機關') }}</label><table class="odr-rcpt"><tbody id="odrFRcpt"></tbody></table></div>
+    </div>
+    <div class="odr-foot">
+      <button type="button" class="btn" id="odrCancel">{{ icon('close', size=16) }} <span>{{ tr('取消') }}</span></button>
+      <button type="submit" class="btn btn-primary" id="odrSave">{{ icon('save', size=16) }} <span>{{ tr('儲存') }}</span></button>
+    </div>
+  </form>
+</div>
+<template id="odrIEdit">{{ icon('edit', size=14) }}</template>
+<template id="odrITrash">{{ icon('trash', size=14) }}</template>
+<template id="odrINotice">{{ icon('clipboard-list', size=14) }}</template>
+<template id="odrICheck">{{ icon('check', size=14) }}</template>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/custom_select.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  'use strict';
+  var BASE = '/tools/official-doc/register';
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('odrCard'), form = el('odrForm'), LABELS = JSON.parse(card.dataset.labels || '{}');
+  var STATES = [['waiting', tr('等確認')], ['received', tr('已接收')], ['paper', tr('已改寄紙本')]];
+  var focus = new URLSearchParams(location.search).get('id') || '', cur = null, timer = null, last = null;
+
+  function add(p, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    p.appendChild(e);
+    return e;
+  }
+  function when(sec) { return window.jtTime.dt(sec); }
+  function query() {
+    return new URLSearchParams({ direction: el('odrDir').value, status: focus ? '' : el('odrStatus').value, q: el('odrQ').value.trim() }).toString();
+  }
+  function btn(p, icon, title, fn) {
+    var b = add(p, 'button', null, 'btn btn-small');
+    b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+    b.appendChild(el(icon).content.cloneNode(true));
+    b.addEventListener('click', function () { fn(b); });
+    return b;
+  }
+  async function send(path, method, body) {
+    var r = await fetch(BASE + path, { method: method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error(await window.friendlyServerError(r, tr('儲存失敗')));
+    return r.json();
+  }
+
+  async function load() {
+    var qs = query();
+    el('odrCsv').href = BASE + '/export.csv?' + qs;
+    var r = await fetch(BASE + '/list?' + qs);
+    if (!r.ok) { window.showAlert(await window.friendlyServerError(r, tr('讀取失敗'))); return; }
+    var rows = (await r.json()).entries, tb = el('odrRows');
+    tb.textContent = '';
+    el('odrEmpty').hidden = rows.length > 0;
+    rows.forEach(function (e) {
+      var t = add(tb, 'tr', null, (e.status === 'done' ? 'done ' : '') + (e.id === focus ? 'hit' : ''));
+      add(add(t, 'td'), 'span', e.direction === 'in' ? tr('收文') : tr('發文'), 'odr-tag ' + e.direction);
+      add(t, 'td', when(e.event_at), 'odr-nw');
+      var s = add(t, 'td', null, 's');
+      add(s, 'span', e.subject).dataset.i18n = 'skip';
+      var sub = [e.kind && tr(e.kind), e.org, e.doc_no].filter(Boolean).join('　');
+      if (sub) add(s, 'span', sub, 'odr-sub').dataset.i18n = 'skip';
+      if (e.note) add(s, 'span', e.note, 'odr-sub').dataset.i18n = 'skip';
+      var d = add(t, 'td', null, 'odr-nw');
+      e.deadlines.forEach(function (x) {
+        add(d, 'span', (x.code === 'due' ? window.jtTime.date(x.at) : when(x.at)) + ' ' + tr(LABELS[x.code]), 'odr-dl ' + x.state);
+      });
+      var waiting = e.recipients.filter(function (x) { return x.state === 'waiting'; }).length;
+      var st = add(t, 'td', e.status === 'done' ? tr('已辦畢') : tr('辦理中'), 'odr-nw');
+      if (waiting) add(st, 'span', tr('{0} 個機關等確認').replace('{0}', waiting), 'odr-sub');
+      var a = add(add(t, 'td'), 'div', null, 'odr-act');
+      if (e.status === 'open') btn(a, 'odrICheck', tr('標成已辦畢'), function (b) { act(b, function () { return send('/' + e.id, 'POST', { status: 'done' }); }); });
+      if (e.has_notice) btn(a, 'odrINotice', tr('打開通知單'), function () { location.href = '/tools/official-doc/notice?from=' + e.id; });
+      btn(a, 'odrIEdit', tr('編輯'), function () { open(e); });
+      btn(a, 'odrITrash', tr('刪除'), async function (b) {
+        if (!await window.showConfirm(tr('確定刪除這筆登記？'), { title: tr('刪除'), okText: tr('刪除'), cancelText: tr('取消'), kind: 'warn' })) return;
+        act(b, function () { return send('/' + e.id, 'DELETE'); });
+      });
+    });
+    var hit = tb.querySelector('.hit');
+    if (hit) hit.scrollIntoView({ block: 'center' });
+  }
+  async function act(b, fn) {
+    b.disabled = true;
+    try { await fn(); await load(); }
+    catch (e) { window.showAlert(e.message); b.disabled = false; }
+  }
+
+  function localInput(sec) {      // <input type="datetime-local"> 要的格式
+    return window.jtTime.dt(sec).replace(/\//g, '-').replace(' ', 'T');
+  }
+  function set(name, v) {
+    var c = form.elements[name];
+    c.value = v;
+    if (c._jtSelect) c._jtSelect.refresh();
+  }
+  function open(e) {
+    cur = e;
+    last = document.activeElement;
+    el('odrTitle').textContent = e ? tr('編輯登記') : tr('新增登記');
+    e = e || { direction: 'in', event_at: Date.now() / 1000, subject: '', org: '', doc_no: '', due_date: '', status: 'open', note: '', track: true, recipients: [] };
+    ['direction', 'subject', 'org', 'doc_no', 'due_date', 'status', 'note'].forEach(function (k) { set(k, e[k]); });
+    set('event_at', localInput(e.event_at));
+    form.elements.direction.disabled = !!cur;
+    if (form.elements.direction._jtSelect) form.elements.direction._jtSelect.refresh();
+    el('odrFTrack').checked = e.track;
+    var tb = el('odrFRcpt'); tb.textContent = '';
+    e.recipients.forEach(function (x) {
+      var t = add(tb, 'tr');
+      add(t, 'td', x.name).dataset.i18n = 'skip';
+      add(t, 'td', tr(x.kind));
+      var s = add(add(t, 'td'), 'select', null, 'field jt-select');
+      s.setAttribute('aria-label', x.name);
+      STATES.forEach(function (o) { add(s, 'option', o[1]).value = o[0]; });
+      s.value = x.state;
+    });
+    el('odrFRcptBox').hidden = !e.recipients.length;
+    if (window.enhanceJtSelects) window.enhanceJtSelects(tb);
+    card.hidden = false;
+    el('odrFSubj').focus();
+  }
+  function close() { card.hidden = true; if (last && last.focus) last.focus(); }
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var b = el('odrSave');
+    if (b.disabled) return;
+    var body = { track: el('odrFTrack').checked };
+    ['subject', 'org', 'doc_no', 'due_date', 'note'].forEach(function (k) { body[k] = form.elements[k].value; });
+    // 沒改過就不送：畫面只到分鐘，送回去會把秒數抹掉
+    if (!cur || form.elements.event_at.value !== localInput(cur.event_at)) body.event_at = new Date(form.elements.event_at.value).getTime() / 1000;
+    if (!cur || form.elements.status.value !== cur.status) body.status = form.elements.status.value;
+    if (cur && cur.recipients.length) {
+      var sel = el('odrFRcpt').querySelectorAll('select');
+      body.recipients = cur.recipients.map(function (x, i) { return { name: x.name, kind: x.kind, state: sel[i].value }; });
+    }
+    if (!cur) body.direction = form.elements.direction.value;
+    b.disabled = true;
+    try { await send(cur ? '/' + cur.id : '', 'POST', body); close(); await load(); }
+    catch (e) { window.showAlert(e.message); }
+    finally { b.disabled = false; }
+  });
+  el('odrCancel').addEventListener('click', close);
+  card.addEventListener('mousedown', function (e) { if (e.target === card) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !card.hidden) close(); });
+  el('odrNew').addEventListener('click', function () { open(null); });
+  function reload() { focus = ''; load(); }
+  el('odrDir').addEventListener('change', reload);
+  el('odrStatus').addEventListener('change', reload);
+  el('odrQ').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(reload, 250); });
+  load();
+})();
+</script>
+{% endblock %}

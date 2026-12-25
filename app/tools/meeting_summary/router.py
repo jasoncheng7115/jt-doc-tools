@@ -1248,9 +1248,10 @@ def _report_doc(out: dict, stem: str, fmt: str = "pdf", theme: str = DEFAULT_THE
     fn_name, ext, media = DOC_FORMATS.get(fmt, DOC_FORMATS["pdf"])
     svgs = list(mc.build_all(out, segments).values())
     why = ""
+    missing = False
     try:
         if not office_convert.find_soffice():
-            why = "找不到 Office 引擎"
+            missing, why = True, "找不到 Office 引擎"
         else:
             # **共用同一支渲染器與主題** —— 另寫一份的話，那一份的排版遲早會比
             # 「Markdown 轉辦公文件」差（而且沒有人會發現）。
@@ -1280,11 +1281,21 @@ def _report_doc(out: dict, stem: str, fmt: str = "pdf", theme: str = DEFAULT_THE
                 if dst.exists() and dst.stat().st_size > 0:
                     return dst.read_bytes(), media, ext
                 why = "Office 引擎沒有產出檔案"
+    except office_convert.OfficeTimeoutError as e:
+        # 逾時就照實說逾時（PDF 也一樣）：再按一次多半就成功，不要給一份只有圖、沒有內文的 PDF
+        logger.warning("會議記錄轉 %s 逾時：%s", fmt, e)
+        raise HTTPException(
+            504, f"匯出 {ext[1:]} 逾時：主機可能正在忙，或會議內容較多。請稍後再試一次。") from e
+    except office_convert.OfficeUnavailableError as e:
+        missing, why = True, str(e)
     except Exception as e:                      # noqa: BLE001
         why = f"{type(e).__name__}: {e}"
     if fmt != "pdf" or not svgs:
-        raise HTTPException(
-            503, f"需要 Office 引擎（OxOffice / LibreOffice）才能匯出 {ext[1:]}")
+        if missing:
+            raise HTTPException(
+                503, f"需要 Office 引擎（OxOffice / LibreOffice）才能匯出 {ext[1:]}")
+        logger.warning("會議記錄轉 %s 失敗：%s", fmt, why or "原因不明")
+        raise HTTPException(500, f"匯出 {ext[1:]} 失敗：Office 引擎沒有產出檔案。請再試一次，持續發生請洽管理員。")
     # **退化一定要留下紀錄**：拿到「只有圖」的 PDF 跟拿到完整的那一份，
     # 在使用者眼裡都只是「檔案下載好了」。
     logger.warning("會議記錄轉 %s 失敗，退回只有圖的版本：%s", fmt, why or "原因不明")

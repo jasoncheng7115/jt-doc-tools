@@ -349,11 +349,16 @@ def _run_ghostscript(src: Path, dst: Path, preset: str,
     # 是使用者上傳的 PDF，只放回來源檔（唯讀）與輸出目錄（可寫）。
     from ...core import sandbox
     cmd = sandbox.wrap(cmd, writable=[dst.parent], readable=[src])
-    try:
-        subprocess.run(cmd, check=True, capture_output=True, timeout=600)
-    except subprocess.CalledProcessError as e:
-        sandbox.note_stderr(e.stderr)
-        raise
+    attempt = 0
+    while True:
+        try:
+            subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+            return
+        except subprocess.CalledProcessError as e:
+            if not sandbox.should_retry(cmd, e.returncode, e.stderr, attempt):
+                sandbox.note_stderr(e.stderr)
+                raise
+            attempt += 1
 
 
 # ---------------------------------------------------------------- presets

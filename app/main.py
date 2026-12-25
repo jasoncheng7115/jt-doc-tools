@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.92"
+VERSION = "1.17.93"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -533,7 +533,7 @@ _TOOL_ALIASES = {
     "pdf-hidden-scan":    "hidden content javascript js embedded launch uri whitetext offpage scan remove 隱藏 掃描 JavaScript 嵌入檔 白字 頁面外 外部連結 啟動 風險 資安",
     "pdf-attachments":    "attachment attachments embedded file extract pdf paperclip 附件 嵌入檔 萃取 取出 EmbeddedFiles",
     "meeting-transcribe": "speech to text transcribe transcript asr audio video recording diarization speaker whisper JTLW voice meeting minutes subtitle 錄音 錄影 錄音檔 影片 語音 轉文字 轉逐字稿 逐字稿 聽打 辨識 發言者 語者 講者 會議 開會 字幕",
-    "official-doc":       "official document government memo endorsement draft sign petition writing clerk civil service 公文 簽 簽稿 簽辦 簽辦意見 擬辦 主旨 說明 函 發函 行文 受文者 正本 副本 期望語 辦法 陳核 陳閱 核示 撰擬 擬稿 草稿 公務 機關 行政 承辦 來文 收文 批示 公文寫作 letter",
+    "official-doc":       "official document government memo endorsement draft sign petition writing clerk civil service 公文 簽 簽稿 簽辦 簽辦意見 擬辦 主旨 說明 函 發函 行文 受文者 正本 副本 期望語 辦法 陳核 陳閱 核示 撰擬 擬稿 草稿 公務 機關 行政 承辦 來文 收文 批示 公文寫作 開會通知單 會勘通知單 會勘 開會 收發文登記 收發文 登記 期限 發文 電子交換 交換包 meeting notice register deadline letter",
     "meeting-summary":    "meeting summary minutes transcript vtt srt subtitle speaker diarization decision action item risk chapter timeline 會議 摘要 會議記錄 會議紀錄 逐字稿 字幕 講者 決議 待辦 行動項 風險 章節 時間軸 發言者 語者 開會 紀要 重點 整理",
     "pdf-wordcount":      "wordcount word count words chars characters letter 字數 統計 字元 字數統計 統計圖表 chart histogram frequency 高頻詞 頻率 段落 句子 paragraph sentence 閱讀時間 reading time stats statistics analytics",
     "pdf-annotations":    "annotations annotation comments comment markup highlight underline strikeout sticky-note review todo extract export 註解 批註 標註 螢光筆 底線 刪除線 文字註解 圖章 自由文字 手繪 審閱 待辦 校稿 合約 修訂",
@@ -3058,6 +3058,9 @@ async def _startup():
         # Start retention sweeper (runs once now + every 6h).
         from .core import retention as _retention
         _retention.start_scheduler()
+        # 收發文登記的期限提醒（每小時看一次；沒有登記就什麼都不做）
+        from .core import official_doc_register as _od_register
+        _od_register.start_reminders()
         # Start scheduled settings-export (checks hourly, default OFF).
         try:
             from .core import scheduled_export as _sched_export

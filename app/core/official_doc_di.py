@@ -33,7 +33,8 @@ from urllib.parse import quote, unquote
 from . import official_doc as od
 
 DTD_DIR = Path(__file__).resolve().parent / "di_dtd"
-DTD_FILES = {"letter": "104_2_utf8.dtd", "sign": "104_5_utf8.dtd"}
+DTD_FILES = {"letter": "104_2_utf8.dtd", "sign": "104_5_utf8.dtd",
+             "meeting": "104_4_utf8.dtd", "site": "104_B_utf8.dtd"}   # 後兩個：`official_doc_notice`
 ROOTS = {"letter": "函", "sign": "簽"}
 MEDIA_TYPE = "application/xml"
 
@@ -320,7 +321,7 @@ def _sign(text: str, notes: list) -> ET.Element:
 def build(text: str, mode: str, *, org_codes: Optional[dict] = None,
           lookup: Optional[Callable[[str], str]] = None,
           book_available: bool = True,
-          attachments: Optional[list[str]] = None) -> tuple[bytes, list[dict]]:
+          attachments: Optional[list[str]] = None, dm_name: str = "") -> tuple[bytes, list[dict]]:
     """草稿文字 → (DI 檔的位元組, 注意事項 `[{code, args}]`)。
 
     `org_codes`：案件存著的「名稱 → 代碼」；`lookup(name) -> code`：照名稱查地址簿（名稱完全相同
@@ -340,16 +341,24 @@ def build(text: str, mode: str, *, org_codes: Optional[dict] = None,
     n = len(od.PLACEHOLDER_RE.findall(text or ""))
     if n:
         notes.append({"code": "placeholders", "args": [str(n)]})
+    return serialise(root, DTD_FILES[mode], attachments if mode == "letter" else None, dm_name), notes
+
+
+def serialise(root: ET.Element, dtd: str, attachments: Optional[list[str]] = None,
+              dm_name: str = "") -> bytes:
+    """XML 樹 → DI 檔。附件宣告成 `ATTCH1…` 實體；夾帶文書訊息檔時照規範附錄 4 例十二宣告。"""
     ET.indent(root, space="  ")
     body = ET.tostring(root, encoding="unicode", short_empty_elements=True)
-    subset = ""
-    if attachments and mode == "letter":
-        decl = "".join(f'<!ENTITY ATTCH{i} SYSTEM "{n}" NDATA _X>\n'
-                       for i, n in enumerate(attachments, 1))
-        subset = " [\n" + decl + '<!NOTATION _X SYSTEM "">\n]'
-    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-           f'<!DOCTYPE {ROOTS[mode]} SYSTEM "{DTD_FILES[mode]}"{subset}>\n' + body + "\n")
-    return xml.encode("utf-8"), notes
+    decl = "".join(f'<!ENTITY ATTCH{i} SYSTEM "{n}" NDATA _X>\n'
+                   for i, n in enumerate(attachments or [], 1))
+    if decl:
+        decl += '<!NOTATION _X SYSTEM "">\n'
+    if dm_name:
+        decl += (f'<!ENTITY 文書訊息表單 SYSTEM "{dm_name}" NDATA DM>\n'
+                 '<!NOTATION DM SYSTEM "">\n')
+    subset = f" [\n{decl}]" if decl else ""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<!DOCTYPE {root.tag} SYSTEM "{dtd}"{subset}>\n' + body + "\n").encode("utf-8")
 
 
 def validate(data: bytes, mode: str) -> tuple[bool, list[str]]:
@@ -406,6 +415,7 @@ def _validate_with_subset(data: bytes, mode: str) -> tuple[bool, list[str]]:
 #   代碼填錯會交換到別的機關，所以跟 DI 一樣不猜（名稱完全相同而且只有一筆才填）。
 
 SW_DTD = "104_roster_utf8.dtd"
+DM_DTD = "104_DM_utf8.dtd"
 #: WebjAgent：DI＋SW＋附件合計、或 zip 本身，都不可超過 2 MB
 EXCHANGE_MAX_BYTES = 2 * 1024 * 1024
 EXCHANGE_MAX_ATTACHMENTS = 20
@@ -421,6 +431,7 @@ EXCHANGE_MESSAGES = {
     "too_many": "附件最多 {0} 個。",
     "bad_ext": "「{0}」不是公文附件常用的格式（收 PDF、ODF、Office、純文字、圖片）。",
     "empty_file": "「{0}」是空的檔案。",
+    "bad_dm": "文書訊息的種類不正確。",
 }
 
 #: 每一位受文機關沒放進 SW 的原因（前端 `tr()` 用）
@@ -519,9 +530,33 @@ def build_sw(recipients: list[dict], *, has_attachments: bool) -> bytes:
             f'<!DOCTYPE 交換表單 SYSTEM "{SW_DTD}">\n' + body + "\n").encode("utf-8")
 
 
+#: 文書訊息代碼（規範附錄 6 表 6-16）
+DM_CODES = {"1": "文書本文修正重發", "2": "附件修正重發", "3": "本文附件修正重發",
+            "4": "錯發", "5": "測試", "6": "本文附件未修正重發"}
+DM_MEMO_MAX = 200
+
+
+def build_dm(code: str, memo: str = "") -> bytes:
+    """文書訊息檔（DM）：告訴收文機關這一份是修正重發、錯發或測試。"""
+    if code not in DM_CODES:
+        raise ExchangeError("bad_dm")
+    root = ET.Element("文書訊息表單")
+    _sub(root, "文書訊息代碼", None, **{"代碼": code})
+    _sub(root, "訊息備註", re.sub(r"\s+", " ", memo or "")[:DM_MEMO_MAX] or DM_CODES[code])
+    return serialise(root, DM_DTD)
+
+
+def validate_dm(data: bytes) -> tuple[bool, list[str]]:
+    return _validate_plain(data, DM_DTD)
+
+
 def validate_sw(data: bytes) -> tuple[bool, list[str]]:
+    return _validate_plain(data, SW_DTD)
+
+
+def _validate_plain(data: bytes, dtd_file: str) -> tuple[bool, list[str]]:
     from lxml import etree
-    dtd = etree.DTD(str(DTD_DIR / SW_DTD))
+    dtd = etree.DTD(str(DTD_DIR / dtd_file))
     parser = etree.XMLParser(load_dtd=False, no_network=True, resolve_entities=False)
     try:
         doc = etree.fromstring(data, parser)
@@ -547,21 +582,42 @@ def build_exchange(text: str, mode: str, *, base: str,
                    org_codes: Optional[dict] = None,
                    lookup: Optional[Callable[[str], str]] = None,
                    can_exchange: Optional[Callable[[str], bool]] = None,
-                   book_available: bool = True) -> dict:
-    """草稿＋附件 → 交換包。回 `{zip, di_name, sw_name, files, recipients, notes, valid, errors, size}`。
+                   book_available: bool = True, dm_code: str = "", dm_memo: str = "",
+                   presentation: Optional[bytes] = None) -> dict:
+    """函的草稿＋附件 → 交換包（見 `pack_exchange`）。簽、沒有可交換的機關 → `ExchangeError`。"""
+    if mode != "letter":
+        raise ExchangeError("sign")
+    recipients = plan_exchange(text, mode, org_codes=org_codes, lookup=lookup,
+                               can_exchange=can_exchange, book_available=book_available)
 
-    檢查不過（簽、沒有可交換的機關、超過 2 MB、附件格式）→ `ExchangeError`。"""
+    def _di(names: list[str], dm_name: str) -> tuple[bytes, list]:
+        return build(text, mode, org_codes=org_codes, lookup=lookup,
+                     book_available=book_available, attachments=names, dm_name=dm_name)
+
+    return pack_exchange(_di, mode, recipients, base=base, attachments=attachments,
+                         dm_code=dm_code, dm_memo=dm_memo, presentation=presentation)
+
+
+def pack_exchange(make_di: Callable[[list[str], str], tuple[bytes, list]], mode: str,
+                  recipients: list[dict], *, base: str,
+                  attachments: Optional[list[tuple[str, bytes]]] = None,
+                  dm_code: str = "", dm_memo: str = "",
+                  presentation: Optional[bytes] = None) -> dict:
+    """DI＋SW＋附件（＋文書訊息檔 DM、本文呈現檔）→ zip。函與通知單共用。
+
+    回 `{zip, di_name, sw_name, dm_name, presentation_name, files, recipients, notes, valid,
+    errors, size}`。檢查不過（沒有可交換的機關、超過 2 MB、附件格式）→ `ExchangeError`。"""
     import io
     import zipfile
 
     attachments = list(attachments or [])
-    if mode != "letter":
-        raise ExchangeError("sign")
     if len(attachments) > EXCHANGE_MAX_ATTACHMENTS:
         raise ExchangeError("too_many", str(EXCHANGE_MAX_ATTACHMENTS))
     base = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub("", base or "")).strip(" .")[:60] or "公文"
-    di_name, sw_name = f"{base}.di", f"{base}.sw"
-    used = {di_name.lower(), sw_name.lower()}
+    di_name, sw_name, dm_name = f"{base}.di", f"{base}.sw", f"{base}.dm"
+    #: 規範第十五點（九）2：`abc.di` → `abc_di.pdf`；同 4：附件不可以跟它同名（所以沒放也先占著）
+    pres_name = f"{base}_di.pdf"
+    used = {n.lower() for n in (di_name, sw_name, dm_name, pres_name)}
     files: list[tuple[str, bytes]] = []
     for name, data in attachments:
         shown = re.split(r"[\\/]", str(name or ""))[-1][:80]
@@ -570,33 +626,36 @@ def build_exchange(text: str, mode: str, *, base: str,
         if not data:
             raise ExchangeError("empty_file", shown)
         files.append((attachment_name(name, used), data))
-
-    recipients = plan_exchange(text, mode, org_codes=org_codes, lookup=lookup,
-                               can_exchange=can_exchange, book_available=book_available)
     if not any(r["included"] for r in recipients):
         raise ExchangeError("no_recipient")
-    di_data, notes = build(text, mode, org_codes=org_codes, lookup=lookup,
-                           book_available=book_available,
-                           attachments=[n for n, _d in files])
-    sw_data = build_sw(recipients, has_attachments=bool(files))
-    total = len(di_data) + len(sw_data) + sum(len(d) for _n, d in files)
+
+    dm_data = build_dm(dm_code, dm_memo) if dm_code else b""
+    di_data, notes = make_di([n for n, _d in files], dm_name if dm_data else "")
+    parts = [(di_name, di_data), (sw_name, build_sw(recipients, has_attachments=bool(files)))]
+    if dm_data:
+        parts.append((dm_name, dm_data))
+    if presentation:
+        parts.append((pres_name, presentation))
+    checks = [validate(di_data, mode), validate_sw(parts[1][1])]
+    if dm_data:
+        checks.append(validate_dm(dm_data))
+    parts += files
+    total = sum(len(d) for _n, d in parts)
     if total > EXCHANGE_MAX_BYTES:
         raise ExchangeError("too_big", _size_text(total))
-    ok_di, err_di = validate(di_data, mode)
-    ok_sw, err_sw = validate_sw(sw_data)
-
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(di_name, di_data)
-        z.writestr(sw_name, sw_data)
-        for n, d in files:
+        for n, d in parts:
             z.writestr(n, d)
     blob = buf.getvalue()
     if len(blob) > EXCHANGE_MAX_BYTES:
         raise ExchangeError("too_big", _size_text(len(blob)))
     return {"zip": blob, "di_name": di_name, "sw_name": sw_name,
+            "dm_name": dm_name if dm_data else "",
+            "presentation_name": pres_name if presentation else "",
             "files": [n for n, _d in files], "recipients": recipients, "notes": notes,
-            "valid": ok_di and ok_sw, "errors": err_di + err_sw, "size": total}
+            "valid": all(ok for ok, _e in checks), "errors": [e for _ok, es in checks for e in es],
+            "size": total}
 
 
 # ------------------------------------------------------------------ 讀回 DI 檔（歷史案件的「上傳 DI 檔」）
