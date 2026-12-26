@@ -142,6 +142,23 @@ _CD_STAR = re.compile(r"filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)")
 _CD_PLAIN = re.compile(r'filename\s*=\s*"([^"]+)"')
 
 
+#: 原本的 API 在標頭 `X-JTDT-Warnings` 給代碼與數量，這裡換成給 AI 看的說明
+_WARNINGS = {
+    "hidden_images": "The source has {count} image(s) that no page shows; they are still in this file. "
+                     "Use flatten=true, or remove them with the hidden content scan tool on the web page.",
+}
+
+
+def _warnings(resp) -> list:
+    try:
+        rows = json.loads(resp.headers.get("X-JTDT-Warnings") or "[]")
+        return [{"code": r["code"], "count": int(r["count"]),
+                 "message": _WARNINGS[r["code"]].format(count=int(r["count"]))}
+                for r in rows if r.get("code") in _WARNINGS]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
 def _filename(resp, fallback: str) -> str:
     cd = resp.headers.get("content-disposition", "")
     m = _CD_STAR.search(cd)
@@ -310,7 +327,11 @@ async def _execute(tool: registry.McpTool, params: dict, inputs: list[dict], ctx
         name = _filename(resp, f"{stem}-{tool.name}.pdf")
         if name in tool.generic_names:            # 原本的 API 回固定檔名（例如 resized.pdf）：改用來源檔名
             name = f"{stem}-{tool.name}.pdf"
-        return {"files": [_save(ctx, resp.content, name, tool)]}
+        out = {"files": [_save(ctx, resp.content, name, tool)]}
+        notes = _warnings(resp)
+        if notes:
+            out["warnings"] = notes
+        return out
 
 
 #: 跟背景作業：多久問一次、最多等多久（整體另有 RUN_TIMEOUT）

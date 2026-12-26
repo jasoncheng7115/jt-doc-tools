@@ -103,3 +103,15 @@ def test_every_place_that_drops_a_job_row_goes_through_forget():
                         offenders.append(f"{node.name}:{sub.lineno} del {tgt.value.attr}")
     assert not offenders, ("這些地方自己清狀態、沒走 _forget（F05 的成因）："
                            + ", ".join(offenders))
+
+
+def test_public_view_is_a_snapshot_of_meta():
+    """查進度回的是當下那一份：作業執行緒之後再寫 `job.meta`，不可以動到正在送出的內容。"""
+    m = _mgr()
+    job = m.submit("pdf-merge", lambda job: None, meta={"count": 1})
+    view = job.to_public()["meta"]
+    it = iter(view.items())
+    next(it)
+    job.meta["workspace"] = {"id": "x"}
+    assert list(it) == [] and view == {"count": 1}
+    assert job.to_public()["meta"]["workspace"] == {"id": "x"}

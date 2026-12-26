@@ -81,6 +81,11 @@ class McpTool:
     any_tools: tuple = ()
 
 
+def _check_watermark(params: dict) -> None:
+    if bool((params.get("text") or "").strip()) == bool(params.get("asset_id")):
+        raise ParamError("give either text or asset_id (one of them, not both)")
+
+
 def _pii_ids() -> str:
     from ..tools.doc_deident import patterns as _p
     return ", ".join(p.id for p in _p.CATALOG)
@@ -239,9 +244,20 @@ TOOLS: tuple[McpTool, ...] = (
         example={"tool": "office_convert", "files": ["<file_id>"], "params": {"target": "odt"}}),
     McpTool(
         "pdf_watermark", "pdf-watermark", "pdf_edit", "浮水印",
-        "Add a text watermark to a PDF (tiled or single, opacity and angle; all, first or last page).",
+        "Add a text or image watermark to a PDF (tiled or single); can flatten each page into one image.",
         "/tools/pdf-watermark/api/pdf-watermark", "pdf", 1, 1,
-        params={"text": {"type": "string", "maxLength": 200, "description": "Watermark text"},
+        params={"text": {"type": "string", "maxLength": 200,
+                         "description": "Watermark text. Give either text or asset_id, not both"},
+                "asset_id": {"type": "string", "pattern": r"^[0-9a-f]{32}$",
+                             "description": "Image already stored on this site (id from watermark_image_list)"},
+                "size_mm": {"type": "number", "minimum": 10, "maximum": 200, "default": 60,
+                            "description": "Image watermark: length of the longer side in mm"},
+                "gap_mm": {"type": "number", "minimum": 0, "maximum": 200, "default": 30,
+                           "description": "tile mode: gap between watermarks in mm"},
+                "flatten": {"type": "boolean", "default": False,
+                            "description": "Merge each page (content and watermark) into one image. Text can no longer "
+                                           "be selected or searched; links, bookmarks and metadata are dropped"},
+                "flatten_dpi": {"type": "integer", "minimum": 100, "maximum": 300, "default": 200},
                 "mode": {"type": "string", "enum": ["tile", "single"], "default": "tile"},
                 "opacity": {"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.25},
                 "rotation_deg": {"type": "number", "minimum": -180, "maximum": 180, "default": 30},
@@ -250,8 +266,16 @@ TOOLS: tuple[McpTool, ...] = (
                 "page_mode": {"type": "string", "enum": ["all", "first", "last"], "default": "all"},
                 "text_wrap": {"type": "boolean", "default": True,
                               "description": "Wrap long text onto several lines so the (rotated) watermark stays on the page"}},
-        required=("text",), output="file", output_desc="The watermarked PDF saved to the workspace.",
-        example={"tool": "pdf_watermark", "files": ["<file_id>"], "params": {"text": "CONFIDENTIAL"}}),
+        output="file", output_desc="The watermarked PDF saved to the workspace; `warnings` when the source has "
+                                   "images that no page shows and flatten is off.",
+        check=_check_watermark,
+        example={"tool": "pdf_watermark", "files": ["<file_id>"], "params": {"text": "CONFIDENTIAL", "flatten": True}}),
+    McpTool(
+        "watermark_image_list", "pdf-watermark", "pdf_edit", "浮水印",
+        "List the images stored on this site that can be used as a watermark (id, name, type; no image data).",
+        "/tools/pdf-watermark/api/images", None, 0, 0, method="GET",
+        output="json", output_desc="Images with id, name, type (watermark / logo) and is_default.",
+        example={"tool": "watermark_image_list"}),
     McpTool(
         "pdf_flatten_annotations", "pdf-annotations-flatten", "pdf_edit", "註解平面化",
         "Bake PDF annotations (comments, highlights, stamps) into the page so they can no longer be edited.",
@@ -401,7 +425,7 @@ TOOLS: tuple[McpTool, ...] = (
         example={"tool": "pdf_bookmarks", "files": ["<file_id>"], "params": {"auto": True}}),
     McpTool(
         "pdf_extract_images", "pdf-extract-images", "extract", "擷取圖片",
-        "Extract the embedded images of a PDF as separate image files.",
+        "Extract the embedded images of a PDF as separate files (*_hidden: not visible on any page).",
         "/tools/pdf-extract-images/api/pdf-extract-images", "pdf", 1, 1,
         output="files", keep=(".png", ".jpg", ".jpeg", ".tif", ".tiff"),
         output_desc="One image file per embedded image saved to the workspace.",
@@ -505,7 +529,8 @@ TOOLS: tuple[McpTool, ...] = (
         example={"tool": "pdf_extract_attachments", "files": ["<file_id>"]}),
     McpTool(
         "pdf_hidden_content_scan", "pdf-hidden-scan", "extract", "隱藏內容掃描",
-        "Scan a PDF for hidden or active content: JavaScript, embedded files, links, hidden text, 3D.",
+        "Scan a PDF for hidden or active content: JavaScript, embedded files, links, hidden text, 3D, "
+        "images that no page shows.",
         "/tools/pdf-hidden-scan/api/pdf-hidden-scan", "pdf", 1, 1,
         output="json", output_desc="Findings per category and totals as JSON.",
         example={"tool": "pdf_hidden_content_scan", "files": ["<file_id>"]}),

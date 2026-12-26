@@ -78,6 +78,8 @@
 }
 .img-card .dl-link:hover { background: var(--primary, #4f46e5); }
 .img-card .dl-link svg { width:15px; height:15px; }
+.img-hidden-tag { display:block; margin-top:2px; font-size:12px; font-weight:700; color:#dc2626; }
+.img-card.is-hidden { border-color:#dc2626; }
 .page-lightbox {
   position: fixed; inset: 0; background: rgba(15,23,42,0.85); z-index: 9000;
   display: flex; align-items: center; justify-content: center;
@@ -133,6 +135,13 @@ function renderExtracted() {
   const grid = document.getElementById('img-grid');
   const info = document.getElementById('extract-info');
   info.textContent = tr('共 {0} 張，已勾選 {1} 張').replace('{0}', extractedItems.length).replace('{1}', picked.size);
+  const hiddenCount = extractedItems.filter(it => it.hidden).length;
+  if (hiddenCount) {
+    const t = document.createElement('span');
+    t.className = 'img-hidden-tag';
+    t.textContent = tr('其中 {0} 張頁面上看不到', hiddenCount);
+    info.appendChild(t);
+  }
   if (!extractedItems.length) {
     grid.innerHTML = '<p class="muted" data-s="s2a9ed20f">' + tr('這份 PDF 沒有嵌入圖片。') + '</p>';
     return;
@@ -140,7 +149,7 @@ function renderExtracted() {
   grid.innerHTML = extractedItems.map(it => {
     const isPicked = picked.has(it.id);
     const sizeKB = (it.size / 1024).toFixed(1);
-    return `<label class="img-card ${isPicked ? 'picked' : ''}" data-id="${it.id}" title="${tr('點選勾選')}">
+    return `<label class="img-card ${isPicked ? 'picked' : ''} ${it.hidden ? 'is-hidden' : ''}" data-id="${it.id}" title="${tr('點選勾選')}">
       <span class="pick" title="${tr('勾選 / 取消勾選')}">${isPicked ? '✓' : ''}</span>
       <a class="dl-link" href="${it.url}" download="${it.id}" data-stop-prop title="${tr('下載這張')}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -148,7 +157,7 @@ function renderExtracted() {
       <div class="img-thumb" data-zoom-src="${it.url}">
         <img src="${it.url}" alt="${it.id}" loading="lazy" />
       </div>
-      <div class="img-num">${tr('原第 {0} 頁').replace('{0}', it.page)} · ${sizeKB} KB · ${it.ext.toUpperCase()}</div>
+      <div class="img-num">${tr('原第 {0} 頁').replace('{0}', it.page)} · ${sizeKB} KB · ${it.ext.toUpperCase()}${it.hidden ? `<span class="img-hidden-tag">${tr('頁面上看不到')}</span>` : ''}</div>
     </label>`;
   }).join('');
   if (window.bindStopProp) window.bindStopProp(grid);  // dl-link 動態插入後綁定

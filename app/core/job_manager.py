@@ -212,7 +212,9 @@ class Job:
             "priority_rank": self.priority_rank,
             "has_result": self.result_path is not None and self.result_path.exists(),
             "result_filename": self.result_filename,
-            "meta": self.meta or {},
+            # 給一份淺複製：作業執行緒會邊跑邊寫 meta，直接交出去的話，序列化途中多一個 key 就會丟
+            # 「dictionary changed size during iteration」，查進度的人看到 500
+            "meta": dict(self.meta or {}),
         }
 
 

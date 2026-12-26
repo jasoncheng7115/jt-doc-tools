@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **653 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **655 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1185,6 +1185,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_pdf_form_detect.py` | Unit tests for the field detector. Builds tiny synthetic PDFs in memory |
 | `test_pdf_form_noline_rows.py` | 沒有格線的表單：整張只有一個外框、裡面一列一列的「標籤：」（v1.17.32） |
 | `test_pdf_form_vertical_labels.py` | 直排的標籤（一個字一行，寫在窄格裡）：表單自動填寫認得出來、值放在右邊的格子（2026-11-22） |
+| `test_pdf_hidden_images.py` | 頁面上看不到的圖片：掃描、清除、擷取時標示；浮水印的壓平與圖片浮水印 |
+| `test_pdf_hidden_images_browser.py` | 沒有顯示的圖片：掃描、擷取圖片、浮水印三頁真的操作一次 |
 | `test_pdf_isolate.py` | 解析器的行程隔離（外部稽核 F04） |
 | `test_pdf_ocr_preview_acl.py` | End-to-end ACL test for pdf-ocr `/preview/{uid}.pdf` endpoint (v1.7.6). |
 | `test_pdf_page_size.py` | 頁面尺寸統一 |
@@ -6756,6 +6758,18 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] `auth.sqlite` 毀損 → 用資料庫備份單獨還原 → 可登入
 - [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
 - [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
+
+### 6.207 沒有顯示的圖片、浮水印壓平（v1.17.97）🆕
+
+自動化：`tests/test_pdf_hidden_images.py`、`tests/test_pdf_hidden_images_browser.py`。
+- [ ] 隱藏內容掃描：六種（列在資源裡沒畫、沒有頁面用到、頁面縮圖、頁面外、縮到看不見、舊版本殘留）都列得出來，有縮圖；清除後從輸出檔消失，看得到的內容不變。
+- [ ] 看得到的圖片不可列出：表單物件裡的、旋轉頁、裁切頁、註解圖章、半透明圖、名稱有跳脫字元、多頁共用同一份資源。
+- [ ] 字串或註解裡的 `Do` 不算畫出來。
+- [ ] 擷取圖片：看不到的有紅字標示，ZIP 檔名結尾是 `_hidden`。
+- [ ] 浮水印壓平：頁面大小、方向、畫面跟壓平前一樣，輸出只有每頁一張圖，沒有文字與中繼資料；預覽不受影響。
+- [ ] 沒壓平而來源檔有看不到的圖片：網頁有紅字、API 有 `X-JTDT-Warnings`、MCP 有 `warnings`；壓平後沒有。
+- [ ] `/tools/pdf-watermark/api/images` 只列浮水印與 Logo，不列印章與簽名；拿印章編號或格式不對的編號當 `asset_id` 回 400。
+- [ ] 作業執行中反覆查 `/api/jobs/<id>` 不可回 500（進度資料是當下的複本，`test_public_view_is_a_snapshot_of_meta`）。
 
 ### 6.206 越南文介面與輸出（v1.17.96）🆕
 

@@ -152,7 +152,8 @@ def test_the_worker_does_not_import_the_whole_app():
     與 `fitz`，不可以有相對匯入（那會需要套件，等於又把 `__init__` 拉進來）。
     """
     import ast
-    for rel, _fn in pdf_isolate.ALLOWED.values():
+    # 掃描核心照路徑載入的那一支也要守同樣的規則
+    for rel in [r for r, _fn in pdf_isolate.ALLOWED.values()] + ["app/core/pdf_hidden_images.py"]:
         tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):

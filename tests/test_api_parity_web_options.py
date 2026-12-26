@@ -49,6 +49,7 @@ WEB_ONLY: dict[str, dict[str, str]] = {
 #: API 有、MCP 刻意不開的欄位 → 理由
 MCP_SKIPS: dict[str, dict[str, str]] = {
     "image_to_pdf": {"filename": "結果檔名由 MCP 依來源檔決定"},
+    "pdf_hidden_content_scan": {"thumbs": "縮圖是 base64 圖檔，塞進 JSON 會佔滿 AI 的上下文；AI 看頁碼、尺寸與原因即可"},
     "pdf_to_markdown": {"image_format": "MCP 一律不帶圖片（include_images 強制關閉）"},
     "scan_merge": {"filename": "結果檔名由 MCP 依來源檔決定"},
 }

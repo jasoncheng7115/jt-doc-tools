@@ -752,7 +752,7 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-圖片擷取" data-title="PDF の画像抽出" hidden>
 <div class="doc-crumb">5. PDF 抽出・解析 API</div>
 <h4 id="pdf-圖片擷取">PDF の画像抽出</h4>
-<p>PDF に埋め込まれたすべての画像を抽出します。</p>
+<p>PDF に埋め込まれた画像をすべて抽出します。ページ上では見えない画像は、ファイル名の末尾が <code>_hidden</code> になります。</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-extract-images/api/pdf-extract-images</code></pre>
 <div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-extract-images/api/pdf-extract-images</span> \
@@ -1028,13 +1028,16 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-隱藏內容掃描" data-title="PDF の隠れた内容のスキャン" hidden>
 <div class="doc-crumb">5. PDF 抽出・解析 API</div>
 <h4 id="pdf-隱藏內容掃描">PDF の隠れた内容のスキャン</h4>
-<p>PDF の中で漏えいのおそれがある隠れた内容（メタデータ、覆い隠されたテキスト、レイヤー、添付ファイルなど）をスキャンします。</p>
+<p>PDF 内の隠れた内容をスキャンします：JavaScript、埋め込みファイル、外部リンク、外部プログラムの起動、隠しテキスト、注釈、3D / マルチメディア、表示されない画像。</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-hidden-scan/api/pdf-hidden-scan</code></pre>
-<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>「表示されない画像」の各項目にサムネイル（PNG data URL）を付けます。既定は <code>false</code></td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@document.pdf&quot;</span> | jq</code></pre>
-<p>レスポンス JSON：種類ごとの隠れた内容の検出結果。</p>
+<p>応答は JSON：<code>findings</code>（種類ごとの詳細）と <code>totals</code>（種類ごとの件数）。</p>
+<p>表示されない画像は <code>findings.hidden_images</code> に入り、項目は <code>reason</code>、<code>pages</code>、<code>width</code>、<code>height</code> です：</p>
+<div class="table-wrap"><table><thead><tr><th><code>reason</code></th><th>説明</th></tr></thead><tbody><tr><td><code>unused</code></td><td>ページのリソースにあるが描画されていない</td></tr><tr><td><code>orphan</code></td><td>どのページでも使われていない</td></tr><tr><td><code>thumbnail</code></td><td>ページに埋め込まれたサムネイル</td></tr><tr><td><code>outside-page</code></td><td>ページの範囲外に描画</td></tr><tr><td><code>tiny</code></td><td>見えないほど縮小</td></tr><tr><td><code>old-version</code></td><td>ファイル内に残っている以前の版</td></tr></tbody></table></div>
+<p>ほかの内容で覆われた画像と、非表示のレイヤーにある画像は判定しません。</p>
       </section>
       <section class="doc-section" data-sec="加密紙本備份" data-title="暗号化紙バックアップ" hidden>
 <div class="doc-crumb">5. PDF 抽出・解析 API</div>
@@ -1106,15 +1109,18 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-浮水印" data-title="PDF 透かし" hidden>
 <div class="doc-crumb">6. フォームと署名 API</div>
 <h4 id="pdf-浮水印">PDF 透かし</h4>
-<p>テキストの透かしを追加します。</p>
+<p>文字または画像の透かしを入れます。各ページを 1 枚の画像に統合することもできます。</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-watermark/api/pdf-watermark</code></pre>
-<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>text</code></td><td>str</td><td>✓</td><td>透かしの文言</td></tr><tr><td><code>opacity</code></td><td>float</td><td></td><td>不透明度 0.05–1、既定 <code>0.25</code></td></tr><tr><td><code>rotation_deg</code></td><td>float</td><td></td><td>回転角度、既定 <code>30</code></td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>tile</code>（タイル、既定）/ <code>single</code>（1 つだけ）</td></tr><tr><td><code>page_mode</code></td><td>str</td><td></td><td><code>all</code>（全ページ、既定）/ <code>first</code>（最初のページのみ）/ <code>last</code>（最後のページのみ）</td></tr><tr><td><code>text_color</code></td><td>str</td><td></td><td>文字色の hex</td></tr><tr><td><code>text_size_pt</code></td><td>float</td><td></td><td>文字サイズ（pt）、既定は <code>18</code></td></tr><tr><td><code>text_wrap</code></td><td>bool</td><td></td><td>文字が長く、回転するとページからはみ出すときは自動で改行します。既定は <code>true</code>、<code>false</code> では常に 1 行</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>text</code></td><td>str</td><td>どちらか一方</td><td>透かしの文言</td></tr><tr><td><code>asset_id</code></td><td>str</td><td>どちらか一方</td><td>サイトに登録済みの透かし画像またはロゴの ID（下の <code>/api/images</code> で一覧を取得）</td></tr><tr><td><code>size_mm</code></td><td>float</td><td></td><td>画像の長辺（mm）、10–200、既定は <code>60</code></td></tr><tr><td><code>gap_mm</code></td><td>float</td><td></td><td>並べるときの間隔（mm）、0–200、既定は <code>30</code></td></tr><tr><td><code>opacity</code></td><td>float</td><td></td><td>不透明度 0.05–1、既定 <code>0.25</code></td></tr><tr><td><code>rotation_deg</code></td><td>float</td><td></td><td>回転角度、既定 <code>30</code></td></tr><tr><td><code>mode</code></td><td>str</td><td></td><td><code>tile</code>（タイル、既定）/ <code>single</code>（1 つだけ）</td></tr><tr><td><code>page_mode</code></td><td>str</td><td></td><td><code>all</code>（全ページ、既定）/ <code>first</code>（最初のページのみ）/ <code>last</code>（最後のページのみ）</td></tr><tr><td><code>text_color</code></td><td>str</td><td></td><td>文字色の hex</td></tr><tr><td><code>text_size_pt</code></td><td>float</td><td></td><td>文字サイズ（pt）、既定は <code>18</code></td></tr><tr><td><code>text_wrap</code></td><td>bool</td><td></td><td>文字が長く、回転するとページからはみ出すときは自動で改行します。既定は <code>true</code>、<code>false</code> では常に 1 行</td></tr><tr><td><code>flatten</code></td><td>bool</td><td></td><td>各ページを 1 枚の画像に統合します。既定は <code>false</code>。統合後は文字の選択と検索ができず、リンク、しおり、メタデータは残りません</td></tr><tr><td><code>flatten_dpi</code></td><td>int</td><td></td><td>統合時の解像度、100–300、既定は <code>200</code></td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-watermark/api/pdf-watermark</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@document.pdf&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;text=機密&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;opacity=0.12&quot;</span> <span class="hl-flag">-F</span> <span class="hl-str">&quot;mode=tile&quot;</span> \
   <span class="hl-flag">--output</span> watermarked.pdf</code></pre>
-<p>レスポンス：透かしを追加した PDF。</p>
+<p>応答：透かしを入れた PDF。統合せず、元のファイルにページ上では見えない画像がある場合は、ヘッダー <code>X-JTDT-Warnings</code> に枚数が入ります。例：<code>[{&quot;code&quot;: &quot;hidden_images&quot;, &quot;count&quot;: 2}]</code></p>
+<p>透かしに使える画像の一覧（ID と名前だけで、画像ファイルは返しません。印章と署名は含みません）：</p>
+<pre><code class="lang-text"><span class="hl-method">GET</span> /tools/pdf-watermark/api/images</code></pre>
+<p>応答：<code>{&quot;images&quot;: [{&quot;id&quot;, &quot;name&quot;, &quot;type&quot;, &quot;is_default&quot;}]}</code>。<code>type</code> は <code>watermark</code> または <code>logo</code> です。</p>
       </section>
       <section class="doc-section" data-sec="pdf-編輯器" data-title="PDF エディタ" hidden>
 <div class="doc-crumb">6. フォームと署名 API</div>
@@ -1904,10 +1910,10 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">DELETE</span> <span
 <p><strong>MCP を許可したトークンは MCP 経由でのみ使えます</strong>（v1.17.38 以降）：そのトークンで通常の API を直接呼び出すと 403 <code>MCP_TOKEN_REST_DENIED</code> になります。AI クライアントは自分の設定にあるトークンを読めるため、同じトークンで API を直接呼び出せると、この MCP 層の制限（AI 押印、PDF エディタで画像を受け付けない、MCP に公開していないツール）が効かなくなります。API を呼び出すプログラムには、MCP を許可していない別のトークンを作成してください。</p>
 <p><strong>ツール一覧は固定の 9 個だけ</strong>です（公開するツールが増えても増えず、モデルのコンテキストを圧迫しません）：</p>
 <div class="table-wrap"><table><thead><tr><th>MCP ツール</th><th>機能</th></tr></thead><tbody><tr><td><code>jtdt_catalog</code></td><td>実行できるツールの一覧（名前、分類、1 行の説明）</td></tr><tr><td><code>jtdt_describe</code></td><td>1 つのツールのパラメーター、入力ファイル、例</td></tr><tr><td><code>jtdt_run</code></td><td>実行：<code>tool</code>、<code>files</code>（ワークスペースのファイル ID）、<code>params</code>。結果はワークスペースに保存。約 45 秒を超えると <code>job_id</code> を返す</td></tr><tr><td><code>job_status</code></td><td><code>jtdt_run</code> の結果を待つ / 取得する</td></tr><tr><td><code>workspace_list</code></td><td>自分のワークスペースのファイル一覧</td></tr><tr><td><code>workspace_upload_url</code></td><td>使い捨てのアップロードコマンド（<code>curl</code>）を取得し、AI がローカルのファイルを自らアップロード</td></tr><tr><td><code>workspace_upload_inline</code></td><td>256 KB 以下の小さなファイルを Base64 で直接アップロード（コマンドを実行できないクライアント向け）</td></tr><tr><td><code>workspace_download_url</code></td><td>使い捨てのダウンロードコマンド（<code>curl</code>）を取得</td></tr><tr><td><code>workspace_read_text</code></td><td>ワークスペースのテキストファイルをページ単位で読む</td></tr></tbody></table></div>
-<p>現在公開しているツール（全 47 本）：</p>
+<p>現在公開しているツール（全 48 本）：</p>
 <ul>
 <li>形式変換：<code>office_to_pdf</code>（オフィス文書 → PDF）、<code>document_to_images</code>（オフィス文書 → 画像）、<code>image_to_pdf</code>（画像 → PDF）、<code>pdf_to_markdown</code>（PDF → Markdown）、<code>markdown_to_document</code>（Markdown → オフィス文書）、<code>office_convert</code>（オフィス文書の形式変換）、<code>pdf_to_office</code>（PDF → 文書ファイル）、<code>pdf_to_slides</code>（PDF → プレゼンテーション）</li>
-<li>PDF 編集：<code>pdf_merge</code>（ファイルの結合）、<code>pdf_split</code>（ページの分割）、<code>pdf_compress</code>（PDF の圧縮）、<code>pdf_rotate</code>（ページの回転）、<code>pdf_page_numbers</code>（ページ番号を挿入）、<code>pdf_watermark</code>（透かし）、<code>pdf_flatten_annotations</code>（注釈のフラット化）、<code>pdf_remove_annotations</code>（注釈の消去）、<code>pdf_encrypt</code>（PDF パスワード保護）、<code>pdf_decrypt</code>（PDF パスワード解除）、<code>pdf_n_up</code>（複数ページの結合）、<code>pdf_clean_metadata</code>（メタデータの消去）、<code>pdf_reorder_pages</code>（ページの整理）、<code>pdf_page_size</code>（ページサイズの統一）、<code>pdf_bookmarks</code>（しおりと目次）、<code>document_straighten</code>（スキャン補正）、<code>pdf_add_border</code>（ページへの枠線追加）、<code>scan_merge</code>（スキャンの合成）、<code>document_deidentify</code>（文書の匿名化）、<code>pdf_fill_form</code>（フォームの自動入力）、<code>pdf_edit</code>（PDF エディタ）</li>
+<li>PDF 編集：<code>pdf_merge</code>（ファイルの結合）、<code>pdf_split</code>（ページの分割）、<code>pdf_compress</code>（PDF の圧縮）、<code>pdf_rotate</code>（ページの回転）、<code>pdf_page_numbers</code>（ページ番号を挿入）、<code>pdf_watermark</code>（透かし）、<code>watermark_image_list</code>（透かし：使える画像の一覧）、<code>pdf_flatten_annotations</code>（注釈のフラット化）、<code>pdf_remove_annotations</code>（注釈の消去）、<code>pdf_encrypt</code>（PDF パスワード保護）、<code>pdf_decrypt</code>（PDF パスワード解除）、<code>pdf_n_up</code>（複数ページの結合）、<code>pdf_clean_metadata</code>（メタデータの消去）、<code>pdf_reorder_pages</code>（ページの整理）、<code>pdf_page_size</code>（ページサイズの統一）、<code>pdf_bookmarks</code>（しおりと目次）、<code>document_straighten</code>（スキャン補正）、<code>pdf_add_border</code>（ページへの枠線追加）、<code>scan_merge</code>（スキャンの合成）、<code>document_deidentify</code>（文書の匿名化）、<code>pdf_fill_form</code>（フォームの自動入力）、<code>pdf_edit</code>（PDF エディタ）</li>
 <li>抽出と集計：<code>pdf_extract_text</code>（テキストを抽出）、<code>document_word_count</code>（文字数の集計）、<code>pdf_extract_images</code>（画像を抽出）、<code>pdf_ocr</code>（OCR 文字認識）、<code>pdf_extract_attachments</code>（PDF 添付ファイル抽出）、<code>pdf_hidden_content_scan</code>（隠れた内容のスキャン）、<code>text_list_process</code>（リスト処理）、<code>transit_proof_parse</code>（乗車証明の整理）、<code>pdf_list_annotations</code>（注釈の整理）、<code>einvoice_scan</code>（電子請求書の処理）、<code>text_deidentify</code>（テキストの匿名化）、<code>meeting_transcribe</code>（会議録音の文字起こし）、<code>business_card_read</code>（名刺認識）</li>
 <li>比較：<code>text_diff</code>（テキストの差分比較）、<code>document_diff</code>（文書の差分比較）、<code>submission_check</code>（送付前チェック）</li>
 <li>照会：<code>vat_lookup</code>（統一番号の照会）、<code>pdf_fill_companies</code>（フォームの自動入力：会社一覧）</li>

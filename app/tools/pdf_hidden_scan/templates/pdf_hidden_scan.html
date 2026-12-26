@@ -24,11 +24,17 @@
 .hs-cat .items div:last-child { border-bottom: none; }
 .hs-cat label { display:inline-flex; align-items:center; gap:6px;
   font-size: 12.5px; margin-top: 6px; color:#0f172a; cursor: pointer; }
+.hs-imgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-top:8px;
+  max-height: 420px; overflow:auto; }
+.hs-img { background:#fff; border:1px solid #e5e7eb; border-radius:6px; padding:6px; font-size:12px; color:#334155; }
+.hs-img-box { height:110px; display:flex; align-items:center; justify-content:center; background:#f1f5f9;
+  border-radius:4px; overflow:hidden; margin-bottom:6px; }
+.hs-img-box img { max-width:100%; max-height:100%; }
 </style>
 {% endblock %}
 {% block content %}
 <h1>{{ icon('search', size=22) }} {{ tr('隱藏內容掃描') }}</h1>
-<p class="muted">{{ tr('找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、3D / 多媒體、註解等。') }}</p>
+<p class="muted">{{ tr('找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、3D / 多媒體、註解等。') }}</p>
 
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('1. 上傳 PDF') }}</h2>
@@ -85,7 +91,28 @@ const CATS = [
   { key:'3d',          strip:'3d',          title:tr('3D / 多媒體'),             severity:'warn',
     desc:tr('3D 物件、影片、RichMedia — 通常不必要，且增加檔案大小與攻擊面。'),
     list:(f)=>f.threed_multi.map(x=>`p.${x.page}`) },
+  { key:'hidden_images', strip:'hidden_images', title:tr('沒有顯示的圖片'),    severity:'alert',
+    desc:tr('存在檔案裡，但頁面上看不到的圖片。收到檔案的人可以把它擷取出來，外送前應清除。'),
+    list:(f)=>f.hidden_images, render:renderHiddenImages },
 ];
+
+const HIDDEN_WHY = {
+  'unused': tr('列在頁面資源裡，沒有畫出來'),
+  'orphan': tr('沒有任何頁面用到'),
+  'thumbnail': tr('頁面內嵌的縮圖'),
+  'outside-page': tr('畫在頁面範圍外'),
+  'tiny': tr('縮到看不見'),
+  'old-version': tr('檔案內殘留的舊版本'),
+};
+function renderHiddenImages(items) {
+  return '<div class="hs-imgs">' + items.map(x => `<div class="hs-img">
+      <div class="hs-img-box">${/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.thumb || '')
+        ? `<img src="${x.thumb}" alt="">` : tr('沒有縮圖')}</div>
+      <div>${esc(HIDDEN_WHY[x.reason] || x.reason)}</div>
+      <div class="muted">${Number(x.width)} × ${Number(x.height)}${x.pages.length
+        ? ' · ' + tr('第 {0} 頁', x.pages.slice(0, 5).map(Number).join(', ') + (x.pages.length > 5 ? '…' : '')) : ''}</div>
+    </div>`).join('') + '</div>';
+}
 
 const fu = new FileUpload($('hsUp'), async (f) => {
   if (!f) { $('resultPanel').hidden = true; return; }
@@ -112,7 +139,8 @@ const fu = new FileUpload($('hsUp'), async (f) => {
       </div>
       <div class="desc">${cat.desc}</div>`;
     if (n > 0) {
-      html += `<div class="items">${items.map(s=>`<div>${s}</div>`).join('')}</div>`;
+      html += cat.render ? cat.render(items)
+        : `<div class="items">${items.map(s=>`<div>${s}</div>`).join('')}</div>`;
       html += `<label><input type="checkbox" class="strip-chk" value="${cat.strip}" ${cat.severity==='alert'?'checked':''}> ${tr('清除這個類別（{0} 項）', n)}</label>`;
     }
     html += `</div>`;
@@ -136,7 +164,7 @@ async function runClean(all) {
   $('cleanStatus').textContent = tr('完成');
   const rm = d.removed || {};
   $('dlSummary').textContent =
-    tr('已清除：') + Object.entries(rm).filter(([_,v])=>v>0).map(([k,v])=>`${k} ${v}`).join('　·　');
+    tr('已清除：') + Object.entries(rm).filter(([_,v])=>v>0).map(([k,v])=>`${(CATS.find(c => c.strip === k) || {title: k}).title} ${v}`).join('　·　');
   $('dlLink').href = d.download_url;
   if (window.attachWorkspaceSave) window.attachWorkspaceSave(
     document.getElementById('wsSaveBtn'),

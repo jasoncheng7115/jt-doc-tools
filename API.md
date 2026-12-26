@@ -870,7 +870,7 @@ curl -X POST http://localhost:8765/tools/pdf-extract-text/api/pdf-extract-text \
 
 ### PDF 圖片擷取
 
-抽出 PDF 內嵌的所有圖片。
+抽出 PDF 內嵌的所有圖片。頁面上看不到的圖片，檔名結尾是 `_hidden`。
 
 ```text
 POST /tools/pdf-extract-images/api/pdf-extract-images
@@ -1386,7 +1386,7 @@ curl -X POST http://localhost:8765/tools/pdf-annotations-flatten/api/pdf-annotat
 
 ### PDF 隱藏內容掃描
 
-掃描 PDF 內可能洩漏的隱藏內容（中繼資料、被遮蓋文字、圖層、附件等）。
+掃描 PDF 內的隱藏內容：JavaScript、嵌入檔案、外部連結、啟動外部程式、隱藏文字、註解、3D / 多媒體、沒有顯示的圖片。
 
 ```text
 POST /tools/pdf-hidden-scan/api/pdf-hidden-scan
@@ -1395,6 +1395,7 @@ POST /tools/pdf-hidden-scan/api/pdf-hidden-scan
 | 參數 | 類型 | 必填 | 說明 |
 |---|---|---|---|
 | `file` | file | ✓ | PDF |
+| `thumbs` | bool | | 「沒有顯示的圖片」每一項附縮圖（PNG data URL），預設 `false` |
 
 ```bash
 curl -X POST http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan \
@@ -1402,7 +1403,20 @@ curl -X POST http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan \
   -F "file=@document.pdf" | jq
 ```
 
-回應 JSON：各類隱藏內容的偵測結果。
+回應 JSON：`findings`（各類的明細）與 `totals`（各類的數量）。
+
+沒有顯示的圖片在 `findings.hidden_images`，欄位是 `reason`、`pages`、`width`、`height`：
+
+| `reason` | 說明 |
+|---|---|
+| `unused` | 列在頁面資源裡，沒有畫出來 |
+| `orphan` | 沒有任何頁面用到 |
+| `thumbnail` | 頁面內嵌的縮圖 |
+| `outside-page` | 畫在頁面範圍外 |
+| `tiny` | 縮到看不見 |
+| `old-version` | 檔案內殘留的舊版本 |
+
+不判斷被其他內容蓋住的圖片，以及放在關閉圖層的圖片。
 
 ### 加密紙本備份
 
@@ -1541,7 +1555,7 @@ curl -X POST http://localhost:8765/tools/pdf-stamp/api/pdf-stamp \
 
 ### PDF 浮水印
 
-加文字浮水印。
+加文字或圖片浮水印，也可以把每一頁壓平成一張圖。
 
 ```text
 POST /tools/pdf-watermark/api/pdf-watermark
@@ -1550,7 +1564,10 @@ POST /tools/pdf-watermark/api/pdf-watermark
 | 參數 | 類型 | 必填 | 說明 |
 |---|---|---|---|
 | `file` | file | ✓ | PDF |
-| `text` | str | ✓ | 浮水印文字 |
+| `text` | str | 擇一 | 浮水印文字 |
+| `asset_id` | str | 擇一 | 站上既有的浮水印圖片或 Logo 的編號（由下面的 `/api/images` 列出） |
+| `size_mm` | float | | 圖片長邊（mm），10–200，預設 `60` |
+| `gap_mm` | float | | 平鋪時的間距（mm），0–200，預設 `30` |
 | `opacity` | float | | 不透明度 0.05–1，預設 `0.25` |
 | `rotation_deg` | float | | 旋轉角度，預設 `30` |
 | `mode` | str | | `tile`（平鋪，預設）/ `single`（單一個） |
@@ -1558,6 +1575,8 @@ POST /tools/pdf-watermark/api/pdf-watermark
 | `text_color` | str | | 文字顏色 hex |
 | `text_size_pt` | float | | 字級（pt），預設 `18` |
 | `text_wrap` | bool | | 文字太長、轉了角度後會超出頁面時自動換行，預設 `true`；`false` 一律一整行 |
+| `flatten` | bool | | 每一頁合成一張圖，預設 `false`。壓平後文字不能選取或搜尋，連結、書籤、中繼資料不保留 |
+| `flatten_dpi` | int | | 壓平的解析度，100–300，預設 `200` |
 
 ```bash
 curl -X POST http://localhost:8765/tools/pdf-watermark/api/pdf-watermark \
@@ -1567,7 +1586,15 @@ curl -X POST http://localhost:8765/tools/pdf-watermark/api/pdf-watermark \
   --output watermarked.pdf
 ```
 
-回應：加浮水印後的 PDF。
+回應：加浮水印後的 PDF。沒有壓平而來源檔有頁面上看不到的圖片時，標頭 `X-JTDT-Warnings` 會列出張數，例如 `[{"code": "hidden_images", "count": 2}]`。
+
+列出可以當浮水印的圖片（只回編號與名稱，不回圖檔；不含印章與簽名）：
+
+```text
+GET /tools/pdf-watermark/api/images
+```
+
+回應：`{"images": [{"id", "name", "type", "is_default"}]}`，`type` 是 `watermark` 或 `logo`。
 
 ### PDF 編輯器
 
@@ -3180,10 +3207,10 @@ AI 客戶端讀得到自己設定裡的 Token，同一張如果也能直接打 A
 | `workspace_download_url` | 取得一次性下載指令（`curl`） |
 | `workspace_read_text` | 分頁讀工作區裡的文字檔 |
 
-目前開放的工具（共 47 支）：
+目前開放的工具（共 48 支）：
 
 * 文件轉換：`office_to_pdf`（辦公文件轉 PDF）、`document_to_images`（辦公文件轉圖片）、`image_to_pdf`（圖片轉 PDF）、`pdf_to_markdown`（PDF 轉 Markdown）、`markdown_to_document`（Markdown 轉辦公文件）、`office_convert`（辦公文件格式互轉）、`pdf_to_office`（PDF 轉文書檔）、`pdf_to_slides`（PDF 轉簡報）
-* PDF 編修：`pdf_merge`（檔案合併）、`pdf_split`（頁面分拆）、`pdf_compress`（PDF 壓縮）、`pdf_rotate`（頁面轉向）、`pdf_page_numbers`（插入頁碼）、`pdf_watermark`（浮水印）、`pdf_flatten_annotations`（註解平面化）、`pdf_remove_annotations`（註解清除）、`pdf_encrypt`（PDF 密碼保護）、`pdf_decrypt`（PDF 密碼解除）、`pdf_n_up`（多頁合併）、`pdf_clean_metadata`（中繼資料清除）、`pdf_reorder_pages`（頁面整理）、`pdf_page_size`（頁面尺寸統一）、`pdf_bookmarks`（書籤與目錄）、`document_straighten`（掃描修正）、`pdf_add_border`（頁面加框）、`scan_merge`（掃描拼合）、`document_deidentify`（文件去識別化）、`pdf_fill_form`（表單自動填寫）、`pdf_edit`（PDF 編輯器）
+* PDF 編修：`pdf_merge`（檔案合併）、`pdf_split`（頁面分拆）、`pdf_compress`（PDF 壓縮）、`pdf_rotate`（頁面轉向）、`pdf_page_numbers`（插入頁碼）、`pdf_watermark`（浮水印）、`watermark_image_list`（浮水印：可用圖片清單）、`pdf_flatten_annotations`（註解平面化）、`pdf_remove_annotations`（註解清除）、`pdf_encrypt`（PDF 密碼保護）、`pdf_decrypt`（PDF 密碼解除）、`pdf_n_up`（多頁合併）、`pdf_clean_metadata`（中繼資料清除）、`pdf_reorder_pages`（頁面整理）、`pdf_page_size`（頁面尺寸統一）、`pdf_bookmarks`（書籤與目錄）、`document_straighten`（掃描修正）、`pdf_add_border`（頁面加框）、`scan_merge`（掃描拼合）、`document_deidentify`（文件去識別化）、`pdf_fill_form`（表單自動填寫）、`pdf_edit`（PDF 編輯器）
 * 擷取與統計：`pdf_extract_text`（擷取文字）、`document_word_count`（字數統計）、`pdf_extract_images`（擷取圖片）、`pdf_ocr`（OCR 文字辨識）、`pdf_extract_attachments`（PDF 附件萃取）、`pdf_hidden_content_scan`（隱藏內容掃描）、`text_list_process`（清單處理）、`transit_proof_parse`（乘車證明整理）、`pdf_list_annotations`（註解整理）、`einvoice_scan`（電子發票處理）、`text_deidentify`（文字去識別化）、`meeting_transcribe`（會議錄音轉逐字稿）、`business_card_read`（名片辨識）
 * 比對：`text_diff`（文字差異比對）、`document_diff`（文件差異比對）、`submission_check`（送件前檢核）
 * 查詢：`vat_lookup`（統編查詢）、`pdf_fill_companies`（表單自動填寫：公司清單）

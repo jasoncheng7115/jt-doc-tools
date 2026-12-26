@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from ...config import settings
 from ...core.asset_manager import asset_manager
 from ...core.job_manager import job_manager
-from ...core import asset_access, atomic_json, pdf_preview
+from ...core import asset_access, atomic_json, pdf_flatten, pdf_preview
+from ...core.safe_paths import is_uuid_hex
 from . import service
 
 router = APIRouter()
@@ -141,6 +142,8 @@ def _parse_params(payload: str) -> service.WatermarkParams:
         text_underline=bool(d.get("text_underline")),
         # 沒帶這個欄位（舊的頁面、舊的呼叫）也當作要換行 —— 預設就是開
         text_wrap=bool(d.get("text_wrap", True)),
+        flatten=bool(d.get("flatten")),
+        flatten_dpi=pdf_flatten.clamp_dpi(d.get("flatten_dpi", pdf_flatten.DEFAULT_DPI)),
     )
     if p.mode not in ("tile", "single"):
         p.mode = "tile"
@@ -214,6 +217,7 @@ async def preview_watermarked(
     page = max(0, min(int(page), page_count - 1))
 
     p.pages = [page]
+    p.flatten = False                 # 預覽只看一頁的樣子，畫面跟壓平後一樣
     await asyncio.to_thread(service.apply_watermark, src, out, wm_path, p)
     await pdf_preview.render_page_png_async(out, png, page, dpi=120)
 
@@ -236,6 +240,7 @@ def _build_run(batch_dir: Path, saved: "list[tuple[Path, str]]",
     def run(job):
         total = len(saved)
         results: list[tuple[Path, str]] = []
+        hidden_files: list[str] = []
         import fitz
         for i, (sp, orig) in enumerate(saved):
             job.message = f"處理第 {i + 1}/{total} 份：{orig}"
@@ -249,6 +254,8 @@ def _build_run(batch_dir: Path, saved: "list[tuple[Path, str]]",
             dst = batch_dir / f"{sp.stem}_watermarked.pdf"
             service.apply_watermark(sp, dst, wm_png, local)
             results.append((dst, _result_filename(orig)))
+            if not local.flatten and service.hidden_image_count(sp):
+                hidden_files.append(orig)
 
         if len(results) == 1:
             result_path, result_name = results[0]
@@ -265,6 +272,7 @@ def _build_run(batch_dir: Path, saved: "list[tuple[Path, str]]",
             result_path = zp; result_name = zip_name
         job.progress = 1.0
         job.message = f"完成（{total} 份）"
+        job.meta = {**(job.meta or {}), "hidden_image_files": hidden_files[:50]}
         job.result_path = result_path
         job.result_filename = result_name
 
@@ -506,12 +514,40 @@ def _result_filename(orig: str) -> str:
     return f"{Path(orig).stem}_watermarked.pdf"
 
 
-# ---- 對外 API：單次 upload + 文字浮水印 + 直接回 PDF ----
+#: 對外 API 可以拿來當浮水印的圖片種類（印章與簽名有自己的管制，不在這裡）
+IMAGE_TYPES = ("watermark", "logo")
+
+
+def _centre_image(src: Path, png: Path, params, page_mode: str) -> None:
+    """單張圖片：長邊照 `tile_size_mm`、維持比例，放在頁面正中央（以第一個要加的頁面為準）。"""
+    import fitz
+    from PIL import Image
+    with Image.open(png) as im:
+        w, h = im.size
+    long_mm = params.tile_size_mm
+    params.width_mm = long_mm if w >= h else long_mm * w / max(1, h)
+    params.height_mm = long_mm if h >= w else long_mm * h / max(1, w)
+    with fitz.open(str(src)) as d:
+        r = d[d.page_count - 1 if page_mode == "last" else 0].rect
+    params.x_mm = r.width * 25.4 / 72 / 2 - params.width_mm / 2
+    params.y_mm = r.height * 25.4 / 72 / 2 - params.height_mm / 2
+
+
+# ---- 對外 API：列出可以當浮水印的圖片（只回名稱與編號，不回圖檔）----
+@router.get("/api/images", include_in_schema=True)
+async def api_images(request: Request):
+    items = [a for t in IMAGE_TYPES for a in asset_manager.list(type=t)]
+    return {"images": [{"id": a.id, "name": a.name, "type": a.type, "is_default": bool(a.is_default)}
+                       for a in asset_access.usable(request, items)]}
+
+
+# ---- 對外 API：單次 upload + 浮水印 + 直接回 PDF ----
 @router.post("/api/pdf-watermark", include_in_schema=True)
 async def api_pdf_watermark(
     request: Request,
     file: UploadFile = File(...),
-    text: str = Form(...),
+    text: str = Form(""),
+    asset_id: str = Form(""),
     opacity: float = Form(0.25),
     rotation_deg: float = Form(30.0),
     mode: str = Form("tile"),
@@ -519,16 +555,31 @@ async def api_pdf_watermark(
     text_size_pt: float = Form(18.0),
     page_mode: str = Form("all"),
     text_wrap: bool = Form(True),
+    size_mm: float = Form(60.0),
+    gap_mm: float = Form(30.0),
+    flatten: bool = Form(False),
+    flatten_dpi: int = Form(pdf_flatten.DEFAULT_DPI),
 ):
     """單次上傳 PDF + 文字浮水印，回 PDF。mode: tile（鋪滿）/ single（單點）；
     page_mode: all（每一頁，預設）/ first（只有第一頁）/ last（只有最後一頁），跟網頁一樣。
-    text_wrap：文字太長、轉了角度後會超出頁面時自動換行（預設開）。"""
+    text_wrap：文字太長、轉了角度後會超出頁面時自動換行（預設開）。
+    text 與 asset_id 擇一：asset_id 用站上既有的浮水印 / Logo 圖片（編號由 `/api/images` 列出）。
+    size_mm：圖片長邊；gap_mm：平鋪的間距。flatten：每一頁合成一張圖（解析度 flatten_dpi）。
+    沒有壓平而來源檔有頁面上看不到的圖片時，回應標頭 `X-JTDT-Warnings` 會列出張數。"""
     if page_mode not in ("all", "first", "last"):
         raise HTTPException(400, "page_mode 必須是 all / first / last")
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF")
-    if not (text or "").strip():
-        raise HTTPException(400, "text 必填")
+    text = (text or "").strip()
+    asset_id = (asset_id or "").strip()
+    if bool(text) == bool(asset_id):
+        raise HTTPException(400, "text 與 asset_id 要擇一提供")
+    wm_png: Optional[Path] = None
+    if asset_id:
+        asset = asset_manager.get(asset_id) if is_uuid_hex(asset_id) else None
+        if not asset or asset.type not in IMAGE_TYPES or not asset_access.can_use_asset(request, asset):
+            raise HTTPException(400, "找不到這張圖片，可能已被刪除")
+        wm_png = asset_manager.file_path(asset)
     data = await file.read()
     if not data or data[:4] != b"%PDF":
         raise HTTPException(400, "不是有效的 PDF")
@@ -547,13 +598,24 @@ async def api_pdf_watermark(
         text_color=text_color,
         text_size_pt=float(text_size_pt),
         text_wrap=bool(text_wrap),
+        tile_size_mm=max(10.0, min(200.0, float(size_mm))),
+        gap_mm=max(0.0, min(200.0, float(gap_mm))),
+        flatten=bool(flatten),
+        flatten_dpi=pdf_flatten.clamp_dpi(flatten_dpi),
     )
+    if wm_png is not None and params.mode == "single":
+        await asyncio.to_thread(_centre_image, src, wm_png, params, page_mode)
     if page_mode != "all":
         import fitz
         with fitz.open(str(src)) as d:
             n = d.page_count
         params.pages = [0] if page_mode == "first" else [max(0, n - 1)]
     import asyncio as _asyncio
-    await _asyncio.to_thread(service.apply_watermark, src, out, None, params)
+    await _asyncio.to_thread(service.apply_watermark, src, out, wm_png, params)
+    headers = {}
+    if not params.flatten:
+        n_hidden = await _asyncio.to_thread(service.hidden_image_count, src)
+        if n_hidden:
+            headers["X-JTDT-Warnings"] = json.dumps([{"code": "hidden_images", "count": n_hidden}])
     return FileResponse(str(out), media_type="application/pdf",
-                        filename=f"{stem}_watermarked.pdf")
+                        filename=f"{stem}_watermarked.pdf", headers=headers)

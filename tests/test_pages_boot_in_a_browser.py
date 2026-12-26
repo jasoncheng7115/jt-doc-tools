@@ -280,6 +280,10 @@ def test_page_has_no_console_errors(live, path):
     port, cdp = live
     split: list[str] = []
     errs = _visit(cdp, f"http://127.0.0.1:{port}{path}", split)
+    if any("ERR_NETWORK_CHANGED" in e for e in errs):
+        # 主機上別的容器起停時，瀏覽器會自己中斷連線。那一次不算數，整頁重開再看（不是略過這個錯誤）
+        split.clear()
+        errs = _visit(cdp, f"http://127.0.0.1:{port}{path}", split)
     _VISITED.append(path)
     assert not split, (
         f"{path} 有句子放在 flex 容器裡被切成好幾欄（把整句包進一個 <span>）：\n  " + "\n  ".join(split))

@@ -5,11 +5,25 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1025 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1026 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.97] - 2026-12-26
+
+### Added
+
+- "Hidden content scan" has a new category, "Images not shown": images stored in the file but not visible on any page, with thumbnails and the reason. They can be removed together with the other categories.
+- "Extract images" marks images that are not visible on the page; in the ZIP their names end in `_hidden`.
+- "Watermark" has a new "Flatten" option that merges each page into one image, so the watermark and the original images can no longer be extracted separately. Without it, a notice appears when the source contains images that are not visible.
+- The watermark API and MCP tool can use watermark images and logos stored on the site, with size, gap and flatten options.
+
+### Fixed
+
+- "Hidden content scan" now lists category names after removal instead of internal codes.
+- Checking a job's progress could occasionally return a server error if the job was updating its data at that moment. This is fixed.
 
 ## [1.17.96] - 2026-12-26
 

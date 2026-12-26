@@ -95,6 +95,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "不是使用者私有資料；資產本身的存取由 /assets 路由的 require_login 把關",
     ("app/tools/pdf_watermark/router.py", "submit"): "同上（asset_id 為共用資產）",
     ("app/tools/pdf_watermark/router.py", "batch_create"): "同上（asset_id 為共用資產）",
+    ("app/tools/pdf_watermark/router.py", "api_pdf_watermark"):
+        "asset_id 是共用資產庫的編號：先驗 32 位十六進位，只收浮水印圖與 Logo，再過 "
+        "`asset_access.can_use_asset`（種類權限、僅限核准案件使用），不符一律 400"
+        "（tests/test_pdf_hidden_images.py::test_image_watermark_only_uses_watermark_and_logo）",
     ("app/tools/submission_check/router.py", "api_update_self_entity"):
         "自家實體清單以 `_user_key(user)` 分檔，entity_id 只在該使用者的檔案內查找",
     ("app/tools/submission_check/router.py", "api_delete_self_entity"): "同上",

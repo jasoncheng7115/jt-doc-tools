@@ -3,7 +3,7 @@
 {% block title %}{{ tr('PDF 浮水印') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ icon('image', size=22) }} {{ tr('PDF 浮水印') }}</h1>
-<p class="muted">{{ tr('把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。輸出後浮水印是頁面的一部分，無法被選取移除。') }}</p>
+<p class="muted">{{ tr('把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。') }}</p>
 
 {% include "components/cjk_font_notice.html" with context %}
 
@@ -207,10 +207,18 @@
 
 <div class="panel">
   <h2 data-s="s53896af7">{{ tr('4. 執行') }}</h2>
+  <div class="form-row">
+    <label>{{ tr('壓平') }}</label>
+    <div class="field">
+      <label class="wm-flat"><input type="checkbox" id="wm-flatten" /> {{ tr('每一頁合成一張圖（200 dpi）') }}</label>
+      <div class="muted wm-flat-note">{{ tr('浮水印與原本的圖片不能再分開擷取。壓平後文字不能選取或搜尋，連結與書籤不保留，檔案會變大。') }}</div>
+    </div>
+  </div>
   <button class="btn btn-primary" id="btn-submit">{{ icon('stamp') }}{{ tr('產製合併浮水印') }}</button>
   {% with progress_id='jobProgress' %}
     {% include "components/job_progress.html" %}
   {% endwith %}
+  <p id="wm-hidden-warn" class="wm-hidden-warn" hidden></p>
 </div>
 
 <style nonce="{{ request.state.csp_nonce }}">
@@ -242,6 +250,9 @@
 /* Compact asset picker — flex layout so a single card doesn't sprawl across
    the whole row, and selected card gets a clear ring. */
 .wm-asset-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.wm-flat { display: inline-flex; align-items: center; gap: 6px; }
+.wm-flat-note { font-size: 12.5px; margin-top: 4px; }
+.wm-hidden-warn { color: #dc2626; font-weight: 600; margin: 10px 0 0; }
 .wm-asset-card {
   position: relative; width: 200px; background: #fff;
   border: 2px solid var(--border); border-radius: 10px; padding: 8px;
@@ -302,8 +313,15 @@ function renderBatchList() {
 function escapeHTML(s){return String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function firstFile(){ return pickedFiles[0] || null; }
 
+function showHiddenWarn(names) {
+  const p = document.getElementById('wm-hidden-warn');
+  p.hidden = !names.length;
+  p.textContent = names.length
+    ? tr('來源檔有頁面上看不到的圖片，仍留在輸出檔裡：{0}。勾選「壓平」重做一次，或先用「隱藏內容掃描」清除。', names.join('、')) : '';
+}
 const progress = new JobProgress(document.getElementById('jobProgress'), {
-  onReset: () => { fu.reset(); pickedFiles = []; renderBatchList(); },
+  onReset: () => { fu.reset(); pickedFiles = []; renderBatchList(); showHiddenWarn([]); },
+  onDone: (j) => showHiddenWarn((j.meta && j.meta.hidden_image_files) || []),
 });
 
 // Slider <-> number sync
@@ -501,6 +519,7 @@ function buildParams(){
       p.rotation_deg = v.rotation_deg;
     }
   }
+  p.flatten = document.getElementById('wm-flatten').checked;
   if (getSource() === 'text') {
     p.text = document.getElementById('wm-text').value || '';
     p.text_color = document.getElementById('wm-text-color').value || '#cc0000';
@@ -620,6 +639,7 @@ document.getElementById('btn-submit').addEventListener('click', async () => {
   // 每個請求 body 都很小，不會撞反向代理 / 伺服器的上傳大小上限。
   const btn = document.getElementById('btn-submit');
   const origHtml = btn.innerHTML;
+  showHiddenWarn([]);
   const setBtn = (t) => { btn.textContent = t; };
   btn.disabled = true;
   try {

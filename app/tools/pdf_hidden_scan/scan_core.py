@@ -19,10 +19,25 @@
 """
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import fitz
 
 
-def _scan(doc: "fitz.Document") -> dict:
+def _load(name: str):
+    """照檔案路徑載入 `app/core/<name>.py`（跟這支一樣只 import `fitz`），不經過 `app` 套件。"""
+    path = Path(__file__).resolve().parents[2] / "core" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_scan_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+pdf_hidden_images = _load("pdf_hidden_images")
+
+
+def _scan(doc: "fitz.Document", data: bytes = b"") -> dict:
     """Walk the document and collect every class of hidden / risky
     content we support removing. Returns {category: [findings]}."""
     js_events: list[dict] = []
@@ -150,6 +165,8 @@ def _scan(doc: "fitz.Document") -> dict:
         "hidden_text": hidden_text,
         "annot_details": annot_details,
         "threed_multi": threed_multi,
+        # 沒有顯示的圖片（附縮圖）
+        "hidden_images": pdf_hidden_images.scan(doc, data),
     }
 
 
@@ -158,5 +175,7 @@ def scan_path(src: str) -> dict:
 
     只收路徑、只回可以 JSON 序列化的東西，因為它要跨行程傳。
     """
+    with open(src, "rb") as fh:
+        data = fh.read()
     with fitz.open(str(src)) as doc:
-        return _scan(doc)
+        return _scan(doc, data)

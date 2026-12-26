@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 import fitz
 from ...config import settings
 from ...core.job_manager import job_manager
-from ...core import pdf_preview
+from ...core import pdf_hidden_images, pdf_preview
 from ...core.http_utils import content_disposition
 
 router = APIRouter()
@@ -66,6 +66,16 @@ async def page_thumb(upload_id: str, page: int, request: Request, large: bool = 
 # ---------- extract job: store individual images on disk so we can serve
 # thumbs and let users pick + download a subset. ----------
 
+def _hidden_reasons(doc) -> dict:
+    """頁面上看不到的圖片：xref → 原因。標示用，判斷不出來就當作沒有，不影響擷取。"""
+    try:
+        return {r["xref"]: r["reason"] for r in pdf_hidden_images.find(doc)}
+    except Exception:
+        import logging as _lg
+        _lg.getLogger(__name__).warning("隱藏圖片判斷失敗", exc_info=True)
+        return {}
+
+
 @router.post("/extract")
 async def extract(request: Request, file: UploadFile = File(...)):
     """Run extraction on ONE file. Returns the list of extracted images so
@@ -98,6 +108,7 @@ async def extract(request: Request, file: UploadFile = File(...)):
         items: list[dict] = []
         seen_xref: dict[int, int] = {}   # xref -> index into items
         with fitz.open(str(src)) as doc:
+            hidden = _hidden_reasons(doc)
             global_idx = 0
             for pno in range(doc.page_count):
                 page = doc[pno]
@@ -134,6 +145,7 @@ async def extract(request: Request, file: UploadFile = File(...)):
                     items.append({
                         "id": key, "page": pno + 1, "pages": [pno + 1], "ext": ext,
                         "size": len(img_bytes), "xref": xref,
+                        "hidden": xref in hidden, "hidden_reason": hidden.get(xref),
                         "url": f"/tools/pdf-extract-images/file/{bid}/{key}",
                     })
         return items
@@ -214,6 +226,7 @@ async def submit(file: List[UploadFile] = File(...)):
                 stem = Path(orig).stem
                 job.message = f"正在擷取：{orig}"; job.progress = (fi/len(saved)) * 0.95
                 with fitz.open(str(sp)) as doc:
+                    hidden = _hidden_reasons(doc)
                     for pno in range(doc.page_count):
                         page = doc[pno]
                         for img_index, img in enumerate(page.get_images(full=True), start=1):
@@ -236,7 +249,7 @@ async def submit(file: List[UploadFile] = File(...)):
                             except Exception:
                                 d = doc.extract_image(xref)
                                 data = d.get("image"); ext = d.get("ext", "bin")
-                            arcname = f"{stem}/p{pno + 1:03d}_img{img_index:02d}.{ext}"
+                            arcname = f"{stem}/p{pno + 1:03d}_img{img_index:02d}{'_hidden' if xref in hidden else ''}.{ext}"
                             zf.writestr(arcname, data)
                             total_imgs += 1
         job.result_path = zp; job.result_filename = zname
@@ -249,7 +262,7 @@ async def submit(file: List[UploadFile] = File(...)):
 # ---- 對外 API：單次 upload + 直接回 ZIP（所有抽出的圖片）----
 @router.post("/api/pdf-extract-images", include_in_schema=True)
 async def api_pdf_extract_images(request: Request, file: UploadFile = File(...)):
-    """單次上傳 PDF，回傳含所有抽出圖片的 ZIP。"""
+    """單次上傳 PDF，回傳含所有抽出圖片的 ZIP。頁面上看不到的圖片，檔名結尾是 `_hidden`。"""
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
@@ -270,6 +283,7 @@ async def api_pdf_extract_images(request: Request, file: UploadFile = File(...))
         total = 0
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as zf:
             with fitz.open(str(src)) as doc:
+                hidden = _hidden_reasons(doc)
                 for pno in range(doc.page_count):
                     page = doc[pno]
                     for img_index, img in enumerate(page.get_images(full=True), start=1):
@@ -294,7 +308,7 @@ async def api_pdf_extract_images(request: Request, file: UploadFile = File(...))
                             payload = d.get("image"); ext = d.get("ext", "bin")
                         if not payload:
                             continue
-                        zf.writestr(f"p{pno + 1:03d}_img{img_index:02d}.{ext}",
+                        zf.writestr(f"p{pno + 1:03d}_img{img_index:02d}{'_hidden' if xref in hidden else ''}.{ext}",
                                     payload)
                         total += 1
         return total

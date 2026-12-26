@@ -60,6 +60,9 @@ class WatermarkParams:
     text_wrap: bool = True
 
     pages: Optional[list[int]] = None
+    #: 加完浮水印後整份壓平：每一頁合成一張圖
+    flatten: bool = False
+    flatten_dpi: int = 200
 
 
 # Per-style font search lists. PingFang/微軟正黑/Noto have separate weight
@@ -560,6 +563,21 @@ def apply_watermark(
                     y += step_y
                     row += 1
         doc.save(str(dst_pdf), garbage=3, deflate=True)
+    if params.flatten:
+        from ...core import pdf_flatten
+        pdf_flatten.flatten(Path(dst_pdf), Path(dst_pdf), params.flatten_dpi)
+
+
+def hidden_image_count(src_pdf: Path) -> int:
+    """來源檔有幾張頁面上看不到的圖片（沒有壓平時會留在輸出檔）。判斷不出來回 0。"""
+    from ...core import pdf_hidden_images
+    try:
+        with fitz.open(str(src_pdf)) as doc:
+            return len(pdf_hidden_images.find(doc))
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("隱藏圖片檢查失敗", exc_info=True)
+        return 0
 
 
 def _draw(
