@@ -739,9 +739,12 @@ def _scan_sources(paths: list[Path], name: str, job_id: str) -> None:
     掃描器自己產生的影像（eSCL）不是外部檔案，不在這裡。"""
     from . import upload_scan
     who = _WHO.get(job_id) or {}
+    phase = (_LIVE.get(job_id) or {}).get("phase") or "downloading"
     for p in paths:
         v = upload_scan.check_upload_path(Path(p), name=name, username=who.get("user", ""), ip=who.get("ip", ""),
-                                          path="/tools/mfp-fetch")
+                                          path="/tools/mfp-fetch",
+                                          on_stage=lambda stage, _engine: _set(job_id, phase="check_" + stage))
+        _set(job_id, phase=phase)
         if v.blocked:
             for q in paths:
                 Path(q).unlink(missing_ok=True)

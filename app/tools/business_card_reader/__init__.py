@@ -14,7 +14,6 @@ metadata = ToolMetadata(
     description="擷取名片上的姓名、公司、職稱、電話、Email 等資料，支援一張照片多張名片自動切卡，校對後匯出聯絡人清單。",
     icon="id-card",
     category="內容處理",
-    beta=True,
 )
 
 tool = ToolModule(

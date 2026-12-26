@@ -2,7 +2,7 @@
 {% from "components/icons.html" import icon %}
 {% block title %}{{ tr('名片辨識') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('id-card', size=22) }} {{ tr('名片辨識') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<h1>{{ icon('id-card', size=22) }} {{ tr('名片辨識') }}</h1>
 <p class="muted bc-intro">{{ tr('辨識名片上的姓名、公司、職稱、電話、Email 等資料，可一張照片多張名片自動切卡；校對後匯出聯絡人清單（CSV / XLSX / ODS / VCF / JSON）。不需要 AI。') }}</p>
 
 {% if shared_env %}

@@ -286,7 +286,9 @@ def preview_png(src_path, placements: list[dict], names: dict[str, str], *, dpi:
             label = (names.get(p["asset_id"]) or "")[:20]
             if label:
                 try:
-                    page.insert_textbox(ur, label, fontsize=max(6, min(11, r.height / 4)), fontname="china-t",
+                    from ...core import viet_text
+                    fname = viet_text.register(page) if viet_text.only_viet(label) else "china-t"
+                    page.insert_textbox(ur, label, fontsize=max(6, min(11, r.height / 4)), fontname=fname,
                                         color=(0.75, 0.1, 0.1), align=1, rotate=page.rotation, overlay=True)
                 except Exception:                                   # noqa: BLE001 —— 字放不進去就只留框
                     pass

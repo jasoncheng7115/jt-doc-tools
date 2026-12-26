@@ -435,7 +435,7 @@ def _html_body(doc: dict) -> str:
     return "\n".join(out)
 
 
-_HTML_LANG = {"zh-Hant": "zh-Hant-TW", "en": "en", "ja": "ja", "th": "th"}
+_HTML_LANG = {"zh-Hant": "zh-Hant-TW", "en": "en", "ja": "ja", "th": "th", "vi": "vi"}
 
 
 def to_html(doc: dict) -> str:
@@ -515,7 +515,13 @@ def story_pdf(body: str, title: str, locale: Optional[str] = None, css: Optional
             "\nth { width: 120pt; background-color: transparent; } td { width: 360pt; }\n"
     text = html.unescape(re.sub(r"<[^>]+>", "", body)) + title
     from . import thai_text
-    best = None if thai_text.has_thai(text) else _pick_font(text, locale)
+    from . import viet_text
+    viet_only = viet_text.has_viet(text) and not _cjk_chars(text)
+    best = None if thai_text.has_thai(text) or viet_only else _pick_font(text, locale)
+    if viet_only and not thai_text.has_thai(text):
+        archive.add(viet_text.font_path().read_bytes(), "viet.ttf")
+        css = "@font-face { font-family: jtvi; src: url(viet.ttf); }\n" + css + \
+            "\n* { font-family: jtvi; }\npre, code { font-family: jtvi; }\n"
     if thai_text.has_thai(text):
         # 泰文介面的報告（issue #63）：內建泰文字型（有完整 ASCII）；夾雜的中日文字由 MuPDF 自己後備
         archive.add(thai_text.font_path().read_bytes(), "thai.ttf")

@@ -612,11 +612,12 @@ def _fit_font_size(text: str, size: float, box_width: float,
     """字太長就縮到塞得進原本的框。塞不下也不會小於 `minimum`。"""
     if box_width <= 0 or not text:
         return size
-    from ...core import thai_text
+    from ...core import thai_text, viet_text
     has_cjk = any("一" <= c <= "\u9fff" for c in text)
     fontname = "china-t" if has_cjk else "helv"
     try:
         width = (thai_text.text_width(text, size) if thai_text.has_thai(text)
+                 else viet_text.text_width(text, size) if viet_text.has_viet(text)
                  else fitz.get_text_length(text, fontname=fontname, fontsize=size))
     except Exception:
         return size
@@ -740,11 +741,17 @@ async def process(request: Request):
                         bx0, by0, bx1, by1 = bb
                         base_y = by1 - font_size * 0.18
                         has_cjk = any("一" <= c <= "鿿" for c in masked)
-                        from ...core import thai_text
+                        from ...core import thai_text, viet_text
                         # 泰文（遮罩後的泰文名字等）要有泰文字形與字型排版（issue #63）
                         if thai_text.has_thai(masked):
                             try:
                                 thai_text.pdf_line(page, bx0, base_y, masked,
+                                                   fontsize=font_size, color=(r, g, b))
+                            except Exception:
+                                pass
+                        elif viet_text.has_viet(masked):      # 越南文字母內建字型沒有字形
+                            try:
+                                viet_text.pdf_line(page, bx0, base_y, masked,
                                                    fontsize=font_size, color=(r, g, b))
                             except Exception:
                                 pass
@@ -971,10 +978,13 @@ async def api_doc_deident(
                         base_y = by1 - font_size * 0.18
                         has_cjk = any("一" <= c <= "鿿" for c in masked)
                         font = "china-t" if has_cjk else "helv"
-                        from ...core import thai_text
+                        from ...core import thai_text, viet_text
                         try:
                             if thai_text.has_thai(masked):      # issue #63
                                 thai_text.pdf_line(page, bx0, base_y, masked,
+                                                   fontsize=font_size, color=(0, 0, 0))
+                            elif viet_text.has_viet(masked):
+                                viet_text.pdf_line(page, bx0, base_y, masked,
                                                    fontsize=font_size, color=(0, 0, 0))
                             else:
                                 page.insert_text(fitz.Point(bx0, base_y), masked,

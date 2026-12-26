@@ -2823,7 +2823,7 @@ curl -X POST http://localhost:8765/tools/mfp-fetch/api/connections/3/scan \
 ```
 
 掃描紀錄的 `status`：`queued`（排隊中，`ahead` 是前面還有幾件）、`running`（`phase` 是 `checking` /
-`scanning` / `merging` / `downloading` / `saving`）、`done`（`pages`、`bytes`、`workspace_file_id`）、`error`（`error_code`、
+`scanning` / `merging` / `downloading` / `check_av` / `check_rules` / `saving`；`check_av`、`check_rules` 是正在掃描病毒碼、檢查文件規則）、`done`（`pages`、`bytes`、`workspace_file_id`）、`error`（`error_code`、
 `error_message`）、`cancelled`。`kind` 是 `scan`（掃描）或 `box`（機內信箱取件）；`files` 列出存下來的每一個檔案
 （`name`、`pages`、`workspace_file_id`、`has_file`）。只存進呼叫者自己的工作區，別人拿 id 查不到也下載不到。`settings.via` 是這次走的協定（例如 `{"protocol": "eSCL", "scheme": "https", "port": 443}`），`tls_verified` 是憑證有沒有通過驗證。
 
@@ -3364,6 +3364,12 @@ POST /admin/upload-scan/api/test
 
 啟用病毒碼掃描後，所有上傳端點（含本文件的 `/api/*` 與 MCP 傳檔）收到判定有惡意程式的檔案時回 **400**（`detail` 寫檔名與病毒碼名稱；MCP 傳檔回 `{"ok": false, "error": "BLOCKED", "signature": …}`），檔案不會進到工具；掃毒服務連不上、逾時或超過 `max_mb` 時照常處理。稽核事件：`upload_blocked`、`upload_unscanned`、`upload_rule_match`（文件規則命中只記錄、不擋）。
 
+```text
+GET /upload-scan/progress/{progress_id}?after=0&wait=true
+```
+
+上傳時想知道檢查進行到哪裡（v1.17.94）：自己產生一個 32 位小寫十六進位的編號，放在上傳請求的 `X-Upload-Scan-Id` 標頭，再用同一個編號查這個端點。回 `{seq, stage, engine, index, total, checks}`：`stage` 是 `av`（掃描病毒碼）、`rules`（檢查文件規則）、`done`（檢查結束），還沒開始或沒有啟用檢查時是空字串；`index` / `total` 是第幾個檔案；`checks` 是各項結果，值為 `passed`（通過）、`skipped`（沒有檢查到）、`flagged`（文件規則有命中，不擋）、`blocked`（拒收）。`after` 帶上次的 `seq`，`wait=true` 時狀態一變就回，最多等 10 秒。只有上傳的人查得到，編號格式不正確回 400。
+
 ### 列出資產
 
 列出所有印章 / 簽名 / Logo / 浮水印資產。
@@ -3463,9 +3469,9 @@ curl http://localhost:8765/admin/api/branding \
   -H "Authorization: Bearer ADMIN_TOKEN" | jq
 ```
 
-回傳有沒有上傳企業 Logo、站台名稱，以及目前的左側選單配色（`sidebar_theme`）與內建 Logo（`builtin_logo`）；清單 `sidebar_themes` 列出 12 種配色（`id`、`kind` 是 `gradient` 或 `solid`、`tone` 是 `dark` 或 `light`、名稱、說明），清單 `builtin_logos` 列出兩個內建 Logo（`jt` Jason Tools Logo、`doc` 文件圖示）。另有首頁 Logo 光暈（`hero_glow`）與標題文字（`hero_title`）的顏色，清單 `hero_glows`（8 種，`none` 是不要光暈）與 `hero_titles`（7 種）列出可選的代號與名稱。
+回傳有沒有上傳企業 Logo、站台名稱，以及目前的左側選單配色（`sidebar_theme`）與內建 Logo（`builtin_logo`）；清單 `sidebar_themes` 列出 12 種配色（`id`、`kind` 是 `gradient` 或 `solid`、`tone` 是 `dark` 或 `light`、名稱、說明），清單 `builtin_logos` 列出兩個內建 Logo（`jt` Jason Tools Logo、`doc` 文件圖示）。另有首頁 Logo 光暈（`hero_glow`）與標題文字（`hero_title`）的顏色，清單 `hero_glows`（8 種，`none` 是不要光暈）與 `hero_titles`（7 種）列出可選的代號與名稱。`sidebar_desc` 是左側選單的名稱下面要不要列說明（預設 `true`）。
 
-### 左側選單配色與內建 Logo
+### 左側選單配色、說明文字與內建 Logo
 
 ```text
 POST /admin/branding/appearance
@@ -3477,7 +3483,7 @@ curl -X POST http://localhost:8765/admin/branding/appearance \
   -d '{"sidebar_theme": "ocean", "builtin_logo": "doc"}'
 ```
 
-送 `sidebar_theme`、`builtin_logo`、`hero_glow`、`hero_title` 其中一項或幾項，代號見上一節的清單；有一項不認得就回 **400**，一項都不改。回改完之後的設定，加上 `sidebar_tone`（`dark` / `light`）與側欄、頁籤圖示現在該用的 Logo 網址（`sidebar_logo`、`icon_logo`）。上傳過企業 Logo 時一律用那一張，內建 Logo 的選擇在還原預設之後才生效。改了寫一筆稽核記錄（`settings_change`，對象 `branding`）。
+送 `sidebar_theme`、`builtin_logo`、`hero_glow`、`hero_title`、`sidebar_desc`（`true` / `false`）其中一項或幾項，代號見上一節的清單；有一項不認得就回 **400**，一項都不改。回改完之後的設定，加上 `sidebar_tone`（`dark` / `light`）與側欄、頁籤圖示現在該用的 Logo 網址（`sidebar_logo`、`icon_logo`）。上傳過企業 Logo 時一律用那一張，內建 Logo 的選擇在還原預設之後才生效。改了寫一筆稽核記錄（`settings_change`，對象 `branding`）。
 
 ### 預設介面語言
 

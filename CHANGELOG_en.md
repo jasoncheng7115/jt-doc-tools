@@ -5,11 +5,48 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1022 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1025 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.96] - 2026-12-26
+
+### Added
+
+- The interface is now available in Vietnamese (Tiếng Việt). When Vietnamese is in the browser's language list, it is used from the first visit; it can also be picked with the sidebar language button, or set as the site default under Appearance and branding. The documentation and website are not yet available in Vietnamese.
+- Vietnamese letters are written correctly in PDF and image output, with fonts bundled in the program: watermarks, stamp text, page numbers, bookmark contents pages, the PDF editor, form filling, document redaction, sentence translation tables, OCR text layers and more.
+
+### Fixed
+
+- Vietnamese letters in PDFs no longer turn into "·" or disappear.
+- In the custom layout of N-up, the rows box was labelled as columns in the English, Japanese and Thai interfaces.
+- The resolution range in the English help text of Compress PDF was wrong.
+
+## [1.17.95] - 2026-12-26
+
+### Added
+
+- Appearance and branding has a new setting for the sidebar: show a description under each name, or names only. Descriptions stay on by default. Names only saves space, and the description still appears when you point at an item.
+
+### Changed
+
+- The Company logo and identity settings page is now called Appearance and branding. Searching for the old name or keywords still finds it, and its address has not changed.
+- Seal requests and Business card reader, including the Card books settings, are no longer marked Beta.
+
+## [1.17.94] - 2026-12-26
+
+### Added
+
+- When an administrator has turned on upload file checks, every page that uploads files now shows the check in progress: scanning for viruses (ClamAV or Microsoft Defender) or checking document rules (YARA-X). With several files, it also shows which one.
+- When the checks finish, the page lists the ones the file passed. A file that was not scanned, because it is too large or the scanner did not respond, is shown as not scanned rather than passed. The result appears under the file name in the upload box, or at the bottom of the page with the file name when the box has already been cleared.
+- MFP Scan & Fetch shows the same checks while it retrieves files.
+
+### Fixed
+
+- The progress row in the upload box no longer covers the file name.
+- The upload box no longer shows Chinese text while processing in the English, Japanese and Thai interfaces.
 
 ## [1.17.93] - 2026-12-25
 

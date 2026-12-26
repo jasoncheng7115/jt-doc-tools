@@ -31,6 +31,10 @@
       this.root = root;
       this.input = root.querySelector('input[type=file]');
       this.dropZone = root.querySelector('.drop-zone');
+      if (this.dropZone) {
+        this.dropZone._jtFu = this;                      // 給 upload_scan_progress.js 找回這個元件
+        this.dropZone.dataset.busyText = tr('上傳 / 處理中…');
+      }
       this.nameEl = root.querySelector('.drop-zone-filename');
       this.onFile = onFile || (() => {});
       this.onWorkspacePick = (opts && opts.onWorkspacePick) || null;
@@ -255,6 +259,7 @@
       return m ? m[1] : '';
     }
     _pickResolved(arr) {
+      this._clearScanResults();
       if (this.nameEl) {
         if (arr.length > 1) {
           this.nameEl.textContent = tr('{0} 個檔案：{1}').replace('{0}', arr.length).replace('{1}', arr.map(f => f.name).join(tr('、')));
@@ -268,14 +273,20 @@
       // Saves every tool from having to plumb its own "busy" state.
       const ret = this.onFile(this.multiple ? arr : arr[0], arr);
       if (ret && typeof ret.then === 'function') {
+        const pick = this._picking = {};                 // 這一次挑的檔案還在處理
         this.setBusy(true);
-        ret.finally(() => this.setBusy(false));
+        ret.finally(() => {
+          if (this._picking !== pick) return;
+          this._picking = null;
+          this.setBusy(false);
+        });
       }
     }
     setBusy(busy) {
       if (!this.dropZone) return;
       this.dropZone.classList.toggle('uploading', !!busy);
-      if (!busy) this._setProgress(null);
+      if (!busy) { this._scanText = ''; this._setProgress(null); }
+      if (window.jtUploadScan) window.jtUploadScan.render();
     }
     _ensureProgress() {
       if (this._progEls) return this._progEls;
@@ -294,8 +305,47 @@
       };
       return this._progEls;
     }
+    // 正在掃描病毒碼 / 檢查文件規則的文字（空字串＝沒有在檢查）：蓋過原本的「處理中」，結束後換回來
+    setScanText(text) {
+      if ((this._scanText || '') === text) return;
+      this._scanText = text;
+      this._setProgress(this._progState || null);
+    }
+    // 框裡看得到檔名嗎？清空之後不可以再列檢查結果（看不出是哪個檔案的）
+    showsFile() {
+      return !!(this.dropZone && this.nameEl && this.nameEl.textContent.trim()
+        && this.dropZone.isConnected && this.dropZone.offsetParent !== null);
+    }
+    // 檢查結果（通過了哪些）：列在檔名下面，直到下一次挑檔或清空。一次送好幾個檔時不重複列同一句。
+    // entry＝{key, names, lines}
+    addScanResult(entry) {
+      if (!this.showsFile()) return;
+      (this._scanLog = this._scanLog || []).push(entry);
+      const lines = entry.lines;
+      if (!this._scanBox) {
+        this._scanBox = document.createElement('div');
+        this._scanBox.className = 'fu-scan-results';
+        this.dropZone.appendChild(this._scanBox);
+      }
+      this._scanSeen = this._scanSeen || new Set();
+      lines.forEach((l) => {
+        if (this._scanSeen.has(l.text)) return;
+        this._scanSeen.add(l.text);
+        const s = document.createElement('span');
+        s.className = 'jt-scan-result ' + (l.ok ? 'ok' : 'warn');
+        s.textContent = (l.ok ? '✓ ' : '! ') + l.text;
+        this._scanBox.appendChild(s);
+      });
+    }
+    _clearScanResults() {
+      if (this._scanBox) this._scanBox.textContent = '';
+      this._scanSeen = null;
+      this._scanLog = null;
+    }
     _setProgress(state) {
       // state: null = hide; {pct, label, indeterminate}
+      this._progState = state;
+      if (this._scanText) state = {indeterminate: true, label: this._scanText};
       if (!state) {
         if (this._progEls) this._progEls.wrap.hidden = true;
         return;
@@ -327,6 +377,7 @@
         return (n/1073741824).toFixed(2) + ' GB';
       };
       const self = this;
+      const seq = self._upSeq = (self._upSeq || 0) + 1;
       self.setBusy(true);
       return window.uploadWithProgress(url, formData, function (loaded, total, pct) {
         if (pct < 100) {
@@ -336,7 +387,8 @@
         }
       }, opts).finally(function () {
         // Hide progress shortly after; tool's own UI will take over.
-        setTimeout(function () { self.setBusy(false); }, 250);
+        // 已經開始傳下一個檔就不關，免得下一個傳到一半「處理中」不見
+        setTimeout(function () { if (self._upSeq === seq) self.setBusy(false); }, 250);
       });
     }
     // bfcache: when user navigates back/forward, the page's previous
@@ -351,6 +403,10 @@
       });
     }
     reset() {
+      // 傳完就清空的頁面（工作區）：結果移到畫面下方、寫上檔名。使用者自己按「重來」時不必再講
+      const log = this._scanLog;
+      if (log && this._picking && window.jtUploadScan) window.jtUploadScan.notify(log);
+      this._clearScanResults();
       this.input.value = '';
       if (this.nameEl) this.nameEl.textContent = '';
       this.setBusy(false);

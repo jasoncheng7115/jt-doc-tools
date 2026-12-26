@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}{{ tr('企業 Logo / 識別') }} · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('外觀與識別') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('image', size=22) }} {{ tr('企業 Logo / 識別') }}</h1>
-<p class="muted">{{ tr('上傳一張企業 Logo，自動套用到左側 sidebar、瀏覽器頁籤 favicon、首頁與登入頁。
-建議使用 PNG（含透明）/ JPG / WEBP，正方形或近正方形最佳；最大') }} {{ max_dim }} px{{ tr('、') }}{{ max_mb }} MB{{ tr('。') }}</p>
+<h1>{{ icon('image', size=22) }} {{ tr('外觀與識別') }}</h1>
+<p class="muted">{{ tr('設定全站的 Logo、站台名稱、預設介面語言、配色與左側選單。') }}</p>
 
 <div class="panel" data-s="s714ca188">
   <div data-s="s01551c63">
@@ -22,6 +21,8 @@
 
   <div data-s="s4b69465b">
     <h3 data-s="s4c672c49">{{ tr('上傳新 Logo') }}</h3>
+    <p class="muted">{{ tr('上傳一張企業 Logo，自動套用到左側 sidebar、瀏覽器頁籤 favicon、首頁與登入頁。
+建議使用 PNG（含透明）/ JPG / WEBP，正方形或近正方形最佳；最大') }} {{ max_dim }} px{{ tr('、') }}{{ max_mb }} MB{{ tr('。') }}</p>
     <label class="br-drop-zone" id="dropZone" for="logoFile">
       <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden />
       <span class="br-drop-icon">{{ icon('upload', size=22) }}</span>
@@ -104,7 +105,7 @@
             role="radio" aria-checked="{{ 'true' if code == site_locale else 'false' }}"><span class="br-chip-name">{{ name }}</span></button>
     {% endfor %}
   </div>
-  <p class="muted br-note">{{ tr('跟著瀏覽器：瀏覽器的語言清單裡有中文、日文或泰文就用那一種，都沒有（例如只有英文）才用「其他」那一種。') }}</p>
+  <p class="muted br-note">{{ tr('跟著瀏覽器：瀏覽器的語言清單裡有中文、日文、泰文或越南文就用那一種，都沒有（例如只有英文）才用「其他」那一種。') }}</p>
   <div class="br-status" id="localeStatus" aria-live="polite"></div>
 </div>
 
@@ -153,6 +154,19 @@
   </div>
   {% endfor %}
   <div class="br-status" id="themeStatus" aria-live="polite"></div>
+</div>
+
+<div class="panel" id="sidebarDescPanel">
+  <h3 class="br-h3">{{ icon('list', size=18) }} {{ tr('左側選單的說明文字') }}</h3>
+  <p class="muted br-lead">{{ tr('左側選單每一項的名稱下面要不要列出說明。只顯示名稱比較省空間，滑鼠移到項目上仍看得到說明。點一下就套用到全站。') }}</p>
+  <div class="br-chips" role="radiogroup" aria-label="{{ tr('左側選單的說明文字') }}">
+    {% for v, name in (('on', '顯示名稱與說明'), ('off', '只顯示名稱')) %}
+    {% set on = (v == 'on') == appearance.sidebar_desc %}
+    <button type="button" class="br-chip{% if on %} is-on{% endif %}" data-sidebar-desc="{{ v }}"
+            role="radio" aria-checked="{{ 'true' if on else 'false' }}"><span class="br-chip-name">{{ tr(name) }}</span></button>
+    {% endfor %}
+  </div>
+  <div class="br-status" id="descStatus" aria-live="polite"></div>
 </div>
 
 <div class="panel" id="heroColorPanel">
@@ -770,6 +784,20 @@ const pickLogo = oneAtATime(async function (btn) {
   applyLogos(j);
 });
 logoBtns.forEach(function (btn) { btn.addEventListener('click', function () { pickLogo(btn); }); });
+// 左側選單要不要列說明：左邊當場換
+const descBtns = Array.from(document.querySelectorAll('[data-sidebar-desc]'));
+const pickDesc = oneAtATime(async function (btn) {
+  if (btn.classList.contains('is-on')) return;
+  const j = await saveAppearance({sidebar_desc: btn.dataset.sidebarDesc === 'on'}, document.getElementById('descStatus'),
+                                 tr('已套用：') + btn.textContent.trim());
+  if (!j) return;
+  document.documentElement.dataset.sbDesc = j.sidebar_desc ? 'on' : 'off';
+  markOn(descBtns, btn);
+  const cur = document.querySelector('.sidebar .sb-item.active');
+  if (cur) cur.scrollIntoView({block: 'nearest'});  // 選單變矮 / 變高，目前這一項要留在看得到的地方
+  window.dispatchEvent(new Event('resize'));       // 選單變矮 / 變高，浮動捲軸重算長度
+});
+descBtns.forEach(function (btn) { btn.addEventListener('click', function () { pickDesc(btn); }); });
 // 首頁 Logo 光暈與標題文字：預覽當場換，存好才打勾
 const heroPrev = document.getElementById('heroPrev');
 [['heroGlow', 'hero_glow', 'glow'], ['heroTitle', 'hero_title', 'title']].forEach(function (cfg) {

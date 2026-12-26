@@ -30,7 +30,7 @@
      而畫面上完全看不出來（本專案在「文件數字」上踩過很多次）。
      `tool_count` 是**整個註冊表**的數量，不是這位使用者看得到的幾支：
      那是產品的規模，跟誰在看無關。 #}
-  <p class="hero-sub">{{ tr('整合式 PDF / Office 文件處理平台 {0} 支工具 — 表單填寫、用印簽名、浮水印、N-up、合併分拆、轉檔、文字 / 圖片擷取、敏感資料去識別化、加密 / 解密、中繼資料清除、隱藏內容掃描、差異比對、頁面編輯…可選 LDAP / AD 認證 + 角色權限 + 稽核 + 記錄轉送。').replace('{0}', tool_count|string) }}</p>
+  <p class="hero-sub">{{ tr('整合式 PDF / Office 文件處理平台 {0} 支工具 — 表單填寫、用印簽名、浮水印、多頁合併、合併分拆、轉檔、文字 / 圖片擷取、敏感資料去識別化、加密 / 解密、中繼資料清除、隱藏內容掃描、差異比對、頁面編輯…可選 LDAP / AD 認證 + 角色權限 + 稽核 + 記錄轉送。').replace('{0}', tool_count|string) }}</p>
   <div class="hero-pills">
     <span class="hero-pill"><span class="dot dot-blue"></span> {{ tr('全方位文件處理') }}</span>
     <span class="hero-pill"><span class="dot dot-green"></span> {{ tr('帳號權限與稽核') }}</span>
@@ -126,7 +126,7 @@
 {% set hs = hero_style() %}
 .hero-logo img {
   width: 180px; height: 180px; object-fit: contain;
-  /* 光暈顏色在「設定 → 企業 Logo / 識別」選（branding.HERO_GLOWS；預設靛紫＝原本的顏色） */
+  /* 光暈顏色在「設定 → 外觀與識別」選（branding.HERO_GLOWS；預設靛紫＝原本的顏色） */
   {% if hs.glow %}filter:
     drop-shadow(0 14px 28px rgba({{ hs.glow }},0.45))
     drop-shadow(0 4px 8px rgba({{ hs.glow }},0.25));{% else %}filter: none;{% endif %}
@@ -155,7 +155,7 @@
      centers properly under the logo. */
   display: block; text-align: center;
   font-size: 38px; font-weight: 800; margin: 14px 0 8px; letter-spacing: 0.02em;
-  /* 標題文字的漸層在「設定 → 企業 Logo / 識別」選（branding.HERO_TITLES；預設是原本的靛紫） */
+  /* 標題文字的漸層在「設定 → 外觀與識別」選（branding.HERO_TITLES；預設是原本的靛紫） */
   background: linear-gradient(135deg, {{ hs.title[0] }} 0%, {{ hs.title[1] }} 60%, {{ hs.title[2] }} 100%);
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; color: transparent;

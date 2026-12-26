@@ -2,7 +2,7 @@
 {% from "components/icons.html" import icon %}
 {% block title %}{{ tr('用印申請') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('seal-request', size=22) }} {{ tr('用印申請') }}<span class="tool-beta" title="{{ tr('試用中：功能還可能調整') }}">Beta</span></h1>
+<h1>{{ icon('seal-request', size=22) }} {{ tr('用印申請') }}</h1>
 {% if not ready and not ai_ready %}
 <div class="panel">
   <p>{{ tr('用印申請尚未啟用。管理員可以在「設定 → 用印申請」啟用（需要先啟用帳號登入）。') }}</p>

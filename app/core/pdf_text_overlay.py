@@ -194,6 +194,19 @@ def _fit(
     return min_size, _wrap_lines(text, font, min_size, max_w)
 
 
+def _put_viet(page, pl) -> None:
+    """用內建越南文字型填一格；縮字、換行、置中跟 `overlay_text` 主流程一樣。"""
+    from . import viet_text
+    font = viet_text._font("sans", False)
+    size, lines = _fit(viet_text.nfc(pl.text), font, pl.slot, pl.base_font_size, pl.min_font_size)
+    x0, y0, x1, y1 = pl.slot
+    base_y = y0 + max(size, (y1 - y0 - len(lines) * size * 1.2) / 2 + size * 0.85)
+    for i, ln in enumerate(lines):
+        w = font.text_length(ln, fontsize=size)
+        x = x0 + (x1 - x0 - w) / 2 if pl.align == "center" else x0
+        viet_text.pdf_line(page, x, base_y + i * size * 1.2, ln, fontsize=size, color=pl.color)
+
+
 def overlay_text(
     src_pdf: Path,
     dst_pdf: Path,
@@ -214,7 +227,8 @@ def overlay_text(
         # 只嵌真正會畫到的字。**所有要寫的文字在這裡都已經知道了**（placements
         # 是完整的），所以子集化是安全的 —— 不會有「之後才冒出來的字」缺字。
         # 不縮的話整支中文字型會進 PDF：一張填幾十個字的表單就 13 MB。
-        used = "".join(pl.text or "" for pl in placements)
+        from .viet_text import nfc as _nfc
+        used = "".join((pl.text or "") + _nfc(pl.text or "") for pl in placements)
         ff, font_buffer = _fc.embeddable_font(font_file, _ttc_index(font_file),
                                               text=used)
         font_file = ff or font_file
@@ -243,6 +257,12 @@ def overlay_text(
                 thai_text.pdf_text(doc[pl.page], fitz.Rect(pl.slot), pl.text, fontsize=base,
                                    color=pl.color, align=pl.align or "left", valign="middle",
                                    min_scale=max(0.2, min(1.0, float(pl.min_font_size or base) / base)))
+                continue
+            from . import viet_text
+            if viet_text.only_viet(pl.text) and not all(
+                    measure_font.has_glyph(ord(c)) for c in viet_text.VIET_RE.findall(viet_text.nfc(pl.text))):
+                # 選到的字型沒有越南文字母（內建中文字型、標楷體…）→ 內建越南文字型
+                _put_viet(doc[pl.page], pl)
                 continue
             if font_buffer is not None and pl.page not in registered:
                 doc[pl.page].insert_font(fontname=font_alias,

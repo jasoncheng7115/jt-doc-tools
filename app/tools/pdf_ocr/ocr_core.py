@@ -80,7 +80,11 @@ def _tesseract_image_to_data(img_bytes: bytes, langs: str, preprocess: bool = Tr
 def _layer_font(page, text: str) -> str:
     """文字層用的字型名稱：有泰文時用內建泰文字型（每頁註冊一次）—— 內建的 `china-t`
     沒有泰文字形，寫進去的泰文整段抽不出來、搜尋不到（issue #63 實測）。"""
-    from ...core import thai_text
+    from ...core import thai_text, viet_text
+    if viet_text.only_viet(text):                # 越南文字母 `china-t` 也沒有，搜尋不到
+        if not getattr(page, "_jtdt_viet_font", ""):
+            page._jtdt_viet_font = viet_text.register(page)
+        return page._jtdt_viet_font
     if not thai_text.has_thai(text):
         return "china-t"
     if not getattr(page, "_jtdt_thai_font", False):
@@ -134,7 +138,22 @@ def add_text_layer_to_page(page: "fitz.Page", words: list[dict],
             pad = 2.0
             # 泰文的上下標母音與聲調不佔寬度 —— 以「字元群」（子音連同它的母音 / 聲調）
             # 為單位分配寬度，不然每個符號各佔一格、抽出來會被拆成好幾行（issue #63）
-            from ...core import thai_text
+            from ...core import thai_text, viet_text
+            if viet_text.has_viet(text):
+                text = viet_text.nfc(text)       # 字母與聲調分開的話會各佔一格
+            if viet_text.only_viet(text):
+                # 比例字型逐字擺會在窄字母（i、t）後面留空隙，抽出來變成「C ộn g」搜尋不到 ——
+                # 整行一次寫，水平縮放到跟畫面上的字同寬
+                size = max(4.0, h_pt * 0.9)
+                at = fitz.Point(x_pt, y_top_pt + h_pt * 0.85)
+                try:
+                    page.insert_text(at, text, fontname=_layer_font(page, text), fontsize=size,
+                                     color=(0, 0, 0), render_mode=3,
+                                     morph=(at, fitz.Matrix(w_pt / viet_text.text_width(text, size), 1)))
+                    n += 1
+                except Exception:
+                    pass
+                continue
             units = thai_text._clusters(text) if thai_text.has_thai(text) else list(text)
             n_chars = len(units)
             if n_chars == 0:

@@ -300,17 +300,21 @@ class TocPageSpec:
 
 def _put(page, xy, text: str, *, fontname: str, fontsize: float) -> None:
     """寫一行字；有泰文就走 `thai_text`（字型排版，聲調位置才對，issue #63）。"""
-    from ...core import thai_text
+    from ...core import thai_text, viet_text
     if thai_text.has_thai(text):
         thai_text.pdf_line(page, xy[0], xy[1], text, fontsize=fontsize)
+    elif viet_text.has_viet(text):               # 越南文字母內建字型沒有字形
+        viet_text.pdf_line(page, xy[0], xy[1], text, fontsize=fontsize)
     else:
         page.insert_text(xy, text, fontname=fontname, fontsize=fontsize)
 
 
 def _width(text: str, fontname: str, fontbuf, fontsize: float) -> float:
-    from ...core import thai_text
+    from ...core import thai_text, viet_text
     if thai_text.has_thai(text):
         return thai_text.text_width(text, fontsize)
+    if viet_text.has_viet(text):
+        return viet_text.text_width(text, fontsize)
     return _text_width(text, fontname, fontbuf, fontsize)
 
 

@@ -189,10 +189,9 @@ def test_plain_users_cannot_open_the_llm_page(admin_session, kb_isolated):
 # ------------------------------------------------------------------ 側欄與公文撰擬的 Beta
 
 #: 「設定」裡標 Beta 的頁面與理由。Beta 是刻意的告知，**多一個就要寫進來**，不可以順手加在別的頁面上。
+# 用印申請與名片簿原本也標，v1.17.95 起拿掉
 _BETA_SETTINGS = {
     "/admin/knowledge": "公文知識庫",
-    "/admin/seal-request": "用印申請：2026-11-06 剛上線，先標 Beta（使用者決定）",
-    "/admin/business-cards": "名片簿：名片辨識本身是 Beta 工具（v1.17.40），它的設定頁跟著標",
 }
 
 
@@ -207,6 +206,19 @@ def test_only_the_knowledge_entry_is_marked_beta_in_the_settings_group(client, a
     assert items, "「設定」那一組一項都沒找到"
     for url, inner in items:
         assert ('class="tool-beta"' in inner) == (url in _BETA_SETTINGS), url
+
+
+def test_seal_request_and_business_cards_are_no_longer_beta(client, auth_off):
+    from pathlib import Path
+
+    from app.tools.business_card_reader import metadata
+    assert metadata.beta is False
+    for url in ("/tools/business-card-reader/", "/admin/business-cards", "/admin/seal-request"):
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert "tool-beta" not in re.search(r"<h1>.*?</h1>", r.text, re.S).group(0), url
+    root = Path(__file__).resolve().parent.parent
+    assert "tool-beta" not in (root / "app/web/templates/seal_request.html").read_text(encoding="utf-8")
 
 
 def test_searching_for_embedding_finds_the_llm_settings_page():

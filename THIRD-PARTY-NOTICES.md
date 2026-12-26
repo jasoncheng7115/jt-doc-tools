@@ -193,6 +193,11 @@ Jason Tools 文件工具箱 使用以下第三方開源套件。本程式遵守�
 - 用途：PDF 編輯器與其他工具的內建中文字型
 - Copyright © Google LLC
 
+### Noto Sans / Noto Serif  · SIL Open Font License 1.1
+- 專案：https://fonts.google.com/noto
+- 用途：PDF 與圖片裡的越南文；只保留拉丁字母，隨程式附在 `app/fonts/vietnamese/`，授權全文 `app/fonts/vietnamese/OFL.txt`
+- Copyright © 2022 The Noto Project Authors
+
 ### Noto Sans Thai / Noto Serif Thai  · SIL Open Font License 1.1
 - 專案：https://fonts.google.com/noto
 - 用途：泰文介面時 PDF 與圖片裡的泰文（浮水印、頁碼、用印文字、OCR 文字層等）；隨程式附在 `app/fonts/thai/`，授權全文 `app/fonts/thai/OFL.txt`

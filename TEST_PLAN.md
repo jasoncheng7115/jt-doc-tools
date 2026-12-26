@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **647 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **653 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -921,6 +921,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_i18n_dynamic_labels.py` | 程式端產生的顯示字串（`tr(變數)`）也必須有英文 |
 | `test_i18n_server_messages.py` | 伺服器送出去的中文訊息（錯誤、作業進度）在英日泰介面要翻得出來（v1.17.88） |
 | `test_i18n_thai.py` | 泰文介面語系檔（issue #63，v1.17.84） |
+| `test_i18n_vietnamese.py` | 越南文介面語系檔（v1.17.96）：判準同泰文版（`test_i18n_thai.py`），差別在越南文也是拉丁字母 —— |
 | `test_icon_names_exist.py` | 樣板裡 `icon('名稱')` 用到的名稱一定要在 `components/icons.html` 裡有定義 |
 | `test_id_from_body_acl.py` | 「id 由使用者傳入」的端點一律要有 ACL —— 靜態全面掃描 |
 | `test_impacts_pass_is_separate.py` | 「事件與影響」必須自己走一輪 —— **零退步是由構造保證的，不是調出來的** |
@@ -1279,8 +1280,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_settings_export_roundtrip.py` | 設定備份：**匯出的檔案要匯得回去** |
 | `test_settings_import_page_browser.py` | 設定備份頁：匯入之後「沒有還原的項目」真的列在畫面上（issue #55） |
 | `test_sidebar_active_match.py` | 側欄「使用中」只能標一支 —— 判準是整段路徑，不是前綴 |
+| `test_sidebar_descriptions_browser.py` | 左側選單只顯示名稱、「外觀與識別」用舊名稱也搜得到（v1.17.95）—— 真的瀏覽器 |
 | `test_sidebar_scrollbar_drag.py` | 側欄的捲軸要**按得住、拖得動**（v1.16.18，使用者回報） |
-| `test_sidebar_theme_and_logo.py` | 「企業 Logo / 識別」的左側選單配色與內建 Logo（2026-10-11 加入；瀏覽器實量在 `test_sidebar_theme_browser.py`） |
+| `test_sidebar_theme_and_logo.py` | 「外觀與識別」的左側選單配色與內建 Logo（2026-10-11 加入；瀏覽器實量在 `test_sidebar_theme_browser.py`） |
 | `test_sidebar_theme_browser.py` | 左側選單配色與內建 Logo —— 真的在瀏覽器裡量（2026-10-11 加入） |
 | `test_signpath_notes_are_private.py` | SignPath 的往來筆記不可以出現在公開版（v1.15.27） |
 | `test_single_web_process.py` | 這個服務只能用**單一 Web 行程**跑，被開成多 worker 時要講出來（稽核 F11） |
@@ -1345,6 +1347,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_upload_scan.py` | 上傳檔案檢查（v1.17.77）：病毒碼掃描（ClamAV / Microsoft Defender）＋文件規則（YARA-X） |
 | `test_upload_scan_cli.py` | 上傳檔案檢查的命令列（v1.17.77）：`jtdt rules install｜remove｜status`（YARA-X 選用群組） |
 | `test_upload_scan_coverage.py` | 上傳檔案檢查的涵蓋範圍（v1.17.77）：掛在全站、MCP 傳檔另外掃、原始碼不放完整的防毒測試字串 |
+| `test_upload_scan_progress.py` | 上傳檔案檢查的進度與結果（v1.17.94）：伺服器端 |
+| `test_upload_scan_progress_browser.py` | 上傳中顯示「正在掃描病毒碼 / 檢查文件規則」、完成後列出通過哪些檢查（v1.17.94）—— 真的瀏覽器 |
 | `test_upload_validation_parity.py` | 上傳的檔案不是 PDF 時要回 400，不是 500 |
 | `test_url_safety.py` | safe_next open-redirect sanitizer — including the encoded-slash hardening. |
 | `test_user_email.py` | 帳號上的信箱欄位（作業完成通知要寄給誰） |
@@ -1362,6 +1366,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_vc_runtime_repair_after_downgrade.py` | VC++ 執行階段被別的安裝程式換成舊版時，要看得出來、而且修得回來 |
 | `test_venv_python_changed.py` | 作業系統升級換掉系統 Python 之後（例如 Ubuntu 22.04 → 24.04，3.10 → 3.12） |
 | `test_version_consistency.py` | Release-time version consistency — every source agrees on `app/main.py:VERSION`. |
+| `test_vietnamese_output.py` | 越南文輸出（v1.17.96）：PDF 內建字型沒有大部分越南文字母（ạ ế ư ơ đ），寫出來是「·」或直接不見 |
+| `test_vietnamese_ui_browser.py` | 越南文介面（v1.17.96）—— 真的瀏覽器：選得到、記得住、側欄與按鈕沒有被長字撐破 |
 | `test_windows_arm64_python.py` | Windows ARM64 用 x64 的 Python 建環境（issue #60） |
 | `test_windows_git_guidance.py` | Windows 缺 git 時的指引不可以只講 winget |
 | `test_windows_service_restart.py` | Windows 的 `jtdt restart` 必須真的把服務啟起來（2026-08-24 實機重現） |
@@ -2322,7 +2328,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       SHARP NAS（public / shared 的權限）；各用兩個一般帳號驗證看不到彼此的個人文件，通過才拿掉「實驗功能」
 - [ ] **實機驗證（拿到設備後）**：C5571 → C5570 → C4570 → C6680 各跑一次連線測試，下載報告存進 docs-share/mfp-fetch/
 
-#### 名片辨識 (business-card-reader) 🆕 v1.17.40（Beta）
+#### 名片辨識 (business-card-reader) 🆕 v1.17.40（v1.17.95 起不標 Beta）
 - [ ] **每張圖片一張名片**：手機連拍 / 多選 10 張以上 → 一次送出、直接辨識；每張都有結果或看得到的錯誤，失敗一張可以單獨「重新辨識」
 - [ ] **一張圖片多張名片**：平放 6 張（含直式）拍一張、再加一頁 A4 掃描 → 每頁顯示「共偵測到 N 張」與編號；拖四角、新增範圍、移除、旋轉、復原框位都能用；
       按「辨識全部 N 張」才開始；欄位不會跨張串在一起；漏框靠手動補的不算自動成功
@@ -3592,7 +3598,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **353 支**（工具首頁不列，§2 已逐支驗收）。
+共 **354 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3662,6 +3668,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       ②不認得的語言碼回空字典**不是 404**（404 會在主控台留紅字，看起來像壞了）
       ③帶 `If-None-Match` 回 **304**（字典 100 KB，每頁重下一份很浪費）
       ④未登入也拿得到（登入頁自己要用），但裡面**不含任何使用者資料**。
+- [ ] `GET /upload-scan/progress/{progress_id}`：上傳檔案檢查進行到哪裡、通過哪些；別人的編號查不到、格式不對 400、沒登入擋下（§6.204）
 - [ ] `POST /ui-locale`
 - [ ] `GET /tools/pdf-diff` / `GET /tools/pdf-diff/` — **舊工具 id 的相容轉址**（v1.1.61 改名 `pdf-diff` → `doc-diff`）。判準：轉址碼是 **308 不是 301**（301 只保留 GET，POST 的 body 會掉），且 `{rest:path}` 子路徑一起轉。
 - [ ] `GET /whoami`
@@ -4713,7 +4720,7 @@ grep -rnE "回滾|軟依賴|硬依賴|系統依賴(?!\s*$)|圖像(?![幾何])|�
 - [ ] 手機 viewport（< 600 px）只顯示圖示，不顯示文字
 - [ ] login 頁不顯示（沒 sidebar 的頁）
 
-#### 6.9.6 企業 Logo / 識別（#1）
+#### 6.9.6 外觀與識別（原「企業 Logo / 識別」）（#1）
 
 - [ ] `/admin/branding` 頁面開啟正常，顯示「目前 Logo」（預設或自訂）
 - [ ] 上傳 PNG / JPG / WEBP → 預覽即時顯示 → 上傳成功 → 重整看到自訂 logo 出現在 sidebar / favicon / 首頁 hero / login 頁
@@ -4739,7 +4746,7 @@ grep -rnE "回滾|軟依賴|硬依賴|系統依賴(?!\s*$)|圖像(?![幾何])|�
 - [ ] **內建 Logo：不套側欄的頁面**（v1.16.80）：選「文件圖示」後，登入頁（啟用認證）與初次設定頁的頁籤圖示、頁面上的 Logo 都換掉。
 - [ ] **左側選單配色：設定備份匯入**（v1.16.80）：匯出 → 換一種配色 → 匯入，不重新啟動服務，重新整理就是備份裡的配色與 Logo。
 - [ ] **左側選單配色：Windows 實機**（v1.16.80）：在 Windows 主機上打開設定頁，選一種深色、一種淺色，看側欄與卡片預覽。
-- [ ] **首頁 Logo 光暈與標題文字**（v1.17.0）：設定 → 企業 Logo / 識別，光暈 8 種（含不要光暈）、標題 7 種，點一下預覽當場換並打勾；回首頁看光暈與標題是選的顏色；預設是原本的靛紫；設定備份匯出再匯入照舊（`tests/test_hero_colors.py`、`test_sidebar_theme_browser.py::test_home_logo_glow_and_title_colours`）
+- [ ] **首頁 Logo 光暈與標題文字**（v1.17.0）：設定 → 外觀與識別，光暈 8 種（含不要光暈）、標題 7 種，點一下預覽當場換並打勾；回首頁看光暈與標題是選的顏色；預設是原本的靛紫；設定備份匯出再匯入照舊（`tests/test_hero_colors.py`、`test_sidebar_theme_browser.py::test_home_logo_glow_and_title_colours`）
 - [ ] **嵌入模型選到聊天模型**（v1.16.82）：OpenAI 相容（例如經過 LiteLLM）的清單全是聊天模型 → 模型下方直接警告、要先下載嵌入模型並加進閘道；選聊天模型按「測試連線」→ 訊息講「選的可能是聊天用的模型」，**不顯示對方回的原文**（只進服務紀錄檔）。`tests/test_kb_embed_client.py`、`tests/test_kb_embedding_settings_location.py`
 - [ ] **嵌入模型名稱只差大小寫**（v1.16.81）：存的是 `…:Q8_0`、Ollama 清單列 `…:q8_0` → LLM 設定頁不標「伺服器上找不到」、同一個模型只列一次、選中的沿用存的寫法；索引狀態不顯示「需要重建」。`tests/test_kb_embedding_settings_location.py`、`tests/test_kb_embed_model_list.py`
 
@@ -6750,6 +6757,36 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
 - [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
 
+### 6.206 越南文介面與輸出（v1.17.96）🆕
+
+自動化：`tests/test_i18n_vietnamese.py`、`tests/test_vietnamese_output.py`。
+- [ ] 語言選單有「Tiếng Việt」，選過就記住；瀏覽器清單裡有越南文時第一次進來就是越南文；「外觀與識別」可設成站台預設語言。
+- [ ] 逐頁掃過沒有殘留中文、按鈕與側欄沒有被長字撐破（`tools/i18n_untranslated_scan.py --locale vi`）。
+- [ ] 頁碼、書籤目錄、PDF 編輯器、表單填寫、去識別化、逐句翻譯對照表、OCR 文字層寫出的越南文**抽出來一字不差**，不可變成「·」；拆開的字母（NFD）也一樣。
+- [ ] OCR 文字層搜尋得到整句，反白範圍跟畫面上那一行同寬。
+- [ ] 系統產生的圓章 / 方章：越南文橫排、不從字中間斷行；中文照舊直排。
+- [ ] 選到沒有越南文字母的字型（標楷體）時，浮水印、用印文字換成內建字型。
+- [ ] 「多頁合併」自訂：前面是欄、後面是列，五種語言都對。
+
+### 6.205 外觀與識別、左側選單只顯示名稱（v1.17.95）🆕
+
+自動化：`tests/test_sidebar_descriptions_browser.py`、`tests/test_sidebar_theme_and_logo.py`。
+- [ ] 「企業 Logo / 識別」改名「外觀與識別」：頁面標題、左側選單、三種語言都換；**用舊名稱、舊譯名、企業 logo、配色、主題都搜得到**。
+- [ ] 「左側選單的說明文字」預設顯示；**既有站台升級後照舊顯示**。改成只顯示名稱：當場生效、換頁照舊、項目一個不少、滑過看得到說明、釘選按鈕置中。
+- [ ] 設定備份匯出再匯入，這個選擇帶得走。
+- [ ] 用印申請、名片辨識、名片簿不再標 Beta（側欄、首頁卡片、頁面標題）；公文知識庫、加密紙本備份、事務機掃描取件照舊標。
+
+### 6.204 上傳時顯示正在進行的檢查與通過哪些（v1.17.94）🆕
+
+自動化：`tests/test_upload_scan_progress.py`、`tests/test_upload_scan_progress_browser.py`（假的 clamd 每次掃 1.5 秒，畫面才看得到）。
+- [ ] 有上傳框的頁面（工作區）與沒有共用上傳框的頁面都看得到「正在掃描病毒碼」；好幾個檔案時顯示第幾個；四種語言都沒有混到中文。
+- [ ] 完成後列出通過的檢查。**超過掃描上限、掃描服務連不上時不可以寫通過**；被拒收的不列結果。
+- [ ] 結果要看得出是哪個檔案的：框裡有檔名就列在檔名下面；已經清空（工作區）或收起來就顯示在畫面下方並寫檔名，**空的上傳框裡不可以有結果**；好幾個檔案時結果相同的合成一組、一個都不漏。
+- [ ] 進度列不蓋住檔案名稱；同一個檔案在同一頁重送（預覽、套用）不重複跳結果。
+- [ ] 沒有啟用檢查時，頁面不載入 `upload_scan_progress.js`。
+- [ ] 新頁面要上傳檔案一律從 `base.html` 延伸，不可自己做一頁不載共用腳本。
+- [ ] 用真的 ClamAV 上傳一個大一點的 PDF，看得到兩個階段（假的 clamd 驗不到真實速度）。
+
 ### 6.201 事務機掃描按鈕與下拉高度（v1.17.92）🆕
 
 - [ ] 按「開始掃描」後按鈕變成「掃描中」而且不能按，連按不會多送一件；掃完、失敗、取消都恢復；掃描途中重新整理再開回同一台仍不能按（`tests/test_mfp_scan_page_browser.py::test_scan_button_stays_off_until_the_scan_ends`）
@@ -6856,7 +6893,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 全新安裝：`ui_language.txt` 是 `browser`，英文瀏覽器看到英文；重啟之後不會變成 `browser-zh`
 - [ ] **未啟用登入**：側欄左上角有語言按鈕，切成任一種語言都切得回來、換頁仍記得；四種語言那一列都不折行（`tests/test_language_and_upload_scan_browser.py`）
 - [ ] 啟用登入：帳號功能表的語言選單照常
-- [ ] 企業 Logo / 識別 →「預設介面語言」改了之後，沒選過語言的人（含登入頁）立刻照新的設定
+- [ ] 外觀與識別 →「預設介面語言」改了之後，沒選過語言的人（含登入頁）立刻照新的設定
 - [ ] 上傳檔案檢查頁：指令區塊複製的內容只有指令本身（沒有 `$`、沒有標籤）；390 寬不橫向捲動；四種語言都看過
 - 改預設值（語言、排序、開關…）一律先想「既有站台升級後看到的會不會跟昨天不一樣」，會的話既有站台維持原樣、只有全新安裝用新預設
 
@@ -7324,7 +7361,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 浮水印圖在送出後被刪：用印失敗並說明原因。
 - [ ] AD 帳號從沒登入過（目錄同步進來、未啟用）：設成審核者 / 保管人時算進人數，模擬提醒「要登入一次才能審核」；AD 停用、管理員停用的不算。拿這種帳號當申請者模擬：說「要登入一次才看得到申請入口」，不說「已停用」。
 - [ ] 模擬的申請者下拉可以打字搜尋；只剩一個時按 Enter 直接選。
-- [ ] Beta：側欄「用印申請」、設定 → 用印申請、兩頁標題都標 Beta。
+- [ ] v1.17.95 起不標 Beta：側欄「用印申請」、設定 → 用印申請、兩頁標題都沒有 Beta 標籤。
 - [ ] 表單填寫：只有一個外框、裡面沒有橫線的表（每列「1. 公司名稱:」…）：每一欄填在自己那一列，不掉到下面幾列；同一列右邊有「發票章：」或章框時值停在前面。
 - [ ] 「公司地址(英文)」填英文地址；「發票地址(英文)」不填中文發票地址。
 - [ ] 「連絡人:　職務:　電話:」同一行：值不壓到「人:」，也不跨過「職務」。

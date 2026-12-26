@@ -181,6 +181,16 @@ def _load_font(
             return ImageFont.truetype(path, size_px, index=idx)
         except Exception:
             pass
+    from ...core import viet_text
+    if viet_text.only_viet(text):
+        # 越南文：選的字型沒有越南文字母（標楷體就是）就換內建的
+        idx = _tc_index(font_path) if font_path else 0
+        path, idx = (font_path, idx) if viet_text.covers(font_path, text, idx) else (
+            str(viet_text.font_path("sans", bold)), 0)
+        try:
+            return ImageFont.truetype(path, size_px, index=idx)
+        except Exception:
+            pass
     needs_cjk = _has_cjk(text)
     # First try the user-specified font. If text is CJK and it lacks CJK
     # glyphs, ignore it and walk the CJK fallback list.

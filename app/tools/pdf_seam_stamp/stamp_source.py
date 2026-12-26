@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFont
@@ -135,8 +136,9 @@ def generate(text: str, *, shape: str = "circle", color: str = "#c81414",
     txt = (text or "騎縫章").strip()[:_MAX_CHARS] or "騎縫章"
     if shape == "rect":
         return _gen_rect(txt, _hex(color), style, border_px, double_ring)
-    from ...core import thai_text
-    if thai_text.has_thai(txt):
+    from ...core import thai_text, viet_text
+    if thai_text.has_thai(txt) or viet_text.has_viet(txt):
+        # 越南文同樣橫排、以詞換行
         # 泰文章面是橫排（不是逐字直排；逐字拆會把聲調跟子音拆開）—— issue #63
         return _gen_boxed_thai(txt, _hex(color), style, border_px, double_ring, shape)
     return _gen_boxed(txt, _hex(color), style, border_px, double_ring, shape)
@@ -171,11 +173,16 @@ def _gen_boxed_thai(txt: str, rgb, style: str, border_px: int, double_ring: bool
     """含泰文的圓章 / 方章：以詞換行、每行置中的橫排。字級固定，外框隨內容長（同 `_gen_boxed`）。"""
     import math as _m
 
-    from ...core import thai_text
+    from ...core import thai_text, viet_text
+    txt = viet_text.nfc(txt)
     f = _font(style, int(_CELL * 0.62), True)
     probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
     units: list[str] = []
     for is_thai, run in thai_text.split_runs(txt):
+        if not is_thai and viet_text.has_viet(txt):
+            for wide, part in viet_text.split_runs(run):
+                units.extend(part if wide else re.findall(r"\S+\s*|\s+", part))
+            continue
         units.extend(thai_text.words(run) if is_thai else [c for c in run])
     width = lambda s_: probe.textlength(s_, font=f) if not thai_text.needs_mixing(s_, f) else (
         thai_text.mixed_bbox(probe, s_, f, bold=True)[2])

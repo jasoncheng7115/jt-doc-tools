@@ -1201,9 +1201,15 @@ def _build_pdf(pairs: list[dict], meta: dict) -> bytes:
 
     def _cell(pg, rect, text, alias):
         # 泰文（例如翻成泰文的譯文）要有字型排版與依詞換行 —— 走 thai_text（issue #63）
-        from ...core import thai_text
+        from ...core import thai_text, viet_text
         if thai_text.has_thai(text):
             thai_text.pdf_text(pg, rect, text, fontsize=10)
+        elif viet_text.only_viet(text) and not viet_text.covers(
+                str(cjk_font_path) if cjk_font_path and alias != "helv" else None, text, cjk_ttc_idx or 0):
+            name = viet_text.register(pg)        # 選到的中文字型沒有越南文字母
+            for size in (10, 9, 8, 7, 6):        # 字寬不同，放不下時 insert_textbox 什麼都不寫
+                if pg.insert_textbox(rect, viet_text.nfc(text), fontname=name, fontsize=size, color=(0, 0, 0)) >= 0:
+                    break
         else:
             pg.insert_textbox(rect, text, fontname=alias, fontsize=10, color=(0, 0, 0))
 

@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.93"
+VERSION = "1.17.96"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -355,6 +355,7 @@ def _tpl_net_exposed() -> bool:
 
 
 templates.env.globals["net_exposed"] = _tpl_net_exposed
+templates.env.globals["upload_scan_enabled"] = lambda: _upload_scan.enabled_any()
 templates.env.globals["bind_host"] = lambda: settings.host
 
 
@@ -655,9 +656,12 @@ templates.env.globals["nav_settings"] = [
     {"icon": "image", "name": "資產管理", "description": "上傳/編輯印章、簽名、Logo",
      "url": "/admin/assets",
      "keywords": "asset assets stamp signature logo image upload 圖片 印章 簽名 浮水印"},
-    {"icon": "image", "name": "企業 Logo / 識別", "description": "更換 topbar、favicon、首頁 logo",
+    {"icon": "image", "name": "外觀與識別", "description": "Logo、站台名稱、預設語言、配色與左側選單",
      "url": "/admin/branding",
-     "keywords": "language locale default 介面 語言 預設 語系 英文 中文 日文 泰文 branding logo favicon enterprise corporate identity custom 企業 識別 標誌 標識 公司"},
+     # 原本叫「企業 Logo / 識別」：舊名稱（含三種語言的舊譯名）留著，照舊名稱也搜得到
+     "keywords": "企業 Logo / 識別 企業logo企業識別 更換 topbar、favicon、首頁 logo company logo and identity 企業ロゴ / ブランド โลโก้และอัตลักษณ์บริษัท "
+                 "外觀 主題 佈景 配色 顏色 光暈 標題文字 站台名稱 左側選單 側欄 說明文字 省空間 精簡 theme appearance color colour sidebar menu description compact site name title "
+                 "language locale default 介面 語言 預設 語系 英文 中文 日文 泰文 越南文 branding logo favicon enterprise corporate identity custom 企業 識別 標誌 標識 公司"},
     {"icon": "archive", "name": "設定備份 / 匯入", "description": "全站 admin 設定打包匯出 / 匯入",
      "url": "/admin/settings-export",
      "keywords": "backup export import zip migrate move config settings restore 備份 匯出 匯入 還原 搬遷"},
@@ -686,7 +690,7 @@ templates.env.globals["nav_settings"] = [
                  # 政府公開資料（/admin/knowledge/gov）也從這一頁進去
                  "open data opendata moj 政府公開資料 開放資料 全國法規資料庫 行政規則 釋例"},
     {"icon": "id-card", "name": "名片簿", "description": "共用名片簿的成員與角色、各本的保留期限，個人名片簿的保留上限",
-     "url": "/admin/business-cards", "beta": True,
+     "url": "/admin/business-cards",
      "keywords": "business card contact book address book shared members retention crm "
                  "名片 名片簿 名片辨識 聯絡人 通訊錄 共用 成員 保留期限 查詢 權限"},
     {"icon": "printer", "name": "共用事務機", "description": "建立事務機並指定成員，成員不用自己新增就能測試與掃描",
@@ -694,7 +698,7 @@ templates.env.globals["nav_settings"] = [
      "keywords": "mfp multifunction printer copier scanner shared device member group scan escl airprint mopria "
                  "事務機 多功能事務機 影印機 複合機 共用 成員 群組 掃描 排隊"},
     {"icon": "seal-request", "name": "用印申請", "description": "哪些印章僅限核准案件使用、誰可以申請、誰是保管人（預設不啟用）",
-     "url": "/admin/seal-request", "beta": True,
+     "url": "/admin/seal-request",
      "keywords": "seal stamp approval request workflow custodian controlled company seal signature "
                  "用印申請 用印 印章 公司章 大小章 負責人章 核准 審核 簽核 保管人 管制 流程"},
     {"icon": "book", "name": "同義詞", "description": "PDF 標籤對應字典",
@@ -1110,6 +1114,9 @@ app.include_router(_pdf_password_router)
 from .web.speech_routes import router as _speech_router  # noqa: E402
 app.include_router(_speech_router)
 
+from .web.upload_scan_routes import router as _upload_scan_router  # noqa: E402
+app.include_router(_upload_scan_router)     # 上傳檔案檢查的進度（上傳中的頁面問）
+
 from .web.asset_routes import build_router as _build_asset_router  # noqa: E402
 
 app.include_router(_build_asset_router())
@@ -1204,6 +1211,15 @@ def _sidebar_theme() -> str:
 
 templates.env.globals["brand_logo"] = _brand_logo
 templates.env.globals["sidebar_theme"] = _sidebar_theme
+
+
+def _sidebar_desc() -> bool:
+    """Jinja global：左側選單的名稱下面要不要列說明（寫在 `<html data-sb-desc>`）。"""
+    from .core import branding as _branding
+    return _branding.get_appearance()["sidebar_desc"]
+
+
+templates.env.globals["sidebar_desc"] = _sidebar_desc
 
 
 def _hero_style() -> dict:

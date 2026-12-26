@@ -162,6 +162,16 @@ def _draw_pageno(
         thai_text.pdf_line(page, cp.x, cp.y, text, fontsize=font_size, color=_hex_to_rgb01(color_hex),
                            morph=(cp, fitz.Matrix(rot)) if rot else None)
         return
+    from ...core import viet_text
+    if viet_text.has_viet(text):
+        # 越南文頁碼格式（例如「Số trang {n}」）：內建字型沒有大部分越南文字母
+        tw = viet_text.text_width(text, font_size)
+        th = font_size * 1.2
+        x = {"l": m_pt, "c": (r.width - tw) / 2}.get(position[1], r.width - tw - m_pt)
+        y = m_pt + th if position[0] == "t" else r.height - m_pt
+        cp = fitz.Point(x, y) * page.derotation_matrix if rot else fitz.Point(x, y)
+        viet_text.pdf_line(page, cp.x, cp.y, text, fontsize=font_size, color=_hex_to_rgb01(color_hex), rotate=rot)
+        return
     fontname, fontfile, fontbuf = _pageno_font(text)  # 含中文時用 CJK 字型避免缺字
     # 用位元組嵌的字型要先在該頁註冊（insert_text 沒有 fontbuffer 參數）
     if fontbuf is not None:

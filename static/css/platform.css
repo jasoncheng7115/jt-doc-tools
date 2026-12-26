@@ -330,6 +330,11 @@ html[lang]:not([lang="zh-Hant"]) .sb-group > summary > span:first-of-type {
   border-top-right-radius: 0; border-bottom-right-radius: 0;
 }
 .sb-item.active .sb-item-desc { color: rgba(15,23,42,0.6); }
+/* 只顯示名稱（設定 → 外觀與識別）：不列說明，每一項變矮，一個畫面看得到更多 */
+[data-sb-desc="off"] .sidebar .sb-item-desc { display: none; }
+[data-sb-desc="off"] .sidebar .sb-item { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+[data-sb-desc="off"] .sidebar .sb-items { gap: 4px; }
+[data-sb-desc="off"] .sidebar .sb-pin-btn { top: 50%; transform: translateY(-50%); }
 /* Count badge (我的工作區) on the active item: the default white-on-translucent
    pill vanishes against the light active background — give it dark-on-tint. */
 .sb-item.active .sb-count { background: rgba(99,102,241,0.16); color: #4338ca; }
@@ -841,10 +846,7 @@ details.panel > summary select {
 
 /* File upload */
 .file-upload .drop-zone {
-  /* position:relative 是 .fu-progress（position:absolute 的上傳進度條）的定位
-     基準。少了它進度條會對齊更外層的祖先 → 橫跨整個面板、超出左右邊界（實測
-     pdf-stamp「產生預覽中…」的長條蓋在預覽區上）。共用元件，所有用
-     fu.upload() 的工具都受影響。 */
+  /* position:relative 是右上角轉圈（.uploading::before / ::after）的定位基準 */
   position: relative;
   display: block; border: 2px dashed var(--border); border-radius: var(--radius);
   padding: 28px; text-align: center; background: #fafbfc; cursor: pointer; transition: all .1s;
@@ -872,7 +874,7 @@ details.panel > summary select {
   box-sizing: border-box;
 }
 .file-upload .drop-zone.uploading::before {
-  content: '上傳 / 處理中…'; position: absolute;
+  content: attr(data-busy-text); position: absolute;
   top: 14px; right: 38px;
   font-size: 12px; color: var(--primary); font-weight: 600;
   height: 18px; line-height: 18px;
@@ -886,7 +888,8 @@ details.panel > summary select {
    percentage; switches to indeterminate stripes once upload hits 100%
    and the server is processing. */
 .file-upload .drop-zone .fu-progress {
-  position: absolute; left: 14px; right: 14px; bottom: 12px;
+  /* 排在檔名下面、不疊上去（原本用 absolute 貼在底部，會蓋住檔名） */
+  margin-top: 10px; text-align: left;
   display: flex; align-items: center; gap: 10px;
   background: rgba(255,255,255,0.95);
   border: 1px solid var(--border); border-radius: 6px;
@@ -914,6 +917,25 @@ details.panel > summary select {
   font-family: ui-monospace, monospace; font-size: 12px; color: #475569;
   min-width: 42px; text-align: right;
 }
+/* 有進度條時右上角只留轉圈，文字看進度條那一行 */
+.file-upload .drop-zone.uploading:has(.fu-progress:not([hidden]))::before { content: none; }
+/* 頁面沒有上傳框時，檔案檢查的進度顯示在畫面下方（upload_scan_progress.js） */
+.jt-scan-chip {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3000;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); box-sizing: border-box;
+  padding: 10px 16px; background: #fff; color: #334155; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+}
+.jt-scan-chip[hidden] { display: none; }
+.jt-scan-chip:not(.jt-scan-notice) { animation: jt-scan-show 0s .3s backwards; }   /* 很快就檢查完的不閃一下 */
+@keyframes jt-scan-show { from { opacity: 0; } }
+.jt-scan-notice { flex-direction: column; align-items: flex-start; gap: 4px; }
+body:has(> .jt-scan-chip:not(.jt-scan-notice):not([hidden])) > .jt-scan-notice { bottom: 80px; }   /* 下一個檔案還在檢查時不蓋住 */
+.jt-scan-file { max-width: min(560px, calc(100vw - 66px)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jt-scan-result + .jt-scan-file { margin-top: 6px; }
+.fu-scan-results:not(:empty) { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin-top: 8px; font-size: 12.5px; }
+.jt-scan-result.ok { color: #047857; }
+.jt-scan-result.warn { color: #b45309; }
 @keyframes jtdt-stripes {
   0% { background-position: 0% 0%; }
   100% { background-position: -200% 0%; }

@@ -35,7 +35,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any, Optional
+from typing import IO, Any, Callable, Optional
 
 from fastapi import Request
 
@@ -487,8 +487,61 @@ def _materialize(f: IO[bytes], tmpdir: Path) -> Path:
     return Path(name)
 
 
-def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict] = None) -> Verdict:
-    """掃一個上傳檔（檔案物件，讀完會倒回開頭）。沒有啟用任何一層時直接回空的結果。"""
+# --------------------------------------------------------------------------------- 進度
+
+#: 瀏覽器產生的上傳編號（標頭 `X-Upload-Scan-Id`）
+PROGRESS_HEADER = "x-upload-scan-id"
+PROGRESS_ID = re.compile(r"^[0-9a-f]{32}\Z")
+_PROGRESS_MAX = 2000
+_PROGRESS_TTL = 30 * 60
+_progress: dict[tuple, dict] = {}
+
+
+def progress_set(owner: Any, progress_id: str, stage: str, *, engine: str = "", index: int = 0, total: int = 0,
+                 checks: Optional[dict] = None) -> None:
+    """記下這次上傳掃到哪裡：`av`（病毒碼）/ `rules`（文件規則）/ `done`。只放記憶體；`seq` 每變一次加一。"""
+    now = time.monotonic()
+    key = (owner, progress_id)
+    with _LOCK:
+        old = _progress.pop(key, None)              # 拿掉再放：最近更新的排在最後，太多時從最舊的丟
+        _progress[key] = {"seq": (old["seq"] if old else 0) + 1, "stage": stage, "engine": engine,
+                          "index": index, "total": total, "checks": dict(checks or {}), "at": now}
+        while _progress:
+            k = next(iter(_progress))
+            if len(_progress) <= _PROGRESS_MAX and now - _progress[k]["at"] < _PROGRESS_TTL:
+                break
+            del _progress[k]
+
+
+#: 同一次上傳有好幾個檔時，結果取最需要講的那一個（右邊蓋過左邊）
+_CHECK_ORDER = ("passed", "flagged", "skipped", "blocked")
+
+
+def merge_checks(checks: dict, v: Verdict, cfg: dict) -> None:
+    """把一個檔案的結果併進 `checks`，給使用者看「通過了哪些檢查」。**沒掃到就是 `skipped`，不可以算通過**；
+    `flagged`：文件規則有命中（只記錄、不擋）。不含命中哪一條與原因，那些只給管理員看。"""
+    got = {}
+    if cfg["av"]["enabled"]:
+        got["av"] = "blocked" if v.blocked else "skipped" if v.unscanned else "passed"
+    if cfg["rules"]["enabled"] and rules_installed():
+        # 暫存檔建不起來時整份都沒檢查（unscanned），規則也沒跑
+        ran = not v.rules_error and not (v.unscanned and not v.engine)
+        got["rules"] = "flagged" if v.rule_hits else "passed" if ran else "skipped"
+    for k, status in got.items():
+        if _CHECK_ORDER.index(status) >= _CHECK_ORDER.index(checks.get(k, "passed")):
+            checks[k] = status
+
+
+def progress_get(owner: Any, progress_id: str) -> Optional[dict]:
+    with _LOCK:
+        p = _progress.get((owner, progress_id))
+        return {k: v for k, v in p.items() if k != "at"} if p else None
+
+
+def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict] = None,
+                 on_stage: Optional[Callable[[str, str], None]] = None) -> Verdict:
+    """掃一個上傳檔（檔案物件，讀完會倒回開頭）。沒有啟用任何一層時直接回空的結果。
+    `on_stage(階段, 引擎)`：開始掃病毒碼（`av`）、開始檢查文件規則（`rules`）之前各呼叫一次。"""
     from ..config import settings
     cfg = cfg or get()
     v = Verdict()
@@ -509,8 +562,10 @@ def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict
     engine = effective_engine(av) if use_av else ""
     need_path = use_rules or engine == "defender"
     path: Optional[Path] = None
+    stage = on_stage if on_stage and not too_big else (lambda *_a: None)
     try:
         f.seek(0)
+        stage("av" if use_av else "rules", engine if use_av else "yara-x")
         if need_path and not too_big:
             try:
                 path = _materialize(f, Path(settings.temp_dir) / "upload-scan")
@@ -539,6 +594,8 @@ def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict
                 v.rules_error = f"檔案超過檢查上限 {av.get('max_mb')} MB"
             else:
                 try:
+                    if use_av:
+                        stage("rules", "yara-x")
                     v.rule_hits = _rules_scan(path, extra_dir=cfg["rules"]["extra_dir"],
                                               timeout=int(av.get("timeout_s") or 60))
                 except Exception as exc:  # noqa: BLE001 — 規則沒跑成只記錄，不擋
@@ -556,9 +613,10 @@ def check_stream(f: IO[bytes], *, size: Optional[int] = None, cfg: Optional[dict
             pass
 
 
-def check_path(path: Path, *, cfg: Optional[dict] = None) -> Verdict:
+def check_path(path: Path, *, cfg: Optional[dict] = None,
+               on_stage: Optional[Callable[[str, str], None]] = None) -> Verdict:
     with open(path, "rb") as f:
-        return check_stream(f, size=Path(path).stat().st_size, cfg=cfg)
+        return check_stream(f, size=Path(path).stat().st_size, cfg=cfg, on_stage=on_stage)
 
 
 def _check_and_record(v: Verdict, *, name: str, size: int, username: str, ip: str, path: str) -> Verdict:
@@ -567,12 +625,13 @@ def _check_and_record(v: Verdict, *, name: str, size: int, username: str, ip: st
     return v
 
 
-def check_upload_path(p: Path, *, name: str, username: str = "", ip: str = "", path: str = "") -> Verdict:
+def check_upload_path(p: Path, *, name: str, username: str = "", ip: str = "", path: str = "",
+                      on_stage: Optional[Callable[[str, str], None]] = None) -> Verdict:
     """外部來的檔案（路徑）：掃描＋寫稽核。`blocked` 由呼叫端拒收。沒有啟用時不讀檔、直接放行。"""
     cfg = get()
     if not enabled_any(cfg):
         return Verdict()
-    return _check_and_record(check_path(p, cfg=cfg), name=name, size=Path(p).stat().st_size,
+    return _check_and_record(check_path(p, cfg=cfg, on_stage=on_stage), name=name, size=Path(p).stat().st_size,
                              username=username, ip=ip, path=path)
 
 
@@ -642,16 +701,40 @@ async def guard_uploads(request: Request) -> None:
     cfg = get()
     if not enabled_any(cfg):
         return
+    files = [val for _key, val in form.multi_items()
+             if getattr(val, "file", None) is not None and hasattr(val, "filename")]
+    if not files:
+        return
+    pid = request.headers.get(PROGRESS_HEADER, "")
+    if not PROGRESS_ID.match(pid):
+        await _guard_files(request, files, cfg, None)
+        return
+    from .upload_owner import current_user_id
+    owner = current_user_id(request)
+
+    checks: dict = {}
+
+    def report(stage: str, engine: str = "", index: int = 0) -> None:
+        progress_set(owner, pid, stage, engine=engine, index=index, total=len(files), checks=checks)
+
+    try:
+        await _guard_files(request, files, cfg, report, checks)
+    finally:
+        report("done", effective_engine(cfg["av"]) if cfg["av"]["enabled"] else "", len(files))
+
+
+async def _guard_files(request: Request, files: list, cfg: dict, report: Optional[Callable],
+                       checks: Optional[dict] = None) -> None:
     from fastapi import HTTPException
     from .client_ip import real_client_ip
     from .sessions import user_label
-    for _key, val in form.multi_items():
-        f = getattr(val, "file", None)
-        if f is None or not hasattr(val, "filename"):
-            continue
+    for n, val in enumerate(files, 1):
         name = val.filename or ""
         size = getattr(val, "size", None)
-        v = await asyncio.to_thread(check_stream, f, size=size, cfg=cfg)
+        on_stage = (lambda stage, engine, n=n: report(stage, engine, n)) if report else None
+        v = await asyncio.to_thread(check_stream, val.file, size=size, cfg=cfg, on_stage=on_stage)
+        if checks is not None:
+            merge_checks(checks, v, cfg)
         if not (v.blocked or v.unscanned or v.rule_hits):
             continue
         user = getattr(request.state, "user", None)

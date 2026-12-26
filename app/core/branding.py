@@ -287,7 +287,7 @@ def _appearance_path() -> Path:
 
 
 def get_appearance() -> dict:
-    """{"sidebar_theme", "builtin_logo", "hero_glow", "hero_title"}；檔案沒有、壞掉或代號不認得都回預設。"""
+    """{"sidebar_theme", "builtin_logo", "hero_glow", "hero_title", "sidebar_desc"}；檔案沒有、壞掉或代號不認得都回預設。"""
     global _appearance_cache
     p = _appearance_path()
     # 快取的鍵用修改時間（奈秒）＋大小＋inode：設定備份匯入是原地覆寫（inode 不變），
@@ -314,6 +314,8 @@ def get_appearance() -> dict:
         else DEFAULT_BUILTIN_LOGO,
         "hero_glow": data.get("hero_glow") if data.get("hero_glow") in _GLOW else DEFAULT_HERO_GLOW,
         "hero_title": data.get("hero_title") if data.get("hero_title") in _TITLE else DEFAULT_HERO_TITLE,
+        # 左側選單的名稱下面要不要列說明；明確關掉才不列（既有站台沒有這一項＝照舊顯示）
+        "sidebar_desc": data.get("sidebar_desc") is not False,
     }
     _appearance_cache = (key, out)
     return dict(out)
@@ -321,13 +323,17 @@ def get_appearance() -> dict:
 
 def set_appearance(*, sidebar_theme: Optional[str] = None,
                    builtin_logo: Optional[str] = None, hero_glow: Optional[str] = None,
-                   hero_title: Optional[str] = None) -> dict:
+                   hero_title: Optional[str] = None, sidebar_desc: Optional[bool] = None) -> dict:
     """改其中幾項；代號不認得丟 ValueError（呼叫端回 400，一項都不改）。回改完之後的設定。"""
     if hero_glow is not None and hero_glow not in _GLOW:
         raise ValueError("unknown hero glow")
     if hero_title is not None and hero_title not in _TITLE:
         raise ValueError("unknown hero title colour")
+    if sidebar_desc is not None and not isinstance(sidebar_desc, bool):
+        raise ValueError("sidebar_desc must be a boolean")
     cur = get_appearance()
+    if sidebar_desc is not None:
+        cur["sidebar_desc"] = sidebar_desc
     if hero_glow is not None:
         cur["hero_glow"] = hero_glow
     if hero_title is not None:

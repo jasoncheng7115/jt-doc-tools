@@ -107,7 +107,7 @@ def test_device_auth_errors_are_422_with_a_trace_and_no_password(dev, me):
     # 稽核是背景執行緒非同步寫入的：等那一筆寫進去再讀
     end = time.monotonic() + 5
     rows = []
-    while time.monotonic() < end and not rows:
+    while time.monotonic() < end and not (rows and "AUTH_FAILED" in rows[0][1]):
         rows = audit_db.conn().execute("SELECT target, details_json FROM audit_events WHERE event_type="
                                        "'mfp_box_list' ORDER BY id DESC LIMIT 5").fetchall()
         time.sleep(0.05)

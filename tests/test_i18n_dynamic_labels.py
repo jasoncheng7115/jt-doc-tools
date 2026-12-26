@@ -407,10 +407,11 @@ def _official_doc_di_import_texts() -> list[str]:
 
 
 def _branding_appearance_texts() -> list[str]:
-    """「企業 Logo / 識別」的左側選單配色（名稱、說明）、內建 Logo 名稱、「漸層 / 純色」小標（`tr(變數)`）。"""
+    """「外觀與識別」的左側選單配色（名稱、說明）、內建 Logo 名稱、「漸層 / 純色」小標（`tr(變數)`）。"""
     from app.core import branding
     return ([t[3] for t in branding.SIDEBAR_THEMES] + [t[4] for t in branding.SIDEBAR_THEMES]
-            + [x["name"] for x in branding.builtin_logo_list()] + ["漸層", "純色"])
+            + [x["name"] for x in branding.builtin_logo_list()]
+            + ["漸層", "純色", "顯示名稱與說明", "只顯示名稱"])
 
 
 def _official_doc_example_texts() -> list[str]:

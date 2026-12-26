@@ -1791,7 +1791,7 @@ def build_router(templates) -> APIRouter:
     @router.post("/branding/appearance")
     async def branding_appearance(request: Request):
         """內建 Logo（`builtin_logo`：`jt` / `doc`）與左側選單配色（`sidebar_theme`），
-        送其中一項或兩項。回改完之後的設定與側欄現在該用的 Logo 網址（畫面上立即換）。"""
+        首頁光暈與標題（`hero_glow`、`hero_title`）、左側選單要不要列說明（`sidebar_desc`：布林），送其中幾項。回改完之後的設定與側欄現在該用的 Logo 網址（畫面上立即換）。"""
         from ..core import audit_db, branding, notify_email_assets
         from ..core import client_ip as _cip
         try:
@@ -1802,22 +1802,24 @@ def build_router(templates) -> APIRouter:
             raise HTTPException(400, "需要 JSON 物件")
         theme, logo = body.get("sidebar_theme"), body.get("builtin_logo")
         glow, title = body.get("hero_glow"), body.get("hero_title")
-        if theme is None and logo is None and glow is None and title is None:
-            raise HTTPException(400, "請指定 sidebar_theme、builtin_logo、hero_glow 或 hero_title")
+        desc = body.get("sidebar_desc")
+        if theme is None and logo is None and glow is None and title is None and desc is None:
+            raise HTTPException(400, "請指定 sidebar_theme、builtin_logo、hero_glow、hero_title 或 sidebar_desc")
         try:
             out = branding.set_appearance(
                 sidebar_theme=str(theme) if theme is not None else None,
                 builtin_logo=str(logo) if logo is not None else None,
                 hero_glow=str(glow) if glow is not None else None,
-                hero_title=str(title) if title is not None else None)
+                hero_title=str(title) if title is not None else None,
+                sidebar_desc=desc)
         except ValueError:
-            raise HTTPException(400, "不認得的配色或 Logo 代號")
+            raise HTTPException(400, "不認得的外觀設定值")
         notify_email_assets.invalidate()
         user = getattr(request.state, "user", None)
         audit_db.log_event("settings_change", username=(user or {}).get("username", ""),
                            ip=_cip.real_client_ip(request), target="branding",
                            details={k: v for k, v in (("sidebar_theme", theme), ("builtin_logo", logo),
-                                                      ("hero_glow", glow), ("hero_title", title))
+                                                      ("hero_glow", glow), ("hero_title", title), ("sidebar_desc", desc))
                                     if v is not None})
         return {"ok": True, **out, "sidebar_tone": branding.sidebar_tone(),
                 "sidebar_logo": branding.logo_url("sidebar"), "icon_logo": branding.logo_url("icon")}

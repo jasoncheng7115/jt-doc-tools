@@ -1,4 +1,4 @@
-"""「企業 Logo / 識別」的左側選單配色與內建 Logo（2026-10-11 加入；瀏覽器實量在 `test_sidebar_theme_browser.py`）。
+"""「外觀與識別」的左側選單配色與內建 Logo（2026-10-11 加入；瀏覽器實量在 `test_sidebar_theme_browser.py`）。
 
 * 12 種配色：6 種漸層（含原本的靛紫）＋ 6 種純色；代號、名稱、說明、深淺在 `branding.SIDEBAR_THEMES`，
   顏色只寫在 `platform.css`，兩邊對得上。
@@ -180,15 +180,15 @@ def test_no_hard_coded_colours_left_in_the_sidebar_styles():
 
 def test_appearance_defaults_saves_and_rejects_unknown(br_dir):
     b = _br()
-    assert b.get_appearance() == {"sidebar_theme": "indigo", "builtin_logo": "jt", "hero_glow": "indigo", "hero_title": "indigo"}
+    assert b.get_appearance() == {"sidebar_theme": "indigo", "builtin_logo": "jt", "hero_glow": "indigo", "hero_title": "indigo", "sidebar_desc": True}
     assert b.set_appearance(sidebar_theme="mist")["sidebar_theme"] == "mist"
-    assert b.set_appearance(builtin_logo="doc") == {"sidebar_theme": "mist", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo"}
+    assert b.set_appearance(builtin_logo="doc") == {"sidebar_theme": "mist", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo", "sidebar_desc": True}
     with pytest.raises(ValueError):
         b.set_appearance(sidebar_theme="neon")
     with pytest.raises(ValueError):
         b.set_appearance(builtin_logo="../x")
     (br_dir / "appearance.json").write_text('{"sidebar_theme": "evil", "builtin_logo": 3}', encoding="utf-8")
-    assert b.get_appearance() == {"sidebar_theme": "indigo", "builtin_logo": "jt", "hero_glow": "indigo", "hero_title": "indigo"}, "壞掉的檔案要回預設"
+    assert b.get_appearance() == {"sidebar_theme": "indigo", "builtin_logo": "jt", "hero_glow": "indigo", "hero_title": "indigo", "sidebar_desc": True}, "壞掉的檔案要回預設"
     (br_dir / "appearance.json").write_text("not json", encoding="utf-8")
     assert b.get_appearance()["sidebar_theme"] == "indigo"
 
@@ -250,7 +250,7 @@ def test_endpoint_saves_audits_and_rejects(client, auth_off, br_dir, monkeypatch
     assert seen and seen[-1][0] == "settings_change" and seen[-1][1]["target"] == "branding"
     assert seen[-1][1]["details"] == {"sidebar_theme": "wine", "builtin_logo": "doc"}
     assert cleared, "改了內建 Logo 要清掉通知信的 Logo 快取（不然要重啟才換）"
-    for bad in ({"sidebar_theme": "neon"}, {"builtin_logo": "x"}, {}, []):
+    for bad in ({"sidebar_theme": "neon"}, {"builtin_logo": "x"}, {}, [], {"sidebar_desc": "off"}, {"sidebar_desc": 0}):
         assert client.post("/admin/branding/appearance", json=bad).status_code == 400, bad
     api = client.get("/admin/api/branding").json()
     assert api["sidebar_theme"] == "wine" and len(api["sidebar_themes"]) == 12 and len(api["builtin_logos"]) == 2
@@ -283,13 +283,14 @@ def test_the_settings_backup_carries_it(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     b = _br()
     b._appearance_cache = (None, {})
-    b.set_appearance(sidebar_theme="teal", builtin_logo="doc", hero_glow="rose", hero_title="slate")
+    b.set_appearance(sidebar_theme="teal", builtin_logo="doc", hero_glow="rose", hero_title="slate", sidebar_desc=False)
     out = tmp_path / "backup.zip"
     settings_export.export_to_zip(out, ["branding"])
     with zipfile.ZipFile(out) as zf:
         names = zf.namelist()
         got = json.loads(zf.read("data/branding/appearance.json"))
-    assert got == {"sidebar_theme": "teal", "builtin_logo": "doc", "hero_glow": "rose", "hero_title": "slate"}, names
+    assert got == {"sidebar_theme": "teal", "builtin_logo": "doc", "hero_glow": "rose", "hero_title": "slate",
+                   "sidebar_desc": False}, names
     b._appearance_cache = (None, {})
 
 
@@ -306,7 +307,7 @@ def test_restoring_a_backup_applies_at_once(tmp_path, monkeypatch):
     b.set_appearance(sidebar_theme="wine", builtin_logo="jt")
     assert b.sidebar_theme() == "wine"          # 這時快取裡是 wine
     settings_export.import_from_zip(out, selected_ids=["branding"])
-    assert b.get_appearance() == {"sidebar_theme": "teal", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo"}, "匯入之後還是舊的設定"
+    assert b.get_appearance() == {"sidebar_theme": "teal", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo", "sidebar_desc": True}, "匯入之後還是舊的設定"
     assert b.logo_url("sidebar").endswith("logo-doc.png")
     b._appearance_cache = (None, {})
 
@@ -322,7 +323,7 @@ def test_the_cache_notices_a_rewrite_with_the_same_timestamp(br_dir):
     with open(p, "w", encoding="utf-8") as f:   # 原地覆寫，跟匯入一樣
         json.dump({"sidebar_theme": "wine", "builtin_logo": "doc"}, f)
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
-    assert b.get_appearance() == {"sidebar_theme": "wine", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo"}
+    assert b.get_appearance() == {"sidebar_theme": "wine", "builtin_logo": "doc", "hero_glow": "indigo", "hero_title": "indigo", "sidebar_desc": True}
 
 
 def test_the_login_and_setup_pages_follow_the_choice(auth_off, br_dir):
@@ -345,3 +346,17 @@ def test_the_login_and_setup_pages_follow_the_choice(auth_off, br_dir):
     page = c.get("/login").text
     assert "logo-doc.png" not in page and "/static/images/logo-on-light.png" in page
 
+
+
+def test_the_sidebar_descriptions_default_on_and_can_be_turned_off(client, auth_off, br_dir):
+    """既有站台（設定檔沒有這一項）照舊顯示；關掉之後每一頁都帶 `data-sb-desc="off"`。"""
+    b = _br()
+    br_dir.mkdir(parents=True, exist_ok=True)
+    (br_dir / "appearance.json").write_text('{"sidebar_theme": "teal"}', encoding="utf-8")
+    assert b.get_appearance()["sidebar_desc"] is True
+    assert 'data-sb-desc="on"' in client.get("/").text[:600]
+    r = client.post("/admin/branding/appearance", json={"sidebar_desc": False})
+    assert r.status_code == 200 and r.json()["sidebar_desc"] is False and r.json()["sidebar_theme"] == "teal"
+    assert 'data-sb-desc="off"' in client.get("/").text[:600]
+    assert client.get("/admin/api/branding").json()["sidebar_desc"] is False
+    assert client.post("/admin/branding/appearance", json={"sidebar_theme": "wine"}).json()["sidebar_desc"] is False

@@ -161,16 +161,30 @@ def _runs(text: str, font, *, bold: bool = False) -> list[tuple[str, object]]:
     size = getattr(font, "size", 12)
     out: list[tuple[str, object]] = []
     for is_thai, run in split_runs(text):
+        if not is_thai and _viet_missing(run, font):
+            from PIL import ImageFont
+
+            from . import viet_text
+            vf = ImageFont.truetype(str(viet_text.font_path(_style_of(font), bold)), size)
+            out.extend((part, font if wide else vf) for wide, part in viet_text.split_runs(viet_text.nfc(run)))
+            continue
         out.append((run, pil_font(font, run, size, style=_style_of(font), bold=bold) if is_thai else font))
     return out
 
 
 def needs_mixing(text: str, font) -> bool:
-    """這行字要不要分段畫：有泰文、而這個字型沒有泰文字形。"""
+    """這行字要不要分段畫：有泰文（或越南文字母）、而這個字型沒有那些字形。"""
+    if _viet_missing(text, font):
+        return True
     if not has_thai(text):
         return False
     path = getattr(font, "path", None)
     return not (path and font_covers(str(path), text, getattr(font, "index", 0) or 0))
+
+
+def _viet_missing(text: str, font) -> bool:
+    from . import viet_text
+    return viet_text.pil_needs_font(font, text)
 
 
 def mixed_bbox(draw, text: str, font, *, stroke_width: int = 0, bold: bool = False) -> tuple[int, int, int, int]:

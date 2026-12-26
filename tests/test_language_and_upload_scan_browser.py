@@ -50,7 +50,7 @@ def test_switch_language_without_login(live):
                    " return [r.width > 100, r.left >= 0, !!e.closest('#sbLangTopMenu')]; })()")
         assert box == [True, True, True], "選單要看得到、不被側欄蓋住"
         names = t.js("[...document.querySelectorAll('#sbLangTopMenu button')].map(b => b.innerText.trim())")
-        assert names == ["繁體中文", "English", "日本語", "ไทย"]
+        assert names == ["繁體中文", "English", "日本語", "ไทย", "Tiếng Việt"]
         t.shot("lang_menu_open", 1280)
         t.js("window.__old = 1; document.querySelector('#sbLangTopMenu button[value=\"zh-Hant\"]').click()")
         assert t.wait_for(f"!window.__old && {READY} && document.documentElement.lang === 'zh-Hant'")

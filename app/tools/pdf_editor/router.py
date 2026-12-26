@@ -1120,6 +1120,11 @@ def _upgrade_cjk_font(page, builtin_name: str, cache: dict, pno: int,
         return builtin_name
 
 
+#: PyMuPDF 內建的西文字型（`_style_suffix` 會回的那些）
+_BASE14 = frozenset(("helv", "hebo", "heit", "hebi", "tiro", "tibo", "tiit", "tibi",
+                     "cour", "cobo", "coit", "cobi"))
+
+
 def _insert_mixed_text(page, x: float, y: float, text: str, *,
                        cjk_font: str, ascii_font: str,
                        font_size: float, color: tuple, morph=None) -> float:
@@ -1153,7 +1158,7 @@ def _insert_mixed_text(page, x: float, y: float, text: str, *,
         runs.append((cur_is_cjk, cur))
 
     # 泰文另外切出來：要有字型排版（聲調位置）—— 走 `thai_text.pdf_line`（issue #63）
-    from app.core import thai_text
+    from app.core import thai_text, viet_text
     split: list[tuple[object, str]] = []
     for is_cjk, run in runs:
         if not is_cjk and thai_text.has_thai(run):
@@ -1168,6 +1173,12 @@ def _insert_mixed_text(page, x: float, y: float, text: str, *,
             cx = thai_text.pdf_line(page, cx, y, run, fontsize=font_size, color=color, morph=morph)
             continue
         fn = cjk_font if is_cjk else ascii_font
+        if not is_cjk and fn in _BASE14 and viet_text.has_viet(run):
+            # 內建西文字型沒有大部分越南文字母（寫出來是「·」）；使用者自己選的字型照用
+            cx = viet_text.pdf_line(page, cx, y, run, fontsize=font_size, color=color, morph=morph,
+                                    style="serif" if fn.startswith("ti") else "sans",
+                                    bold=fn in ("hebo", "hebi", "tibo", "tibi", "cobo", "cobi"))
+            continue
         # 多層 fallback — CJK 內容若 primary fail，要試其他 CJK font，**不能**
         # 直接掉到 helv（Helvetica 沒 CJK glyphs，會渲成 .notdef tofu 或完全
         # 不顯示，使用者看到的就是「文字消失」#6 慘案根因之一）。

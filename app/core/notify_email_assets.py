@@ -133,7 +133,7 @@ def site_logo_png() -> Optional[bytes]:
         from . import branding
         src: Optional[Path] = branding.get_custom_logo_path()
         if not src or not src.is_file():
-            # 內建 logo（「企業 Logo / 識別」選的那一個）：信件底色是白的，用白底那一版
+            # 內建 logo（「外觀與識別」選的那一個）：信件底色是白的，用白底那一版
             src = branding.builtin_logo_file()
         if not src.is_file():
             return None

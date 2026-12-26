@@ -1,6 +1,6 @@
 {% from "components/icons.html" import icon %}
 <!doctype html>
-<html lang="{{ ui_locale(request) }}" data-sb-theme="{{ sidebar_theme() }}">
+<html lang="{{ ui_locale(request) }}" data-sb-theme="{{ sidebar_theme() }}" data-sb-desc="{{ 'on' if sidebar_desc() else 'off' }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,7 +8,7 @@
   {# 給 workspace_picker.js 看：幾支工具自己載那支檔案（為了「轉送」），工作區被停用時它照樣在 #}
   <meta name="jt-workspace" content="{{ 'on' if workspace_enabled(request) else 'off' }}">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
-  {# Logo：上傳過企業 Logo 就用那張，否則用「企業 Logo / 識別」選的內建 Logo（brand_logo 會判斷） #}
+  {# Logo：上傳過企業 Logo 就用那張，否則用「外觀與識別」選的內建 Logo（brand_logo 會判斷） #}
   <link rel="icon" type="image/png" href="{{ brand_logo('icon') }}" />
   <link rel="apple-touch-icon" href="{{ brand_logo('icon') }}" />
   <link rel="stylesheet" href="/static/css/platform.css" />
@@ -676,7 +676,7 @@
         <a class="sb-item sb-seal-link" href="/seal-request{{ '' if _seal_on else '#ai' }}" data-name="用印申請 seal request stamp approval 用印 印章 審核 核准 簽核 公司章 AI 用印確認 ai stamp confirm mcp">
           <span class="sb-item-icon">{{ icon('seal-request', size=18) }}</span>
           <span class="sb-item-text">
-            <span class="sb-item-name">{{ tr('用印申請') }}<span class="tool-beta">Beta</span></span>
+            <span class="sb-item-name">{{ tr('用印申請') }}</span>
             <span class="sb-item-desc">{{ tr('送出申請，核准後用印') if _seal_on else tr('AI 送出的用印，看過再核准') }}</span>
           </span>
           {% set _rc = seal_review_count(request) if _seal_on else 0 %}
@@ -836,6 +836,7 @@
     })();
   </script>
   <script src="/static/js/csrf.js"></script>
+  {% if upload_scan_enabled() %}<script src="/static/js/upload_scan_progress.js"></script>{% endif %}
   <script src="/static/js/inline_actions.js"></script>
   <script src="/static/js/safe_url.js"></script>
   <script src="/static/js/toast.js"></script>
@@ -1089,6 +1090,15 @@
         setInterval(load, 30000);
       })();
 
+      // 選單設成只顯示名稱時，滑過去用提示文字看說明（委派：釘選群組裡複製的那幾項也算）
+      sb.addEventListener('mouseover', (e) => {
+        const it = e.target.closest('.sb-item');
+        if (!it) return;
+        const d = it.querySelector('.sb-item-desc');
+        const off = document.documentElement.dataset.sbDesc === 'off';
+        if (off && d && !it.title) { it.title = d.textContent.trim(); it.dataset.descTip = '1'; }
+        else if (!off && it.dataset.descTip) { it.removeAttribute('title'); delete it.dataset.descTip; }
+      });
       // ---------- 釘選功能 (localStorage) ----------
       // 結構：localStorage['jtdt:pinned'] = JSON array of tool_id
       // 點工具卡片右上的星星按鈕 toggle，已釘選的會出現在最上方「釘選」群組。
