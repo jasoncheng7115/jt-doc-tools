@@ -90,6 +90,12 @@ def test_long_text_never_squashes_an_icon(live, path, width):  # noqa: F811
         assert not got["out"], f"{path}：" + "\n".join(got["out"])
 
 
+#: 有泰文字型時，加上聲調符號不會變寬；沒有字型時每個符號各佔一個方框
+HAS_THAI_FONT = """(() => { const c = document.createElement('canvas').getContext('2d');
+  c.font = getComputedStyle(document.querySelector('.sb-group-name')).font;
+  return c.measureText('ก็').width < c.measureText('ก').width * 1.5; })()"""
+
+
 @pytest.mark.parametrize("locale", list(ui_locale.SUPPORTED))
 def test_sidebar_group_names_are_not_cut(live, locale):  # noqa: F811
     """左側選單的分類標題要完整顯示、只佔一行，不可以變成「…」。"""
@@ -99,6 +105,8 @@ def test_sidebar_group_names_are_not_cut(live, locale):  # noqa: F811
         t = _tab(ws, base, width=1280, locale=locale)
         t.send("Network.setCookie", {"name": "jtdt_session", "value": tok, "url": base})
         _go(t, base + "/")
+        if locale == "th" and not t.js(HAS_THAI_FONT):
+            pytest.skip("這台機器沒有泰文字型，量到的是缺字方框的寬度")
         got = json.loads(t.js("""JSON.stringify([...document.querySelectorAll('.sb-group-name')]
           .filter((e) => e.getClientRects().length).map((e) => ({ text: e.innerText, w: e.clientWidth,
             need: e.scrollWidth, h: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).fontSize) })))"""))

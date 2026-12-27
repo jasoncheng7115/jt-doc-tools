@@ -50,10 +50,10 @@ jobs:
       # （浮水印的字型退回、限用章的天頭、騎縫章的字寬、字形反查）。
       # 沒有字型時它們會跳過，等於那一整片防護在 CI 上不存在。
       # 裝一個 apt 套件就換回這些涵蓋，很划算（2026-09-06 一次紅了 10 條）。
-      - name: 安裝中日韓字型
+      - name: 安裝中日韓與泰文字型
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-tlwg-loma-otf
       # CI 走 pip + requirements.txt（快、不必裝 uv），**正式機走 `uv sync`
       # 讀 uv.lock 的固定版本** —— 兩條路解析出來的相依不保證相同，
       # 而「CI 綠、正式機炸」多半就是從這個縫隙來的（uv.lock 鎖 1.3.1、
@@ -101,10 +101,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: 安裝中日韓字型
+      - name: 安裝中日韓與泰文字型
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-tlwg-loma-otf
       # **這個 job 存在的理由**（外部稽核 2026-09-18）：上面的 `core` 走
       # `pip install -r requirements.txt`（版本**範圍**），而正式機走
       # `uv sync` 讀 `uv.lock`（**固定版本**）。兩條路解析出來的東西不保證相同，
