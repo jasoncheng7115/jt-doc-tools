@@ -90,6 +90,24 @@ def test_long_text_never_squashes_an_icon(live, path, width):  # noqa: F811
         assert not got["out"], f"{path}：" + "\n".join(got["out"])
 
 
+@pytest.mark.parametrize("locale", list(ui_locale.SUPPORTED))
+def test_sidebar_group_names_are_not_cut(live, locale):  # noqa: F811
+    """左側選單的分類標題要完整顯示、只佔一行，不可以變成「…」。"""
+    port, cdp, tok = live
+    base = f"http://127.0.0.1:{port}"
+    with _open(cdp) as ws:
+        t = _tab(ws, base, width=1280, locale=locale)
+        t.send("Network.setCookie", {"name": "jtdt_session", "value": tok, "url": base})
+        _go(t, base + "/")
+        got = json.loads(t.js("""JSON.stringify([...document.querySelectorAll('.sb-group-name')]
+          .filter((e) => e.getClientRects().length).map((e) => ({ text: e.innerText, w: e.clientWidth,
+            need: e.scrollWidth, h: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).fontSize) })))"""))
+        assert len(got) >= 6, got
+        for g in got:
+            assert g["need"] <= g["w"], f"標題被截短：{g}"
+            assert g["h"] < g["line"] * 2, f"標題折成兩行：{g}"
+
+
 @pytest.mark.parametrize("width", [1280, 390])
 @pytest.mark.parametrize("locale", list(ui_locale.SUPPORTED))
 def test_sidebar_description_setting_shows_previews(live, locale, width):  # noqa: F811

@@ -5,11 +5,22 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1027 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1028 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.99] - 2026-12-27
+
+### Added
+
+- "Hidden content scan" has a new category, "Content outside the crop box": text, images, lines and shapes that are hidden by cropping the page but still in the file. They are listed page by page with a thumbnail of the whole sheet; a red frame marks what is normally visible. They can be removed without changing the visible page.
+- The hidden content scan API and MCP tool also return this category (`cropped_content`).
+
+### Fixed
+
+- In Vietnamese, two sidebar group headings were cut off at desktop width. This is fixed.
 
 ## [1.17.98] - 2026-12-27
 

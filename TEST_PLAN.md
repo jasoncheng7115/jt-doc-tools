@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **656 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **658 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1177,6 +1177,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_pdf_bookmark.py` | 書籤與目錄 |
 | `test_pdf_border.py` | 頁面加框（pdf-border） |
 | `test_pdf_compress.py` | Tests for the pdf-compress tool, focused on transparency preservation. |
+| `test_pdf_cropped_content.py` | 裁切框外的內容：掃描、清除，清除後看得到的畫面不變 |
+| `test_pdf_cropped_content_browser.py` | 裁切框外的內容：掃描頁真的上傳、看縮圖、清除（五種語言、兩種寬度） |
 | `test_pdf_decrypt_thsr_api.py` | PDF 密碼解除：對外 API 的高鐵模式（v1.17.37） |
 | `test_pdf_editor_draft_survives_reload.py` | PDF 編輯器：**斷線 / 誤關分頁之後編輯內容要救得回來** |
 | `test_pdf_editor_font_subset.py` | PDF 編輯器寫進去的中文：字形要看得見、檔案不可以是十幾 MB |
@@ -6759,6 +6761,18 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] `auth.sqlite` 毀損 → 用資料庫備份單獨還原 → 可登入
 - [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
 - [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
+
+### 6.209 裁切框外的內容（v1.17.99）🆕
+
+自動化：`tests/test_pdf_cropped_content.py`、`tests/test_pdf_cropped_content_browser.py`。
+- [ ] 框外的文字、圖片（含半透明與單色遮罩圖）、線條都列得出來；頁面旋轉 0 / 90 / 180 / 270、原點不是 (0,0)、裁切框寫在上層都要對。
+- [ ] 清除後從輸出檔消失，**看得到的畫面不變**：壓在框線上的字留著、跨過框線的底色與表格線留著、很小的圖拉成整頁底色時框內不變。
+- [ ] 沒有裁切、框外空白、框外只有單一顏色的頁面不列出。
+- [ ] 同一張圖在別頁完整顯示時，那一頁不受影響；檔案裡原有的密文標記不會被一起套用；框內的連結與註解留著。
+- [ ] 特別色（Separation / DeviceN）的圖也清得掉；某一頁清不掉時其他頁照清，下載區用紅字列出那幾頁，不可以整份失敗。
+- [ ] 縮圖是整張紙，紅框是看得到的範圍；五種語言、手機寬度不超出畫面。
+- [ ] 改這一段之後，拿真的有裁切的印刷稿跑一次：清除前後逐頁畫出來比，框內不可有差。
+- [ ] 左側選單的分類標題五種語言都不可變成「…」（`test_sidebar_group_names_are_not_cut`）。
 
 ### 6.208 長文字不可把圖示擠掉（v1.17.98）🆕
 

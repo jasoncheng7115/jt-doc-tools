@@ -267,6 +267,8 @@ html[lang]:not([lang="zh-Hant"]) .sb-group > summary > .sb-group-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 越南文的分類名稱最長，再縮一號、不加字距才放得下一行 */
+html[lang="vi"] .sb-group > summary > .sb-group-name { font-size: 11.5px; letter-spacing: 0; }
 .sb-group > summary::after {
   content: '▾'; margin-left: auto; font-size: 18px; line-height: 1;
   transition: transform 0.15s; opacity: 0.9; padding: 0 2px;

@@ -10907,7 +10907,7 @@
   "設定全站的 Logo、站台名稱、預設介面語言、配色與左側選單。": "Set the logo, site name, default interface language, colours and sidebar for the whole site.",
   "請指定 sidebar_theme、builtin_logo、hero_glow、hero_title 或 sidebar_desc": "Specify sidebar_theme, builtin_logo, hero_glow, hero_title or sidebar_desc",
   "不認得的外觀設定值": "Unknown appearance setting value",
-  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、3D / 多媒體、註解等。": "Find hidden content in a PDF that may be a security risk: JavaScript, embedded files, external links, white text, off-page text, images that are not shown, 3D / multimedia, comments and more.",
+  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、裁切框外的內容、3D / 多媒體、註解等。": "Find hidden content in a PDF that may be a security risk: JavaScript, embedded files, external links, white text, off-page text, images that are not shown, content outside the crop box, 3D / multimedia, comments and more.",
   "沒有顯示的圖片": "Images not shown",
   "存在檔案裡，但頁面上看不到的圖片。收到檔案的人可以把它擷取出來，外送前應清除。": "Images stored in the file but not visible on any page. Anyone who receives the file can extract them; remove them before sending it out.",
   "列在頁面資源裡，沒有畫出來": "Listed in the page resources but not drawn",
@@ -10926,5 +10926,11 @@
   "text 與 asset_id 要擇一提供": "Provide either text or asset_id",
   "把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。": "Print a watermark / logo into a PDF. Adjust opacity and angle, tile it across the page or place it at one position. To keep the watermark and the original images from being extracted separately, select \"Flatten\".",
   "每一項下面列出一句說明": "A one-line description under each item",
-  "同樣的高度看得到更多項目": "More items fit in the same height"
+  "同樣的高度看得到更多項目": "More items fit in the same height",
+  "裁切框外的內容": "Content outside the crop box",
+  "頁面裁切後看不到、但還留在檔案裡的內容。紅框是平常看得到的範圍，框外的部分外送前應清除。": "Content hidden by cropping the page but still in the file. The red frame marks what is normally visible; remove what is outside it before sending the file out.",
+  "文字 {0} 處": "{0} text",
+  "圖片 {0} 張": "{0} image(s)",
+  "線條或色塊 {0} 個": "{0} line(s) or shape(s)",
+  "裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。": "Content outside the crop box could not be fully removed on these pages: {0}. Check them before sending the file out."
 }

@@ -1028,9 +1028,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-隱藏內容掃描" data-title="สแกนเนื้อหาที่ซ่อนอยู่ใน PDF" hidden>
 <div class="doc-crumb">5. API ดึงข้อมูลและวิเคราะห์ PDF</div>
 <h4 id="pdf-隱藏內容掃描">สแกนเนื้อหาที่ซ่อนอยู่ใน PDF</h4>
-<p>สแกนเนื้อหาที่ซ่อนอยู่ใน PDF: JavaScript, ไฟล์ที่ฝังไว้, ลิงก์ภายนอก, การเปิดโปรแกรมภายนอก, ข้อความที่ซ่อน, คำอธิบายประกอบ, 3D / มัลติมีเดีย และรูปภาพที่ไม่แสดง</p>
+<p>สแกนเนื้อหาที่ซ่อนอยู่ใน PDF: JavaScript, ไฟล์ที่ฝังไว้, ลิงก์ภายนอก, การเปิดโปรแกรมภายนอก, ข้อความที่ซ่อน, คำอธิบายประกอบ, 3D / มัลติมีเดีย, รูปภาพที่ไม่แสดง และเนื้อหานอกกรอบครอบตัด</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-hidden-scan/api/pdf-hidden-scan</code></pre>
-<div class="table-wrap"><table><thead><tr><th>พารามิเตอร์</th><th>ประเภท</th><th>จำเป็น</th><th>คำอธิบาย</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>แนบภาพย่อ (PNG data URL) กับทุกรายการของ "รูปภาพที่ไม่แสดง" ค่าเริ่มต้น <code>false</code></td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>พารามิเตอร์</th><th>ประเภท</th><th>จำเป็น</th><th>คำอธิบาย</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>แนบภาพย่อ (PNG data URL) กับทุกรายการของ "รูปภาพที่ไม่แสดง" และ "เนื้อหานอกกรอบครอบตัด" ค่าเริ่มต้น <code>false</code></td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@document.pdf&quot;</span> | jq</code></pre>
@@ -1038,6 +1038,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
 <p>รูปภาพที่ไม่แสดงอยู่ใน <code>findings.hidden_images</code> มีฟิลด์ <code>reason</code>, <code>pages</code>, <code>width</code>, <code>height</code>:</p>
 <div class="table-wrap"><table><thead><tr><th><code>reason</code></th><th>คำอธิบาย</th></tr></thead><tbody><tr><td><code>unused</code></td><td>อยู่ในทรัพยากรของหน้าแต่ไม่ได้ถูกวาด</td></tr><tr><td><code>orphan</code></td><td>ไม่มีหน้าใดใช้</td></tr><tr><td><code>thumbnail</code></td><td>ภาพย่อที่ฝังไว้ในหน้า</td></tr><tr><td><code>outside-page</code></td><td>วาดอยู่นอกขอบเขตหน้า</td></tr><tr><td><code>tiny</code></td><td>ย่อจนมองไม่เห็น</td></tr><tr><td><code>old-version</code></td><td>เวอร์ชันเก่าที่หลงเหลือในไฟล์</td></tr></tbody></table></div>
 <p>ไม่ตรวจรูปภาพที่ถูกเนื้อหาอื่นบังไว้ และรูปภาพในเลเยอร์ที่ปิดอยู่</p>
+<p>เนื้อหานอกกรอบครอบตัดอยู่ใน <code>findings.cropped_content</code> หน้าละหนึ่งรายการ:</p>
+<div class="table-wrap"><table><thead><tr><th>ฟิลด์</th><th>คำอธิบาย</th></tr></thead><tbody><tr><td><code>page</code></td><td>หมายเลขหน้า เริ่มจาก 1</td></tr><tr><td><code>texts</code>、<code>images</code>、<code>drawings</code></td><td>จำนวนข้อความ รูปภาพ และเส้นหรือรูปทรงที่อยู่นอกกรอบ</td></tr><tr><td><code>text</code></td><td>ส่วนต้นของข้อความนอกกรอบ ไม่เกิน 80 ตัวอักษร</td></tr><tr><td><code>crop</code>、<code>media</code></td><td>ความกว้างและความสูงของกรอบครอบตัดและของกระดาษทั้งแผ่น (pt)</td></tr></tbody></table></div>
+<p>ไม่แสดงเส้นและรูปทรงที่พาดผ่านขอบของกรอบครอบตัด</p>
       </section>
       <section class="doc-section" data-sec="加密紙本備份" data-title="สำรองข้อมูลแบบกระดาษเข้ารหัส" hidden>
 <div class="doc-crumb">5. API ดึงข้อมูลและวิเคราะห์ PDF</div>

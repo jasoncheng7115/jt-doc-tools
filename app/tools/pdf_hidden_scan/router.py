@@ -80,13 +80,17 @@ def _clean_sync(src, out, strip):
     """Heavy hidden-content cleanup (PyMuPDF), called via asyncio.to_thread."""
     doc = fitz.open(str(src))
     removed = {"js": 0, "embeds": 0, "uri": 0, "launch": 0,
-               "hidden_text": 0, "annots": 0, "3d": 0, "hidden_images": 0}
+               "hidden_text": 0, "annots": 0, "3d": 0, "hidden_images": 0, "cropped_content": 0}
+    failed_pages: list[int] = []            # 裁切框外的內容沒清乾淨的頁
     try:
         if "hidden_images" in strip:
             # 舊版本裡的圖片由最後的完整重存去掉，這裡只計數
             from ...core import pdf_hidden_images as _hi
             removed["hidden_images"] = (len(_hi.find_old_versions(doc, Path(src).read_bytes()))
                                         + _hi.remove(doc))
+        if "cropped_content" in strip:
+            from ...core import pdf_cropped_content as _cc
+            removed["cropped_content"], failed_pages = _cc.remove(doc)
         # Document-level JavaScript: clear Names /JavaScript tree +
         # /OpenAction + each page /AA entries.
         if "js" in strip:
@@ -182,7 +186,7 @@ def _clean_sync(src, out, strip):
         doc.save(str(out), garbage=4, deflate=True, clean=True)
     finally:
         doc.close()
-    return removed
+    return removed, failed_pages
 
 
 @router.post("/clean")
@@ -200,12 +204,12 @@ async def clean(request: Request):
     if not src.exists():
         raise HTTPException(404, "上傳的檔案已經過期，請重新上傳")
     strip = set(body.get("strip") or [])
-    # Supported keys: js, embeds, uri, launch, hidden_text, annots, 3d, hidden_images
+    # Supported keys: js, embeds, uri, launch, hidden_text, annots, 3d, hidden_images, cropped_content
     out = settings.temp_dir / f"hid_{uid}_out.pdf"
     import asyncio as _asyncio
-    removed = await _asyncio.to_thread(_clean_sync, src, out, strip)
+    removed, failed_pages = await _asyncio.to_thread(_clean_sync, src, out, strip)
     return {
-        "ok": True, "removed": removed,
+        "ok": True, "removed": removed, "failed_pages": failed_pages,
         "download_url": f"/tools/pdf-hidden-scan/download/{uid}",
     }
 
@@ -234,7 +238,7 @@ async def download(uid: str, request: Request):
 async def api_pdf_hidden_scan(request: Request, file: UploadFile = File(...),
                               thumbs: bool = Form(False)):
     """單次上傳 PDF，回 JSON 包含所有偵測到的隱藏 / 風險內容。
-    thumbs=true：「沒有顯示的圖片」每一項附縮圖（PNG data URL）。"""
+    thumbs=true：「沒有顯示的圖片」與「裁切框外的內容」每一項附縮圖（PNG data URL）。"""
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "只支援 PDF")
     data = await file.read()
@@ -250,7 +254,8 @@ async def api_pdf_hidden_scan(request: Request, file: UploadFile = File(...),
     # 不然「網頁安全、API 不安全」這種差別不會有人發現。
     findings = await _asyncio.to_thread(_scan_isolated_or_inline, src)
     if not thumbs:
-        for row in findings.get("hidden_images", []):
-            row.pop("thumb", None)
+        for key in ("hidden_images", "cropped_content"):
+            for row in findings.get(key, []):
+                row.pop("thumb", None)
     totals = {k: len(v) for k, v in findings.items()}
     return {"filename": file.filename, "findings": findings, "totals": totals}

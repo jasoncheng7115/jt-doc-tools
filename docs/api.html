@@ -1028,9 +1028,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-隱藏內容掃描" data-title="PDF 隱藏內容掃描" hidden>
 <div class="doc-crumb">5. PDF 擷取與分析 API</div>
 <h4 id="pdf-隱藏內容掃描">PDF 隱藏內容掃描</h4>
-<p>掃描 PDF 內的隱藏內容：JavaScript、嵌入檔案、外部連結、啟動外部程式、隱藏文字、註解、3D / 多媒體、沒有顯示的圖片。</p>
+<p>掃描 PDF 內的隱藏內容：JavaScript、嵌入檔案、外部連結、啟動外部程式、隱藏文字、註解、3D / 多媒體、沒有顯示的圖片、裁切框外的內容。</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-hidden-scan/api/pdf-hidden-scan</code></pre>
-<div class="table-wrap"><table><thead><tr><th>參數</th><th>類型</th><th>必填</th><th>說明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>「沒有顯示的圖片」每一項附縮圖（PNG data URL），預設 <code>false</code></td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>參數</th><th>類型</th><th>必填</th><th>說明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>「沒有顯示的圖片」與「裁切框外的內容」每一項附縮圖（PNG data URL），預設 <code>false</code></td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@document.pdf&quot;</span> | jq</code></pre>
@@ -1038,6 +1038,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
 <p>沒有顯示的圖片在 <code>findings.hidden_images</code>，欄位是 <code>reason</code>、<code>pages</code>、<code>width</code>、<code>height</code>：</p>
 <div class="table-wrap"><table><thead><tr><th><code>reason</code></th><th>說明</th></tr></thead><tbody><tr><td><code>unused</code></td><td>列在頁面資源裡，沒有畫出來</td></tr><tr><td><code>orphan</code></td><td>沒有任何頁面用到</td></tr><tr><td><code>thumbnail</code></td><td>頁面內嵌的縮圖</td></tr><tr><td><code>outside-page</code></td><td>畫在頁面範圍外</td></tr><tr><td><code>tiny</code></td><td>縮到看不見</td></tr><tr><td><code>old-version</code></td><td>檔案內殘留的舊版本</td></tr></tbody></table></div>
 <p>不判斷被其他內容蓋住的圖片，以及放在關閉圖層的圖片。</p>
+<p>裁切框外的內容在 <code>findings.cropped_content</code>，每一頁一項：</p>
+<div class="table-wrap"><table><thead><tr><th>欄位</th><th>說明</th></tr></thead><tbody><tr><td><code>page</code></td><td>頁碼，從 1 起算</td></tr><tr><td><code>texts</code>、<code>images</code>、<code>drawings</code></td><td>框外的文字、圖片、線條或色塊各有幾處</td></tr><tr><td><code>text</code></td><td>框外文字的開頭，最多 80 個字</td></tr><tr><td><code>crop</code>、<code>media</code></td><td>裁切框與整張紙的寬高（pt）</td></tr></tbody></table></div>
+<p>跨過裁切框邊緣的線條與色塊不列出。</p>
       </section>
       <section class="doc-section" data-sec="加密紙本備份" data-title="加密紙本備份" hidden>
 <div class="doc-crumb">5. PDF 擷取與分析 API</div>
