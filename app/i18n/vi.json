@@ -10924,5 +10924,7 @@
   "浮水印與原本的圖片不能再分開擷取。壓平後文字不能選取或搜尋，連結與書籤不保留，檔案會變大。": "Không thể trích xuất riêng hình mờ và hình ảnh gốc nữa. Sau khi làm phẳng, không thể chọn hoặc tìm kiếm văn bản, liên kết và dấu trang không được giữ lại, và tệp sẽ lớn hơn.",
   "來源檔有頁面上看不到的圖片，仍留在輸出檔裡：{0}。勾選「壓平」重做一次，或先用「隱藏內容掃描」清除。": "Tệp nguồn có hình ảnh không nhìn thấy trên trang và chúng vẫn còn trong tệp kết quả: {0}. Hãy chọn \"Làm phẳng\" rồi thực hiện lại, hoặc xóa trước bằng \"Quét nội dung ẩn\".",
   "text 與 asset_id 要擇一提供": "Cần cung cấp text hoặc asset_id (chỉ một trong hai)",
-  "把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。": "In hình mờ / logo vào PDF. Có thể điều chỉnh độ trong suốt, góc nghiêng, lặp kín cả trang hoặc chỉ đặt tại một vị trí. Để hình mờ và hình ảnh gốc không thể bị trích xuất riêng, hãy chọn \"Làm phẳng\"."
+  "把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。": "In hình mờ / logo vào PDF. Có thể điều chỉnh độ trong suốt, góc nghiêng, lặp kín cả trang hoặc chỉ đặt tại một vị trí. Để hình mờ và hình ảnh gốc không thể bị trích xuất riêng, hãy chọn \"Làm phẳng\".",
+  "每一項下面列出一句說明": "Mỗi mục có một dòng mô tả bên dưới",
+  "同樣的高度看得到更多項目": "Xem được nhiều mục hơn trong cùng chiều cao"
 }

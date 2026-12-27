@@ -15,6 +15,9 @@
 
 * { box-sizing: border-box; }
 
+/* 圖示一律不縮：flex 裡旁邊的字太長時，瀏覽器會先把 SVG 壓扁，壓到 0 寬就整個不見 */
+svg.ic, svg[viewBox="0 0 24 24"] { flex-shrink: 0; }
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei",
@@ -259,7 +262,8 @@ html[lang]:not([lang="zh-Hant"]) .sb-group > summary {
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
-html[lang]:not([lang="zh-Hant"]) .sb-group > summary > span:first-of-type {
+html[lang]:not([lang="zh-Hant"]) .sb-group > summary > .sb-group-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -269,7 +273,7 @@ html[lang]:not([lang="zh-Hant"]) .sb-group > summary > span:first-of-type {
 }
 .sb-group:not([open]) > summary::after { transform: rotate(-90deg); }
 .sb-group > summary:hover { background: var(--sb-group-bg-hover); }
-.sb-group > summary .sb-group-icon { display: inline-flex; opacity: 0.9; }
+.sb-group > summary .sb-group-icon { display: inline-flex; flex: none; opacity: 0.9; }
 .sb-count {
   background: var(--sb-count-bg); color: var(--sb-fg-strong);
   font-size: 11px; padding: 1px 8px; border-radius: 10px;

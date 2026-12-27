@@ -10924,5 +10924,7 @@
   "浮水印與原本的圖片不能再分開擷取。壓平後文字不能選取或搜尋，連結與書籤不保留，檔案會變大。": "The watermark and the original images can no longer be extracted separately. Text can no longer be selected or searched, links and bookmarks are not kept, and the file becomes larger.",
   "來源檔有頁面上看不到的圖片，仍留在輸出檔裡：{0}。勾選「壓平」重做一次，或先用「隱藏內容掃描」清除。": "The source files contain images that are not visible on any page, and they are still in the output: {0}. Select \"Flatten\" and run again, or remove them first with \"Hidden content scan\".",
   "text 與 asset_id 要擇一提供": "Provide either text or asset_id",
-  "把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。": "Print a watermark / logo into a PDF. Adjust opacity and angle, tile it across the page or place it at one position. To keep the watermark and the original images from being extracted separately, select \"Flatten\"."
+  "把浮水印 / Logo 印進 PDF。可調透明度、角度，平鋪填滿整頁或只放在指定位置。要讓浮水印與原本的圖片不能再分開擷取，請勾選「壓平」。": "Print a watermark / logo into a PDF. Adjust opacity and angle, tile it across the page or place it at one position. To keep the watermark and the original images from being extracted separately, select \"Flatten\".",
+  "每一項下面列出一句說明": "A one-line description under each item",
+  "同樣的高度看得到更多項目": "More items fit in the same height"
 }

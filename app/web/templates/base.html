@@ -63,7 +63,9 @@
       border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .75; }
     .user-bar-anon .sb-anon-label { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user-bar-anon .sb-bell-wrap { margin-left: 0; }
-    .sb-menu { position: fixed; z-index: 200; width: 208px; padding: 6px;
+    /* 寬度跟著內容走：越南文的「介面語言」加上右邊的值超過 208px */
+    .sb-menu { position: fixed; z-index: 200; box-sizing: border-box; padding: 6px;
+      width: max-content; min-width: 208px; max-width: min(340px, calc(100vw - 16px));
       background: #fff; color: #0f172a; border: 1px solid #e2e8f0;
       border-radius: 10px; box-shadow: 0 18px 40px rgba(0,0,0,0.28); }
     .sb-menu-item { display: flex; align-items: center; gap: 8px; width: 100%;
@@ -73,7 +75,8 @@
          （2026-09-14 使用者截圖回報「日本語」被拆成「日本 / 語」）。
          放不下就讓標籤自己用刪節號，值一定完整顯示。 */
       white-space: nowrap; }
-    .sb-menu-item > :not(svg):not(.sb-menu-value) { overflow: hidden; text-overflow: ellipsis; }
+    .sb-menu-item > svg, .sb-menu-tick { flex: none; }
+    .sb-menu-item > :not(svg):not(.sb-menu-value):not(.sb-menu-tick) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .sb-menu-item:hover { background: #f1f5f9; }
     .sb-menu-item.is-danger { color: #b91c1c; }
     .sb-menu-item.is-danger:hover { background: #fef2f2; }
@@ -162,7 +165,7 @@
               {% for code, name in ui_locales() %}
               <button type="submit" name="locale" value="{{ code }}"
                       class="sb-menu-item is-sub{% if ui_locale(request) == code %} is-on{% endif %}">
-                <span class="sb-menu-tick">{% if ui_locale(request) == code %}{{ icon('check', size=13) }}{% endif %}</span>{{ name }}
+                <span class="sb-menu-tick">{% if ui_locale(request) == code %}{{ icon('check', size=13) }}{% endif %}</span><span>{{ name }}</span>
               </button>
               {% endfor %}
       {% endmacro %}
@@ -252,13 +255,13 @@
           </button>
           <div class="sb-menu" id="sbMenu" hidden>
             <button type="button" class="sb-menu-item" id="sbMenuAccount">
-              {{ icon('user', size=14) }} {{ tr('我的帳號') }}
+              {{ icon('user', size=14) }}<span>{{ tr('我的帳號') }}</span>
             </button>
             <div class="sb-menu-sep"></div>
             {# 語言是「點開再選」而不是左右兩顆並排（使用者要求）——
                並排的兩顆看起來像分頁切換，而且語言變多就排不下。 #}
             <button type="button" class="sb-menu-item" id="sbLangBtn" aria-expanded="false">
-              {{ icon('globe', size=14) }} {{ tr('介面語言') }}
+              {{ icon('globe', size=14) }}<span>{{ tr('介面語言') }}</span>
               {# 語言名稱一律用**該語言自己的寫法**（endonym），而且來源只有
                  `ui_locale.LOCALE_NAMES` 一份 —— 寫死在樣板裡的話，每加一種
                  語言就要改三處，漏改沒有任何錯誤訊息，只是選單少一項。 #}
@@ -272,7 +275,7 @@
             <form id="logoutForm" method="post" action="/logout">
               <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
               <button class="sb-menu-item is-danger" type="button" id="logoutBtn"
-                      title="{{ tr('登出') }}">{{ icon('back', size=14) }} {{ tr('登出') }}</button>
+                      title="{{ tr('登出') }}">{{ icon('back', size=14) }}<span>{{ tr('登出') }}</span></button>
             </form>
           </div>
         </div>
@@ -299,8 +302,8 @@
                 if (!menu.hidden) { closeMenu(); return; }
                 var r = mbtn.getBoundingClientRect();
                 menu.style.top = Math.round(r.bottom + 6) + 'px';
-                menu.style.left = Math.round(Math.max(8, r.right - 208)) + 'px';
-                menu.hidden = false;
+                menu.hidden = false;   // 先顯示才量得到寬度
+                menu.style.left = Math.round(Math.max(8, r.right - menu.offsetWidth)) + 'px';
                 mbtn.setAttribute('aria-expanded','true');
               });
               document.addEventListener('click', function(ev){
@@ -717,12 +720,12 @@
       {# 釘選群組 — 預留 placeholder，由前端 JS 依 localStorage 動態填入。
          如果使用者有釘選工具，這裡會顯示在最上方便快速存取。 #}
       <details class="sb-group sb-pinned" id="sbPinnedGroup" open hidden data-sbkey="__pinned__">
-        <summary><span class="sb-group-icon">{{ icon('star', size=15) }}</span>{{ tr('釘選') }}<span class="sb-count" id="sbPinnedCount">0</span></summary>
+        <summary><span class="sb-group-icon">{{ icon('star', size=15) }}</span><span class="sb-group-name">{{ tr('釘選') }}</span><span class="sb-count" id="sbPinnedCount">0</span></summary>
         <div class="sb-items" id="sbPinnedItems"></div>
       </details>
       {% for g in nav_tool_groups(request) %}
       <details class="sb-group" open data-sbkey="{{ g.title }}">
-        <summary><span class="sb-group-icon">{{ icon('tool', size=15) }}</span>{{ tr(g.title) }}<span class="sb-count">{{ g.tools|length }}</span></summary>
+        <summary><span class="sb-group-icon">{{ icon('tool', size=15) }}</span><span class="sb-group-name">{{ tr(g.title) }}</span><span class="sb-count">{{ g.tools|length }}</span></summary>
         <div class="sb-items">
           {% for t in g.tools %}
           {# 語言不符的工具**不藏起來，改成反灰點不下去**（使用者要求）——
@@ -752,7 +755,7 @@
       </details>
       {% endfor %}
       <details class="sb-group" open data-sbkey="設定">
-        <summary><span class="sb-group-icon">{{ icon('gear', size=15) }}</span>{{ tr('設定') }}<span class="sb-count">{{ nav_settings(request)|length }}</span></summary>
+        <summary><span class="sb-group-icon">{{ icon('gear', size=15) }}</span><span class="sb-group-name">{{ tr('設定') }}</span><span class="sb-count">{{ nav_settings(request)|length }}</span></summary>
         <div class="sb-items">
           {% for s in nav_settings(request) %}
           <a class="sb-item" href="{{ s.url }}" data-name="{{ s.name }} {{ s.description }} {{ s.keywords }}{% if ui_locale(request) != 'zh-Hant' %} {{ tr(s.name) }} {{ tr(s.description) }}{% endif %}">

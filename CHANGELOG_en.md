@@ -5,11 +5,23 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1026 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1027 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.17.98] - 2026-12-27
+
+### Changed
+
+- In "Appearance and branding", the sidebar descriptions setting now uses preview cards like the other settings on the page. The previews follow the current sidebar colors.
+
+### Fixed
+
+- Account menu in Vietnamese: the icon in front of "Language" was missing and the language name ran past the edge of the menu. The menu now adjusts its width to the content.
+- Icons are no longer squeezed or hidden when the text next to them is long. This affected the sidebar group headings and more than a dozen pages, mostly in Vietnamese and at phone width.
+- Descriptions on the export format buttons in "Business card reader" no longer run past the button; they wrap when needed.
 
 ## [1.17.97] - 2026-12-26
 

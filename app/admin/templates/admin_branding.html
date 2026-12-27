@@ -159,11 +159,28 @@
 <div class="panel" id="sidebarDescPanel">
   <h3 class="br-h3">{{ icon('list', size=18) }} {{ tr('左側選單的說明文字') }}</h3>
   <p class="muted br-lead">{{ tr('左側選單每一項的名稱下面要不要列出說明。只顯示名稱比較省空間，滑鼠移到項目上仍看得到說明。點一下就套用到全站。') }}</p>
-  <div class="br-chips" role="radiogroup" aria-label="{{ tr('左側選單的說明文字') }}">
-    {% for v, name in (('on', '顯示名稱與說明'), ('off', '只顯示名稱')) %}
+  <div class="br-descs" role="radiogroup" aria-label="{{ tr('左側選單的說明文字') }}">
+    {% for v, name, hint in (('on', '顯示名稱與說明', '每一項下面列出一句說明'), ('off', '只顯示名稱', '同樣的高度看得到更多項目')) %}
     {% set on = (v == 'on') == appearance.sidebar_desc %}
-    <button type="button" class="br-chip{% if on %} is-on{% endif %}" data-sidebar-desc="{{ v }}"
-            role="radio" aria-checked="{{ 'true' if on else 'false' }}"><span class="br-chip-name">{{ tr(name) }}</span></button>
+    <button type="button" class="br-theme{% if on %} is-on{% endif %}" data-sidebar-desc="{{ v }}"
+            role="radio" aria-checked="{{ 'true' if on else 'false' }}">
+      {# 不帶 data-sb-theme：沿用 <html> 上目前的配色，換配色時這裡跟著變 #}
+      <span class="br-mini" aria-hidden="true">
+        <span class="br-mini-head"><span class="br-mini-logo"></span><span class="br-mini-title">{{ app_name }}</span></span>
+        <span class="br-mini-group">{{ tr('文件轉換') }}</span>
+        {% if v == 'on' %}
+        <span class="br-mini-item"><span class="br-mini-ic"></span><span class="br-mini-tx"><b>{{ tr('檔案合併') }}</b><small>{{ tr('多份合成一份') }}</small></span></span>
+        <span class="br-mini-item"><span class="br-mini-ic is-b"></span><span class="br-mini-tx"><b>{{ tr('PDF 壓縮') }}</b><small>{{ tr('縮小檔案') }}</small></span></span>
+        {% else %}
+        {% for item in ('檔案合併', 'PDF 壓縮', '頁面分拆') %}
+        <span class="br-mini-item"><span class="br-mini-ic{% if loop.index == 2 %} is-b{% endif %}"></span><span class="br-mini-tx"><b>{{ tr(item) }}</b></span></span>
+        {% endfor %}
+        {% endif %}
+      </span>
+      <span class="br-opt-tick br-theme-tick">{{ icon('check', size=13) }}</span>
+      <span class="br-theme-name">{{ tr(name) }}</span>
+      <span class="br-theme-desc">{{ tr(hint) }}</span>
+    </button>
     {% endfor %}
   </div>
   <div class="br-status" id="descStatus" aria-live="polite"></div>
@@ -321,6 +338,7 @@
   #sidebarThemePanel { container-type: inline-size; }
   .br-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   @container (min-width: 900px) { .br-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .br-descs { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
   .br-theme { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 10px 10px 12px;
     border: 2px solid #e2e8f0; border-radius: 12px; background: #fff; cursor: pointer; font: inherit;
     text-align: left; transition: border-color .15s, box-shadow .15s; }
