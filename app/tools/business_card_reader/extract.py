@@ -16,6 +16,8 @@ import re
 import uuid
 from typing import Any, Iterable, Optional
 
+from ...core.tw_tax_id import is_valid as vat_checksum_ok
+
 #: 這一次擷取是不是日文名片（`find_phones` 判斷手機用；兩條辨識執行緒各自一份，不互相影響）
 _JP_CARD: contextvars.ContextVar[bool] = contextvars.ContextVar("bc_jp_card", default=False)
 
@@ -281,22 +283,6 @@ def find_phones(text: str) -> list[dict]:
         out.append({"kind": kind, "raw": raw, "norm": norm, "ext": ext, "label": label,
                     "complete": phone_complete(norm), "span": (m.start(), m.end() + (em.end() if em else 0))})
     return out
-
-
-# --------------------------------------------------------------------------- 統編
-
-def vat_checksum_ok(no: str) -> bool:
-    """營利事業統一編號檢查碼（財政部 2023 年起除數 5，相容舊的 10）。"""
-    if not re.fullmatch(r"\d{8}", no or ""):
-        return False
-    w = [1, 2, 1, 2, 1, 2, 4, 1]
-    s = 0
-    for d, k in zip(no, w):
-        p = int(d) * k
-        s += p // 10 + p % 10
-    if s % 5 == 0:
-        return True
-    return no[6] == "7" and (s + 1) % 5 == 0
 
 
 # --------------------------------------------------------------------------- 主流程

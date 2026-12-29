@@ -274,17 +274,10 @@ def _fake_tw_id(_v: str) -> str:
 def _fake_twbiz(_v: str) -> str:
     """Generate a checksum-valid 統一編號 (8 digits)."""
     import random
-    # Brute force a valid one — cheap (avg ~10 tries).
-    weights = [1, 2, 1, 2, 1, 2, 4, 1]
-    for _ in range(200):
-        digits = [random.randint(0, 9) for _ in range(8)]
-        total = 0
-        for d, w in zip(digits, weights):
-            prod = d * w
-            total += prod // 10 + prod % 10
-        if total % 10 == 0 or (digits[6] == 7 and (total + 1) % 10 == 0):
-            return ''.join(str(d) for d in digits)
-    return '12345678'  # extremely unlikely to reach
+    while True:                                   # 平均 5 次以內
+        no = f"{random.randrange(10 ** 8):08d}"
+        if P._twbiz_valid(no):
+            return no
 
 
 def _fake_cc(_v: str) -> str:

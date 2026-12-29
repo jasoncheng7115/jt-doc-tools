@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.18.0"
+VERSION = "1.18.1"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -427,6 +427,20 @@ def _tpl_ai_stamp_count(request=None) -> int:
         return 0
 
 
+def _tpl_doc_inbox_badge(request=None):
+    """側欄的「收文匣」：不在任何單位名單裡（或沒啟用）回 None 不顯示，否則回待處理件數。"""
+    try:
+        from .core import doc_inbox, doc_inbox_policy
+        u = getattr(getattr(request, "state", None), "user", None)
+        if not u or not u.get("user_id") or not doc_inbox_policy.is_enabled():
+            return None
+        uid = int(u["user_id"])
+        return doc_inbox.todo_count(uid) if doc_inbox.my_units(uid) else None
+    except Exception:
+        return None
+
+
+templates.env.globals["doc_inbox_badge"] = _tpl_doc_inbox_badge
 templates.env.globals["ai_stamp_enabled"] = _tpl_ai_stamp_enabled
 templates.env.globals["ai_stamp_count"] = _tpl_ai_stamp_count
 templates.env.globals["seal_request_enabled"] = _tpl_seal_request_enabled
@@ -701,6 +715,10 @@ templates.env.globals["nav_settings"] = [
      "url": "/admin/seal-request",
      "keywords": "seal stamp approval request workflow custodian controlled company seal signature "
                  "用印申請 用印 印章 公司章 大小章 負責人章 核准 審核 簽核 保管人 管制 流程"},
+    {"icon": "doc-inbox", "name": "收文匣", "description": "單位共用的收文：誰可以收文與分文、誰是承辦人、保留期限（預設不啟用）",
+     "url": "/admin/doc-inbox",
+     "keywords": "document inbox incoming official letter exchange unit clerk assign due "
+                 "收文匣 收文 公文 電子公文 電子公文交換 分文 收發人員 承辦人 單位主管 保留期限"},
     {"icon": "book", "name": "同義詞", "description": "PDF 標籤對應字典",
      "url": "/admin/synonyms",
      "keywords": "synonym synonyms alias dictionary label mapping 字典 同義 詞"},
@@ -811,7 +829,8 @@ NAV_SETTINGS_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                       "/admin/office-editor")),
     ("品牌與資料", ("/admin/branding", "/admin/profile", "/admin/assets", "/admin/seal-request",
                     "/admin/settings-export")),
-    ("工具資料", ("/admin/templates", "/admin/synonyms", "/admin/translation-glossary", "/admin/official-doc",
+    ("工具資料", ("/admin/templates", "/admin/synonyms", "/admin/translation-glossary", "/admin/doc-inbox",
+                  "/admin/official-doc",
                   "/admin/knowledge", "/admin/vat-db", "/admin/mfp", "/admin/business-cards")),
     ("帳號與權限", ("/admin/auth-settings", "/admin/sso", "/admin/users", "/admin/groups", "/admin/roles",
                     "/admin/permissions", "/admin/directory")),
@@ -1093,6 +1112,10 @@ app.include_router(_build_file_version_router())
 from .web.seal_request_routes import build_router as _build_seal_request_router  # noqa: E402
 
 app.include_router(_build_seal_request_router(templates))
+# 收文匣（v1.18.1 起）：單位共用的收文；功能預設不啟用（`doc_inbox_policy`）
+from .web.doc_inbox_routes import build_router as _build_doc_inbox_router  # noqa: E402
+
+app.include_router(_build_doc_inbox_router(templates))
 # AI 用印（v1.17.38）：AI 查可用的章與狀態、本人確認頁；預設關閉（設定 → MCP）
 from .web.ai_stamp_routes import build_router as _build_ai_stamp_router  # noqa: E402
 

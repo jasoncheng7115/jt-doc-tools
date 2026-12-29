@@ -359,6 +359,31 @@ def test_placements_and_attachments(world):
         "送出後不能再改附件"
 
 
+def test_attachment_opens_from_the_page_link_in_every_state(world):
+    """畫面上的連結不帶版本：清單列得出來的附件，在每個狀態、有權看的人都要下載得到。"""
+    w = world
+    cid = _draft(w)
+    a, r1 = w["c"]["A"], w["c"]["R1"]
+    data = b"PK\x03\x04data"
+    r = a.post(f"{API}/cases/{cid}/attachments", files={"file": ("估價明細.xlsx", data, "application/octet-stream")})
+    assert r.status_code == 200
+
+    def opens(c):
+        items = c.get(f"{API}/cases/{cid}").json()["case"]["attachments"]
+        assert [x["name"] for x in items] == ["估價明細.xlsx"]
+        got = c.get(f"{API}/cases/{cid}/attachments/{items[0]['id']}")
+        assert got.status_code == 200 and got.content == data, got.text
+    opens(a)                                              # 草稿
+    _submit(w, cid)
+    opens(a); opens(r1)                                   # 送出後：申請者與審核者
+    assert _act(w, "R1", cid, "return", "請補資料").status_code == 200
+    opens(a); opens(r1)                                   # 退回、還沒動手改
+    assert a.put(f"{API}/cases/{cid}", json={"subject": "年度維護報價（補件）"}).status_code == 200
+    opens(a)
+    _submit(w, cid)
+    opens(a); opens(r1)                                   # 重送後的第 2 版
+
+
 def test_admin_flow_api_validates_and_audits(world):
     import time
 

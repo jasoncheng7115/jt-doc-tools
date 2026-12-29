@@ -595,10 +595,7 @@ def _safe_name(name: str, default_ext: str = "") -> str:
 # --------------------------------------------------------------------------- 參考附件
 
 def attachments(case: dict, version: Optional[int] = None) -> list[dict]:
-    d = (S.version_dir(case["id"], version) if version else pending_dir(case))
-    if version is None and not d.exists() and case["version"]:
-        d = S.version_dir(case["id"], case["version"])
-    return list(_read_meta(d).get("attachments") or [])
+    return list(_read_meta(_docs_dir(case, version)).get("attachments") or [])
 
 
 def add_attachment(user: dict, case: dict, name: str, data_path: Path) -> list[dict]:
@@ -637,7 +634,7 @@ def remove_attachment(user: dict, case: dict, att_id: str) -> list[dict]:
 def attachment_path(case: dict, att_id: str, version: Optional[int]) -> tuple[Path, str]:
     if not re.fullmatch(r"[0-9a-f]{16}", att_id or ""):
         raise FlowError("ATTACHMENT_NOT_FOUND", 404)
-    d = S.version_dir(case["id"], version) if version else pending_dir(case)
+    d = _docs_dir(case, version)                  # 跟清單看同一版：送出後沒有編輯中那份，要退回最新正式版
     for a in _read_meta(d).get("attachments") or []:
         if a.get("id") == att_id and (d / "attachments" / att_id).exists():
             return d / "attachments" / att_id, a["name"]

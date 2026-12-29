@@ -19,6 +19,8 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from ....core.tw_tax_id import is_valid as _validate_tax_id
+
 
 # 既有 hidden-scan 的雷達 — 我們重用它，不重複造輪子。
 def _scan_pdf(path: Path) -> list[dict]:
@@ -254,20 +256,6 @@ def _scan_docx(path: Path) -> list[dict]:
         })
 
     return findings
-
-
-def _validate_tax_id(s: str) -> bool:
-    """台灣統編 8 碼校驗。"""
-    if not s.isdigit() or len(s) != 8:
-        return False
-    weights = [1, 2, 1, 2, 1, 2, 4, 1]
-    total = 0
-    for i, ch in enumerate(s):
-        prod = int(ch) * weights[i]
-        total += (prod // 10) + (prod % 10)
-    if s[6] == "7":
-        return total % 10 == 0 or (total + 1) % 10 == 0
-    return total % 10 == 0
 
 
 def extract_tax_ids(text: str) -> list[tuple[str, bool]]:

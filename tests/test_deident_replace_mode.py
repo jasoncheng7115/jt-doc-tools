@@ -34,6 +34,14 @@ def test_safe_mode_never_produces_a_valid_number():
     assert not P._luhn_valid(r.for_value("cc", "4111111111111111"))
 
 
+def test_safe_mode_tax_numbers_are_unique_and_all_invalid():
+    """流水號裡每 5 個左右就有一個剛好通過檢查：要避開，而且不可以跟別筆撞號。"""
+    r = Replacer(valid_checksum=False)
+    got = [r.for_value("tw_biz", f"X{i}") for i in range(3000)]
+    assert len(set(got)) == 3000 and all(len(x) == 8 and x.startswith("0") for x in got)
+    assert not [x for x in got if P._twbiz_valid(x)]
+
+
 def test_valid_mode_produces_numbers_that_pass_validation():
     """打開開關就要真的通過 —— 不然「適合拿去測試系統」是空話。"""
     r = Replacer(valid_checksum=True)

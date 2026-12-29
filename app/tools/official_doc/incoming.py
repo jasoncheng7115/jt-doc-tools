@@ -43,7 +43,7 @@ def _pack(uid: str) -> Path:
 
 
 def _public(uid: str, r: dict) -> dict:
-    return {"upload_id": uid, "fields": {k: v for k, v in r["fields"].items() if k != "title_line"},
+    return {"upload_id": uid, "format": r.get("format", "di"), "fields": {k: v for k, v in r["fields"].items() if k != "title_line"},
             "text": r["text"], "has_presentation": bool(r["presentation"]),
             "attachments": [dict(a, index=i) for i, a in enumerate(r["attachments"])],
             "notes": [dict(n, message=inc.NOTES[n["code"]].format(*n["args"])) for n in r["notes"]]}
@@ -56,6 +56,7 @@ def _save(uid: str, r: dict) -> None:
             z.writestr(str(i), data)                     # 存編號，不拿外來檔名當路徑
     _pack(uid).write_bytes(buf.getvalue())
     atomic_json.write_json(_meta(uid), {
+        "format": r.get("format", "di"),
         **{k: r[k] for k in ("fields", "text", "attachments", "notes", "presentation", "digest")},
         "names": [n for n, _d in r["files"]], "at": time.time()})
 
@@ -110,27 +111,18 @@ async def incoming_read(request: Request, files: list[UploadFile] = File(...)):
 
 @router.get("/incoming/{upload_id}/pdf")
 async def incoming_pdf(upload_id: str, request: Request, marks: bool = True):
-    """可以列印的 PDF。`marks=false` 時不加頁碼、騎縫標識與「電子公文交換戳記」。
+    """可以列印的 PDF。`marks=false` 時不加頁碼、騎縫標識與「電子公文交換戳記」
+    （修正草案的格式只加收文時間，頁碼與騎縫標識由發文機關加）。
 
     有本文呈現檔（發文機關排好的版面）時用它，沒有才照公文內容重新排版。"""
     from ...core import office_convert
-    from ...core import official_doc_odt as odt
     _uo.require(require_uuid_hex(upload_id, "upload_id"), request)
     meta = await asyncio.to_thread(_load, upload_id)
     f = meta["fields"]
 
     def _build() -> bytes:
-        if meta["presentation"]:
-            pdf = _content(upload_id, meta, meta["presentation"])
-        else:
-            pdf, _mt = odt.export(meta["text"], "pdf", title=f["subject"][:40], draft_mark=False,
-                                  extras=odt.PageExtras(title_line=f["title_line"]))
-        if not marks:
-            return pdf
-        now = time.strftime("%Y/%m/%d %H:%M")
-        return inc.printable(pdf, meta["digest"],
-                             stamp_lines=["　".join(x for x in (f["org"], f["doc_no"]) if x),
-                                          f"列印時間：{now}"])
+        body = _content(upload_id, meta, meta["presentation"]) if meta["presentation"] else None
+        return inc.build_pdf(meta, body, marks=marks, received_at=meta["at"])
 
     try:
         data = await asyncio.to_thread(_build)

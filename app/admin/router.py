@@ -54,6 +54,8 @@ def build_router(templates) -> APIRouter:
     router = APIRouter(dependencies=[Depends(require_admin)])
     from . import seal_request_admin
     seal_request_admin.register(router, templates)   # 設定 → 用印申請
+    from . import doc_inbox_admin
+    doc_inbox_admin.register(router, templates)      # 設定 → 收文匣
     from . import business_card_admin
     business_card_admin.register(router, templates)  # 設定 → 名片簿
     from . import office_editor_admin

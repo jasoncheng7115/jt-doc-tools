@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from ...core.tw_tax_id import is_valid as _twbiz_valid
+
 
 # ---------------------------------------------------------------- validators
 
@@ -48,26 +50,6 @@ def _tw_arc_valid(v: str) -> bool:
     # Simplified: perform same weighted mod-10 as the id check. Looser
     # than the official spec but catches random noise well.
     return True  # skip full checksum, accept format-valid
-
-
-def _twbiz_valid(v: str) -> bool:
-    """台灣統一編號 8 位數字校驗（加權 [1,2,1,2,1,2,4,1]，mod 10 == 0；
-    第 7 位是 7 時也接受 sum % 10 == 0 或 == 9）。"""
-    if not re.match(r"^\d{8}$", v):
-        return False
-    weights = [1, 2, 1, 2, 1, 2, 4, 1]
-    digits = [int(c) for c in v]
-    # Apply digit-sum rule: for each (digit*weight), sum all digits
-    # of the product (not just mod 10).
-    total = 0
-    for d, w in zip(digits, weights):
-        p = d * w
-        total += (p // 10) + (p % 10)
-    if total % 10 == 0:
-        return True
-    if digits[6] == 7 and (total + 1) % 10 == 0:
-        return True
-    return False
 
 
 def _luhn_valid(v: str) -> bool:

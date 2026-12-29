@@ -545,6 +545,12 @@ def sweep_all() -> dict[str, Any]:
         report["seal_requests"] = seal_flow.purge_expired()
     except Exception:
         logger.exception("seal-request purge failed")
+    # 收文匣：保留期限由管理員設定（設定 → 收文匣），0 ＝ 不自動刪除
+    try:
+        from . import doc_inbox
+        report["doc_inbox"] = doc_inbox.purge()
+    except Exception:
+        logger.exception("doc-inbox purge failed")
     report["speech_audio"] = _sweep_speech_audio(s["speech_audio_days"])
     report["audit"] = _sweep_audit(s["audit_days"])
     report["job_records"] = _sweep_job_records(s["job_records_days"])

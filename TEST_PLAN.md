@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **661 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **665 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -874,6 +874,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_doc_diff.py` | Tests for the renamed 文件差異比對 tool (formerly pdf-diff). |
 | `test_doc_diff_page_marks.py` | 頁面模式：差異的框要**真的壓在改掉的那幾個字上** |
 | `test_doc_diff_page_mode_e2e.py` | 頁面模式在**真的瀏覽器裡真的畫得出來** |
+| `test_doc_inbox.py` | 收文匣（v1.18.1）：單位權限、去重、樂觀鎖、狀態、期限提醒、保留期限、檔案下載 |
+| `test_doc_inbox_browser.py` | 收文匣的畫面（真瀏覽器）：上傳兩份、分文、承辦人退回、刪除確認，以及管理頁挑人 |
 | `test_doc_straighten.py` | 掃描修正（v1.15.33，第一期：只有自動模式） |
 | `test_doc_straighten_border_is_white.py` | 旋轉 / 透視補在邊緣的顏色必須是白的，不可以是紅的 |
 | `test_doc_straighten_enhance.py` | 掃描修正的「清晰化」—— 判準是**文字辨識率**與**內容有沒有被毀掉** |
@@ -1128,6 +1130,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_official_doc_history_browser.py` | 公文撰擬「參考歷史案件」—— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_history_refs.py` | 公文撰擬「參考歷史案件」（2026-10-09 使用者：「加入一個勾選 歷史案件 這樣可以從之前的也做查詢或處理 |
 | `test_official_doc_incoming.py` | 收到的電子公文（v1.17.91）：讀交換系統下載的那一包、附件檢查、列印標記、端點歸屬 |
+| `test_official_doc_incoming_pdf.py` | 收到的電子公文，新格式（本文是 PDF、資料在新的交換表單）：讀取、附件、列印標記、壞掉的包 |
 | `test_official_doc_letter_layout.py` | 公文撰擬：函的版面細節（2026-10-08 使用者看產出的預覽圖回報） |
 | `test_official_doc_llm_progress.py` | 公文撰擬：叫模型時，進度文字要講出「資料已送到 LLM 伺服器、AI 正在回覆」（v1.16.71） |
 | `test_official_doc_odt.py` | 公文撰擬的匯出（`app/core/official_doc_odt.py`） |
@@ -1341,6 +1344,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_troubleshooting_search.py` | 疑難排解頁的搜尋要真的會過濾（要真的瀏覽器才驗得到） |
 | `test_trusted_client_ip.py` | 判斷權限用的來源 IP（v1.17.90）：轉送標頭只有從受信任的代理來的才算，而且從右往左看 |
 | `test_ttc_subfont.py` | `.ttc` 要挑對子字型，否則寫進 PDF 的中文是**日文字形** |
+| `test_tw_tax_id.py` | 統一編號檢查碼：2023 年 4 月起是「被 5 整除」，全站只能有一份。測試號碼都是 0 開頭的杜撰值 |
 | `test_ui_locale.py` | 介面語言切換端點 `/ui-locale` 的安全性（開放重導） |
 | `test_ui_locale_browser_default.py` | 沒選過語言時依瀏覽器語言決定介面語言（使用者 2026-12-20，issue #63） |
 | `test_update_backup.py` | 升級前的備份：**該留的要留、空間不夠要在停服務之前就擋下來** |
@@ -3174,6 +3178,24 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /admin/seal-request/api/cases/{case_id}/void`、`PUT /admin/seal-request/api/retention`（v1.17.30）— 作廢只限已完成、原因必填；保留期限 0～36500 天整數，其他 400
 - [ ] `POST /admin/seal-request/api/simulate`（v1.17.32）— 只有管理員；只讀（不建案件、不發通知）；流程內容可以是還沒儲存的；人數不足、不是可申請對象、沒有保管人、章沒有共同保管人都列出；流程格式錯 400、申請者不存在 404
 
+### 收文匣（管理員，`/admin/doc-inbox`）🆕 v1.18.1
+- [ ] `GET /admin/doc-inbox/api/state` — 啟用狀態、設定檔讀不讀得出來、有沒有啟用帳號登入、保留天數、各單位的三種人員與公文件數
+- [ ] `PUT /admin/doc-inbox/api/settings` — 沒啟用帳號登入時啟用 → 409 `AUTH_REQUIRED`；`enabled` 不是布林值 → 400 `BAD_SETTING`；天數不合法 → 400 `BAD_RETENTION`；設定檔讀不出來 → 409 `UNREADABLE` 而且不覆蓋原檔；寫稽核
+- [ ] `POST /admin/doc-inbox/api/units`、`PUT|DELETE /admin/doc-inbox/api/units/{unit_id}` — 名稱空白 400、同名 409 `DUPLICATE_NAME`、不存在 404；還有公文的單位刪不掉（409 `UNIT_NOT_EMPTY`）；寫稽核
+
+### 收文匣（使用者，`/doc-inbox/api/*`）🆕 v1.18.1
+- [ ] `GET /doc-inbox/api/state`、`GET /doc-inbox/api/items` — 只列我所屬的單位與看得到的公文；承辦人只看得到分給自己的；篩選與分頁的總數正確
+- [ ] `GET /doc-inbox/api/export.csv` — 內容跟畫面的篩選一致、範圍只有我看得到的；`=`、`+`、`-`、`@` 開頭的欄位不會被試算表當成公式（**用試算表打開來看**）
+- [ ] `GET /doc-inbox/api/units/{unit_id}/candidates` — 只有收發人員與單位主管拿得到名單，承辦人與別的單位 404
+- [ ] `POST /doc-inbox/api/units/{unit_id}/upload` — 只有收發人員；一份壞的不影響其他份、同一包回 `duplicate`；總量過大 413、檔案過多 400；解開後過大的壓縮檔拒收並說明
+- [ ] `GET /doc-inbox/api/items/{item_id}` — 看不到的一律 404（跟不存在同一種回應）；`actions` 只列這個人現在能做的
+- [ ] `POST /doc-inbox/api/items/{item_id}/assign`、`POST /doc-inbox/api/items/{item_id}/due` — 不在名單裡的人 400 `BAD_ASSIGNEE`、日期格式錯 400 `BAD_DATE`、被別人先改過 409 `CONFLICT`
+- [ ] `POST /doc-inbox/api/items/{item_id}/done`、`POST /doc-inbox/api/items/{item_id}/send-back`、`POST /doc-inbox/api/items/{item_id}/return`、`POST /doc-inbox/api/items/{item_id}/reopen` — 角色不對 403、狀態不對 409；退回分文之後原承辦人看不到這一件
+- [ ] `POST /doc-inbox/api/items/{item_id}/note`、`POST /doc-inbox/api/items/{item_id}/delete` — 備註不改狀態；刪除後清單與詳情都拿不到，資料列先保留再由排程清除；寫稽核
+- [ ] `GET /doc-inbox/api/items/{item_id}/original`、`GET /doc-inbox/api/items/{item_id}/attachment/{index}` — 內容跟收進來的**逐位元組相同**；一律當成下載、`nosniff`；缺少的附件與超出範圍的編號 404；檔案不見了 410
+- [ ] `GET /doc-inbox/api/items/{item_id}/pdf` — **打開來看**是這一份公文；沒有 Office 引擎 503、逾時 504、本文檔毀損 400
+- [ ] `POST /doc-inbox/api/items/{item_id}/draft` — 沒有公文撰擬權限或 LLM 停用 → 403；回的網址打開就是這份來文，而且別人打不開
+
 ### 4.6.1 之前靠「尾段字串」假通過的那幾支 🆕 v1.15.30
 
 > 涵蓋檢查原本比對「`/api/` 之後那一截」—— `list` / `count` / `assets` /
@@ -3606,7 +3628,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **354 支**（工具首頁不列，§2 已逐支驗收）。
+共 **355 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3668,6 +3690,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `GET /ai-stamp/api/presets` — 網頁「AI 用印確認」頁的常用組合清單（只收網頁登入，帶 API Token 403）
 - [ ] `POST /ai-stamp/api/presets/delete` — 網頁刪除常用組合（只收網頁登入，帶 API Token 403）
 - [ ] `GET /seal-request` — 用印申請頁（v1.17.29）：功能沒啟用時說明「尚未啟用」；啟用後側欄出現「用印申請」與待我審核件數
+- [ ] `GET /doc-inbox` — 收文匣頁（v1.18.1）：功能沒啟用時說明「尚未啟用」而且側欄沒有入口；啟用後單位人員看得到自己單位的清單與待處理件數，不屬於任何單位的人看到說明，不是空白頁
 - [ ] `GET /setup-admin`
 - [ ] `POST /setup-admin`
 - [ ] `POST /setup-admin/reuse-existing`
@@ -6764,6 +6787,30 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] `auth.sqlite` 毀損 → 用資料庫備份單獨還原 → 可登入
 - [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
 - [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
+
+### 6.213 用印申請的附件、統編檢查碼（v1.18.1）🆕
+
+自動化：`tests/test_seal_flow.py`、`tests/test_tw_tax_id.py`、`tests/test_deident_replace_mode.py`。
+- [ ] 用印申請附參考附件：草稿、送出後、退回後、重送後，申請者與審核者都從畫面上的連結打得開（測試時網址**不可以**自己帶 `version`，畫面的連結沒有帶）。
+- [ ] 統編檢查碼全站只有 `app/core/tw_tax_id.py` 一份；只符合新規則（被 5 整除）的號碼，去識別化要抓得到，送件檢查不可以說它不符。
+- [ ] 去識別化「替換」模式產生的假統編，預設一律不通過檢查而且不重號；打開「算出正確檢查碼」時一律通過。
+- [ ] 「外觀與識別」每張卡片點選後，「已套用」訊息只有選項名稱，不可以混進示意圖裡的字（`tests/test_sidebar_descriptions_browser.py`）。
+- [ ] 測試與工具不可以照名字停行程（會停到同一台主機上別的程式的 LibreOffice，連容器裡的也算）：只能用 `proc_tree.kill_tree(pid)` 停自己啟動的（`tests/test_soffice_calls_go_through_office_convert.py`）。
+
+### 6.212 收文匣與新格式公文包（v1.18.1）🆕
+
+自動化：`tests/test_doc_inbox.py`、`tests/test_doc_inbox_browser.py`、`tests/test_official_doc_incoming_pdf.py`。
+- [ ] 沒有啟用、設定檔讀不出來、沒有啟用帳號登入：側欄沒有入口，頁面只說明尚未啟用，API 一律 404。
+- [ ] 一次放多包：好的照收、壞的逐份列原因；同一包再放一次不會重複收，兩個人同時放也只收一份。
+- [ ] 承辦人只看得到分給自己的，別的單位與管理員打不開；移出名單後立即失效。
+- [ ] 兩個人同時分文只有一個成功，另一個看到「已經被別人更新過」而且畫面重新載入。
+- [ ] 有密等的公文：清單與內容有標示，通知裡沒有主旨。
+- [ ] 期限提醒同一天只寄一次；改期限之後重新計算。
+- [ ] 保留期限只清結案的；刪除的再留 365 天；原始檔資料夾一起清掉。
+- [ ] 新格式：交換表單與本文 PDF 對得起來；檔名、附件不符要有提示；單一中文字的代碼（例如「函」）要顯示。只加印電子收文時間，頁碼與騎縫標識不重複加。
+- [ ] 舊格式（DI）照舊讀得到、列印標記不變。
+- [ ] 五種語言、手機寬度不超出畫面；只有一個單位時不出現單位選單。
+- [ ] 瀏覽器測試關掉提示視窗後要等過全站的防連點時間再按同一顆按鈕，否則會誤判成沒有反應。
 
 ### 6.211 簽核共用核心（v1.18.0）🆕
 

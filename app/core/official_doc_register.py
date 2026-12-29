@@ -362,6 +362,11 @@ def _loop() -> None:
             run_reminders()
         except Exception:  # noqa: BLE001 —— 一次失敗不可以讓之後都不提醒
             logger.exception("公文期限提醒失敗")
+        try:
+            from . import doc_inbox
+            doc_inbox.run_reminders()
+        except Exception:  # noqa: BLE001
+            logger.exception("收文匣期限提醒失敗")
 
 
 _loop.ran = False                                              # type: ignore[attr-defined]

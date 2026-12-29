@@ -807,7 +807,7 @@ const descBtns = Array.from(document.querySelectorAll('[data-sidebar-desc]'));
 const pickDesc = oneAtATime(async function (btn) {
   if (btn.classList.contains('is-on')) return;
   const j = await saveAppearance({sidebar_desc: btn.dataset.sidebarDesc === 'on'}, document.getElementById('descStatus'),
-                                 tr('已套用：') + btn.textContent.trim());
+                                 tr('已套用：') + btn.querySelector('.br-theme-name').textContent.trim());
   if (!j) return;
   document.documentElement.dataset.sbDesc = j.sidebar_desc ? 'on' : 'off';
   markOn(descBtns, btn);

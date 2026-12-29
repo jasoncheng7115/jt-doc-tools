@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md) ｜ [ไทย](README_th.md)
 
-# Jason Tools Document Toolbox v1.18.0
+# Jason Tools Document Toolbox v1.18.1
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -185,6 +185,21 @@ Official seals, such as the company seal or the representative's seal, can be se
 - **Retention** — closed requests are not deleted automatically by default; administrators can set a retention period in days according to company policy.
 
 Account login must be enabled first. Administrators enable the feature under "Settings → Seal requests"; custodians, flows and the retention period can be set up before enabling it; it cannot be disabled while any seal is still restricted. Seal requests are an internal approval process: the stamped seal is an image, not a digital signature.
+
+---
+
+## Document inbox (optional, off by default)
+
+Incoming official documents shared by a unit: add the packages downloaded from the exchange system, assign them to handlers and track due dates. It is meant for companies, associations and schools without a records management system, and does not replace a government agency's own system.
+
+- **Many at a time** — select several `.zip` files at once; each one is checked for missing attachments and given a receipt number. The same document is not received twice, and documents with the same number but different content (corrected and resent) point to each other.
+- **Reads the old and the new format** — the current format (DI body) and the one in the National Archives Administration's 2026 draft revision (PDF body). The draft has not been promulgated yet; the final text prevails.
+- **Assignment and due dates** — clerks or managers assign a document to a handler and set a due date; the people concerned are notified on assignment, when it is nearly due and when it is overdue.
+- **Everyone sees only their own** — clerks and managers see all documents of their unit, handlers only the ones assigned to them. Units cannot see each other's documents, and administrators see only counts.
+- **Kept and recorded** — the original package is kept unchanged and can be downloaded at any time; every assignment, send-back, completion, return and deletion is recorded. Closed documents are not deleted automatically by default; an administrator can set the number of days to keep them.
+- **Carry on from there** — draft an internal opinion or a reply straight from the inbox (official document drafting, requires the LLM to be enabled).
+
+Account login must be enabled first. An administrator turns it on and sets units and people in "Settings → Document inbox". This site does not connect to the exchange system and does not verify electronic signatures; confirm receipt and return documents in the exchange system.
 
 ---
 

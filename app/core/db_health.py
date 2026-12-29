@@ -64,6 +64,10 @@ MANAGED: tuple[dict, ...] = (
      "impact": "用印申請的流程、案件與核准紀錄遺失（案件檔案在 seal_cases 目錄，不受影響但對不上案件）",
      "impact_en": "seal request flows, requests and approval records are lost (the files in seal_cases "
                   "remain but can no longer be matched to requests)"},
+    {"file": "doc_inbox.sqlite", "label": "收文匣", "backup": True,
+     "impact": "收文匣的收文號、分文、期限與處理紀錄遺失（原始公文包在 doc_inbox 目錄，不受影響但對不上資料）",
+     "impact_en": "document inbox numbers, assignments, due dates and history are lost (the original packages in "
+                  "doc_inbox remain but can no longer be matched)"},
     {"file": "ai_stamp.sqlite", "label": "AI 用印", "backup": True,
      "impact": "AI 用印的待確認清單與紀錄遺失（已核准的檔案在工作區，不受影響）",
      "impact_en": "the AI stamping queue and records are lost (approved files are in the workspaces)"},

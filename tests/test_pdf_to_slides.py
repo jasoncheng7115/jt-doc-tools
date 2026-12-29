@@ -169,17 +169,13 @@ def test_one_master_page_per_slide(tmp_path):
 
 # ── 端到端：產出必須真的載得進 Impress ───────────────────────────────────
 def _render(doc: Path, outdir: Path) -> Path:
-    import subprocess
-    import time
+    from app.core.office_convert import convert_to_pdf
 
     outdir.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["pkill", "-9", "soffice.bin"], capture_output=True)
-    time.sleep(1)
-    subprocess.run([find_soffice(), "--headless",
-                    f"-env:UserInstallation=file://{outdir}/cfg",
-                    "--convert-to", "pdf", "--outdir", str(outdir), str(doc)],
-                   capture_output=True, timeout=300)
-    return outdir / (doc.stem + ".pdf")
+    # 走共用的轉檔：設定目錄各自獨立，逾時也只停自己啟動的那一組
+    dst = outdir / (doc.stem + ".pdf")
+    convert_to_pdf(doc, dst, timeout=300)
+    return dst
 
 
 @pytest.mark.parametrize("fmt", ["odp", "pptx"])

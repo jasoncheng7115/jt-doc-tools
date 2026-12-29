@@ -734,10 +734,9 @@ def test_e2e_docx_pagination_not_shifted(tmp_path):
     歸到同一頁：第 1 頁空白、內容往後位移（實測 [0,5,10]）。改成「每頁一個
     master page」才會匯出成 section break，分頁才正確。
     """
-    import subprocess
-    import time
-
     import fitz
+
+    from app.core.office_convert import convert_to_pdf
 
     src = tmp_path / "multi.pdf"
     d = fitz.open()
@@ -751,14 +750,8 @@ def test_e2e_docx_pagination_not_shifted(tmp_path):
     r = de.convert_via_draw(src, out, "docx", timeout=240)
     assert r.get("ok"), r
     # 轉回 PDF 檢查每頁文字（Writer 是 docx 的參考實作）
-    so = find_soffice()
-    subprocess.run(["pkill", "-9", "soffice.bin"], capture_output=True)
-    time.sleep(1)
-    subprocess.run([so, "--headless",
-                    f"-env:UserInstallation=file://{tmp_path}/_p",
-                    "--convert-to", "pdf", "--outdir", str(tmp_path), str(out)],
-                   capture_output=True, timeout=200)
-    rendered = tmp_path / "multi.pdf"          # 與來源同名，soffice 會覆蓋
+    rendered = tmp_path / "rendered.pdf"
+    convert_to_pdf(out, rendered, timeout=200)
     assert rendered.exists()
     d2 = fitz.open(str(rendered))
     texts = [d2[i].get_text() for i in range(d2.page_count)]
@@ -904,17 +897,13 @@ def _pdf_text_pages(path: Path) -> list[str]:
 
 
 def _render_pdf(doc: Path, outdir: Path) -> Path:
-    import subprocess
-    import time
+    from app.core.office_convert import convert_to_pdf
 
     outdir.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["pkill", "-9", "soffice.bin"], capture_output=True)
-    time.sleep(1)
-    subprocess.run([find_soffice(), "--headless",
-                    f"-env:UserInstallation=file://{outdir}/cfg",
-                    "--convert-to", "pdf", "--outdir", str(outdir), str(doc)],
-                   capture_output=True, timeout=300)
-    return outdir / (doc.stem + ".pdf")
+    # 走共用的轉檔：設定目錄各自獨立，逾時也只停自己啟動的那一組
+    dst = outdir / (doc.stem + ".pdf")
+    convert_to_pdf(doc, dst, timeout=300)
+    return dst
 
 
 def _multipage_pdf(path: Path, n: int) -> None:

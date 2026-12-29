@@ -704,6 +704,20 @@
         });
       </script>
       {% endif %}
+      {# 收文匣：只有在某個單位名單裡的人看得到 #}
+      {% set _inbox = doc_inbox_badge(request) %}
+      {% if _inbox is not none %}
+      <div class="sb-solo">
+        <a class="sb-item sb-inbox-link" href="/doc-inbox" data-name="收文匣 document inbox incoming official letter 收文 公文 電子公文 分文 承辦 期限">
+          <span class="sb-item-icon">{{ icon('doc-inbox', size=18) }}</span>
+          <span class="sb-item-text">
+            <span class="sb-item-name">{{ tr('收文匣') }}</span>
+            <span class="sb-item-desc">{{ tr('單位共用的收文、分文與期限') }}</span>
+          </span>
+          <span class="sb-count" id="sbInboxCount" title="{{ tr('待我處理') }}"{% if not _inbox %} hidden{% endif %}>{{ _inbox }}</span>
+        </a>
+      </div>
+      {% endif %}
       {% if workspace_enabled(request) %}
       <div class="sb-solo">
         <a class="sb-item sb-workspace-link" href="/workspace" data-name="我的工作區 workspace 工作區 我的檔案 saved files 暫存">

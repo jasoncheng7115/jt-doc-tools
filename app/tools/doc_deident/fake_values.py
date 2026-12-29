@@ -167,7 +167,9 @@ class Replacer:
             return _digits_with_valid_tail(f"A{'A'}{n:07d}", 10, P._tw_arc_valid)
         if type_id == "tw_biz":
             if not vc:
-                return f"{n:08d}"                 # 全 0 開頭，不會通過統編檢查
+                # 0 開頭的流水號。剛好通過檢查的，第 2 位改成 1（加權和 +2），就一定不通過
+                no = f"{n:08d}"
+                return f"01{no[2:]}" if P._twbiz_valid(no) else no
             return _digits_with_valid_tail(f"{n:07d}", 8, P._twbiz_valid)
         if type_id == "cc":
             base = f"4000{n:012d}"        # 4 + 12 = 16 碼，維持卡號長度

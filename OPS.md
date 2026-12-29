@@ -794,6 +794,7 @@ Windows：停服務、用上面的 `robocopy` 把資料複製到新位置，再�
 | 浮水印歷史 | 365 天 | `data/watermark_history/` |
 | 乘車證明原始檔 | 365 天 | `data/transit_proof_files/` |
 | 公文撰擬案件 | 365 天 | `data/official_doc_cases/` |
+| 收文匣已結案的公文（在「設定 → 收文匣」設定） | 不自動刪除 | `data/doc_inbox/` |
 | 會議錄音（還在排隊或辨識中的不刪） | 30 天 | `data/speech_audio/` |
 | 暫存上傳 / 工作檔 | 2 小時 | `data/temp/` |
 | 作業結果檔（結果與「開啟」要讀的資料） | 24 小時 | 多半在 `data/temp/` |

@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('收文匣') }} · {{ app_name }}{% endblock %}
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.dx-chk { display:inline-flex; align-items:center; gap:6px; font-size:13.5px; }
+.dx-warn { color:var(--danger, #b91c1c); font-weight:600; }
+.dx-roles { margin:0 0 12px; padding:0; list-style:none; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; font-size:13px; line-height:1.55; }
+.dx-roles li { padding:10px 12px; border-left:3px solid var(--primary); background:var(--bg); } .dx-roles b { display:block; font-size:14px; }
+.dx-unit { border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin:0 0 12px; }
+.dx-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; } .dx-head h3 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+.dx-head .dx-btns { margin-left:auto; display:inline-flex; flex-wrap:wrap; gap:6px; }
+.dx-who { display:grid; grid-template-columns:90px minmax(0,1fr) auto; gap:8px 12px; align-items:center; font-size:13.5px; }
+.dx-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.dx-chip { padding:2px 10px; border-radius:999px; font-size:12px; background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary); overflow-wrap:anywhere; }
+.dx-chip.gone { background:transparent; border:1px solid #b91c1c; color:#b91c1c; } .dx-chip.none { background:transparent; border:1px dashed var(--border); color:var(--muted); }
+.dx-tag { padding:1px 9px; border-radius:999px; font-size:12px; background:#e5e7eb; color:#374151; }
+.dx-add { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; } .dx-add .field { flex:0 1 280px; }
+.dx-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; }
+.dx-list { max-height:320px; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:6px; margin-top:6px; }
+.dx-list label { display:flex; gap:8px; align-items:baseline; padding:3px 2px; font-size:13px; overflow-wrap:anywhere; } .dx-list label[hidden] { display:none; }
+.dx-list small { color:var(--muted); }
+@media (max-width:760px) { .dx-roles { grid-template-columns:minmax(0,1fr); } .dx-who { grid-template-columns:minmax(0,1fr) auto; } .dx-who > b { grid-column:1 / -1; } }
+</style>
+{% endblock %}
+{% block content %}
+<h1>{{ icon('doc-inbox', size=22) }} {{ tr('收文匣') }}</h1>
+<p class="muted">{{ tr('給單位共用的收文：收發人員把公文電子交換系統下載的公文包放進來，分文給承辦人，並追蹤辦理期限。') }}</p>
+
+<div class="panel">
+  <h2>{{ icon('gear', size=18) }} {{ tr('設定') }}</h2>
+  <p id="dxAuthOff" class="dx-warn" hidden>{{ tr('要先啟用帳號登入，才能啟用收文匣（多人共用要分得出是誰）。') }}</p>
+  <p id="dxUnreadable" class="dx-warn" hidden>{{ tr('收文匣的設定檔讀不出來，目前當成沒有啟用；請檢查資料目錄裡的 doc_inbox.json。') }}</p>
+  <div class="form-row"><label for="dxOn">{{ tr('啟用收文匣') }}</label>
+    <label class="dx-chk"><input type="checkbox" id="dxOn"> {{ tr('開啟此功能') }}</label></div>
+  <div class="form-row"><label for="dxDays">{{ tr('保留期限') }}</label>
+    <span><input class="field field-num" type="number" id="dxDays" min="0" max="36500"> <span class="field-unit">{{ tr('天（0 = 不自動刪除）') }}</span>
+    <button type="button" class="btn btn-small" id="dxDaysSave">{{ icon('save', size=14) }} <span>{{ tr('儲存') }}</span></button></span></div>
+  <p class="muted">{{ tr('已辦畢與退文的公文，從結案那天起算保留這麼多天，到期由排程整筆刪除（含原始公文包）。請依單位的公文保存年限規定設定。') }}</p>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('user', size=18) }} {{ tr('單位與人員') }}</h2>
+  <ul class="dx-roles">
+    <li><b>{{ tr('收發人員') }}</b>{{ tr('收文、分文、改期限、標成退文、刪除，看得到單位的全部公文。') }}</li>
+    <li><b>{{ tr('承辦人') }}</b>{{ tr('只看得到分給自己的公文，可以辦畢或退回分文。') }}</li>
+    <li><b>{{ tr('單位主管') }}</b>{{ tr('看得到單位的全部公文，可以分文、改期限；公文逾期時會收到通知。') }}</li>
+  </ul>
+  <form class="dx-add" id="dxAdd">
+    <input class="field" id="dxName" maxlength="60" placeholder="{{ tr('單位名稱') }}" aria-label="{{ tr('單位名稱') }}" required>
+    <button type="submit" class="btn btn-primary">{{ icon('plus', size=14) }} <span>{{ tr('新增單位') }}</span></button>
+  </form>
+  <p class="muted" id="dxEmpty" hidden>{{ tr('還沒有單位。') }}</p>
+  <div id="dxUnits"></div>
+  <p class="muted">{{ tr('管理員在這裡只看得到件數，看不到公文內容。人員名單的變更會留在稽核記錄。') }}</p>
+</div>
+
+<div class="panel" id="dxPicker" hidden>
+  <h2 id="dxPickTitle"></h2>
+  <div class="dx-cols">
+    <div><h3>{{ tr('使用者') }}</h3><input class="field" type="search" data-for="dxUsers" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋使用者') }}"><div class="dx-list" id="dxUsers" data-i18n="skip"></div></div>
+    <div><h3>{{ tr('群組') }}</h3><input class="field" type="search" data-for="dxGroups" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋群組') }}"><div class="dx-list" id="dxGroups" data-i18n="skip"></div></div>
+    <div><h3>{{ tr('組織單位') }}</h3><input class="field" type="search" data-for="dxOus" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋組織單位') }}"><div class="dx-list" id="dxOus" data-i18n="skip"></div></div>
+  </div>
+  <p><button class="btn btn-primary" type="button" id="dxPickSave">{{ icon('save', size=14) }} <span>{{ tr('儲存') }}</span></button>
+    <button class="btn" type="button" id="dxPickClose">{{ icon('close', size=14) }} <span>{{ tr('關閉') }}</span></button></p>
+</div>
+<template id="dxIcons"><span data-icon="user">{{ icon('user', size=14) }}</span><span data-icon="edit">{{ icon('edit', size=14) }}</span><span data-icon="trash">{{ icon('trash', size=14) }}</span><span data-icon="power">{{ icon('swap', size=14) }}</span></template>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  'use strict';
+  var BASE = '/admin/doc-inbox/api', el = function (id) { return document.getElementById(id); };
+  var ROLES = [['clerks', tr('收發人員')], ['handlers', tr('承辦人')], ['managers', tr('單位主管')]], people = null, picking = null;
+  function add(p, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    p.appendChild(e);
+    return e;
+  }
+  function btn(p, icon, label, fn) {
+    var b = add(p, 'button', null, 'btn btn-small');
+    b.type = 'button';
+    b.appendChild(el('dxIcons').content.querySelector('[data-icon=' + icon + '] svg').cloneNode(true));
+    add(b, 'span', label);
+    b.addEventListener('click', async function () { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+  }
+  async function api(method, path, body) {
+    var r, j = null;
+    try {
+      r = await fetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) {
+        try { j = await r.clone().json(); } catch (e) { /* 交給共用的訊息 */ }
+        window.showAlert(j && j.message ? tr(j.message) : await window.friendlyServerError(r, tr('儲存失敗')));
+        return false;
+      }
+      render(await r.json());
+      return true;
+    } catch (e) { window.showAlert(tr('儲存失敗')); return false; }
+  }
+  function render(s) {
+    el('dxOn').checked = s.enabled; el('dxOn').disabled = !s.readable || (!s.auth_enabled && !s.enabled);
+    el('dxAuthOff').hidden = s.auth_enabled; el('dxUnreadable').hidden = s.readable; el('dxDays').value = s.retention_days;
+    el('dxEmpty').hidden = s.units.length > 0;
+    var box = el('dxUnits'); box.textContent = '';
+    s.units.forEach(function (u) {
+      var c = add(box, 'div', null, 'dx-unit'), h = add(c, 'div', null, 'dx-head');
+      add(h, 'h3', u.name).dataset.i18n = 'skip';
+      add(h, 'span', tr('{0} 份公文').replace('{0}', u.items), 'muted');
+      if (!u.enabled) add(h, 'span', tr('已停用'), 'dx-tag');
+      var bs = add(h, 'span', null, 'dx-btns'), path = '/units/' + u.id;
+      btn(bs, 'edit', tr('改名'), async function () {
+        var n = await window.showPrompt(tr('單位名稱'), { title: tr('改名'), defaultValue: u.name });
+        if (n != null && n.trim() && n.trim() !== u.name) await api('PUT', path, { name: n });
+      });
+      btn(bs, 'power', u.enabled ? tr('停用') : tr('啟用'), function () { return api('PUT', path, { enabled: !u.enabled }); });
+      btn(bs, 'trash', tr('刪除'), async function () {
+        if (await window.showConfirm(tr('確定刪除這個單位？'), { title: tr('刪除'), okText: tr('刪除'), cancelText: tr('取消'), kind: 'warn' })) await api('DELETE', path);
+      });
+      var g = add(c, 'div', null, 'dx-who');
+      ROLES.forEach(function (r) {
+        add(g, 'b', r[1]);
+        var chips = add(g, 'div', null, 'dx-chips');
+        u[r[0]].forEach(function (x) { add(chips, 'span', x.name || x.key, 'dx-chip' + (x.exists ? '' : ' gone')).dataset.i18n = 'skip'; });
+        if (!u[r[0]].length) add(chips, 'span', tr('（未設定）'), 'dx-chip none');
+        btn(g, 'user', tr('設定'), function () { return pick(u, r); });
+      });
+    });
+  }
+  async function pick(u, r) {
+    if (!people) {
+      var q = await fetch('/admin/seal-request/api/subjects');
+      if (!q.ok) { window.showAlert(await window.friendlyServerError(q, tr('讀取失敗'))); return; }
+      people = await q.json();
+    }
+    picking = { unit: u.id, role: r[0] };
+    var chosen = {}; u[r[0]].forEach(function (x) { chosen[x.type + ':' + x.key] = x; });
+    function list(id, type, rows) {
+      var box = el(id); box.textContent = '';
+      Object.keys(chosen).forEach(function (k) {                 // 已經設定但清單裡沒有的也列出來，儲存時才不會無聲拿掉
+        var x = chosen[k];
+        if (x.type === type && !rows.some(function (y) { return y[0] === x.key; })) rows.push([x.key, x.name || x.key, '']);
+      });
+      rows.forEach(function (x) {
+        var l = add(box, 'label'), c = add(l, 'input');
+        c.type = 'checkbox'; c.dataset.type = type; c.dataset.key = x[0]; c.checked = !!chosen[type + ':' + x[0]];
+        add(l, 'span', x[1]); if (x[2]) add(l, 'small', x[2]);
+        l.dataset.s = (x[1] + ' ' + x[2]).toLowerCase();
+      });
+      if (!rows.length) add(box, 'small', tr('沒有資料'));
+    }
+    list('dxUsers', 'user', people.users.map(function (x) { return [x.key, x.username + '@' + (x.source || 'local'), x.display_name && x.display_name !== x.username ? x.display_name : '']; }));
+    list('dxGroups', 'group', people.groups.map(function (x) { return [x.key, x.name || '', '']; }));
+    list('dxOus', 'ou', (people.ous || []).map(function (x) { return [x.key, x.name || x.key, '']; }));
+    el('dxPicker').querySelectorAll('input[type=search]').forEach(function (i) { i.value = ''; });
+    el('dxPickTitle').textContent = r[1] + '：' + u.name; el('dxPickTitle').dataset.i18n = 'skip';
+    el('dxPicker').hidden = false; el('dxPicker').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  el('dxPicker').addEventListener('input', function (ev) {
+    if (!ev.target.dataset.for) return;
+    var q = ev.target.value.trim().toLowerCase();
+    el(ev.target.dataset.for).querySelectorAll('label').forEach(function (l) { l.hidden = q && l.dataset.s.indexOf(q) < 0; });
+  });
+  el('dxPickClose').addEventListener('click', function () { el('dxPicker').hidden = true; });
+  el('dxPickSave').addEventListener('click', async function () {
+    var b = el('dxPickSave'), body = {};
+    if (b.disabled) return;
+    body[picking.role] = Array.prototype.map.call(el('dxPicker').querySelectorAll('input[type=checkbox]:checked'),
+      function (c) { return { type: c.dataset.type, key: c.dataset.key }; });
+    b.disabled = true;
+    try { if (await api('PUT', '/units/' + picking.unit, body)) el('dxPicker').hidden = true; } finally { b.disabled = false; }
+  });
+  el('dxAdd').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (await api('POST', '/units', { name: el('dxName').value })) el('dxName').value = '';
+  });
+  el('dxOn').addEventListener('change', async function () { var on = el('dxOn').checked; if (!await api('PUT', '/settings', { enabled: on })) el('dxOn').checked = !on; });
+  el('dxDaysSave').addEventListener('click', function () { api('PUT', '/settings', { retention_days: Number(el('dxDays').value) }); });
+  api('GET', '/state');
+})();
+</script>
+{% endblock %}

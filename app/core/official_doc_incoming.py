@@ -7,6 +7,8 @@
 下載出來的包裡沒有；所以畫面只能說「附件齊不齊、格式對不對」，**不可以說「已驗證」**。
 確認收文與退文同樣只有交換系統送得出去。
 
+兩種格式都讀：現行的（本文是 `.di`）與修正草案的（本文是 PDF，在 `official_doc_incoming_pdf`）。
+
 讀別人的檔案，解析器跟 `official_doc_di.read` 一樣保守：不載外部 DTD、不連網路、不展開實體。
 """
 from __future__ import annotations
@@ -21,8 +23,8 @@ from typing import Optional
 from . import official_doc_di as di
 from . import zip_guard
 
-#: 規範第十四點（八）：本文與附件合計以不超過 10 MB 為原則；留一倍餘裕
-MAX_TOTAL = 20 * 1024 * 1024
+#: 現行規範以 10 MB 為原則，修正草案放寬到 100 MB
+MAX_TOTAL = 100 * 1024 * 1024
 MAX_FILES = 60
 
 #: 對外行文的文別。簽、便簽、會核單是機關內部的，不會出現在收文裡
@@ -35,7 +37,9 @@ _RISKY = (".exe", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse",
 DM_CODES = di.DM_CODES
 
 ERRORS = {
-    "no_di": "找不到公文本文（.di）。請上傳從公文電子交換系統下載的整包 zip，或把 .di 與附件一起選取。",
+    "no_di": "找不到公文本文（.di，或 PDF 與 .sw）。請上傳從公文電子交換系統下載的整包 zip，或把本文與附件一起選取。",
+    "no_body": "交換表單寫的公文本文「{0}」不在這一包裡，請在交換系統重新下載。",
+    "sealed": "這是加密的密件公文（.so），要用機關憑證在公文電子交換系統解密，這裡讀不到內容。",
     "many_di": "裡面有 {0} 份公文本文（.di），請一次上傳一份公文。",
     "too_many": "檔案超過 {0} 個。",
     "too_big": "解開後超過 {0} MB。",
@@ -53,6 +57,8 @@ NOTES = {
     "dm": "發文機關註明：{0}。",
     "dm_note": "發文機關註明：{0}（{1}）。",
     "text_attachment": "公文寫了附件「{0}」，但沒有附上電子檔，可能另外寄送。",
+    "body_name": "交換表單寫的本文檔名是「{0}」，跟這一包裡的「{1}」不同，請核對內容。",
+    "no_text": "公文本文是掃描影像，讀不出文字；下面只列出交換表單上的資料，內容請看 PDF。",
     "encrypted": "這份公文標示密等「{0}」，請依機關的保密規定處理。",
 }
 
@@ -181,15 +187,8 @@ def _file_status(name: str, data: bytes) -> str:
     return "ok"
 
 
-def _attachments(root, ents: dict, files: list[tuple[str, bytes]], di_name: str,
-                 notes: list) -> list[dict]:
-    """公文宣告的附件 × 這一包實際有的檔案。`status`：ok / missing / mismatch / risky / empty / extra。"""
-    listed: list[str] = []
-    for el in root.iter("附件檔名"):
-        for ref in (el.get("附件名") or "").split():
-            listed.append(ents.get(ref, ref))
-    # 只在標題宣告、本文沒有參照的也算（有些系統這樣寫）；.sw / .dm 不是附件
-    listed += [n for n in ents.values() if n not in listed]
+def check_attachments(listed: list[str], files: list[tuple[str, bytes]], notes: list) -> list[dict]:
+    """公文列出的檔名 × 這一包實際有的檔案（不含本文）。有問題的順便寫進 `notes`。"""
     by_key = {_key(n): (n, d) for n, d in files}
     rows, seen = [], set()
     for name in listed:
@@ -200,10 +199,9 @@ def _attachments(root, ents: dict, files: list[tuple[str, bytes]], di_name: str,
         got = by_key.get(k)
         rows.append({"name": got[0] if got else name, "size": len(got[1]) if got else 0,
                      "status": _file_status(*got) if got else "missing"})
-    pres = _key(_presentation_name(di_name))
     for name, data in files:
         k = _key(name)
-        if k in seen or k == pres or _ext(name) in _NOT_ATTACHMENT:
+        if k in seen or _ext(name) in _NOT_ATTACHMENT:
             continue
         seen.add(k)
         st = _file_status(name, data)
@@ -211,6 +209,20 @@ def _attachments(root, ents: dict, files: list[tuple[str, bytes]], di_name: str,
     for r in rows:
         if r["status"] != "ok":
             notes.append({"code": r["status"], "args": [r["name"]]})
+    return rows
+
+
+def _attachments(root, ents: dict, files: list[tuple[str, bytes]], di_name: str,
+                 notes: list) -> list[dict]:
+    """公文宣告的附件 × 這一包實際有的檔案。`status`：ok / missing / mismatch / risky / empty / extra。"""
+    listed: list[str] = []
+    for el in root.iter("附件檔名"):
+        for ref in (el.get("附件名") or "").split():
+            listed.append(ents.get(ref, ref))
+    # 只在標題宣告、本文沒有參照的也算（有些系統這樣寫）；.sw / .dm 不是附件
+    listed += [n for n in ents.values() if n not in listed]
+    pres = _key(_presentation_name(di_name))
+    rows = check_attachments(listed, [(n, d) for n, d in files if _key(n) != pres], notes)
     if not rows:
         text = di._read_text(root.find("附件/文字"))
         if text and not re.fullmatch(r"(無|如文|如主旨|如說明\S{0,6}|[-－])[。.]?", text):
@@ -232,6 +244,9 @@ def _message(files: list[tuple[str, bytes]], notes: list) -> None:
             root = _parse(data)
         except IncomingError:
             continue
+        for e in root.iter():                     # 修正草案的 .dm 多了命名空間
+            if isinstance(e.tag, str) and "}" in e.tag:
+                e.tag = e.tag.rsplit("}", 1)[-1]
         el = root.find("文書訊息代碼")
         code = ((el.get("代碼") if el is not None else "") or "1").strip()
         label = DM_CODES.get(code)
@@ -351,6 +366,12 @@ def read(uploads: list[tuple[str, bytes]]) -> dict:
             except IncomingError:
                 continue
     if not dis:
+        from . import official_doc_incoming_pdf as v2
+        form = v2.find_form(files)
+        if form:
+            return v2.read(files, form)
+        if any(_ext(n) == ".so" for n, _d in files):
+            raise IncomingError("sealed")
         raise IncomingError("no_di")
     if len(dis) > 1:
         raise IncomingError("many_di", len(dis))
@@ -367,7 +388,7 @@ def read(uploads: list[tuple[str, bytes]]) -> dict:
     _message(files, notes)
     pres = next((n for n, d in rest if _key(n) == _key(_presentation_name(name))
                  and b"%PDF" in d[:1024]), "")
-    return {"fields": fields, "text": "\n".join(lines), "attachments": rows, "notes": notes,
+    return {"format": "di", "fields": fields, "text": "\n".join(lines), "attachments": rows, "notes": notes,
             "presentation": pres, "di_name": name, "files": files,
             "digest": hashlib.sha256(data).hexdigest()}
 
@@ -379,6 +400,8 @@ def read(uploads: list[tuple[str, bytes]]) -> dict:
 # 同一份公文每次列印都一樣 —— 它用來對紙本各頁是不是同一份，**不是**真偽驗證。
 
 STAMP_TEXT = "電子公文交換戳記"
+#: 新格式的本文 PDF 由發文機關加好頁碼與騎縫標識，交換戳記也取消了；收文方只加收文時間
+RECEIVED_TEXT = "電子收文"
 
 
 def check_code(digest: str, page: int) -> str:
@@ -386,7 +409,7 @@ def check_code(digest: str, page: int) -> str:
 
 
 def printable(pdf: bytes, digest: str, *, stamp_lines: Optional[list[str]] = None,
-              page_numbers: bool = True, seam: bool = True) -> bytes:
+              page_numbers: bool = True, seam: bool = True, stamp_title: str = STAMP_TEXT) -> bytes:
     """加上頁碼、騎縫標識、戳記。頁面先正規化（`/Rotate` 歸零），座標才不會落錯位置。"""
     import secrets
 
@@ -428,13 +451,39 @@ def printable(pdf: bytes, digest: str, *, stamp_lines: Optional[list[str]] = Non
         if stamp_lines is not None:
             last = out[-1]
             w, h = last.rect.width, last.rect.height
-            for k, line in enumerate([STAMP_TEXT, *stamp_lines][::-1]):
+            for k, line in enumerate([stamp_title, *stamp_lines][::-1]):
                 _text_image(last, line, fitz.Point(w - 40, h - 36 - k * 12), 8, right=True)
         out.subset_fonts()                  # 只留用到的字，不然每份多 2 MB
         return out.tobytes(garbage=3, deflate=True)
     finally:
         out.close()
         src.close()
+
+
+def build_pdf(meta: dict, presentation: Optional[bytes], *, marks: bool, received_at: float) -> bytes:
+    """可以列印的 PDF（`meta` 是 `read()` 的結果或存下來的那幾欄）。
+
+    現行格式加頁碼、騎縫標識與交換戳記；修正草案的格式**發文機關已經加好了**，只加收文時間。"""
+    import time
+
+    from . import official_doc_odt as odt
+    f = meta["fields"]
+    if presentation is not None:
+        pdf = presentation
+    else:
+        pdf, _mt = odt.export(meta["text"], "pdf", title=f["subject"][:40], draft_mark=False,
+                              extras=odt.PageExtras(title_line=f["title_line"]))
+    if not marks:
+        return pdf
+    source = "　".join(x for x in (f["org"], f["doc_no"]) if x)
+
+    def when(t: float) -> str:
+        return time.strftime("%Y/%m/%d %H:%M", time.localtime(t))
+
+    if meta.get("format") == "pdf":
+        return printable(pdf, meta["digest"], page_numbers=False, seam=False, stamp_title=RECEIVED_TEXT,
+                         stamp_lines=[source, f"收文時間：{when(received_at)}"])
+    return printable(pdf, meta["digest"], stamp_lines=[source, f"列印時間：{when(time.time())}"])
 
 
 def _text_image(page, text: str, at, size: float, *, right: bool = False) -> None:

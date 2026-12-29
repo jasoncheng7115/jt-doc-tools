@@ -37,7 +37,7 @@
 </div>
 
 <div class="panel">
-  {% with upload_id='odiUp', accept=accept, multiple=True, hint='整包 .zip，或把 .di 與附件一起選取' %}
+  {% with upload_id='odiUp', accept=accept, multiple=True, hint='整包 .zip，或把公文本文與附件一起選取' %}
   {% include "components/file_upload.html" with context %}
   {% endwith %}
   <p class="odi-hint">{{ tr('支援函、書函、令、公告、開會通知單與會勘通知單，合計最多 {0} MB。這裡檢查附件與格式，不驗證電子簽章；確認收文與退文請在公文電子交換系統辦理。').replace('{0}', max_mb|string) }}</p>
@@ -48,7 +48,7 @@
   <dl class="odi-f" id="odiFields"></dl>
   <div class="odi-act">
     <button type="button" class="btn btn-primary" id="odiPdf">{{ icon('download', size=16) }} <span>{{ tr('下載 PDF') }}</span></button>
-    <label class="odi-mark"><input type="checkbox" id="odiMarks" checked> {{ tr('加印頁碼、騎縫標識與電子公文交換戳記') }}</label>
+    <label class="odi-mark"><input type="checkbox" id="odiMarks" checked> <span id="odiMarksDi">{{ tr('加印頁碼、騎縫標識與電子公文交換戳記') }}</span><span id="odiMarksPdf" hidden>{{ tr('加印電子收文時間') }}</span></label>
     {% if can_draft %}
     <a class="btn" id="odiEndorse" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬簽辦意見') }}</span></a>
     <a class="btn" id="odiReply" href="#">{{ icon('official-doc', size=16) }} <span>{{ tr('擬復函') }}</span></a>
@@ -103,7 +103,7 @@
     var notes = el('odiNotes'); notes.textContent = '';
     d.notes.forEach(function (n) {
       add(notes, 'li', fill(NOTES[n.code] || n.message, n.args),
-          ['missing', 'mismatch', 'risky', 'empty', 'encrypted'].indexOf(n.code) >= 0 ? 'bad' : '');
+          ['missing', 'mismatch', 'risky', 'empty', 'encrypted', 'body_name'].indexOf(n.code) >= 0 ? 'bad' : '');
     });
     if (!d.notes.length) add(notes, 'li', d.attachments.length ? tr('附件齊全，格式正確。') : tr('這份公文沒有附件。'), 'ok');
     var dl = el('odiFields'); dl.textContent = '';
@@ -125,6 +125,7 @@
       link.appendChild(el('odiDl').content.cloneNode(true));
       add(link, 'span', tr('下載'));
     });
+    el('odiMarksDi').hidden = d.format === 'pdf'; el('odiMarksPdf').hidden = d.format !== 'pdf';
     el('odiAttBox').hidden = !d.attachments.length;
     el('odiText').textContent = d.text;
     // 沒有啟用 LLM 時這兩顆不在頁面上（公文撰擬本身用不了）

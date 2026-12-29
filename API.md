@@ -18,6 +18,8 @@ Jason Tools 文件工具箱對外提供 RESTful API，所有工具皆有對應 e
 - [8. 文字與比對 API](#8-文字與比對-api)
 - [9. 商務查詢 API](#9-商務查詢-api)
 - [9b. 事務機掃描取件 API](#9b-事務機掃描取件-api)
+- [9c. 用印申請 API](#9c-用印申請-api)
+- [9d. 收文匣 API](#9d-收文匣-api)
 - [10. Job 模式 API](#10-job-模式-api)
 - [10b. MCP（AI 客戶端）](#10b-mcpai-客戶端)
 - [11. 管理端 API](#11-管理端-api)
@@ -2239,8 +2241,8 @@ curl -X POST http://localhost:8765/tools/official-doc/api/official-doc \
 | `GET /tools/official-doc/case/{case_id}/di` | 下載案件**最新那一版**的 DI 檔（檔名是案件名稱或標題）；簽辦意見沒有 DI 檔，回 **400**。標頭 `X-Jtdt-Di-Valid` 是有沒有通過 DTD 檢查，`X-Jtdt-Di-Notes` 是注意事項有幾條 |
 | `POST /tools/official-doc/cases/di` | 送 `{"case_ids": ["...", "..."]}`（最多 100 件），回 zip，一件一個 DI 檔。簽辦意見與還沒有草稿的略過：打包了幾件在標頭 `X-Jtdt-Di-Count`，略過幾件在 `X-Jtdt-Di-Skipped`；全部都略過回 **400**。**任何一件不是你的就整批回 404** |
 | `POST /tools/official-doc/cases/import` | multipart `files`（可以好幾個，DI 檔或整包 zip，一次最多 50 份），每一份 DI 檔變成一件歷史案件，擁有者是上傳的人。回 `{"imported": [{filename, case_id, title, mode, mode_name, notes, issues}], "failed": [{filename, code, args, error}], "skipped": 2}`：讀不進來的一份不影響其他份；`skipped` 是壓縮檔裡不是 DI 檔的檔案數。只收函與簽；讀檔時不展開實體、不連網路，每份上限 1 MB |
-| `POST /tools/official-doc/incoming/read` | 收到的電子公文：multipart `files`（整包 zip，或 `.di` 與附件，合計最多 20 MB）。回 `{upload_id, fields, text, attachments, notes, has_presentation}`：`attachments` 每一項有 `index`、`name`、`size`、`status`（`ok` / `missing` / `mismatch` / `risky` / `empty` / `extra`），`notes` 每一項有 `code`、`args`、`message`。讀不了回 **400**，`detail` 是 `{code, args, message}`。不驗證電子簽章；上傳的檔案是暫存檔，過期後以下端點回 **410** |
-| `GET /tools/official-doc/incoming/{upload_id}/pdf` | 可以列印的 PDF，加印頁碼、騎縫標識與「電子公文交換戳記」；`?marks=false` 不加。包裡沒有本文呈現檔時需要 Office 引擎，沒有引擎回 **503** |
+| `POST /tools/official-doc/incoming/read` | 收到的電子公文：multipart `files`（整包 zip，或本文與附件，合計最多 100 MB；本文是 `.di`，或修正草案的 PDF ＋ `.sw`）。回 `{upload_id, format, fields, text, attachments, notes, has_presentation}`：`attachments` 每一項有 `index`、`name`、`size`、`status`（`ok` / `missing` / `mismatch` / `risky` / `empty` / `extra`），`notes` 每一項有 `code`、`args`、`message`。讀不了回 **400**，`detail` 是 `{code, args, message}`。不驗證電子簽章；上傳的檔案是暫存檔，過期後以下端點回 **410** |
+| `GET /tools/official-doc/incoming/{upload_id}/pdf` | 可以列印的 PDF，加印頁碼、騎縫標識與「電子公文交換戳記」（`format` 是 `pdf` 的只加印電子收文時間）；`?marks=false` 不加。包裡沒有本文呈現檔時需要 Office 引擎，沒有引擎回 **503** |
 | `GET /tools/official-doc/incoming/{upload_id}/attachment/{index}` | 下載一個附件（`index` 來自 `attachments`）；公文列了但包裡沒有的回 **404** |
 | `GET /tools/official-doc/incoming/{upload_id}/prefill` | 來文整理成公文撰擬的輸入 `{mode, inputs}`；`?as=endorse`（預設，簽辦意見）或 `?as=letter`（復函） |
 | `POST /tools/official-doc/incoming/{upload_id}/register` | 把這份來文加進收發文登記，選填 `{"due_date": "YYYY-MM-DD"}`。回 `{id}` |
@@ -3097,6 +3099,39 @@ curl http://localhost:8765/seal-request/api/cases?box=review \
 
 錯誤一律回 `{"ok": false, "code": "…", "message": "…"}`，例如合格的審核者不夠時送出回 409 `INSUFFICIENT_APPROVERS`（`detail` 寫是哪一關、需要幾人、目前幾人），狀態已經被別人改過回 409 `BAD_STATE`。
 
+## 9d. 收文匣 API
+
+單位共用的收文：收發人員把公文電子交換系統下載的公文包放進來、分文，承辦人辦理。功能要管理員啟用、而且要啟用帳號登入；沒有啟用時每支都回 404。所有端點都要登入（瀏覽器的登入 cookie，或綁了使用者的 API Token）。收發人員（`clerks`）與單位主管（`managers`）看得到單位的全部公文，承辦人（`handlers`）只看得到分給自己的；看不到的一律回 404。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/doc-inbox/api/state` | GET | 我所在的單位與角色 `units`、待處理件數 `todo` |
+| `/doc-inbox/api/items` | GET | 公文清單 `{items, total}`，新的在前。參數都選填：`unit`、`state`（`new` 待分文 / `open` 辦理中 / `done` 已辦畢 / `returned` 退文 / `active` 未結案）、`q`、`mine=true`（分給我的）、`overdue=true`（已逾期）、`limit`（最多 200）、`offset` |
+| `/doc-inbox/api/export.csv` | GET | 同樣條件匯出 CSV |
+| `/doc-inbox/api/units/{unit_id}/upload` | POST | 收文（收發人員）：multipart `files`，最多 200 個檔案、合計 200 MB。每個 zip 是一份公文，零散的檔案合起來算一份。回 `results`，每一份的 `status` 是 `received`、`duplicate`（已經收過）或 `error`（`code`、`message`），一份有問題不影響其他份 |
+| `/doc-inbox/api/units/{unit_id}/candidates` | GET | 可以分給誰（收發人員、單位主管） |
+| `/doc-inbox/api/items/{item_id}` | GET | 一份公文：欄位、文字、附件檢查結果、處理紀錄 `events`、同字號的其他份 `related`、我現在能做的動作 `actions` |
+| `/doc-inbox/api/items/{item_id}/assign` | POST | 分文：`{"rev": 1, "assignee": 5, "due_date": "2027-01-31", "comment": "…"}`，`due_date` 與 `comment` 選填 |
+| `/doc-inbox/api/items/{item_id}/due` | POST | 改辦理期限：`due_date`，空字串＝清掉 |
+| `/doc-inbox/api/items/{item_id}/done` | POST | 辦畢 |
+| `/doc-inbox/api/items/{item_id}/send-back` | POST | 承辦人退回分文，`comment` 必填 |
+| `/doc-inbox/api/items/{item_id}/return` | POST | 標成退文，`comment` 必填。實際退文要在公文電子交換系統辦理 |
+| `/doc-inbox/api/items/{item_id}/reopen` | POST | 已辦畢或退文的改回辦理 |
+| `/doc-inbox/api/items/{item_id}/note` | POST | 加註說明，`comment` 必填 |
+| `/doc-inbox/api/items/{item_id}/delete` | POST | 刪除（收發人員），`comment` 必填；365 天後才真正清除 |
+| `/doc-inbox/api/items/{item_id}/original` | GET | 下載原始公文包（zip） |
+| `/doc-inbox/api/items/{item_id}/pdf` | GET | 可以列印的 PDF；`?marks=false` 不加印標記 |
+| `/doc-inbox/api/items/{item_id}/attachment/{index}` | GET | 下載一個附件 |
+| `/doc-inbox/api/items/{item_id}/draft` | POST | 把來文帶進公文撰擬，回可以打開的網址 `endorse`（簽辦意見）與 `letter`（復函）；要有公文撰擬的權限 |
+
+```bash
+curl http://localhost:8765/doc-inbox/api/units/UNIT_ID/upload \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -F "files=@first.zip" -F "files=@second.zip" | jq
+```
+
+除了 `note`，每次變更都要帶 `rev`（讀到的那一版）；已經被別人更新過回 409 `CONFLICT`，狀態不對回 409 `BAD_STATE`，角色不能做回 403 `NOT_ALLOWED`。
+
 ## 10. Job 模式 API
 
 長時間或批次操作走 job queue。流程：
@@ -3546,6 +3581,22 @@ curl -X POST http://localhost:8765/admin/branding/default-locale \
 ```
 
 設定沒有選過語言的人看到的介面語言。`locale` 是 `zh-Hant`、`en`、`ja`、`th` 其中一個（固定用那一種），或 `browser-zh` / `browser`（跟著瀏覽器語言，語言清單裡沒有中文、日文、泰文時用繁中 / 英文）；不認得的值回 **400**。目前的值在 `GET /admin/api/branding` 的 `default_locale`。改了寫一筆稽核記錄（`settings_change`，對象 `branding`）。
+
+### 收文匣（管理員）
+
+功能開關、保留期限，以及每個單位的收發人員、承辦人與單位主管。功能預設不啟用；啟用前要先啟用帳號登入（否則回 409 `AUTH_REQUIRED`）。管理員在這裡只看得到件數，看不到公文。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/admin/doc-inbox/api/state` | GET | 目前狀態：`enabled`、`auth_enabled`、`retention_days`、`units` |
+| `/admin/doc-inbox/api/settings` | PUT | 改設定，只送要改的：`{"enabled": true, "retention_days": 0}`（從結案那天起算，0 ＝ 不自動刪除） |
+| `/admin/doc-inbox/api/units` | POST | 新增單位：`name` 必填，`clerks`、`handlers`、`managers` 選填；人員、群組與組織單位寫成 `{"type": "user", "key": "5"}`（`user` / `group` / `ou`） |
+| `/admin/doc-inbox/api/units/{unit_id}` | PUT / DELETE | 修改（只送要改的，含 `enabled`）/ 刪除；還有公文的單位不能刪除（409 `UNIT_NOT_EMPTY`），可以停用 |
+
+```bash
+curl http://localhost:8765/admin/doc-inbox/api/state \
+  -H "Authorization: Bearer ADMIN_TOKEN" | jq
+```
 
 ### 用印申請（管理員）
 

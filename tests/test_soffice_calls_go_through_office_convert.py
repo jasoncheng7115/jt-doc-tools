@@ -115,3 +115,50 @@ def test_other_platforms_still_read_the_version():
     v = oc.soffice_version(b)
     assert v and ("Office" in v), f"取不到版本：{v!r}"
     assert not any(len(w) >= 20 for w in v.split()), f"建置雜湊沒有去掉：{v!r}"
+
+
+# ── 停行程只能停自己啟動的 ────────────────────────────────────────────────
+#: 用名字停行程的指令。開發機與客戶主機上都可能有別的程式也在用 LibreOffice，
+#: 照名字停會把它們（連同主機上容器裡的）一起停掉。
+_KILL_BY_NAME = ("pk" + "ill", "kill" + "all")
+
+
+def _kills_by_name(src: str) -> list[int]:
+    """程式裡真的會執行的「照名字停行程」（字串清單的第一項，或整行指令字串）。"""
+    out = []
+    for n in ast.walk(ast.parse(src)):
+        if not isinstance(n, ast.Call):
+            continue
+        for a in n.args[:1]:
+            first = a.elts[0] if isinstance(a, (ast.List, ast.Tuple)) and a.elts else a
+            if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+                continue
+            words = first.value.split()
+            if words and words[0].rsplit("/", 1)[-1] in _KILL_BY_NAME:
+                out.append(n.lineno)
+            rest = [e.value for e in getattr(a, "elts", []) if isinstance(e, ast.Constant)] or words
+            if words and words[0].lower().startswith("task" + "kill") and "/IM" in [str(w).upper() for w in rest]:
+                out.append(n.lineno)
+    return out
+
+
+def test_nobody_kills_processes_by_name():
+    bad, seen = [], 0
+    for top in ("app", "tests", "tools"):
+        for p in sorted((ROOT / top).rglob("*.py")):
+            seen += 1
+            bad += [f"{p.relative_to(ROOT).as_posix()}:{ln}" for ln in _kills_by_name(p.read_text(encoding="utf-8"))]
+    assert seen > 500, f"只掃到 {seen} 支，範圍不對"
+    assert not bad, ("不可以照名字停行程（會停到別的程式的 LibreOffice），改用 `proc_tree.kill_tree(pid)`：\n  "
+                     + "\n  ".join(bad))
+
+
+@pytest.mark.parametrize("src, hit", [
+    ('subprocess.run(["pk" "ill", "-9", "soffice.bin"])', True),
+    ('os.system("kill" "all soffice.bin")', True),
+    ('subprocess.run(["task" "kill", "/F", "/IM", "soffice.bin"])', True),
+    ('subprocess.run(["task" "kill", "/F", "/T", "/PID", str(pid)])', False),
+    ('print("說明：不要用 pk" "ill")', False),
+])
+def test_the_kill_scan_really_works(src, hit):
+    assert bool(_kills_by_name(src)) is hit

@@ -5,11 +5,29 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1029 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1030 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.18.1] - 2026-12-29
+
+### Added
+
+- **Document inbox** (optional, off by default): incoming official documents shared by a unit. Clerks add the packages downloaded from the exchange system, many at a time; each one is checked for missing attachments, given a receipt number, and assigned to a handler with a due date. The same document is not received twice. The people concerned are notified when a document is assigned, nearly due or overdue, the original package is kept as it was, and every step is recorded. An administrator turns it on in "Settings → Document inbox" and sets each unit's clerks, handlers and managers; account login must be enabled first.
+- "Received electronic documents" and the document inbox can both read the new format in the National Archives Administration's draft revision (28 April 2026), where the body is a PDF and there is no DI file. The draft has not been promulgated yet; the final text prevails.
+- Everything in the document inbox is also available through the API.
+
+### Changed
+
+- "Received electronic documents" now accepts up to 100 MB in total, up from 20 MB.
+
+### Fixed
+
+- After a seal request was submitted, neither the applicant nor the reviewers could open its reference attachments and saw "attachment not found". The files were not lost; they open again after updating, with no need to upload them again (issue #67).
+- The check digit of Taiwan business ID numbers now follows the Ministry of Finance rule in effect since April 2023. Document and text de-identification used to miss numbers that only satisfy the new rule, and the submission check reported them as invalid (issue #66). The new rule is looser, so more 8-digit numbers will be taken for business IDs; check the list before processing.
+- After changing the side menu descriptions under "Appearance and branding", the "Applied" message also contained the text inside the preview picture. It now shows only the name of the option.
 
 ## [1.18.0] - 2026-12-29
 

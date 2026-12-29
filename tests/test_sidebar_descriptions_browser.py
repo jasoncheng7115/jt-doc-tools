@@ -19,6 +19,10 @@ HEIGHT = "document.querySelector('.sidebar-scroll').scrollHeight"
 def _click(t, v):
     t.js(f"document.querySelector('[data-sidebar-desc=\"{v}\"]').click(), 1")
     assert t.wait_for(f"document.documentElement.dataset.sbDesc === '{v}'")
+    # 訊息只有選項名稱：示意圖裡的字（站台名稱、範例項目）不可以混進來
+    name = {"on": "顯示名稱與說明", "off": "只顯示名稱"}[v]
+    assert t.wait_for(f"document.getElementById('descStatus').textContent === '已套用：{name}'"), (
+        t.js("document.getElementById('descStatus').textContent"))
 
 
 def test_names_only_hides_every_description_and_saves_space(live):  # noqa: F811
