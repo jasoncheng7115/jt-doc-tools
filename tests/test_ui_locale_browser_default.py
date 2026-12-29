@@ -118,8 +118,11 @@ def test_pages_follow_the_browser_until_the_user_chooses(auth_off):
         assert _lang(c.get("/", headers={"Accept-Language": "en-US"}).text) == "zh-Hant"
 
 
-def test_every_test_browser_asks_for_traditional_chinese():
-    """無頭 Chromium 預設送 `en-US`（實測，環境變數 LANG / LANGUAGE 都改不了）。
+def test_every_test_browser_has_the_required_flags():
+    """`--password-store=basic`：有桌面環境的機器上，Chromium 會等系統的密碼庫，跟 cookie 有關的
+    指令全部逾時。
+
+    `--accept-lang=zh-TW`：無頭 Chromium 預設送 `en-US`（實測，環境變數 LANG / LANGUAGE 都改不了）。
     瀏覽器測試與截圖工具要看繁中畫面，就一定要帶 `--accept-lang=zh-TW`；
     漏了的話那支測試會看到英文畫面、找不到中文字而紅（或更糟：截到英文圖）。"""
     missing = []
@@ -132,6 +135,7 @@ def test_every_test_browser_asks_for_traditional_chinese():
                     continue                     # soffice 也有 --headless
                 if not re.search(r"CHROME|chrom|\bb,|br_path|browser", before):
                     continue
-                if "--accept-lang=" not in s[m.start():m.start() + 200]:
-                    missing.append(f"{p.relative_to(ROOT)}:{s.count(chr(10), 0, m.start()) + 1}")
-    assert not missing, f"這些 Chromium 沒帶 --accept-lang=zh-TW：{missing}"
+                for flag in ("--accept-lang=", "--password-store=basic"):
+                    if flag not in s[m.start():m.start() + 200]:
+                        missing.append(f"{p.relative_to(ROOT)}:{s.count(chr(10), 0, m.start()) + 1} {flag}")
+    assert not missing, f"這些 Chromium 少了必要的參數：{missing}"

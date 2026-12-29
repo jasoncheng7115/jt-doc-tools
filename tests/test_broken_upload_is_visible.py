@@ -85,7 +85,7 @@ def seen():
     port, cdp = _free_port(), _free_port()
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port),
                             "--log-level", "warning"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu", profile_arg(),
+    br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--password-store=basic", "--no-sandbox", "--disable-gpu", profile_arg(),
                            f"--remote-debugging-port={cdp}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ws = None
     try:

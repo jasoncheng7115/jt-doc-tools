@@ -1386,7 +1386,7 @@ curl -X POST http://localhost:8765/tools/pdf-annotations-flatten/api/pdf-annotat
 
 ### PDF 隱藏內容掃描
 
-掃描 PDF 內的隱藏內容：JavaScript、嵌入檔案、外部連結、啟動外部程式、隱藏文字、註解、3D / 多媒體、沒有顯示的圖片、裁切框外的內容。
+掃描 PDF 內的隱藏內容：JavaScript、嵌入檔案、外部連結、啟動外部程式、隱藏文字、註解、3D / 多媒體、沒有顯示的圖片、只露出一部分的圖片、裁切框外的內容。
 
 ```text
 POST /tools/pdf-hidden-scan/api/pdf-hidden-scan
@@ -1395,7 +1395,7 @@ POST /tools/pdf-hidden-scan/api/pdf-hidden-scan
 | 參數 | 類型 | 必填 | 說明 |
 |---|---|---|---|
 | `file` | file | ✓ | PDF |
-| `thumbs` | bool | | 「沒有顯示的圖片」與「裁切框外的內容」每一項附縮圖（PNG data URL），預設 `false` |
+| `thumbs` | bool | | 「沒有顯示的圖片」、「只露出一部分的圖片」與「裁切框外的內容」每一項附縮圖（PNG data URL），預設 `false` |
 
 ```bash
 curl -X POST http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan \
@@ -1417,6 +1417,16 @@ curl -X POST http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan \
 | `old-version` | 檔案內殘留的舊版本 |
 
 不判斷被其他內容蓋住的圖片，以及放在關閉圖層的圖片。
+
+只露出一部分的圖片在 `findings.clipped_images`，每張圖一項：
+
+| 欄位 | 說明 |
+|---|---|
+| `pages` | 出現在哪幾頁，從 1 起算 |
+| `width`、`height` | 圖片的寬高（畫素） |
+| `visible` | 看得到的部分占整張圖的百分比 |
+
+同一張圖在別處完整顯示，或沒露出來的部分只有單一顏色時不列出。
 
 裁切框外的內容在 `findings.cropped_content`，每一頁一項：
 

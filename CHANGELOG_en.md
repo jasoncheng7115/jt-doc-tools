@@ -5,11 +5,23 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1028 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1029 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.18.0] - 2026-12-29
+
+### Added
+
+- "Hidden content scan" has a new category, "Images only partly shown": pictures that are cropped so only part of them shows, while the whole picture is still in the file. Each one is listed with a thumbnail; red marks the part that is not shown. The hidden part can be removed without changing the visible page
+- The hidden content scan API and MCP tool also return this category (`clipped_images`); the clean-up API lists the pages that could not be fully cleaned (`failed`).
+
+### Changed
+
+- Files cleaned by "Hidden content scan" now keep the compression of the original file, so they no longer grow much larger than the original.
+- The approval steps of seal requests are now a shared component that other tools can use later. The pages, API and data of seal requests are unchanged.
 
 ## [1.17.99] - 2026-12-27
 

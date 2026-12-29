@@ -36,6 +36,12 @@ PLAIN_NAMES = {"get", "set", "save", "load", "run", "add", "update", "delete", "
 #: 開出來的文件 / 圖片物件，在它身上呼叫這些才算（`settings.save()` 這種只寫小 JSON 的不算）
 OPENERS = {"fitz.open", "pymupdf.open", "PIL.Image.open", "PIL.Image.new", "fitz.Document", "pikepdf.open", "httpx.Client"}
 HEAVY_ON_OPENED = {"get", "post", "put", "request", "stream", "send", "save", "tobytes", "write", "convert", "resize", "thumbnail", "rotate", "transpose"}
+#: 整個服務只算一次、之後拿快取的（靜態看不出快取）；啟動時在背景先算好（`app/main.py` 的 `_warm_caches`）
+ONCE = {
+    "app.core.host_stats._is_container": "是不是在容器裡，結果不會變",
+    "app.core.notify_email_assets.site_logo_png": "信件用的標誌縮圖，換標誌才重算",
+    "app.core.notify_email_assets.named_icon_png": "信件用的功能圖示",
+}
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -53,6 +59,41 @@ class Module:
                     if isinstance(sub, _FUNCS):
                         self.funcs[f"{node.name}.{sub.name}"] = sub
         self.aliases = self.imports(self.tree.body)
+        self.aliases.update(self.assigned())
+
+    def assigned(self) -> dict[str, str]:
+        """模組層級的 `STORE = Store(…)`（當成那個類別）與 `a, b = STORE.a, STORE.b`（照著追到方法）。
+
+        不認得的話，`模組.a()` 會退回「照方法名稱猜」：猜到別的類別是誤報，真的重活反而追不到。
+        """
+        classes = {n.name for n in self.tree.body if isinstance(n, ast.ClassDef)}
+        known = dict(self.aliases)
+        out: dict[str, str] = {}
+
+        def full(node) -> str:
+            if not isinstance(node, (ast.Name, ast.Attribute)):
+                return ""
+            head, _, rest = ast.unparse(node).partition(".")
+            base = f"{self.name}.{head}" if head in classes else known.get(head, "")
+            return f"{base}.{rest}" if base and rest else base
+
+        for node in self.tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            left, right = node.targets[0], node.value
+            pairs = zip(left.elts, right.elts) if isinstance(left, ast.Tuple) and isinstance(right, ast.Tuple) else [(left, right)]
+            for name, value in pairs:
+                if not isinstance(name, ast.Name) or name.id in self.funcs:
+                    continue
+                if isinstance(value, ast.Call):
+                    target = full(value.func)
+                    if not target.rpartition(".")[2][:1].isupper():      # 只認類別；一般函式的回傳值看不出型別
+                        continue
+                else:
+                    target = full(value)
+                if target:
+                    out[name.id] = known[name.id] = target
+        return out
 
     def imports(self, body) -> dict[str, str]:
         out: dict[str, str] = {}
@@ -188,6 +229,10 @@ class Audit:
             m2, _, c = m.rpartition(".")
             if m2 in self.mods and f"{c}.{name}" in self.mods[m2].funcs:
                 return (self.mods[m2], self.mods[m2].funcs[f"{c}.{name}"], c), full
+            again = self.mods[m2].aliases.get(c) if m2 in self.mods else None
+            if again and again != m:             # 類別是別的檔案定義、或 c 是那個類別的實例
+                full = f"{again}.{name}"
+                continue
             break
         return None, full
 
@@ -213,6 +258,8 @@ class Audit:
                 m, f, c = hit
                 if isinstance(f, ast.AsyncFunctionDef):
                     continue                     # 自己會被當成一個 async 函式檢查
+                if f"{m.name}.{f.name}" in ONCE:
+                    continue
                 if is_generator(f):
                     continue                     # 呼叫產生器還不會執行；丟給 StreamingResponse 時在執行緒裡跑
                 sub = self.heavy(m, f, c, scope if m is mod else {})
@@ -247,9 +294,7 @@ class Audit:
 
 
 #: (檔案, 函式)：為什麼可以留著
-ALLOWED = {
-    ("app/main.py", "_startup"): "服務還沒開始收請求，沒有人會被卡住",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
 
 def main() -> int:

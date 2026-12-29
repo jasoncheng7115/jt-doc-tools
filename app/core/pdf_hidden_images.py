@@ -41,6 +41,10 @@ _TOKEN = re.compile(
     rb"|/[^\s/<>\[\](){}%]*"
     rb"|[\[\]{}]"
     rb"|[^\s/<>\[\](){}%]+", re.S)
+#: 組成路徑的指令要幾個數字；結束路徑的指令（裁切在這時生效）
+_PATH_ARGS = {b"m": 2, b"l": 2, b"c": 6, b"v": 4, b"y": 4, b"re": 4, b"h": 0}
+_PATH_END = {b"n", b"f", b"F", b"f*", b"S", b"s", b"B", b"B*", b"b", b"b*"}
+MAX_CLIP_OPS = 5000
 _INLINE_END = re.compile(rb"\sEI(?=[\s/]|$)")
 _IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
@@ -58,13 +62,19 @@ def _unit_box(m):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _rect_path(x0, y0, x1, y1):
+    return (("re", x0, y0, x1 - x0, y1 - y0),)
+
+
 def _name(raw: str) -> str:
     return re.sub(r"#([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), raw)
 
 
 def _ops(data: bytes):
-    """內容串流 → 只留會影響位置的指令：('q',)、('Q',)、('cm', 矩陣)、('Do', 名稱)。"""
+    """內容串流 → 只留會影響位置的指令：('q',)、('Q',)、('cm', 矩陣)、('Do', 名稱)、
+    ('W', 路徑, 是不是奇偶規則)。路徑是 [(指令, 數字…)]；太長的裁切路徑不記（當作沒有裁切）。"""
     out, nums, last, pos = [], [], None, 0
+    path, clip = [], None
     while True:
         m = _TOKEN.search(data, pos)
         if not m:
@@ -87,6 +97,16 @@ def _ops(data: bytes):
             out.append(("cm", tuple(nums[-6:])))
         elif t == b"Do" and last is not None:
             out.append(("Do", last))
+        elif t in _PATH_ARGS:
+            n = _PATH_ARGS[t]
+            if len(path) <= MAX_CLIP_OPS and len(nums) >= n:
+                path.append((t.decode(), *nums[len(nums) - n:]))
+        elif t in (b"W", b"W*"):
+            clip = t == b"W*"
+        elif t in _PATH_END:
+            if clip is not None and len(path) <= MAX_CLIP_OPS:
+                out.append(("W", tuple(path), clip))
+            path, clip = [], None
         elif t == b"ID":                      # 內嵌影像的資料：跳到 EI
             e = _INLINE_END.search(data, pos)
             pos = e.end() if e else len(data)
@@ -98,6 +118,7 @@ class _Walker:
         self.doc = doc
         self.images = {x for x in range(1, doc.xref_length()) if self._is_image(x)}
         self.placed: dict[int, list] = {}      # xref -> [(頁, 框或 None)]；None ＝ 一律當作看得到
+        self.shown: dict[int, list] = {}       # xref -> [(頁, 矩陣, 裁切)]；裁切是 ((路徑, 奇偶, 矩陣), …)
         self.listed: dict[int, set] = {}       # xref -> 列在哪些頁的資源裡
         self._ops_cache: dict[int, list] = {}
         self._res_cache: dict[int, dict] = {}
@@ -173,23 +194,26 @@ class _Walker:
         for x in self.reach(text) if text else ():
             self.placed.setdefault(x, []).append((pno, None))
 
-    def run(self, pno, data, res, ctm, depth=0, stack=()):
+    def run(self, pno, data, res, ctm, depth=0, stack=(), clips=()):
         ops = data if isinstance(data, list) else _ops(data)
         saved = []
         for op in ops:
             if op[0] == "q":
-                saved.append(ctm)
+                saved.append((ctm, clips))
             elif op[0] == "Q":
                 if saved:
-                    ctm = saved.pop()
+                    ctm, clips = saved.pop()
             elif op[0] == "cm":
                 ctm = _mul(op[1], ctm)
+            elif op[0] == "W":
+                clips += ((op[1], op[2], ctm),)
             else:
                 x = (res or {}).get("x", {}).get(op[1])
                 if x is None:
                     continue
                 if x in self.images:
                     self.placed.setdefault(x, []).append((pno, _unit_box(ctm)))
+                    self.shown.setdefault(x, []).append((pno, ctm, clips))
                     continue
                 if self._key(x, "Subtype") != ("name", "/Form") or x in stack:
                     continue
@@ -209,7 +233,10 @@ class _Walker:
                 m = tuple(nums) if len(nums) == 6 else _IDENT
                 if own is not res:
                     self._always((own or {}).get("other", ""), pno)
-                self.run(pno, self._ops_cache[x], own, _mul(m, ctm), depth + 1, stack + (x,))
+                inner = _mul(m, ctm)
+                box = [float(n) for n in re.findall(r"-?\d*\.?\d+", self._key(x, "BBox")[1])]
+                bound = ((_rect_path(*box), False, inner),) if len(box) == 4 else ()
+                self.run(pno, self._ops_cache[x], own, inner, depth + 1, stack + (x,), clips + bound)
 
     def walk(self):
         for pno in range(self.doc.page_count):

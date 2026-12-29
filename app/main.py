@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.17.99"
+VERSION = "1.18.0"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -2917,6 +2917,19 @@ async def _on_shutdown():
         logger.exception("service_state stop record failed")
 
 
+def _warm_caches() -> None:
+    """只算一次、之後拿快取的東西，趁還沒開始收請求先算好。
+
+    第一次算要幾百毫秒（子行程、縮圖）；留到有人送出作業或核准案件時才算，那一刻其他請求會跟著停住。
+    """
+    from .core import host_stats, notify_email_assets as assets
+    for work in (host_stats._is_container, assets.site_logo_png, lambda: assets.named_icon_png("seal-request")):
+        try:
+            work()
+        except Exception:                                # noqa: BLE001 — 算不出來就等用到時再算
+            logger.exception("啟動時預先計算失敗")
+
+
 @app.on_event("startup")
 async def _startup():
     # `asyncio.to_thread` 的執行緒池。預設只有「核心數 + 4」條，而裡面有等 LLM、等語音服務、
@@ -3117,6 +3130,7 @@ async def _startup():
             logger.exception("update_check scheduler start failed")
     except Exception as exc:
         logger.exception("auth/audit init failed: %s", exc)
+    _warm_caches()
     # Background sweeper for ephemeral uploads
     asyncio.create_task(_sweep_temp_files_loop())
     # Configure pytesseract — finds tesseract.exe in standard install paths

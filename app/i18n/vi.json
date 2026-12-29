@@ -10907,7 +10907,7 @@
   "設定全站的 Logo、站台名稱、預設介面語言、配色與左側選單。": "Đặt logo, tên trang, ngôn ngữ giao diện mặc định, màu sắc và menu bên trái cho toàn trang.",
   "請指定 sidebar_theme、builtin_logo、hero_glow、hero_title 或 sidebar_desc": "Hãy chỉ định sidebar_theme, builtin_logo, hero_glow, hero_title hoặc sidebar_desc",
   "不認得的外觀設定值": "Giá trị cài đặt giao diện không hợp lệ",
-  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、裁切框外的內容、3D / 多媒體、註解等。": "Tìm nội dung ẩn trong PDF có thể gây rủi ro bảo mật: JavaScript, tệp nhúng, liên kết ngoài, chữ trắng, chữ ngoài trang, hình ảnh không hiển thị, nội dung ngoài khung cắt, 3D / đa phương tiện, chú thích, v.v.",
+  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、只露出一部分的圖片、裁切框外的內容、3D / 多媒體、註解等。": "Tìm nội dung ẩn trong PDF có thể gây rủi ro bảo mật: JavaScript, tệp nhúng, liên kết ngoài, chữ trắng, chữ ngoài trang, hình ảnh không hiển thị, hình ảnh chỉ hiển thị một phần, nội dung ngoài khung cắt, 3D / đa phương tiện, chú thích, v.v.",
   "沒有顯示的圖片": "Hình ảnh không hiển thị",
   "存在檔案裡，但頁面上看不到的圖片。收到檔案的人可以把它擷取出來，外送前應清除。": "Hình ảnh có trong tệp nhưng không nhìn thấy trên trang. Người nhận tệp có thể trích xuất chúng; nên xóa trước khi gửi ra ngoài.",
   "列在頁面資源裡，沒有畫出來": "Có trong tài nguyên trang nhưng không được vẽ",
@@ -10932,5 +10932,9 @@
   "文字 {0} 處": "{0} đoạn văn bản",
   "圖片 {0} 張": "{0} hình ảnh",
   "線條或色塊 {0} 個": "{0} đường kẻ hoặc hình khối",
-  "裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。": "Các trang chưa xóa hết nội dung ngoài khung cắt: {0}. Hãy kiểm tra lại trước khi gửi tệp đi."
+  "裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。": "Các trang chưa xóa hết nội dung ngoài khung cắt: {0}. Hãy kiểm tra lại trước khi gửi tệp đi.",
+  "只露出一部分的圖片": "Hình ảnh chỉ hiển thị một phần",
+  "圖片裁切後只看得到一部分，但整張都還留在檔案裡。紅色是沒有露出來的部分，外送前應清除。": "Hình ảnh đã bị cắt nên chỉ nhìn thấy một phần, nhưng toàn bộ hình vẫn còn trong tệp. Màu đỏ là phần không hiển thị; hãy xóa trước khi gửi tệp đi.",
+  "露出 {0}%，其餘看不到": "Hiển thị {0}%, phần còn lại không nhìn thấy",
+  "只露出一部分的圖片沒有清乾淨的頁：{0}。外送前請另外確認。": "Các trang chưa xóa hết phần ẩn của hình ảnh chỉ hiển thị một phần: {0}. Hãy kiểm tra lại trước khi gửi tệp đi."
 }

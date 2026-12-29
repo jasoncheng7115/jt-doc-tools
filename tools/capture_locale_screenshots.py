@@ -414,7 +414,7 @@ async def _capture(base: str, cdp_port: int, locale: str, only=None) -> list[str
     if snap:
         print("  瀏覽器是 snap 版 —— 範例檔改放到它讀得到的地方")
     proc = subprocess.Popen(
-        [CHROME, "--headless", "--accept-lang=zh-TW", "--no-sandbox", "--disable-gpu",
+        [CHROME, "--headless", "--accept-lang=zh-TW", "--password-store=basic", "--no-sandbox", "--disable-gpu",
          _profile_arg(), f"--remote-debugging-port={cdp_port}", "--remote-allow-origins=*",
          "--hide-scrollbars", f"--window-size={WIDTH},{HEIGHT}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

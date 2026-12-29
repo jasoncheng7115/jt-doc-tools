@@ -10,6 +10,8 @@
 * 每次送出（含補件後重送）都是新版本、從第一關重審；舊版本的核准不算數。
 * 狀態轉換全部在同一個交易裡「先確認狀態、版本、關卡沒變，再寫」：兩個人同時按只有一個生效，
   同一個人不會重複計票。
+
+以上這些在簽核共用核心（`approval`）；這裡是用印專屬的：章的管制與保管人、文件、位置、浮水印、用印。
 """
 from __future__ import annotations
 
@@ -20,11 +22,13 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from . import seal_policy, seal_store as S
+from . import approval, seal_policy, seal_store as S
+from .approval import FlowError
+from .approval.engine import EDITABLE, check_text as _check_text
+from .approval.people import (directory_pending as _directory_pending, eligible_users, matches, me,
+                              norm as _norm, pending_users as _pending_users, subjects_of as _subjects,
+                              uid_label as _uid_label)
 
-RULES = ("any", "all", "n")
-MAX_STAGES = 10
-MAX_N = 50
 MAX_FLOWS = 100
 MAX_DOC_BYTES = 100 * 1024 * 1024
 MAX_PAGES = 2000
@@ -39,30 +43,12 @@ DOC_NAME = "document.pdf"
 
 #: 終結狀態（不能再動）。
 CLOSED = ("rejected", "withdrawn", "done", "void")
-EDITABLE = ("draft", "returned")
-
-
-class FlowError(Exception):
-    def __init__(self, code: str, status: int = 400, detail: Optional[dict] = None):
-        super().__init__(code)
-        self.code = code
-        self.status = status
-        self.detail = detail or {}
 
 
 MESSAGES = {
+    **approval.MESSAGES,
     "NOT_ENABLED": "用印申請尚未啟用",
-    "LOGIN_REQUIRED": "要先登入",
-    "NOT_FOUND": "找不到這件申請",
-    "FLOW_NOT_FOUND": "找不到這個流程，或你不能使用它",
-    "BAD_FLOW": "流程設定不完整或格式不正確",
     "BAD_WATERMARK": "浮水印設定不正確（文字最多 100 字；要選資產庫裡的浮水印圖；透明度、角度、大小要在範圍內）",
-    "TOO_MANY_FLOWS": "流程太多了",
-    "BAD_STATE": "這件申請目前的狀態不能做這個動作（可能剛被別人處理過，請重新整理）",
-    "NOT_APPLICANT": "只有申請者本人可以做這個動作",
-    "NOT_ELIGIBLE": "你不是這一關的審核者，或已經審過了",
-    "SELF_APPROVAL": "不能審核自己的申請",
-    "COMMENT_REQUIRED": "請填寫原因",
     "FIELD_REQUIRED": "請填寫必填欄位",
     "FIELD_TOO_LONG": "欄位內容太長",
     "BAD_DATE": "日期格式不正確",
@@ -76,12 +62,9 @@ MESSAGES = {
     "NO_ASSETS": "請至少選一顆要用的章",
     "ASSET_NOT_ALLOWED": "這顆章你不能申請，或不適用這個流程",
     "BAD_PLACEMENT": "用印位置的設定不正確",
-    "INSUFFICIENT_APPROVERS": "流程裡有一關合格的審核者不夠，無法送出，請洽管理員",
     "TOO_MANY_ATTACHMENTS": "參考附件太多",
     "ATTACHMENT_TOO_LARGE": "參考附件太大",
     "ATTACHMENT_NOT_FOUND": "找不到這個附件",
-    "NOT_ADMIN": "只有管理員可以改派",
-    "BAD_REASSIGN": "改派的設定不正確",
 }
 
 
@@ -97,101 +80,35 @@ def require_ready() -> None:
         raise FlowError("NOT_ENABLED", 404)
 
 
-def me(request) -> dict:
-    """目前登入者：`{"id": int, "label": "帳號@來源", "admin": bool, "auditor": bool}`。"""
-    from . import permissions, sessions
-    u = getattr(getattr(request, "state", None), "user", None)
-    if not u or not u.get("user_id"):
-        raise FlowError("LOGIN_REQUIRED", 401)
-    uid = int(u["user_id"])
-    return {"id": uid, "label": sessions.user_label(u) or str(uid),
-            "admin": permissions.is_admin(uid), "auditor": permissions.is_auditor(uid)}
+def _on_approved(case: dict) -> None:
+    from . import seal_notify
+    seal_notify.notify("awaiting_stamp", case, custodian_users(case))
+    seal_notify.notify("approved", case, [case["applicant_id"]])
 
 
-def _subjects(uid: int) -> set[tuple[str, str]]:
-    from . import permissions
-    return {(str(a), str(b)) for a, b in permissions.subjects_for_user(int(uid))}
+def _on_stage(case: dict, remaining: list[int]) -> None:
+    from . import seal_notify
+    seal_notify.notify("review", case, remaining)
 
 
-def _norm(subjects: list[dict]) -> set[tuple[str, str]]:
-    # 組織單位的鍵跟登入算出來的一樣正規化：設定與案件裡可能存著 v1.17.51 以前原樣存的 `OU=…`
-    from .permissions import canon_subject_key
-    return {(s["type"], canon_subject_key(s["type"], str(s["key"]))) for s in subjects or []}
+def _on_closed(case: dict, state: str, comment: str) -> None:
+    from . import seal_notify
+    seal_notify.notify(state, case, [case["applicant_id"]], comment)
 
 
-def matches(uid: int, subjects: list[dict]) -> bool:
-    want = _norm(subjects)
-    if not want:
-        return False
-    if not _user_enabled(uid):
-        return False
-    return bool(_subjects(uid) & want)
+ENGINE = approval.ApprovalEngine(
+    S.STORE, ready=lambda: require_ready(), approved_state="awaiting_stamp", closed=CLOSED,
+    withdrawable=("draft", "reviewing", "returned", "awaiting_stamp"),
+    on_stage=_on_stage, on_approved=_on_approved, on_closed=_on_closed)
 
-
-def _admin_disabled_ids() -> set[int]:
-    """管理員停用的帳號（目錄帳號登入時看這個擋，`list_users` 沒有帶出來）。"""
-    from . import auth_db
-    try:
-        return {int(r[0]) for r in auth_db.conn().execute("SELECT id FROM users WHERE admin_disabled=1")}
-    except Exception:  # noqa: BLE001 — 舊資料庫沒有這個欄位：沒有人被停用
-        return set()
-
-
-def _directory_pending(u: Optional[dict], admin_off: Optional[set] = None) -> bool:
-    """目錄同步進來、還沒登入過本站的帳號（「未啟用」不是「停用」）：登入一次就會啟用。
-
-    AD 端停用的、管理員停用的、上次完整掃描已經不在目錄裡的都不算。
-    """
-    if not u or u.get("enabled", True) or u.get("source") not in ("ldap", "ad") or u.get("last_login_at"):
-        return False
-    if u.get("dir_disabled") or u.get("directory_missing"):
-        return False
-    off = admin_off if admin_off is not None else _admin_disabled_ids()
-    return int(u["id"]) not in off
-
-
-def _can_take_part(u: Optional[dict], admin_off: Optional[set] = None) -> bool:
-    """可以當申請者、審核者、保管人：啟用中，或還沒登入過的目錄帳號（使用者 2026-11-06：要算進去；
-    AD 環境很多主管從沒登入過，不算的話送出時一律人數不足）。他們要登入一次才能真的審核 / 用印，
-    登入時就會啟用。"""
-    return bool(u) and (bool(u.get("enabled", True)) or _directory_pending(u, admin_off))
-
-
-def _user_enabled(uid: int) -> bool:
-    from . import user_manager
-    u = user_manager.get_by_id(int(uid))
-    return _can_take_part(u)
-
-
-def eligible_users(subjects: list[dict], exclude: Optional[int] = None) -> list[int]:
-    """這組人 / 群組 / OU 現在對應到哪些可以參與的使用者（排除 `exclude`；見 `_can_take_part`）。"""
-    from . import user_manager
-    want = _norm(subjects)
-    if not want:
-        return []
-    off = _admin_disabled_ids()
-    out = []
-    for u in user_manager.list_users():
-        uid = int(u["id"])
-        if exclude is not None and uid == int(exclude):
-            continue
-        if not _can_take_part(u, off):
-            continue
-        if _subjects(uid) & want:
-            out.append(uid)
-    return out
+flows_for, create_draft = ENGINE.flows_for, ENGINE.create_draft
+current_stage, stage_status, can_review = ENGINE.current_stage, ENGINE.stage_status, ENGINE.can_review
+approve, return_case, reject, withdraw = ENGINE.approve, ENGINE.return_case, ENGINE.reject, ENGINE.withdraw
+add_comment, reassign = ENGINE.add_comment, ENGINE.reassign
+_require_applicant, _editable_by, _freeze_stages = ENGINE.require_applicant, ENGINE.require_editable, ENGINE.freeze_stages
 
 
 # --------------------------------------------------------------------------- 流程範本
-
-def _check_text(v: Any, limit: int, required: bool = False) -> str:
-    s = (v if isinstance(v, str) else "").strip()
-    if required and not s:
-        raise FlowError("BAD_FLOW")
-    if len(s) > limit:
-        raise FlowError("BAD_FLOW")
-    return s
-
 
 #: 浮水印（流程可選）：文字或資產庫的浮水印圖，鋪滿每一頁；用印時先上浮水印再蓋章。
 WM_SOURCES = ("text", "asset")
@@ -270,37 +187,9 @@ def clean_flow(data: Any) -> dict:
         if a.id not in assets:
             assets.append(a.id)
     out["assets"] = assets
-    stages_in = data.get("stages")
-    if not isinstance(stages_in, list) or not 1 <= len(stages_in) <= MAX_STAGES:
-        raise FlowError("BAD_FLOW")
-    stages = []
-    for st in stages_in:
-        if not isinstance(st, dict):
-            raise FlowError("BAD_FLOW")
-        rule = st.get("rule")
-        if rule not in RULES:
-            raise FlowError("BAD_FLOW")
-        n = st.get("n", 1)
-        if rule == "n" and (not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MAX_N):
-            raise FlowError("BAD_FLOW")
-        try:
-            cands = seal_policy._check_subjects(st.get("candidates") or [])
-        except seal_policy.PolicyError:
-            raise FlowError("BAD_FLOW")
-        if not cands:
-            raise FlowError("BAD_FLOW")
-        stages.append({"name": _check_text(st.get("name"), 60, True), "rule": rule,
-                       "n": n if rule == "n" else 1, "candidates": cands})
-    out["stages"] = stages
+    out["stages"] = approval.clean_stages(data.get("stages"))
     out["watermark"] = clean_watermark(data.get("watermark"))
     return out
-
-
-def _uid_label(uid: int) -> str:
-    from . import user_manager
-    u = user_manager.get_by_id(int(uid)) or {}
-    name = u.get("username") or str(uid)
-    return f"{name}@{u['source']}" if u.get("source") else name
 
 
 #: 模擬結果的說明（中文原文；畫面用 tr() 翻）。頁面認不得新的代碼時也有字可以顯示。
@@ -328,23 +217,6 @@ SIM_MESSAGES = {
     "SIM_WATERMARK_TEXT": "用印時會先附加文字浮水印「{text}」。",
     "SIM_WATERMARK_ASSET": "用印時會先附加資產庫的浮水印圖。",
 }
-
-
-def _pending_users(subjects: list[dict], exclude: Optional[int] = None) -> int:
-    """這組人 / 群組 / OU 裡，還沒登入過本站的目錄帳號有幾位（排除 `exclude`）——
-    已經算進人數，模擬時提醒「他們要登入一次才能審核 / 用印」。"""
-    from . import user_manager
-    want = _norm(subjects)
-    if not want:
-        return 0
-    n = 0
-    off = _admin_disabled_ids()
-    for u in user_manager.list_users():
-        if exclude is not None and int(u["id"]) == int(exclude):
-            continue
-        if _directory_pending(u, off) and _subjects(int(u["id"])) & want:
-            n += 1
-    return n
 
 
 def simulate(flow_data: Any, applicant_id: Any, asset_ids: Any = None) -> dict:
@@ -470,18 +342,6 @@ def save_flow(flow_id: Optional[int], data: Any) -> dict:
         return S.save_flow(flow_id, clean)
     except LookupError:
         raise FlowError("FLOW_NOT_FOUND", 404)
-
-
-def flows_for(uid: int) -> list[dict]:
-    """這個人可以用的流程（啟用中、申請對象沒設＝不限，或有對到）。"""
-    out = []
-    for f in S.list_flows():
-        if not f["enabled"] or not f["stages"]:
-            continue
-        if f["applicants"] and not matches(uid, f["applicants"]):
-            continue
-        out.append(f)
-    return out
 
 
 def requestable_assets(uid: int, flow: dict) -> list:
@@ -655,12 +515,6 @@ def _pdf_sizes(src_pdf: Path) -> list:
         return [[round(p.rect.width * 25.4 / 72, 2), round(p.rect.height * 25.4 / 72, 2)] for p in doc]
 
 
-def _editable_by(user: dict, case: dict) -> None:
-    _require_applicant(user, case)
-    if case["state"] not in EDITABLE:
-        raise FlowError("BAD_STATE", 409)
-
-
 def add_document(user: dict, case: dict, src_pdf: Path, doc_name: str) -> dict:
     """加一份（已轉好的）PDF 到編輯中那份（排在最後）。只有申請者、只有草稿或待補件。"""
     import secrets
@@ -748,9 +602,7 @@ def attachments(case: dict, version: Optional[int] = None) -> list[dict]:
 
 
 def add_attachment(user: dict, case: dict, name: str, data_path: Path) -> list[dict]:
-    _require_applicant(user, case)
-    if case["state"] not in EDITABLE:
-        raise FlowError("BAD_STATE", 409)
+    _editable_by(user, case)
     size = data_path.stat().st_size
     if size > MAX_ATTACH_BYTES:
         raise FlowError("ATTACHMENT_TOO_LARGE")
@@ -769,9 +621,7 @@ def add_attachment(user: dict, case: dict, name: str, data_path: Path) -> list[d
 
 
 def remove_attachment(user: dict, case: dict, att_id: str) -> list[dict]:
-    _require_applicant(user, case)
-    if case["state"] not in EDITABLE:
-        raise FlowError("BAD_STATE", 409)
+    _editable_by(user, case)
     pd = _ensure_pending(case)
     meta = _read_meta(pd)
     items = list(meta.get("attachments") or [])
@@ -796,24 +646,9 @@ def attachment_path(case: dict, att_id: str, version: Optional[int]) -> tuple[Pa
 
 # --------------------------------------------------------------------------- 草稿
 
-def create_draft(user: dict, flow_id: Any) -> dict:
-    require_ready()
-    flow = S.get_flow(int(flow_id)) if isinstance(flow_id, int) and not isinstance(flow_id, bool) else None
-    if flow is None or flow["id"] not in {f["id"] for f in flows_for(user["id"])}:
-        raise FlowError("FLOW_NOT_FOUND", 404)
-    return S.create_case(user["id"], user["label"], flow)
-
-
-def _require_applicant(user: dict, case: dict) -> None:
-    if int(case["applicant_id"]) != int(user["id"]):
-        raise FlowError("NOT_APPLICANT", 403)
-
-
 def update_draft(user: dict, case: dict, body: Any) -> dict:
     """改欄位、選章、希望位置、流程（只有草稿可以換流程）。"""
-    _require_applicant(user, case)
-    if case["state"] not in EDITABLE:
-        raise FlowError("BAD_STATE", 409)
+    _editable_by(user, case)
     if not isinstance(body, dict):
         raise FlowError("FIELD_REQUIRED")
     cols: dict[str, Any] = {}
@@ -821,10 +656,7 @@ def update_draft(user: dict, case: dict, body: Any) -> dict:
     if "flow_id" in body and body["flow_id"] != case["flow_id"]:
         if case["state"] != "draft" or case["version"]:
             raise FlowError("BAD_STATE", 409)
-        fid = body["flow_id"]
-        flow = S.get_flow(int(fid)) if isinstance(fid, int) and not isinstance(fid, bool) else None
-        if flow is None or flow["id"] not in {f["id"] for f in flows_for(user["id"])}:
-            raise FlowError("FLOW_NOT_FOUND", 404)
+        flow = ENGINE.usable_flow(user["id"], body["flow_id"])
         cols.update(flow_id=flow["id"], flow_name=flow["name"])
     for k, lim in FIELD_LIMITS.items():
         if k in body:
@@ -899,34 +731,15 @@ def delete_draft(user: dict, case: dict) -> None:
 
 # --------------------------------------------------------------------------- 送出與審核
 
-def _freeze_stages(flow: dict, applicant_id: int) -> list[dict]:
-    frozen = []
-    for i, st in enumerate(flow["stages"]):
-        elig = eligible_users(st["candidates"], exclude=applicant_id)
-        need = {"any": 1, "n": int(st["n"]), "all": len(elig)}[st["rule"]]
-        if not elig or len(elig) < need:
-            raise FlowError("INSUFFICIENT_APPROVERS", 409,
-                            {"stage": i + 1, "name": st["name"], "need": max(need, 1), "have": len(elig)})
-        d = {"name": st["name"], "rule": st["rule"], "n": int(st["n"]), "candidates": st["candidates"]}
-        if st["rule"] == "all":
-            d["required_users"] = elig
-        frozen.append(d)
-    return frozen
-
-
 def submit(user: dict, case: dict) -> dict:
     """送出（或補件後重送）：檢查 → 凍結 → 成為新版本、從第一關開始。"""
     from .asset_manager import asset_manager
     require_ready()
-    _require_applicant(user, case)
-    if case["state"] not in EDITABLE:
-        raise FlowError("BAD_STATE", 409)
+    _editable_by(user, case)
     for k in REQUIRED_FIELDS:
         if not (case.get(k) or "").strip():
             raise FlowError("FIELD_REQUIRED", 400, {"field": k})
-    flow = S.get_flow(case["flow_id"]) if case["flow_id"] else None
-    if flow is None or flow["id"] not in {f["id"] for f in flows_for(user["id"])}:
-        raise FlowError("FLOW_NOT_FOUND", 404)
+    flow = ENGINE.usable_flow(user["id"], case["flow_id"])
     # 退回後沒改任何東西就重送：編輯中那份還沒建立，先從上一版複製（文件、附件照舊）
     pd = _ensure_pending(case) if case["version"] else pending_dir(case)
     docs = documents(case)
@@ -946,252 +759,14 @@ def submit(user: dict, case: dict) -> dict:
         assets.append({"asset_id": aid, "name": a.name, "type": a.type,
                        "sha256": sha256_file(asset_manager.file_path(a))})
     meta = _read_meta(pd)
-    new_v = int(case["version"]) + 1
     vdocs = [{"id": d["id"], "name": d["name"], "sha256": sha256_file(d["path"]), "pages": d["pages"]} for d in docs]
-    ver = {"version": new_v, "flow_version": flow["version"], "doc_name": vdocs[0]["name"],
+    ver = {"doc_name": vdocs[0]["name"],
            "doc_sha256": vdocs[0]["sha256"], "doc_pages": vdocs[0]["pages"], "documents": vdocs, "assets": assets,
            "placements": [{**pl, "doc": pl.get("doc") or vdocs[0]["id"]} for pl in case["placements"]],
            "stages": stages, "attachments": meta.get("attachments") or [],
            "fields": {k: case.get(k) or "" for k in S.CASE_FIELDS},
            "watermark": flow.get("watermark") or {}}
-    c = S.conn()
-    from . import db
-    now = time.time()
-    with db.tx(c):
-        n = c.execute("UPDATE seal_cases SET state='reviewing', stage_idx=0, version=?, submitted_at=?, "
-                      "flow_name=?, rev=rev+1, updated_at=? WHERE id=? AND rev=? AND state IN ('draft','returned')",
-                      (new_v, now, flow["name"], now, case["id"], case["rev"])).rowcount
-        if not n:
-            raise FlowError("BAD_STATE", 409)
-        S.add_version(c, case["id"], ver)
-        S.add_event(c, case["id"], "resubmit" if case["version"] else "submit", actor_id=user["id"],
-                    actor_label=user["label"], version=new_v)
-    out = S.get_case(case["id"])
-    _notify_stage(out)
-    return out
-
-
-def _notify_stage(case: dict) -> None:
-    """通知目前這一關還沒審的人。"""
-    from . import seal_notify
-    st = stage_status(case)
-    if st:
-        seal_notify.notify("review", case, st["remaining"])
-
-
-def current_stage(case: dict) -> Optional[dict]:
-    if case["state"] != "reviewing" or not case["version"]:
-        return None
-    v = S.get_version(case["id"], case["version"])
-    if not v or case["stage_idx"] >= len(v["stages"]):
-        return None
-    return v["stages"][case["stage_idx"]]
-
-
-def _eligible_now(uid: int, case: dict, stage: dict) -> bool:
-    if int(uid) == int(case["applicant_id"]):
-        return False
-    if stage["rule"] == "all" and int(uid) not in [int(x) for x in stage.get("required_users", [])]:
-        return False
-    return matches(uid, stage["candidates"])
-
-
-def stage_status(case: dict) -> Optional[dict]:
-    """目前這一關：需要幾票、已經幾票、還有誰能投、是不是卡住（需要改派）。"""
-    st = current_stage(case)
-    if st is None:
-        return None
-    vs = S.votes(case["id"], case["version"], case["stage_idx"])
-    voted = {int(v["user_id"]) for v in vs if v["decision"] == "approve"}
-    if st["rule"] == "all":
-        req = [int(x) for x in st.get("required_users", [])]
-        still = [u for u in req if u not in voted]
-        stuck = any(not _eligible_now(u, case, st) for u in still)
-        need = len(req)
-        remaining = [u for u in still if _eligible_now(u, case, st)]
-    else:
-        need = 1 if st["rule"] == "any" else int(st["n"])
-        remaining = [u for u in eligible_users(st["candidates"], exclude=case["applicant_id"]) if u not in voted]
-        stuck = len(voted) + len(remaining) < need
-    return {"index": case["stage_idx"], "name": st["name"], "rule": st["rule"], "need": need,
-            "approved": len(voted), "remaining": remaining, "stuck": stuck,
-            "voters": [{"user_id": v["user_id"], "label": v["user_label"], "ts": v["ts"]} for v in vs]}
-
-
-def can_review(uid: int, case: dict) -> bool:
-    st = current_stage(case)
-    if st is None or not _eligible_now(uid, case, st):
-        return False
-    return int(uid) not in {int(v["user_id"]) for v in S.votes(case["id"], case["version"], case["stage_idx"])}
-
-
-def approve(user: dict, case: dict, comment: str = "") -> dict:
-    require_ready()
-    if int(user["id"]) == int(case["applicant_id"]):
-        raise FlowError("SELF_APPROVAL", 403)
-    st = current_stage(case)
-    if st is None:
-        raise FlowError("BAD_STATE", 409)
-    if not can_review(user["id"], case):
-        raise FlowError("NOT_ELIGIBLE", 403)
-    comment = (comment or "").strip()[:1000]
-    c = S.conn()
-    from . import db
-    now = time.time()
-    with db.tx(c):
-        row = c.execute("SELECT state, stage_idx, version, rev FROM seal_cases WHERE id=?", (case["id"],)).fetchone()
-        if (not row or row["state"] != "reviewing" or row["stage_idx"] != case["stage_idx"]
-                or row["version"] != case["version"]):
-            raise FlowError("BAD_STATE", 409)
-        try:
-            c.execute("INSERT INTO seal_votes(case_id, version, stage_idx, user_id, user_label, decision, comment, ts) "
-                      "VALUES (?,?,?,?,?,?,?,?)", (case["id"], case["version"], case["stage_idx"], user["id"],
-                                                   user["label"], "approve", comment, now))
-        except Exception:
-            raise FlowError("NOT_ELIGIBLE", 403)
-        S.add_event(c, case["id"], "approve", actor_id=user["id"], actor_label=user["label"],
-                    version=case["version"], stage_idx=case["stage_idx"], comment=comment)
-        approved = {r[0] for r in c.execute(
-            "SELECT user_id FROM seal_votes WHERE case_id=? AND version=? AND stage_idx=? AND decision='approve'",
-            (case["id"], case["version"], case["stage_idx"]))}
-        if st["rule"] == "all":
-            passed = set(int(x) for x in st.get("required_users", [])) <= {int(x) for x in approved}
-        else:
-            passed = len(approved) >= (1 if st["rule"] == "any" else int(st["n"]))
-        if passed:
-            v = S.get_version(case["id"], case["version"])
-            if case["stage_idx"] + 1 < len(v["stages"]):
-                c.execute("UPDATE seal_cases SET stage_idx=stage_idx+1, rev=rev+1, updated_at=? WHERE id=?",
-                          (now, case["id"]))
-                S.add_event(c, case["id"], "stage_passed", actor_id=None, actor_label="", version=case["version"],
-                            stage_idx=case["stage_idx"])
-            else:
-                c.execute("UPDATE seal_cases SET state='awaiting_stamp', rev=rev+1, updated_at=? WHERE id=?",
-                          (now, case["id"]))
-                S.add_event(c, case["id"], "approved", actor_id=None, actor_label="", version=case["version"],
-                            stage_idx=case["stage_idx"])
-        else:
-            c.execute("UPDATE seal_cases SET rev=rev+1, updated_at=? WHERE id=?", (now, case["id"]))
-    out = S.get_case(case["id"])
-    if passed:
-        from . import seal_notify
-        if out["state"] == "reviewing":
-            _notify_stage(out)
-        elif out["state"] == "awaiting_stamp":
-            seal_notify.notify("awaiting_stamp", out, custodian_users(out))
-            seal_notify.notify("approved", out, [out["applicant_id"]])
-    return out
-
-
-def _close_by_reviewer(user: dict, case: dict, comment: str, new_state: str, action: str) -> dict:
-    require_ready()
-    if int(user["id"]) == int(case["applicant_id"]):
-        raise FlowError("SELF_APPROVAL", 403)
-    if not can_review(user["id"], case):
-        raise FlowError("NOT_ELIGIBLE", 403)
-    comment = (comment or "").strip()
-    if not comment:
-        raise FlowError("COMMENT_REQUIRED")
-    comment = comment[:1000]
-    c = S.conn()
-    from . import db
-    now = time.time()
-    with db.tx(c):
-        n = c.execute(f"UPDATE seal_cases SET state=?, rev=rev+1, updated_at=?{', closed_at=?' if new_state in CLOSED else ''} "
-                      "WHERE id=? AND state='reviewing' AND stage_idx=? AND version=?",
-                      ((new_state, now, now) if new_state in CLOSED else (new_state, now)) +
-                      (case["id"], case["stage_idx"], case["version"])).rowcount
-        if not n:
-            raise FlowError("BAD_STATE", 409)
-        S.add_event(c, case["id"], action, actor_id=user["id"], actor_label=user["label"], version=case["version"],
-                    stage_idx=case["stage_idx"], comment=comment)
-    out = S.get_case(case["id"])
-    from . import seal_notify
-    seal_notify.notify(new_state, out, [out["applicant_id"]], comment)
-    return out
-
-
-def return_case(user: dict, case: dict, comment: str) -> dict:
-    """退回補件：交回申請者修改，重送後從第一關重審。"""
-    return _close_by_reviewer(user, case, comment, "returned", "return")
-
-
-def reject(user: dict, case: dict, comment: str) -> dict:
-    return _close_by_reviewer(user, case, comment, "rejected", "reject")
-
-
-def withdraw(user: dict, case: dict, comment: str = "") -> dict:
-    """申請者撤回（第 3 版：開始用印之後就不能撤回）。"""
-    _require_applicant(user, case)
-    c = S.conn()
-    from . import db
-    now = time.time()
-    with db.tx(c):
-        n = c.execute("UPDATE seal_cases SET state='withdrawn', rev=rev+1, updated_at=?, closed_at=? WHERE id=? "
-                      "AND state IN ('draft','reviewing','returned','awaiting_stamp')",
-                      (now, now, case["id"])).rowcount
-        if not n:
-            raise FlowError("BAD_STATE", 409)
-        S.add_event(c, case["id"], "withdraw", actor_id=user["id"], actor_label=user["label"],
-                    version=case["version"], comment=(comment or "").strip()[:1000])
-    return S.get_case(case["id"])
-
-
-def add_comment(user: dict, case: dict, text: str) -> None:
-    text = (text or "").strip()
-    if not text:
-        raise FlowError("COMMENT_REQUIRED")
-    c = S.conn()
-    from . import db
-    with db.tx(c):
-        S.add_event(c, case["id"], "comment", actor_id=user["id"], actor_label=user["label"],
-                    version=case["version"], comment=text[:2000])
-
-
-def reassign(user: dict, case: dict, candidates: Any, reason: str) -> dict:
-    """管理員改派目前這一關的候選人（候選人都不在了、或人數不夠時用）。原因必填、寫進事件。"""
-    require_ready()
-    if not user["admin"]:
-        raise FlowError("NOT_ADMIN", 403)
-    reason = (reason or "").strip()
-    if not reason:
-        raise FlowError("COMMENT_REQUIRED")
-    st = current_stage(case)
-    if st is None:
-        raise FlowError("BAD_STATE", 409)
-    try:
-        cands = seal_policy._check_subjects(candidates)
-    except seal_policy.PolicyError:
-        raise FlowError("BAD_REASSIGN")
-    if not cands:
-        raise FlowError("BAD_REASSIGN")
-    v = S.get_version(case["id"], case["version"])
-    stages = v["stages"]
-    new = dict(stages[case["stage_idx"]])
-    new["candidates"] = cands
-    elig = eligible_users(cands, exclude=case["applicant_id"])
-    if new["rule"] == "all":
-        new["required_users"] = elig
-    need = {"any": 1, "n": int(new["n"]), "all": len(elig)}[new["rule"]]
-    if not elig or len(elig) < need:
-        raise FlowError("INSUFFICIENT_APPROVERS", 409, {"stage": case["stage_idx"] + 1, "name": new["name"],
-                                                        "need": max(need, 1), "have": len(elig)})
-    stages[case["stage_idx"]] = new
-    c = S.conn()
-    from . import db
-    import json
-    now = time.time()
-    with db.tx(c):
-        n = c.execute("UPDATE seal_cases SET rev=rev+1, updated_at=? WHERE id=? AND rev=? AND state='reviewing'",
-                      (now, case["id"], case["rev"])).rowcount
-        if not n:
-            raise FlowError("BAD_STATE", 409)
-        c.execute("UPDATE seal_case_versions SET stages=? WHERE case_id=? AND version=?",
-                  (json.dumps(stages, ensure_ascii=False), case["id"], case["version"]))
-        S.add_event(c, case["id"], "reassign", actor_id=user["id"], actor_label=user["label"],
-                    version=case["version"], stage_idx=case["stage_idx"], comment=reason[:1000],
-                    detail={"candidates": cands})
-    return S.get_case(case["id"])
+    return ENGINE.submit(user, case, flow, ver)
 
 
 # --------------------------------------------------------------------------- 可見範圍
@@ -1202,18 +777,8 @@ def roles_on(user: dict, case: dict) -> set[str]:
     uid = int(user["id"])
     if int(case["applicant_id"]) == uid:
         roles.add("applicant")
-    if case["version"]:
-        for ver in range(1, int(case["version"]) + 1):
-            v = S.get_version(case["id"], ver)
-            if not v:
-                continue
-            for st in v["stages"]:
-                if uid != int(case["applicant_id"]) and matches(uid, st["candidates"]):
-                    roles.add("reviewer")
-                    break
-        if uid in {int(v["user_id"]) for ver in range(1, int(case["version"]) + 1)
-                   for v in S.votes(case["id"], ver)}:
-            roles.add("reviewer")
+    if ENGINE.was_reviewer(uid, case):
+        roles.add("reviewer")
     if case["state"] not in ("draft",) and any(
             matches(uid, seal_policy.get_policy(aid)["custodians"]) for aid in case["assets"]):
         roles.add("custodian")
@@ -1295,24 +860,8 @@ def custodian_return(user: dict, case: dict, comment: str) -> dict:
     require_ready()
     if not is_custodian(user["id"], case):
         raise FlowError("NOT_CUSTODIAN", 403)
-    comment = (comment or "").strip()
-    if not comment:
-        raise FlowError("COMMENT_REQUIRED")
-    c = S.conn()
-    from . import db
-    now = time.time()
-    with db.tx(c):
-        n = c.execute("UPDATE seal_cases SET state='returned', rev=rev+1, updated_at=? WHERE id=? AND "
-                      "state IN ('awaiting_stamp','stamp_failed') AND version=?",
-                      (now, case["id"], case["version"])).rowcount
-        if not n:
-            raise FlowError("BAD_STATE", 409)
-        S.add_event(c, case["id"], "custodian_return", actor_id=user["id"], actor_label=user["label"],
-                    version=case["version"], comment=comment[:1000])
-    out = S.get_case(case["id"])
-    from . import seal_notify
-    seal_notify.notify("returned", out, [out["applicant_id"]], comment)
-    return out
+    return ENGINE.move(user, case, "returned", "custodian_return", from_states=("awaiting_stamp", "stamp_failed"),
+                       comment=comment, comment_required=True)
 
 
 def _clean_final(case: dict, version: dict, raw: Any) -> list[dict]:
@@ -1600,17 +1149,4 @@ def void(user: dict, case: dict, reason: str) -> dict:
 
 def purge_expired(now: Optional[float] = None) -> int:
     """保留期限到期的結束案件（完成、作廢、駁回、撤回）整筆刪除（資料與檔案）。0 天＝不刪。回刪了幾件。"""
-    days = seal_policy.retention_days()
-    if days <= 0:
-        return 0
-    cutoff = (now or time.time()) - days * 86400
-    rows = S.list_cases("state IN ('done','void','rejected','withdrawn') AND closed_at IS NOT NULL AND closed_at<?",
-                        (cutoff,), limit=10000)
-    for c in rows:
-        S.delete_case(c["id"])
-    if rows:
-        from . import audit_db
-        audit_db.log_event("seal_req_purge", username="system", ip="", target="seal-request",
-                           details={"count": len(rows), "retention_days": days,
-                                    "numbers": [c["number"] for c in rows][:50]})
-    return len(rows)
+    return ENGINE.purge_expired(seal_policy.retention_days(), "seal_req_purge", "seal-request", now)

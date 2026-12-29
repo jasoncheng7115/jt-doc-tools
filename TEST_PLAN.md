@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **658 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **661 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -770,6 +770,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_api_token_owner_browser.py` | API Token 頁的「綁定使用者」—— 在真的瀏覽器裡跑一次（v1.17.6） |
 | `test_api_tokens_encrypted_at_rest.py` | API Token 不再明文存放（CodeQL #208；2026-10-11 決定：加密存放，管理頁照樣可以「顯示」） |
 | `test_api_tokens_file_mode.py` | API Token 檔只給服務帳號讀：0600 |
+| `test_approval_core.py` | 簽核共用核心：用一個跟用印無關的假工具跑完整流程（證明核心不依賴用印） |
 | `test_asset_access_by_permission.py` | 資產庫的圖照工具權限給（GitHub issue #54，2026-10-05） |
 | `test_asset_image_acl.py` | ACL test for the login-gated shared-asset image endpoints (GitHub #28). |
 | `test_asset_thumbnails_resolve.py` | 資產縮圖必須載入得到 — 防「import 後 file_key/thumb_key 與磁碟檔名不一致 |
@@ -1176,6 +1177,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_pdf_attachments_strip.py` | pdf-attachments「產生無附件副本」測試 |
 | `test_pdf_bookmark.py` | 書籤與目錄 |
 | `test_pdf_border.py` | 頁面加框（pdf-border） |
+| `test_pdf_clipped_images.py` | 只露出一部分的圖片：掃描、清除，清除後看得到的畫面不變 |
+| `test_pdf_clipped_images_browser.py` | 只露出一部分的圖片：掃描頁真的上傳、看縮圖、清除（五種語言、兩種寬度） |
 | `test_pdf_compress.py` | Tests for the pdf-compress tool, focused on transparency preservation. |
 | `test_pdf_cropped_content.py` | 裁切框外的內容：掃描、清除，清除後看得到的畫面不變 |
 | `test_pdf_cropped_content_browser.py` | 裁切框外的內容：掃描頁真的上傳、看縮圖、清除（五種語言、兩種寬度） |
@@ -6762,6 +6765,29 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] `OPS.md` 的步驟是「停服務 → 舊資料移到旁邊 → 解開 → 啟動」，不可改回直接蓋上去
 - [ ] 改了 `OPS.md` 備份段、`jtdt stop` / `start` 或資料目錄結構時，在拋棄式的 Linux 主機照手冊逐行打一次（含 `chown` 與服務帳號權限，自動測試驗不到）
 
+### 6.211 簽核共用核心（v1.18.0）🆕
+
+自動化：`tests/test_approval_core.py`（假工具跑完整流程）、`tests/test_seal_*.py`（用印申請行為不變）。
+- [ ] `app/core/approval/` 不可以 import 任何工具的模組；新工具要簽核時用這一套，不另外做。
+- [ ] 改核心之後，用印申請的測試**不改測試檔**直接跑，全部要過；錯誤代碼、API、資料表、`user_version` 都不變。
+- [ ] 三種規則（任一人、全員、至少 N 人）、退回重送從第一關重審、改派、撤回、同時按核准只算一票、保留期限清除都要對。
+- [ ] 拿有案件的舊資料庫**副本**各用新舊程式讀一次，流程、案件、版本、票、事件要完全相同。
+- [ ] 升級後開用印申請：既有流程與草稿都在，草稿能繼續編輯、送出。
+- [ ] `tests/test_event_loop_call_chains.py`：盤點工具要追得到模組層級的別名（`events, pack = STORE.events, STORE.pack`，類別經過套件轉出也算）：別名後面有重活要抓到，別的類別同名的方法不可以算進來；簽核核心的四個掛鉤逐一檢查沒有重活；`ONCE` 裡只算一次的東西，啟動時就要先算好。
+
+### 6.210 只露出一部分的圖片（v1.18.0）🆕
+
+自動化：`tests/test_pdf_clipped_images.py`、`tests/test_pdf_clipped_images_browser.py`。
+- [ ] 裁切成矩形、圓形、三角形，圖片轉 0 / 90 / 180 / 270 / 30 度，都列得出來而且百分比正確；表單物件的範圍也算裁切。
+- [ ] 清除後**看得到的畫面不變**：放大、縮小都比；1 位元、索引色、灰階、CMYK、特別色、JPEG、JPEG2000、傳真格式各一份。
+- [ ] JPEG2000 要存回無損的 JPEG2000：換成別的編碼時畫素相同，但縮放顯示會有細微差別（真實檔案抓到的）。
+- [ ] 同一張圖在別處完整顯示、沒露出來的部分只有單一顏色、整張都看得到的，不列出。
+- [ ] 半透明遮罩一起清；被別張圖共用時不動；底下別張圖不受影響。
+- [ ] 清不掉的圖列在下載區的紅字，其他照清；兩類都有時各一行。
+- [ ] 清除後的檔案不可以比原檔大很多（原檔有壓縮物件的要照樣壓縮）。
+- [ ] 比對清除前後的畫面時**兩邊都要重新開檔**：同一個文件物件掃描過後，算圖會用到快取，量到的差異是假的。
+- [ ] 五種語言、手機寬度不超出畫面。
+
 ### 6.209 裁切框外的內容（v1.17.99）🆕
 
 自動化：`tests/test_pdf_cropped_content.py`、`tests/test_pdf_cropped_content_browser.py`。
@@ -6946,7 +6972,7 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 已知限制：用 htmlbox 寫入的泰文，複製出來部分聲調會變成逗號（PDF 裡看起來正確）；OCR 文字層與 Office 引擎的輸出沒有這個問題
 - [ ] 新相依 pythainlp：pyproject、requirements、uv.lock（revision 3）、install.sh / setup-python.cmd / `jtdt update` 的 import 檢查、相依套件頁都有
 - [ ] 介面語言預設跟著瀏覽器語言（使用者 2026-12-20）：沒選過的人，中文（含簡中）→ 繁中、日文 → 日文、泰文 → 泰文、其他 → 英文，清單裡有中 / 日 / 泰就用它（v1.17.86 起不看英文排第幾）；選單選過（cookie）一律優先，選了繁中也要記住；沒有語言標頭維持繁中（`tests/test_ui_locale_browser_default.py`，三處變異驗證）
-- [ ] 測試與截圖工具的無頭 Chromium 一律帶 `--accept-lang=zh-TW`（Chromium 預設送 en-US，LANG / LANGUAGE 環境變數改不了）；漏帶會被 `test_every_test_browser_asks_for_traditional_chinese` 抓到（變異驗證）
+- [ ] 測試與截圖工具的無頭 Chromium 一律帶 `--accept-lang=zh-TW` 與 `--password-store=basic`（後者避免跳出系統金鑰圈視窗；前者：Chromium 預設送 en-US，LANG / LANGUAGE 環境變數改不了）；漏帶會被 `test_every_test_browser_has_the_required_flags` 抓到（變異驗證）
 - [ ] 頁面標題（`{% block title %}` 與 `<title>`）不寫死中文、要有英日泰譯文；樣板沒有 NUL 字元（`tests/test_page_titles_are_translated.py`，變異驗證）
 
 ### 6.190 v1.17.83 — 安裝目錄在被蓋掉的目錄底下時隔離照樣能用（**每次發版必過**）

@@ -1028,9 +1028,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
       <section class="doc-section" data-sec="pdf-隱藏內容掃描" data-title="PDF の隠れた内容のスキャン" hidden>
 <div class="doc-crumb">5. PDF 抽出・解析 API</div>
 <h4 id="pdf-隱藏內容掃描">PDF の隠れた内容のスキャン</h4>
-<p>PDF 内の隠れた内容をスキャンします：JavaScript、埋め込みファイル、外部リンク、外部プログラムの起動、隠しテキスト、注釈、3D / マルチメディア、表示されない画像、トリミング範囲外の内容。</p>
+<p>PDF 内の隠れた内容をスキャンします：JavaScript、埋め込みファイル、外部リンク、外部プログラムの起動、隠しテキスト、注釈、3D / マルチメディア、表示されない画像、一部だけ表示されている画像、トリミング範囲外の内容。</p>
 <pre><code class="lang-text"><span class="hl-method">POST</span> /tools/pdf-hidden-scan/api/pdf-hidden-scan</code></pre>
-<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>「表示されない画像」と「トリミング範囲外の内容」の各項目にサムネイル（PNG data URL）を付けます。既定は <code>false</code></td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>パラメータ</th><th>種類</th><th>必須</th><th>説明</th></tr></thead><tbody><tr><td><code>file</code></td><td>file</td><td>✓</td><td>PDF</td></tr><tr><td><code>thumbs</code></td><td>bool</td><td></td><td>「表示されない画像」、「一部だけ表示されている画像」と「トリミング範囲外の内容」の各項目にサムネイル（PNG data URL）を付けます。既定は <code>false</code></td></tr></tbody></table></div>
 <pre><code class="lang-bash">curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span class="hl-url">http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan</span> \
   <span class="hl-flag">-H</span> <span class="hl-str">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
   <span class="hl-flag">-F</span> <span class="hl-str">&quot;file=@document.pdf&quot;</span> | jq</code></pre>
@@ -1038,6 +1038,9 @@ curl <span class="hl-flag">-X</span> <span class="hl-method">POST</span> <span c
 <p>表示されない画像は <code>findings.hidden_images</code> に入り、項目は <code>reason</code>、<code>pages</code>、<code>width</code>、<code>height</code> です：</p>
 <div class="table-wrap"><table><thead><tr><th><code>reason</code></th><th>説明</th></tr></thead><tbody><tr><td><code>unused</code></td><td>ページのリソースにあるが描画されていない</td></tr><tr><td><code>orphan</code></td><td>どのページでも使われていない</td></tr><tr><td><code>thumbnail</code></td><td>ページに埋め込まれたサムネイル</td></tr><tr><td><code>outside-page</code></td><td>ページの範囲外に描画</td></tr><tr><td><code>tiny</code></td><td>見えないほど縮小</td></tr><tr><td><code>old-version</code></td><td>ファイル内に残っている以前の版</td></tr></tbody></table></div>
 <p>ほかの内容で覆われた画像と、非表示のレイヤーにある画像は判定しません。</p>
+<p>一部だけ表示されている画像は <code>findings.clipped_images</code> に、画像ごとに 1 件ずつ入ります：</p>
+<div class="table-wrap"><table><thead><tr><th>項目</th><th>説明</th></tr></thead><tbody><tr><td><code>pages</code></td><td>表示されるページ（1 から数えます）</td></tr><tr><td><code>width</code>、<code>height</code></td><td>画像の幅と高さ（ピクセル）</td></tr><tr><td><code>visible</code></td><td>画像全体のうち見えている部分の割合（%）</td></tr></tbody></table></div>
+<p>同じ画像が別の場所で全体表示されている場合、または見えない部分が単色の場合は表示しません。</p>
 <p>トリミング範囲外の内容は <code>findings.cropped_content</code> に、ページごとに 1 件ずつ入ります：</p>
 <div class="table-wrap"><table><thead><tr><th>項目</th><th>説明</th></tr></thead><tbody><tr><td><code>page</code></td><td>ページ番号（1 から）</td></tr><tr><td><code>texts</code>、<code>images</code>、<code>drawings</code></td><td>範囲外にあるテキスト、画像、線・図形のそれぞれの数</td></tr><tr><td><code>text</code></td><td>範囲外のテキストの先頭（最大 80 文字）</td></tr><tr><td><code>crop</code>、<code>media</code></td><td>トリミング範囲と用紙全体の幅と高さ（pt）</td></tr></tbody></table></div>
 <p>トリミング範囲の境界をまたぐ線と図形は表示しません。</p>

@@ -37,7 +37,7 @@ def test_every_exception_is_still_needed():
 
 def _project(tmp_path, **files):
     for rel, src in files.items():
-        p = tmp_path / "app" / (rel.replace("__", "/") + ".py")
+        p = tmp_path / "app" / (rel.replace("__", "/") + ".py").replace("INIT", "__init__")
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(src, encoding="utf-8")
     return {(name, chain[-1]) for _, name, _, chain in C.Audit(tmp_path).run()}
@@ -75,6 +75,68 @@ def test_the_audit_itself(tmp_path, body, caught):
                    router="import asyncio\nfrom . import helper as H\nfrom .helper import wrap as wrap2\n"
                           f"async def ep(client, settings, Stream):\n    {body}\n")
     assert bool(got) is caught, got
+
+
+STORE = """
+import subprocess
+class Store:
+    def __init__(self, prefix): self.prefix = prefix
+    def events(self): return []
+    def pack(self): subprocess.run(['x'])
+"""
+OTHER = """
+import httpx
+class Remote:
+    def events(self): return httpx.get('x')
+"""
+
+
+@pytest.mark.parametrize("call,caught", [
+    ("S.events()", False),              # 別的類別有同名而且做重活的方法，不可以算到這裡
+    ("S.pack()", True),                 # 別名後面真的有重活，要追得到
+    ("S.STORE.pack()", True),
+    ("S.STORE.events()", False),
+])
+def test_the_audit_follows_module_level_aliases(tmp_path, call, caught):
+    """`events, pack = STORE.events, STORE.pack`：共用核心的用法，類別還經過套件轉出一次。"""
+    got = _project(tmp_path, kit__INIT="from .store import Store\n", kit__store=STORE, other=OTHER,
+                   seal="from . import kit\nSTORE = kit.Store(prefix='a')\nevents, pack = STORE.events, STORE.pack\n",
+                   router=f"from . import seal as S\nasync def ep():\n    {call}\n")
+    assert bool(got) is caught, got
+
+
+def test_approval_hooks_do_no_heavy_work():
+    """簽核核心的掛鉤是傳進去的函式，照呼叫鏈追不到，逐一檢查。"""
+    import ast
+    audit = C.Audit()
+    seen = 0
+    for mod in audit.mods.values():
+        for call in (n for n in ast.walk(mod.tree) if isinstance(n, ast.Call)):
+            if not ast.unparse(call.func).endswith("ApprovalEngine"):
+                continue
+            for kw in call.keywords:
+                if kw.arg not in ("ready", "on_stage", "on_approved", "on_closed"):
+                    continue
+                v = kw.value.body.func if isinstance(kw.value, ast.Lambda) else kw.value
+                fn = mod.funcs[ast.unparse(v)]
+                seen += 1
+                assert not audit.heavy(mod, fn), (mod.name, kw.arg, audit.heavy(mod, fn))
+    assert seen >= 4
+
+
+def test_values_computed_once_are_ready_before_the_first_request():
+    """`ONCE` 裡的每一支都要真的存在，而且啟動時就算好。"""
+    import inspect
+    warm = inspect.getsource(app_main._warm_caches)
+    for full in C.ONCE:
+        mod, _, name = full.rpartition(".")
+        assert callable(getattr(importlib.import_module(mod), name)), full
+        assert name in warm, f"{full} 沒有在啟動時先算好"
+    from fastapi.testclient import TestClient
+    from app.core import host_stats
+    host_stats._IS_CONTAINER_CACHE = None
+    with TestClient(app_main.app):
+        assert host_stats._IS_CONTAINER_CACHE is not None
 
 
 # ---------------------------------------------------------------- 真的跑 --

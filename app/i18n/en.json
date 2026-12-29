@@ -10907,7 +10907,7 @@
   "設定全站的 Logo、站台名稱、預設介面語言、配色與左側選單。": "Set the logo, site name, default interface language, colours and sidebar for the whole site.",
   "請指定 sidebar_theme、builtin_logo、hero_glow、hero_title 或 sidebar_desc": "Specify sidebar_theme, builtin_logo, hero_glow, hero_title or sidebar_desc",
   "不認得的外觀設定值": "Unknown appearance setting value",
-  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、裁切框外的內容、3D / 多媒體、註解等。": "Find hidden content in a PDF that may be a security risk: JavaScript, embedded files, external links, white text, off-page text, images that are not shown, content outside the crop box, 3D / multimedia, comments and more.",
+  "找出 PDF 中可能造成資安風險的隱藏內容：JavaScript、嵌入檔、外部連結、白字文字、頁面外文字、沒有顯示的圖片、只露出一部分的圖片、裁切框外的內容、3D / 多媒體、註解等。": "Find hidden content in a PDF that may be a security risk: JavaScript, embedded files, external links, white text, off-page text, images that are not shown, images that are only partly shown, content outside the crop box, 3D / multimedia, comments and more.",
   "沒有顯示的圖片": "Images not shown",
   "存在檔案裡，但頁面上看不到的圖片。收到檔案的人可以把它擷取出來，外送前應清除。": "Images stored in the file but not visible on any page. Anyone who receives the file can extract them; remove them before sending it out.",
   "列在頁面資源裡，沒有畫出來": "Listed in the page resources but not drawn",
@@ -10932,5 +10932,9 @@
   "文字 {0} 處": "{0} text",
   "圖片 {0} 張": "{0} image(s)",
   "線條或色塊 {0} 個": "{0} line(s) or shape(s)",
-  "裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。": "Content outside the crop box could not be fully removed on these pages: {0}. Check them before sending the file out."
+  "裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。": "Content outside the crop box could not be fully removed on these pages: {0}. Check them before sending the file out.",
+  "只露出一部分的圖片": "Images only partly shown",
+  "圖片裁切後只看得到一部分，但整張都還留在檔案裡。紅色是沒有露出來的部分，外送前應清除。": "The picture is cropped so only part of it shows, but the whole picture is still in the file. Red marks the part that is not shown; remove it before sending the file out.",
+  "露出 {0}%，其餘看不到": "{0}% shown, the rest is not visible",
+  "只露出一部分的圖片沒有清乾淨的頁：{0}。外送前請另外確認。": "The hidden part of images that are only partly shown could not be removed on these pages: {0}. Check them before sending the file out."
 }

@@ -35,6 +35,7 @@ def _load(name: str):
 
 
 pdf_hidden_images = _load("pdf_hidden_images")
+pdf_clipped_images = _load("pdf_clipped_images")
 pdf_cropped_content = _load("pdf_cropped_content")
 
 
@@ -168,6 +169,8 @@ def _scan(doc: "fitz.Document", data: bytes = b"") -> dict:
         "threed_multi": threed_multi,
         # 沒有顯示的圖片（附縮圖）
         "hidden_images": pdf_hidden_images.scan(doc, data),
+        # 只露出一部分的圖片（附縮圖，沒露出來的部分標紅）
+        "clipped_images": pdf_clipped_images.scan(doc),
         # 裁切框外的內容（逐頁，附整張紙的縮圖）
         "cropped_content": pdf_cropped_content.scan(doc),
     }

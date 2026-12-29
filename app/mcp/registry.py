@@ -529,8 +529,8 @@ TOOLS: tuple[McpTool, ...] = (
         example={"tool": "pdf_extract_attachments", "files": ["<file_id>"]}),
     McpTool(
         "pdf_hidden_content_scan", "pdf-hidden-scan", "extract", "隱藏內容掃描",
-        "Scan a PDF for hidden content: JavaScript, attachments, links, hidden text, unused images, "
-        "content outside the crop box.",
+        "Scan a PDF for hidden content: JavaScript, attachments, links, hidden text, unused or cropped images, "
+        "cropped areas.",
         "/tools/pdf-hidden-scan/api/pdf-hidden-scan", "pdf", 1, 1,
         output="json", output_desc="Findings per category and totals as JSON.",
         example={"tool": "pdf_hidden_content_scan", "files": ["<file_id>"]}),

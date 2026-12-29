@@ -26,15 +26,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import atomic_json
+from .approval.people import SUBJECT_TYPES, check_subjects
 
 log = logging.getLogger(__name__)
 
 #: 可以設管制的資產種類。浮水印與 Logo 不是用印（Logo 常用在信頭，不代表核准）。
 CONTROLLABLE_TYPES = ("stamp", "signature")
 MODES = ("direct", "approval")
-#: 主體種類（同權限系統；組織單位的 key 是 DN）。
-SUBJECT_TYPES = ("user", "group", "ou")
-MAX_SUBJECTS = 500
 #: AI 用印（v1.17.38，MCP）：每顆章各自的授權。預設關閉；需要確認預設開（使用者 2026-11-12：印章與簽名都預設要確認）。
 AI_DEFAULT: dict[str, Any] = {"enabled": False, "subjects": [], "confirm": True, "daily_limit": 0}
 MAX_AI_DAILY = 1000
@@ -194,26 +192,10 @@ def set_enabled(on: bool) -> dict[str, Any]:
 
 
 def _check_subjects(v: Any) -> list[dict]:
-    if v is None:
-        return []
-    if not isinstance(v, list):
-        raise PolicyError("BAD_SUBJECT")
-    out: list[dict] = []
-    for s in v:
-        if not isinstance(s, dict):
-            raise PolicyError("BAD_SUBJECT")
-        st, sk = s.get("type"), str(s.get("key") or "").strip()
-        if st not in SUBJECT_TYPES or not sk or len(sk) > 500:
-            raise PolicyError("BAD_SUBJECT")
-        if st in ("user", "group") and not sk.isdigit():
-            raise PolicyError("BAD_SUBJECT")
-        from .permissions import canon_subject_key      # OU 的 DN 走權限系統同一道正規化
-        item = {"type": st, "key": canon_subject_key(st, sk)}
-        if item not in out:
-            out.append(item)
-    if len(out) > MAX_SUBJECTS:
-        raise PolicyError("TOO_MANY")
-    return out
+    try:
+        return check_subjects(v)
+    except ValueError as e:
+        raise PolicyError(str(e))
 
 
 def _check_ai(v: Any, cur: dict[str, Any]) -> dict[str, Any]:
