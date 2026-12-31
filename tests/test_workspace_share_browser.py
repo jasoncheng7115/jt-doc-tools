@@ -189,6 +189,14 @@ def test_owner_shares_and_recipient_opens(site):
     shot("ws-cards-shared")
     assert ev("window.__errs") == []
 
+    # ---- 擁有者自己打開複製的連結確認（issue #68，原本是 404）
+    send("Page.navigate", {"url": link})
+    assert wait("location.pathname.startsWith('/workspace/shared/') && document.querySelectorAll('img.sh-page').length === 2", 30), "擁有者打不開自己的分享連結：" + _state(ev)
+    assert wait("[...document.querySelectorAll('img.sh-page')].every(i => i.complete && i.naturalWidth > 100)", 20)
+    assert ev("!!document.getElementById('shMine') && document.getElementById('shViewOnly').hidden && !document.getElementById('shDownload').hidden")
+    shot("ws-shared-page-owner")
+    assert ev("window.__errs") == []
+
     # ---- 被分享的人：與我共用 → 開啟
     login("bob")
     send("Page.navigate", {"url": f"http://127.0.0.1:{port}/workspace"})

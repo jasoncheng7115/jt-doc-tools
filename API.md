@@ -3923,12 +3923,12 @@ sudo systemctl start jt-doc-tools
 | `/workspace/api/share-counts` | GET | 我哪些檔案正在分享、各分享給幾個對象（`counts`）、分享到什麼時候（`ends`，file_id → Unix 秒，同一個檔取最晚的；分享中的檔案不被保留期限清掉，結束後才從結束時間重新算），加上 `enabled`、`can_share`；`editing` 是現在有人用辦公文件編輯器開著的檔案（file_id → 開著的人） |
 | `/workspace/api/share-subjects?q=` | GET | 挑分享對象：使用者、群組、組織單位；一定要帶關鍵字，每類最多 20 筆 |
 | `/workspace/api/shared-with-me` | GET | 與我共用：別人分享給我、現在還能開的檔案（`share_id`、`name`、`owner`、`owner_info`＝`{name, account, source}` 分享者的帳號與認證來源、`download`、`edit`、`expires_at`；`coedit`＝現在能用辦公文件編輯器一起編輯、`editing`＝現在開著的人） |
-| `/workspace/shared/{share_id}` | GET | 分享連結頁（要登入、要在分享對象裡） |
-| `/workspace/shared/{share_id}/info` | GET | 檔名、分享人、權限、預覽方式（`kind`：`pages` / `image` / `text` / `none`）與頁數 |
+| `/workspace/shared/{share_id}` | GET | 分享連結頁（要登入、要在分享對象裡；分享的人自己也能打開確認，v1.18.2） |
+| `/workspace/shared/{share_id}/info` | GET | 檔名、分享人、權限、預覽方式（`kind`：`pages` / `image` / `text` / `none`）與頁數；`mine`＝這是自己分享的檔案（v1.18.2） |
 | `/workspace/shared/{share_id}/page/{n}` | GET | 第 n 頁（從 0 起）畫成 PNG（PDF 與辦公文件；`?w=` 寬度）|
 | `/workspace/shared/{share_id}/image` | GET | 圖片重新畫成 PNG |
 | `/workspace/shared/{share_id}/text` | GET | 純文字內容 |
-| `/workspace/shared/{share_id}/download` | GET | 下載原檔（要有下載權限）|
+| `/workspace/shared/{share_id}/download` | GET | 下載原檔（要有下載權限，或是分享的人自己）|
 
 ### 版本歷史（v1.17.70 起）
 

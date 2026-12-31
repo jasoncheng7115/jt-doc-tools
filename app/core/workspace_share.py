@@ -462,7 +462,7 @@ def access(user_id: Optional[int], share_id: str) -> Optional[dict]:
         return None
     owner = int(r["owner_uid"])
     if int(user_id) == owner:
-        return None                                 # 擁有者走自己的工作區
+        return None                                 # 擁有者走自己的工作區；自己開連結確認走 owner_access()
     if not _user_ok(int(user_id)) or not _user_ok(owner):
         return None
     meta = _file_meta(owner, r["file_id"])
@@ -481,6 +481,21 @@ def access(user_id: Optional[int], share_id: str) -> Optional[dict]:
         perms["edit"] = False
     return {"share_id": share_id, "owner_uid": owner, "file_id": r["file_id"], "expires_at": _expires_out(r),
             "permanent": _is_permanent(r), **perms}
+
+
+def owner_access(user_id: Optional[int], share_id: str) -> Optional[dict]:
+    """擁有者打開自己的分享連結，確認連結與內容（issue #68）。不是擁有者、已撤銷、已到期一律 None。
+
+    跟 `access()` 分開：共編與「與我共用」只認被分享的人，擁有者要編輯是從自己的工作區開。"""
+    if not user_id or not is_enabled() or not SHARE_ID_RE.match(share_id or ""):
+        return None
+    r = conn().execute("SELECT * FROM shares WHERE id=? AND owner_uid=?", (share_id, int(user_id))).fetchone()
+    if not r or r["ended_at"] is not None or r["expires_at"] <= time.time():
+        return None
+    if not _user_ok(int(user_id)) or not _file_meta(int(user_id), r["file_id"]):
+        return None
+    return {"share_id": share_id, "owner_uid": int(user_id), "file_id": r["file_id"], "expires_at": _expires_out(r),
+            "permanent": _is_permanent(r), "view": True, "download": True, "edit": False, "mine": True}
 
 
 def shared_with_me(user_id: int) -> list[dict]:

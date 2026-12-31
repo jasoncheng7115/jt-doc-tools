@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% block title %}{{ tr('與我共用的檔案') }} · {{ app_name }}{% endblock %}
+{% block title %}{{ tr('我分享的檔案') if mine else tr('與我共用的檔案') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ icon('share', size=22) }} <span id="shName">{{ tr('與我共用的檔案') }}</span></h1>
+<h1>{{ icon('share', size=22) }} <span id="shName">{{ tr('我分享的檔案') if mine else tr('與我共用的檔案') }}</span></h1>
 
 <div class="panel">
   <div class="sh-head">
@@ -10,9 +10,11 @@
     <div class="sh-actions">
       <a class="btn btn-primary" id="shCoedit" hidden>{{ icon('office-edit') }}<span>{{ tr('一起編輯') }}</span></a>
       <a class="btn btn-primary" id="shDownload" hidden>{{ icon('download') }}<span>{{ tr('下載') }}</span></a>
-      <a class="btn" href="/workspace#shared">{{ icon('archive') }}<span>{{ tr('與我共用') }}</span></a>
+      {% if mine %}<a class="btn" href="/workspace">{{ icon('archive') }}<span>{{ tr('我的工作區') }}</span></a>
+      {% else %}<a class="btn" href="/workspace#shared">{{ icon('archive') }}<span>{{ tr('與我共用') }}</span></a>{% endif %}
     </div>
   </div>
+  {% if mine %}<p class="muted sh-note" id="shMine">{{ tr('這是你分享的檔案，分享對象打開同一個連結會看到下面的內容。能不能下載或一起編輯，依你給每個對象的權限。') }}</p>{% endif %}
   <p class="muted sh-note" id="shViewOnly" hidden>{{ tr('這份檔案只開放檢視：畫面上是轉成圖片的內容，原檔不會傳到你的電腦。') }}</p>
 </div>
 

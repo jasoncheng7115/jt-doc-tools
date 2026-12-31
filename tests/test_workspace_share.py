@@ -1,7 +1,7 @@
 """工作區檔案分享第一期（v1.17.70；使用者 2026-12-13 規格，決定在 docs-share/workspace-share/spec-draft-v0.md）。
 
 驗：
-- 只有對象看得到（使用者、群組；群組成員即時判斷），別人、擁有者自己經分享連結一律 404
+- 只有對象看得到（使用者、群組；群組成員即時判斷），別人經分享連結一律 404；擁有者自己可以打開確認（issue #68）
 - 權限各自一組：沒給下載就下載不到；檢視不交出原檔（畫成 PNG）
 - 到期、撤銷、帳號停用、擁有者停用、刪檔當下生效
 - 到期上限、分享給自己、不存在的使用者都拒絕；沒有「分享工作區檔案」權限 403；功能關閉 404
@@ -77,14 +77,46 @@ def test_only_targets_can_open_and_view_does_not_hand_out_the_file(env):
     png = e["cb"].get(f"/workspace/shared/{sid}/page/0")
     assert png.status_code == 200 and png.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert e["cb"].get(f"/workspace/shared/{sid}/download").status_code == 404, "沒有下載權限就拿不到原檔"
-    # 不是對象、擁有者本人經分享連結：一律 404
-    for c in (e["cc"], e["ca"]):
-        assert c.get(f"/workspace/shared/{sid}/info").status_code == 404
-        assert c.get(f"/workspace/shared/{sid}/page/0").status_code == 404
+    # 不是對象：一律 404
+    for path in ("", "/info", "/page/0", "/download"):
+        assert e["cc"].get(f"/workspace/shared/{sid}{path}").status_code == 404
     # 被分享的人不能管理分享，也拿不到擁有者的檔
     assert e["cb"].get(f"/workspace/api/share/{e['fid']}").status_code == 404
     assert e["cb"].put(f"/workspace/api/share/{e['fid']}", json={"targets": [], "expires_at": 0}).status_code == 404
     assert e["cb"].get(f"/workspace/file/{e['fid']}").status_code == 404
+
+
+def test_owner_can_open_own_share_link(env):
+    """issue #68：分享的人複製連結自己打開確認，原本是 404。"""
+    e = env
+    wsh = e["wsh"]
+    sid = _sid(e)                                       # 對象只給檢視
+    page = e["ca"].get(f"/workspace/shared/{sid}")
+    assert page.status_code == 200 and 'id="shMine"' in page.text
+    assert 'id="shMine"' not in e["cb"].get(f"/workspace/shared/{sid}").text
+    d = e["ca"].get(f"/workspace/shared/{sid}/info").json()
+    assert d["mine"] is True and d["name"] == "報價單.pdf" and d["pages"] == 2 and d["coedit"] is False
+    assert e["cb"].get(f"/workspace/shared/{sid}/info").json()["mine"] is False
+    assert e["ca"].get(f"/workspace/shared/{sid}/page/0").content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert e["ca"].get(f"/workspace/shared/{sid}/download").content.startswith(b"%PDF")
+    assert e["cb"].get(f"/workspace/shared/{sid}/download").status_code == 404, "對象的權限不受影響"
+    # 自己的檔不會跑進「與我共用」，共編也不從分享連結走
+    assert e["ca"].get("/workspace/api/shared-with-me").json()["files"] == []
+    assert wsh.access(e["a"], sid) is None and wsh.can_coedit(e["a"], sid) is False
+    # 別的使用者自己有分享，也開不了這一個
+    assert wsh.owner_access(e["b"], sid) is None and wsh.owner_access(None, sid) is None
+    # 到期、撤銷、功能關閉：擁有者看到的跟對方一樣是 404
+    c = wsh.conn()
+    with wsh.db.tx(c):
+        c.execute("UPDATE shares SET expires_at=? WHERE id=?", (time.time() - 1, sid))
+    assert e["ca"].get(f"/workspace/shared/{sid}").status_code == 404
+    sid = _sid(e)
+    assert e["ca"].get(f"/workspace/shared/{sid}").status_code == 200
+    e["ca"].delete(f"/workspace/api/share/{e['fid']}")
+    assert e["ca"].get(f"/workspace/shared/{sid}").status_code == 404
+    sid = _sid(e)
+    wsh.save({"enabled": False})
+    assert e["ca"].get(f"/workspace/shared/{sid}").status_code == 404
 
 
 def test_download_permission(env):

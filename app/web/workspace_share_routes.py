@@ -16,6 +16,7 @@
 - `GET /workspace/shared/{share_id}/text`        純文字內容
 - `GET /workspace/shared/{share_id}/download`    下載原檔（要有下載權限）
 
+擁有者也能打開自己的分享連結確認內容（`workspace_share.owner_access()`，issue #68）。
 每一個被分享者端點都重新呼叫 `workspace_share.access()`（撤銷、到期、帳號停用、群組異動當下生效）；
 不通過一律 404、不說原因。所有變更與下載都記稽核。
 """
@@ -227,7 +228,8 @@ def build_router(templates) -> APIRouter:
 
     def _access(request: Request, share_id: str, need: str = "view") -> dict:
         _require_enabled()
-        a = wsh.access(_uid(request), share_id)
+        uid = _uid(request)
+        a = wsh.access(uid, share_id) or wsh.owner_access(uid, share_id)
         if not a or not a.get(need):
             raise HTTPException(404, "not found")
         return a
@@ -235,7 +237,8 @@ def build_router(templates) -> APIRouter:
     @router.get("/workspace/shared/{share_id}", response_class=HTMLResponse)
     async def shared_page(request: Request, share_id: str):
         a = await asyncio.to_thread(_access, request, share_id)
-        return templates.TemplateResponse(request, "workspace_shared.html", {"request": request, "share_id": a["share_id"]})
+        return templates.TemplateResponse(request, "workspace_shared.html", {"request": request, "share_id": a["share_id"],
+                                                                                      "mine": bool(a.get("mine"))})
 
     @router.get("/workspace/shared/{share_id}/info")
     async def shared_info(request: Request, share_id: str):
@@ -257,11 +260,11 @@ def build_router(templates) -> APIRouter:
                     err = "preview_failed"
             return {"ok": True, "name": meta.get("name", ""), "ext": meta.get("ext", ""), "size": meta.get("size", 0),
                     "saved_at": meta.get("saved_at", 0), "owner": owner.get("display_name") or user_label(owner),
-                    "owner_info": wsh.person(a["owner_uid"]),
+                    "owner_info": wsh.person(a["owner_uid"]), "mine": bool(a.get("mine")),
                     "view": a["view"], "download": a["download"], "edit": a["edit"], "expires_at": a["expires_at"], "permanent": a.get("permanent", False),
                     "kind": kind, "pages": pages, "error": err, "coedit": wsh.can_coedit(_uid(request), share_id)}
         out = await asyncio.to_thread(build)
-        _audit(request, "workspace_share_view", out["name"], {"share_id": share_id})
+        _audit(request, "workspace_share_view", out["name"], {"share_id": share_id, **({"by_owner": True} if out["mine"] else {})})
         return JSONResponse(out, headers=_NS)
 
     @router.get("/workspace/shared/{share_id}/page/{n}")
@@ -295,7 +298,8 @@ def build_router(templates) -> APIRouter:
         if not fp:
             raise HTTPException(404, "not found")
         path, meta = fp
-        _audit(request, "workspace_share_download", meta.get("name", ""), {"share_id": share_id})
+        _audit(request, "workspace_share_download", meta.get("name", ""),
+               {"share_id": share_id, **({"by_owner": True} if a.get("mine") else {})})
         return FileResponse(str(path), media_type=meta.get("mime", "application/octet-stream"),
                             headers={**_NS, "Content-Disposition": content_disposition(meta.get("name", path.name), "attachment")})
 

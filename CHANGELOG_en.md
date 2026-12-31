@@ -5,11 +5,18 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1030 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1031 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.18.2] - 2026-12-31
+
+### Fixed
+
+- Workspace file sharing: opening your own share link returned 404. You can now open it to check the content, and the page says that you are the one who shared it. People you shared the file with were not affected, and the link still stops working once the share is revoked or expires (issue #68).
+- Corrected the OCR times in the documentation and on the OCR settings page: EasyOCR on CPU takes about 20 to 90 seconds per page depending on the processor and the page, not 8 to 15 seconds.
 
 ## [1.18.1] - 2026-12-29
 
