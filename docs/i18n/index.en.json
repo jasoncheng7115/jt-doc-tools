@@ -667,5 +667,13 @@
  "收發人員或主管分給承辦人並填辦理期限，<b>分文、快到期、逾期時通知</b>相關的人。承辦人可以接著擬簽辦意見或復函，辦完標成辦畢。": "Clerks or managers assign a document and set a due date; the people concerned <b>are notified on assignment, when nearly due and when overdue</b>. Handlers can go on to draft an opinion or a reply, then mark it as done.",
  "各看各的並留下記錄": "Limited access, full record",
  "收發人員與主管看得到單位的全部公文，<b>承辦人只看得到分給自己的</b>，管理員只看得到件數。原始公文包原樣留存，每一次處理與下載都寫進稽核記錄。": "Clerks and managers see all documents of their unit, <b>handlers only the ones assigned to them</b>, and administrators only counts. The original package is kept unchanged, and every step and download goes into the audit log.",
- "v1.18 新功能": "New in v1.18"
+ "v1.18 新功能": "New in v1.18",
+ "發文匣：送核、決行、取文號": "Document outbox: approval, sign-off and document numbers",
+ "把函送核、決行、取文號，再產生交換檔案，由使用單位自己到公文電子交換系統上傳。功能預設不啟用，管理員啟用後才生效；需要先啟用帳號登入。": "Submit letters for approval, sign them off, assign a document number and build the exchange files, which your organisation uploads to the official exchange system itself. Off by default and only active after an administrator turns it on; account login must be enabled first.",
+ "送核與決行": "Approval and sign-off",
+ "可以設定多關審核，最後一關就是決行；<b>擬稿的人不能核自己的公文</b>。每一次核准、退回與決行都有記錄。": "Set up several review stages, with the last one being the final approval; <b>drafters cannot approve their own letters</b>. Every approval, return and sign-off is recorded.",
+ "決行後才取文號": "Numbers only after final approval",
+ "每個單位自己編號、每年重新編號，<b>作廢的號碼不重用</b>。決行之後本文與附件不能再改，產生檔案前會再比對一次。": "Each unit has its own numbering, restarting every year, and <b>voided numbers are never reused</b>. The letter and attachments cannot change after final approval and are compared again before the files are built.",
+ "ZIP 交換包": "ZIP package",
+ "本文檔、交換表單與附件<b>打包成一個 ZIP</b>，送核前先檢查必填欄位、附件與受文機關。使用公文電子交換系統前要先向主管機關申請核准，本站不連線到交換系統。": "The document file, exchange form and attachments are <b>packed into one ZIP</b>. Required fields, attachments and recipients are checked before submission. Using the official exchange system requires approval from the competent authority first; this site does not connect to it."
 }

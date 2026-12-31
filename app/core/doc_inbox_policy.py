@@ -170,14 +170,14 @@ def save_unit(unit_id: Optional[str], body: Any) -> dict:
 
 
 def delete_unit(unit_id: str) -> dict:
-    """還有公文的單位不能刪（公文會沒有人看得到），只能停用。"""
-    from . import doc_inbox
+    """還有公文（收文或發文）的單位不能刪（公文會沒有人看得到），只能停用。"""
+    from . import doc_inbox, doc_outbox
 
     def go(data: dict) -> dict:
         cur = next((u for u in data["units"] if u["id"] == unit_id), None)
         if cur is None:
             raise FlowError("UNIT_NOT_FOUND", 404)
-        if doc_inbox.count_in_unit(unit_id):
+        if doc_inbox.count_in_unit(unit_id) or doc_outbox.count_in_unit(unit_id):
             raise FlowError("UNIT_NOT_EMPTY", 409)
         data["units"] = [u for u in data["units"] if u["id"] != unit_id]
         return cur

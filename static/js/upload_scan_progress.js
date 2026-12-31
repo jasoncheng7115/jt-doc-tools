@@ -58,6 +58,24 @@
     if (c.rules === 'skipped') out.push({ ok: false, text: tr('沒有經過文件規則檢查') });
     return out;
   }
+  // 一條檢查結果：圖示（同 icons.html 的 check / warn）＋文字。上傳框裡（file_upload.js）也用這支
+  const ICONS = {
+    ok: ['M5 12l5 5L20 7'],
+    warn: ['M12 9v4', 'M12 17h.01', 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'],
+  };
+  function resultNode(l) {
+    const kind = l.ok ? 'ok' : 'warn', NS = 'http://www.w3.org/2000/svg';
+    const s = document.createElement('span');
+    s.className = 'jt-scan-result ' + kind;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    ICONS[kind].forEach((d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.appendChild(p); });
+    const text = document.createElement('span');
+    text.textContent = l.text;
+    s.append(svg, text);
+    return s;
+  }
   // 畫面下方的結果：寫出檔名；結果一樣的檔案合成一組
   function notify(entries) {
     if (!notice) {
@@ -82,10 +100,7 @@
       name.textContent = g.names.length > 1 ? tr('{0} 個檔案：{1}', g.names.length, g.names.join(tr('、'))) : g.names[0];
       notice.appendChild(name);
       g.lines.forEach((l) => {
-        const s = document.createElement('span');
-        s.className = 'jt-scan-result ' + (l.ok ? 'ok' : 'warn');
-        s.textContent = (l.ok ? '✓ ' : '! ') + l.text;
-        notice.appendChild(s);
+        notice.appendChild(resultNode(l));
       });
     });
     notice.hidden = false;
@@ -193,5 +208,5 @@
     return XS.apply(this, arguments);
   };
 
-  window.jtUploadScan = { render: render, notify: notify };
+  window.jtUploadScan = { render: render, notify: notify, resultNode: resultNode };
 })();

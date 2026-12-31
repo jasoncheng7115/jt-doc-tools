@@ -9,7 +9,7 @@
 | `104_5_utf8.dtd` | 簽 |
 | `104_B_utf8.dtd` | 會勘通知單 |
 | `104_DM_utf8.dtd` | 文書訊息表單（DM，修正重發、錯發、測試） |
-| `104_roster_utf8.dtd` | 交換表單（SW，企業的電子交換包會用到） |
+| `104_roster_utf8.dtd` | 交換表單（SW，企業的 ZIP 交換包會用到） |
 | `104_basic_utf8.ent` | 基本標籤集 |
 | `104_exchange_utf8.ent` | 電子交換標籤集 |
 

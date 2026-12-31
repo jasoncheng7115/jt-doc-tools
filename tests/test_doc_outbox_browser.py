@@ -1,0 +1,256 @@
+"""發文匣的畫面（真瀏覽器）：管理員啟用與設定，擬稿 → 送核 → 決行 → 取號 → 下載 → 登記已送出。
+
+規則在 `test_doc_outbox.py`；這裡驗按鈕真的接到 API、不同人看到的按鈕不同、窄螢幕不溢出。
+設 `JTDT_SHOTS=<目錄>` 會順便存截圖。
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+from tests.test_doc_inbox_browser import Page, _lang_cookie  # noqa: E402
+from tests.test_doc_outbox import PDF, TEXT  # noqa: E402
+from tests.test_doc_straighten_quad_overlay_e2e import _browser, _free_port  # noqa: E402
+from tools.browser_probe import profile_arg as _profile_arg  # noqa: E402
+from tools.browser_probe import uploadable_dir as _uploadable_dir  # noqa: E402
+
+pytestmark = pytest.mark.skipif(not _browser(), reason="沒有 chromium，跳過真瀏覽器測試")
+
+_SETUP = r"""
+import json
+from app.core import auth_settings, auth_db, audit_db, sessions, user_manager, doc_inbox_policy as P
+auth_db.init(); audit_db.init()
+pw = "TestAdmin1234"
+auth_settings.enable_local_with_admin(admin_username="jtdt-admin", admin_display_name="admin",
+    admin_password=pw, admin_password_confirm=pw, actor_ip="127.0.0.1")
+ids = {n: user_manager.create_local(n, d, "UserPass1234") for n, d in
+       (("clerk", "林收發"), ("handler", "王承辦"), ("manager", "陳主管"))}
+s = lambda n: [{"type": "user", "key": str(ids[n])}]
+P.save_unit(None, {"name": "總務組", "clerks": s("clerk"), "handlers": s("handler"), "managers": s("manager")})
+ids["admin"] = auth_db.conn().execute("SELECT id FROM users WHERE username='jtdt-admin'").fetchone()["id"]
+from app.core import official_doc_sources as ods
+print(json.dumps({"cookie": sessions.COOKIE_NAME,
+                  **{n: sessions.issue(i, remember=False, ip="127.0.0.1", ua="pytest")[0] for n, i in ids.items()}}))
+"""
+# 測試站沒有下載機關地址簿：給一份假的，正本機關才對得到代碼
+_SERVE = r"""
+import sys, uvicorn
+from app.core import doc_exchange as X
+B = X.AddressBook(lookup=lambda n: {"嘉禾市政府": "376500000A"}.get(n, ""), can_exchange=lambda c: True, available=True, updated_at=None)
+X.address_book = lambda: B
+uvicorn.run("app.main:app", host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
+"""
+
+
+@pytest.fixture(scope="module")
+def site():
+    data = tempfile.mkdtemp(prefix="outboxpage-")
+    env = {**os.environ, "JTDT_DATA_DIR": data, "JTDT_CSRF_DISABLE": "1"}
+    out = subprocess.run([sys.executable, "-c", _SETUP], cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
+    assert out.returncode == 0, out.stderr[-1200:]
+    info = json.loads(out.stdout.strip().splitlines()[-1])
+    port, cdp = _free_port(), _free_port()
+    srv = subprocess.Popen([sys.executable, "-c", _SERVE, str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+    br = subprocess.Popen([_browser(), "--headless=new", "--accept-lang=zh-TW", "--password-store=basic", "--no-sandbox",
+                           "--disable-gpu", _profile_arg(), f"--remote-debugging-port={cdp}", "--remote-allow-origins=*",
+                           "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ws = None
+    try:
+        for _ in range(480):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1)
+                urllib.request.urlopen(f"http://127.0.0.1:{cdp}/json/version", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            pytest.skip("實例或瀏覽器起不來")
+        import websockets.sync.client as wsc
+        req = urllib.request.Request(f"http://127.0.0.1:{cdp}/json/new?about:blank", method="PUT")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            tab = json.loads(r.read())
+        ws = wsc.connect(tab["webSocketDebuggerUrl"], max_size=None, open_timeout=10)
+        n, errors = [0], []
+
+        def send(method, params=None):
+            n[0] += 1
+            ws.send(json.dumps({"id": n[0], "method": method, "params": params or {}}))
+            while True:
+                m = json.loads(ws.recv(timeout=120))
+                if m.get("method") == "Runtime.exceptionThrown":
+                    errors.append(m["params"]["exceptionDetails"].get("exception", {}).get("description", "?"))
+                if m.get("id") == n[0]:
+                    return m
+        pdf = Path(_uploadable_dir()) / "維護報告.pdf"
+        pdf.write_bytes(PDF)
+        p = Page(port, send, info)
+        got = Path(_uploadable_dir()) / f"outbox-{port}"       # 瀏覽器寫得到的地方（snap 版碰不到 /tmp）
+        got.mkdir()
+        p.send("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(got)})
+        yield p, str(pdf), errors, got
+        shutil.rmtree(got, ignore_errors=True)
+    finally:
+        if ws is not None:
+            ws.close()
+        for x in (br, srv):
+            x.terminate()
+            try:
+                x.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                x.kill()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+def buttons(p):
+    return p.js("[...document.querySelectorAll('#doBtns [data-act]')].filter(b => b.offsetParent).map(b => b.dataset.act)")
+
+
+def press(p, act):
+    time.sleep(1)                                        # 等過全站的防連點時間
+    p.js(f"document.querySelector('#doBtns [data-act={act}]').click()")
+
+
+def state(p, text):
+    p.wait(f"!document.getElementById('doCase').hidden && document.getElementById('doTag').textContent === '{text}'")
+
+
+def test_whole_flow(site):
+    p, pdf, errors, data = site
+    # 預設不啟用：一般人看不到入口，頁面說明要管理員啟用
+    p.login("handler")
+    p.go("/doc-outbox", "document.querySelector('h1')")
+    assert "尚未啟用" in p.js("document.body.innerText")
+    assert not p.js("!!document.querySelector('.sb-outbox-link')")
+
+    # 管理員啟用、設定文號
+    p.login("admin")
+    p.go("/admin/doc-outbox", "document.querySelectorAll('#dxUnits .dx-unit').length === 1")
+    assert not p.js("document.getElementById('dxOn').checked")
+    p.js("document.getElementById('dxOn').click()")
+    p.wait("document.getElementById('dxOn').checked && !document.querySelector('.modal-overlay')")
+    time.sleep(1)
+    p.js("(() => { const u = document.querySelector('#dxUnits .dx-unit'); u.querySelector('input[type=text]').value = '嘉資';"
+         " u.querySelector('.dx-num button').click(); })()")
+    p.wait("(document.querySelector('.dx-sample b') || {}).textContent.startsWith('嘉資字第')")
+    p.shot("o1-admin")
+
+    # 承辦人建立空白函，貼上本文，放附件，送核
+    p.login("handler")
+    p.go("/doc-outbox", "document.getElementById('doEmpty') && !document.getElementById('doEmpty').hidden")
+    assert p.js("!!document.querySelector('.sb-outbox-link')")
+    p.shot("o2-empty")
+    p.js("document.getElementById('doNewTitle').value = '年度維護報告'; document.getElementById('doNew').click()")
+    state(p, "擬稿")
+    assert "還沒有填「發文機關」。" in p.js("document.getElementById('doIssues').innerText")
+    assert buttons(p) == ["submit", "comment", "withdraw", "delete"]
+    text = json.dumps(TEXT.replace("附件：", "附件：如文"))
+    p.js(f"(() => {{ const t = document.getElementById('doEdit'); t.value = {text}; t.dispatchEvent(new Event('input')); }})()")
+    assert not p.js("document.getElementById('doDirty').hidden")
+    p.upload("#doUp input[type=file]", [pdf])            # 沒按儲存就放附件：本文要一起存
+    p.wait("document.querySelectorAll('#doAtt tr').length === 1")
+    assert p.js("document.getElementById('doEdit').value").count("有關年度維護作業") == 1
+    assert "檢查通過" in p.js("document.getElementById('doIssues').innerText")
+    p.shot("o3-draft")
+    press(p, "submit")
+    state(p, "審核中")
+    assert "等待審核" in p.js("document.getElementById('doWait').textContent")
+    item = p.js("new URLSearchParams(location.search).get('id')")
+
+    # 主管決行；側欄件數跟著變
+    p.login("manager")
+    p.go(f"/doc-outbox?id={item}", "!document.getElementById('doCase').hidden")
+    assert p.js("document.getElementById('sbOutboxCount').textContent") == "1"
+    assert p.js("document.getElementById('doApproveText').textContent") == "決行"
+    press(p, "return")
+    p.wait("document.body.innerText.includes('填寫原因')")
+    p.dismiss()
+    p.shot("o4-review")
+    press(p, "approve")
+    state(p, "已決行")
+    assert p.js("document.getElementById('sbOutboxCount').hidden")
+
+    # 收發人員取號、下載、登記
+    p.login("clerk")
+    p.go("/doc-outbox", "document.querySelectorAll('#doRows tr').length === 1")
+    p.js("document.querySelector('#doTabs [data-view=desk]').click()")
+    time.sleep(1)
+    p.js("document.querySelector('#doRows .do-open').click()")
+    state(p, "已決行")
+    assert not p.js("document.getElementById('doNoBox').offsetParent")   # 自動編號：不用填
+    press(p, "number")
+    state(p, "已取號")
+    assert "嘉資字第" in p.js("document.getElementById('doText').textContent")
+    p.js("document.getElementById('doPdfIn').checked = false")           # 測試機不一定有 Office 引擎
+    press(p, "package")
+    p.wait("document.getElementById('doLog').innerText.includes('下載交換包')")
+    end = time.time() + 20
+    while not list(data.glob("*.zip")) and time.time() < end:
+        time.sleep(0.2)
+    assert list(data.glob("嘉資字第*.zip"))
+    p.shot("o5-numbered")
+    press(p, "sent")
+    state(p, "已登記送出")
+    assert buttons(p) == ["package", "unsent", "comment"]
+    p.shot("o6-sent")
+    assert not errors, errors
+
+
+def test_admin_flow_editor(site):
+    p, _pdf, errors, _data = site
+    p.login("admin")
+    p.go("/admin/doc-outbox", "document.querySelectorAll('#dxUnits .dx-unit').length === 1")
+    p.js("document.getElementById('dxFlowNew').click()")
+    time.sleep(1)
+    p.js("document.getElementById('dxStageAdd').click()")
+    p.wait("document.querySelectorAll('.dx-stage').length === 2")
+    names = "[...document.querySelectorAll('.dx-stage input[type=text]')].map(i => i.value)"
+    assert p.js(names) == ["審核", "決行"]                               # 新的一關在決行前面
+    for i, who in ((0, "clerk"), (1, "manager")):
+        time.sleep(1)
+        p.js(f"document.querySelectorAll('.dx-stage')[{i}].querySelector('.dx-chips button').click()")
+        p.wait("!document.getElementById('dxPicker').hidden && document.querySelectorAll('#dxUsers label').length >= 4")
+        p.js(f"[...document.querySelectorAll('#dxUsers label')].find(l => l.textContent.startsWith('{who}@')).querySelector('input').checked = true")
+        time.sleep(1)
+        p.js("document.getElementById('dxPickSave').click()")
+        p.wait("document.getElementById('dxPicker').hidden")
+    p.js("document.getElementById('dxFlowName').value = '兩關'")
+    p.shot("o7-flow")
+    time.sleep(1)
+    p.js("document.getElementById('dxFlowSave').click()")
+    p.wait("document.getElementById('dxFlowEd').hidden && document.querySelectorAll('#dxFlows .dx-unit').length === 1")
+    assert "1. 審核" in p.js("document.getElementById('dxFlows').innerText")
+    assert not errors, errors
+
+
+@pytest.mark.parametrize("lang", ["zh-Hant", "en", "ja", "th", "vi"])
+def test_narrow_screen_does_not_overflow(site, lang):
+    p, _pdf, errors, _data = site
+    p.send("Network.setCookie", {"name": _lang_cookie(), "value": lang, "url": p.base})
+    p.size(390, 844, True)
+    try:
+        p.login("clerk")
+        p.go("/doc-outbox", "document.querySelectorAll('#doRows tr').length === 1")
+        assert p.js("document.documentElement.scrollWidth") <= 391
+        p.js("document.querySelector('#doRows .do-open').click()")
+        p.wait("!document.getElementById('doCase').hidden")
+        assert p.js("document.documentElement.scrollWidth") <= 391
+        p.shot(f"o8-narrow-{lang}")
+        p.login("admin")
+        p.go("/admin/doc-outbox", "document.querySelectorAll('#dxUnits .dx-unit').length === 1")
+        assert p.js("document.documentElement.scrollWidth") <= 391
+        p.shot(f"o9-admin-{lang}")
+    finally:
+        p.size(1280, 1000)
+        p.send("Network.setCookie", {"name": _lang_cookie(), "value": "zh-Hant", "url": p.base})
+    assert not errors, errors

@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('發文匣') }} · {{ app_name }}{% endblock %}
+
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.do-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 12px; }
+.do-tools .field, .do-tools .jt-select-trigger { height:36px; }
+.do-tools input[type=search] { flex:1 1 220px; min-width:0; }
+.do-row label { font-size:14px; }
+.do-chk { display:inline-flex; gap:6px; align-items:center; font-size:13.5px; white-space:nowrap; } #doPdfInBox { margin:0 0 12px; }
+.do-wrap { overflow-x:auto; }
+.do-tbl { width:100%; border-collapse:collapse; font-size:13.5px; }
+.do-tbl th, .do-tbl td { padding:10px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+.do-tbl th { white-space:nowrap; }
+.do-tbl.pick tbody tr { cursor:pointer; } .do-tbl.pick tbody tr:hover td { background:#f8fafc; }
+.do-tbl td.s { min-width:220px; overflow-wrap:anywhere; }
+.do-nw { white-space:nowrap; }
+.do-sub { display:block; font-size:12.5px; color:var(--muted); margin-top:3px; overflow-wrap:anywhere; }
+.do-open { border:0; padding:0; background:none; font:inherit; font-weight:600; color:var(--primary); text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+.do-tag { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; background:#e5e7eb; color:#374151; }
+.do-tag.new { background:#fef3c7; color:#92400e; } .do-tag.open { background:#dbeafe; color:#1e40af; }
+.do-tag.done { background:#dcfce7; color:#166534; } .do-tag.secret { background:#fee2e2; color:#991b1b; }
+.do-due.over { color:#b91c1c; font-weight:600; } .do-due.soon { color:#b45309; font-weight:600; }
+.do-more { display:flex; gap:12px; align-items:center; margin:12px 0 0; }
+.do-notes { list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; }
+.do-notes li { padding:9px 12px; border-radius:8px; background:#fffbeb; border:1px solid #fde68a; color:#78350f; font-size:13.5px; overflow-wrap:anywhere; }
+.do-notes li.bad { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+.do-notes li.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
+.do-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 6px; }
+#doCase:not([hidden]) { display:flex; flex-direction:column; gap:16px; } #doCase .panel { margin:0; min-width:0; }
+#doCase h2 { font-size:16px; margin:0 0 10px; } #doTitle { font-size:19px !important; overflow-wrap:anywhere; }
+.do-f { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 16px; margin:0; font-size:14px; }
+.do-f dt { color:var(--muted); } .do-f dd { margin:0; overflow-wrap:anywhere; }
+.do-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 12px; }
+.do-act { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 16px; margin:0 0 14px; }
+.do-act > div { display:flex; flex-direction:column; gap:5px; min-width:0; } .do-act > .w { grid-column:1 / -1; }
+.do-act label { font-size:13px; font-weight:600; }
+.do-act .field { width:100%; max-width:100%; box-sizing:border-box; } .do-act input.field { height:36px; }
+.do-act .jt-select-wrap { display:block; width:100%; max-width:none; } .do-act .jt-select-trigger { width:100%; height:36px; }
+.do-text { margin:14px 0 0; }
+.do-text { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; line-height:1.8; padding:14px 16px;
+           background:#f8fafc; border:1px solid var(--border); border-radius:8px; max-height:460px; overflow:auto; }
+.do-log { list-style:none; margin:0; padding:0; font-size:13.5px; }
+.do-log li { padding:8px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; } .do-log li:last-child { border-bottom:0; }
+.do-log time { color:var(--muted); margin-right:10px; } .do-log b { margin:0 6px; }
+.do-hint code { overflow-wrap:anywhere; }
+.do-hint { font-size:12.5px; color:var(--muted); line-height:1.6; margin:10px 0 0; }
+@media (max-width:600px) { .do-act { grid-template-columns:minmax(0,1fr); } }
+.do-edit { width:100%; box-sizing:border-box; min-height:420px; line-height:1.8; font-size:14px; }
+.do-stages { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0 0 10px; padding:0; font-size:13px; }
+.do-stages li { padding:5px 12px; border-radius:999px; background:#f1f5f9; color:#475569; }
+.do-stages li.now { background:#dbeafe; color:#1e40af; font-weight:600; } .do-stages li.past { background:#dcfce7; color:#166534; }
+.do-steps { margin:0 0 14px; padding-left:22px; font-size:13.5px; line-height:1.8; }
+.do-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+.do-tabs button[aria-pressed=true] { background:var(--primary); color:#fff; border-color:var(--primary); }
+.do-new { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 16px; } .do-new > div { display:grid; gap:5px; } .do-new label { font-size:13px; font-weight:600; }
+.do-new .field { width:100%; box-sizing:border-box; height:36px; }
+@media (max-width:600px) { .do-new { grid-template-columns:minmax(0,1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ icon('doc-outbox', size=22) }} {{ tr('發文匣') }}</h1>
+{% if not ready %}
+<div class="panel"><p>{{ tr('電子公文交換尚未啟用。管理員可以在「設定 → 電子公文交換」啟用（需要先啟用帳號登入）。') }}</p></div>
+{% elif not access %}
+<div class="panel"><p>{{ tr('你還不在任何單位的名單裡，請洽管理員把你加進單位。') }}</p></div>
+{% else %}
+<p class="muted">{{ tr('把函送核、決行、取文號，再產生交換包。本站不連線到公文電子交換系統，發送要到公文電子交換系統辦理。') }}</p>
+
+<section id="doMain" data-units='{{ units|tojson }}' data-states='{{ state_labels|tojson }}' data-actions='{{ action_labels|tojson }}' data-issues='{{ issue_templates|tojson }}'>
+  <div class="panel" id="doNewBox" hidden>
+    <h2>{{ icon('plus', size=18) }} {{ tr('新公文') }}</h2>
+    <div class="do-new">
+      <div><label for="doNewTitle">{{ tr('名稱') }}</label><input class="field" id="doNewTitle" maxlength="80" placeholder="{{ tr('清單上顯示的名稱，例如：檢送年度維護報告') }}"></div>
+      <div id="doNewUnitBox"><label for="doNewUnit">{{ tr('單位') }}</label><select class="field jt-select" id="doNewUnit" data-i18n="skip"></select></div>
+    </div>
+    <p><button type="button" class="btn btn-primary" id="doNew">{{ icon('plus', size=16) }} <span>{{ tr('建立空白函') }}</span></button>
+      <a class="btn" href="/tools/official-doc/">{{ icon('official-doc', size=16) }} <span>{{ tr('用公文撰擬產生') }}</span></a></p>
+    <p class="do-hint">{{ tr('公文撰擬的案件頁有「送核」，可以把草稿帶過來。') }}</p>
+  </div>
+
+  <div class="panel" id="doList">
+    <div class="do-tabs" id="doTabs">
+      <button type="button" class="btn btn-small" data-view="review" aria-pressed="false">{{ tr('待我審核') }}</button>
+      <button type="button" class="btn btn-small" data-view="desk" aria-pressed="false">{{ tr('待發文') }}</button>
+      <button type="button" class="btn btn-small" data-view="mine" aria-pressed="false">{{ tr('我擬的') }}</button>
+      <button type="button" class="btn btn-small" data-view="all" aria-pressed="false">{{ tr('全部') }}</button>
+    </div>
+    <div class="do-tools">
+      <span id="doUnitBox" hidden><select class="field jt-select" id="doUnit" aria-label="{{ tr('單位') }}" data-i18n="skip"></select></span>
+      <select class="field jt-select" id="doState" aria-label="{{ tr('狀態') }}"><option value="">{{ tr('全部狀態') }}</option>
+        {% for k, v in state_labels.items() %}<option value="{{ k }}">{{ tr(v) }}</option>{% endfor %}</select>
+      <input type="search" class="field" id="doQ" maxlength="100" placeholder="{{ tr('搜尋名稱、受文機關、發文字號、擬稿人') }}" aria-label="{{ tr('搜尋名稱、受文機關、發文字號、擬稿人') }}">
+    </div>
+    <div class="do-wrap"><table class="do-tbl pick">
+      <thead><tr><th>{{ tr('名稱') }}</th><th>{{ tr('發文字號') }}</th><th>{{ tr('擬稿人') }}</th><th>{{ tr('更新時間') }}</th><th>{{ tr('狀態') }}</th></tr></thead>
+      <tbody id="doRows"></tbody>
+    </table></div>
+    <p class="do-hint" id="doEmpty" hidden>{{ tr('沒有符合的公文。') }}</p>
+    <div class="do-more"><button type="button" class="btn" id="doMore" hidden>{{ icon('plus', size=14) }} <span>{{ tr('顯示更多') }}</span></button>
+      <span class="muted" id="doCount" aria-live="polite"></span></div>
+  </div>
+</section>
+
+<section id="doCase" hidden>
+  <div class="panel">
+    <div class="do-row"><button type="button" class="btn btn-small" id="doBack">{{ icon('back', size=14) }} <span>{{ tr('回到清單') }}</span></button></div>
+    <div class="do-head"><span class="do-tag" id="doTag"></span><span class="muted" id="doMeta" data-i18n="skip"></span></div>
+    <h2 id="doTitle" data-i18n="skip"></h2>
+    <ul class="do-stages" id="doStages"></ul>
+    <p class="do-hint" id="doWait" data-i18n="skip"></p>
+    <h3>{{ tr('發文前檢查') }}</h3>
+    <ul class="do-notes" id="doIssues"></ul>
+    <dl class="do-f" id="doFields"></dl>
+  </div>
+
+  <div class="panel">
+    <h2>{{ icon('edit', size=18) }} {{ tr('處理') }}</h2>
+    <ol class="do-steps" id="doSendSteps" hidden>
+      <li>{{ tr('下載交換包。') }}</li>
+      <li>{{ tr('到公文電子交換系統上傳，用憑證卡發送。') }}</li>
+      <li>{{ tr('發送完成後回到這裡，按「登記已送出」。') }}</li>
+    </ol>
+    <div class="do-act">
+      <div id="doFlowBox"><label for="doFlow">{{ tr('送核流程') }}</label><select class="field jt-select" id="doFlow" data-i18n="skip"></select></div>
+      <div id="doDateBox"><label for="doDate">{{ tr('發文日期') }}</label><input type="date" class="field" id="doDate"></div>
+      <div id="doNoBox"><label for="doNo">{{ tr('發文字號') }}</label><input type="text" class="field" id="doNo" maxlength="60" placeholder="{{ tr('例如：嘉資字第1150000001號') }}"></div>
+      <div class="w"><label for="doNote">{{ tr('說明') }}</label><textarea class="field" id="doNote" rows="2" maxlength="2000" placeholder="{{ tr('退回、不同意、退回擬稿、作廢與取消已送出時要填原因') }}"></textarea></div>
+    </div>
+    <label class="do-chk" id="doPdfInBox"><input type="checkbox" id="doPdfIn" checked> {{ tr('交換包放進本文的 PDF') }}</label>
+    <div class="do-row" id="doBtns">
+      <button type="button" class="btn btn-primary" data-act="submit">{{ icon('check', size=16) }} <span>{{ tr('送核') }}</span></button>
+      <button type="button" class="btn btn-primary" data-act="approve">{{ icon('check', size=16) }} <span id="doApproveText">{{ tr('核准') }}</span></button>
+      <button type="button" class="btn" data-act="return">{{ icon('back', size=16) }} <span>{{ tr('退回修改') }}</span></button>
+      <button type="button" class="btn" data-act="reject">{{ icon('close', size=16) }} <span>{{ tr('不同意') }}</span></button>
+      <button type="button" class="btn btn-primary" data-act="number">{{ icon('list', size=16) }} <span>{{ tr('取號') }}</span></button>
+      <button type="button" class="btn btn-primary" data-act="package">{{ icon('archive', size=16) }} <span>{{ tr('下載 ZIP 交換包') }}</span></button>
+      <button type="button" class="btn" data-act="sent">{{ icon('check', size=16) }} <span>{{ tr('登記已送出') }}</span></button>
+      <button type="button" class="btn" data-act="unsent">{{ icon('refresh', size=16) }} <span>{{ tr('取消已送出') }}</span></button>
+      <button type="button" class="btn" data-act="reopen">{{ icon('back', size=16) }} <span>{{ tr('退回擬稿') }}</span></button>
+      <button type="button" class="btn" data-act="comment">{{ icon('save', size=16) }} <span>{{ tr('加註說明') }}</span></button>
+      <button type="button" class="btn" data-act="withdraw">{{ icon('close', size=16) }} <span>{{ tr('撤回') }}</span></button>
+      <button type="button" class="btn btn-danger" data-act="void">{{ icon('close', size=16) }} <span>{{ tr('作廢') }}</span></button>
+      <button type="button" class="btn btn-danger" data-act="delete">{{ icon('trash', size=16) }} <span>{{ tr('刪除') }}</span></button>
+    </div>
+    <p class="do-hint" id="doSentHint" hidden>{{ tr('「登記已送出」只記在這裡，不代表對方已經收到；發送結果請在公文電子交換系統查看。') }}</p>
+  </div>
+
+  <div class="panel">
+    <h2>{{ icon('file-text', size=18) }} {{ tr('公文內容') }}</h2>
+    <div class="do-row"><button type="button" class="btn" id="doPdf">{{ icon('download', size=16) }} <span>{{ tr('下載 PDF') }}</span></button></div>
+    <div id="doEditBox" hidden>
+      <div class="do-new">
+        <div><label for="doEditTitle">{{ tr('名稱') }}</label><input class="field" id="doEditTitle" maxlength="80"></div>
+      </div>
+      <p><label for="doEdit">{{ tr('本文') }}</label><textarea class="field do-edit" id="doEdit" maxlength="30000" spellcheck="false" data-i18n="skip"></textarea></p>
+      <p><button type="button" class="btn btn-primary" id="doSave">{{ icon('save', size=16) }} <span>{{ tr('儲存') }}</span></button> <span class="muted" id="doDirty" hidden>{{ tr('有還沒儲存的修改') }}</span></p>
+      <p class="do-hint">{{ tr('「發文日期」與「發文字號」不用填，決行後取號時會自動填入。') }}</p>
+    </div>
+    <pre class="do-text" id="doText" data-i18n="skip"></pre>
+  </div>
+
+  <div class="panel" id="doAttPanel">
+    <h2>{{ icon('archive', size=18) }} {{ tr('附件') }}</h2>
+    <div class="do-wrap" id="doAttBox"><table class="do-tbl">
+      <thead><tr><th>{{ tr('檔案') }}</th><th>{{ tr('大小') }}</th><th></th></tr></thead><tbody id="doAtt"></tbody></table></div>
+    <div id="doUpBox" hidden>
+    {% with upload_id='doUp', accept=accept, multiple=True, hint=tr('本文、交換表單與附件合計最多 {0} MB，附件最多 {1} 個').replace('{0}', '%g'|format(max_mb)).replace('{1}', max_files|string) %}
+    {% include "components/file_upload.html" with context %}
+    {% endwith %}
+    <p class="do-hint">{{ tr('附件在 ZIP 裡會改名，例如「1150000001_ATTCH1.pdf」。') }}</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>{{ icon('list', size=18) }} {{ tr('處理紀錄') }}</h2>
+    <ul class="do-log" id="doLog"></ul>
+  </div>
+</section>
+<template id="doIcons"><span data-icon="download">{{ icon('download', size=14) }}</span><span data-icon="trash">{{ icon('trash', size=14) }}</span></template>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if ready and access %}
+<script src="/static/js/file_upload.js"></script>
+<script src="/static/js/custom_select.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  'use strict';
+  var BASE = '/doc-outbox/api', PAGE = 50;
+  var el = function (id) { return document.getElementById(id); };
+  var main = el('doMain'), UNITS = JSON.parse(main.dataset.units), STATES = JSON.parse(main.dataset.states), ACTIONS = JSON.parse(main.dataset.actions), ISSUES = JSON.parse(main.dataset.issues);
+  var TAG = { draft: '', reviewing: 'open', returned: 'new', approved: 'open', numbered: 'open', sent: 'done', rejected: 'secret', withdrawn: '', 'void': 'secret' };
+  var NEED = ['return', 'reject', 'reopen', 'void', 'unsent', 'comment'];
+  var shown = 0, cur = null, timer = null, seq = 0, view = 'all';
+
+  function add(p, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    p.appendChild(e);
+    return e;
+  }
+  function raw(p, tag, text, cls) { var e = add(p, tag, text, cls); e.dataset.i18n = 'skip'; return e; }
+  function fill(tpl, args) {
+    return tr(tpl).replace(/\{(\d)\}/g, function (_m, i) { var v = (args || [])[i]; return v == null ? '' : tr(v); });
+  }
+  function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function refresh(sel) { if (sel._jtSelect) sel._jtSelect.refresh(); }
+  function badge(n) {
+    var b = el('sbOutboxCount');
+    if (b && typeof n === 'number') { b.textContent = n; b.hidden = !n; }
+  }
+  async function errorOf(r, fallback) {
+    try {
+      var j = await r.clone().json();
+      if (j && j.message) return [tr(j.message)].concat(((j.detail || {}).issues || []).filter(function (i) { return i.level === 'block'; }).map(issue)).join('\n');
+    } catch (e) { /* 交給共用的訊息 */ }
+    return window.friendlyServerError(r, fallback);
+  }
+  function issue(i) { return fill(ISSUES[i.code] || i.message, i.args); }
+  async function call(path, body, method) {
+    var r = await fetch(BASE + path, body === undefined && !method ? {} : { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    if (!r.ok) { var e = new Error(await errorOf(r, tr('讀取失敗'))); e.status = r.status; throw e; }
+    return r.json();
+  }
+
+  // ---------------------------------------------------------------- 清單
+  async function load(more) {
+    var mine = ++seq, p = new URLSearchParams({ view: view, state: el('doState').value, q: el('doQ').value.trim(), unit: el('doUnit').value, limit: PAGE, offset: more ? shown : 0 }), d;
+    try { d = await call('/items?' + p); } catch (e) { window.showAlert(e.message); return; }
+    if (mine !== seq) return;                    // 又改了篩選：這一次的結果不要了
+    var tb = el('doRows');
+    if (!more) { tb.textContent = ''; shown = 0; }
+    d.items.forEach(function (it) {
+      var t = add(tb, 'tr'), s = add(t, 'td', null, 's');
+      raw(s, 'button', it.subject, 'do-open').type = 'button';
+      raw(s, 'span', [it.number, it.receiver].filter(Boolean).join('　'), 'do-sub');
+      raw(t, 'td', it.doc_no); raw(t, 'td', it.applicant_label); add(t, 'td', window.jtTime.dt(it.updated_at), 'do-nw');
+      add(add(t, 'td', null, 'do-nw'), 'span', tr(STATES[it.state]), 'do-tag ' + TAG[it.state]);
+      t.addEventListener('click', function () { open(it.id, true); });
+    });
+    shown += d.items.length;
+    el('doEmpty').hidden = shown > 0; el('doMore').hidden = shown >= d.total;
+    el('doCount').textContent = d.total ? tr('共 {0} 份').replace('{0}', d.total) : '';
+  }
+  function tab(v) {
+    view = v;
+    el('doTabs').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === v)); });
+  }
+
+  // ---------------------------------------------------------------- 一份公文
+  function paint(it) {
+    cur = it;
+    var can = function (a) { return it.actions.indexOf(a) >= 0; };
+    var unit = UNITS.find(function (u) { return u.id === it.unit_id; });
+    el('doTag').textContent = tr(STATES[it.state]); el('doTag').className = 'do-tag ' + TAG[it.state];
+    el('doMeta').textContent = [it.number, unit ? unit.name : '', it.applicant_label, window.jtTime.dt(it.created_at)].filter(Boolean).join('　');
+    el('doTitle').textContent = it.subject;
+    var box = el('doStages'), at = it.stage ? it.stage.index : (['approved', 'numbered', 'sent'].indexOf(it.state) >= 0 ? it.stages.length : -1);
+    box.textContent = '';
+    it.stages.forEach(function (s, i) { add(box, 'li', (i + 1) + '. ' + tr(s.name), i < at ? 'past' : i === at ? 'now' : '').dataset.i18n = 'skip'; });
+    el('doWait').textContent = it.stage ? (it.stage.waiting.length ? tr('等待審核：{0}').replace('{0}', it.stage.waiting.join('、')) : '') + (it.stage.stuck ? tr('這一關合格的審核者不夠，請洽管理員改派。') : '') : '';
+    var notes = el('doIssues'); notes.textContent = '';
+    it.issues.forEach(function (i) { add(notes, 'li', issue(i), i.level === 'block' ? 'bad' : ''); });
+    if (!it.issues.length) add(notes, 'li', tr('檢查通過。'), 'ok');
+    var dl = el('doFields'); dl.textContent = '';
+    [[tr('發文機關'), it.org], [tr('受文機關'), it.receiver], [tr('速別'), it.speed], [tr('發文日期'), it.doc_date.replace(/-/g, '/')], [tr('發文字號'), it.doc_no], [tr('送出時間'), it.sent_at ? window.jtTime.dt(it.sent_at) : '']].forEach(function (f) {
+      if (f[1]) { add(dl, 'dt', f[0]); raw(dl, 'dd', f[1]); }
+    });
+
+    el('doBtns').querySelectorAll('[data-act]').forEach(function (b) { b.hidden = !can(b.dataset.act); b.disabled = false; });
+    el('doApproveText').textContent = it.stage && it.stage.index === it.stages.length - 1 ? tr('決行') : tr('核准');
+    el('doFlowBox').hidden = !can('submit') || it.flows.length < 2; el('doDateBox').hidden = !can('number');
+    el('doNoBox').hidden = !(can('number') && it.numbering.manual && !it.numbering.keep);
+    el('doPdfInBox').hidden = !can('package'); el('doSendSteps').hidden = el('doSentHint').hidden = !can('sent');
+    el('doNote').value = ''; el('doNo').value = '';
+    if (can('number')) el('doDate').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    if (can('submit')) {
+      var sel = el('doFlow'); sel.textContent = '';
+      it.flows.forEach(function (f) { add(sel, 'option', f.name + '（' + f.stages.join(' → ') + '）').value = f.id; });
+      refresh(sel);
+    }
+    el('doEditBox').hidden = el('doUpBox').hidden = !can('edit'); el('doText').hidden = can('edit');
+    el('doEditTitle').value = it.subject; el('doEdit').value = it.text; el('doText').textContent = it.text; el('doDirty').hidden = true;
+    var tb = el('doAtt'); tb.textContent = '';
+    it.attachments.forEach(function (a) {
+      var row = add(tb, 'tr'), td;
+      raw(row, 'td', a.name, 's'); add(row, 'td', size(a.size), 'do-nw'); td = add(row, 'td', null, 'do-nw');
+      small(td, 'download', tr('下載'), function () { return download('/items/' + it.id + '/attachments/' + a.id); });
+      if (can('edit')) small(td, 'trash', tr('移除'), async function () {
+        if (!await saved()) return;
+        try { paint((await call('/items/' + cur.id + '/attachments/' + a.id + '?rev=' + cur.rev, undefined, 'DELETE')).item); } catch (e) { failed(e); }
+      });
+    });
+    el('doAttBox').hidden = !it.attachments.length; el('doAttPanel').hidden = !it.attachments.length && !can('edit');
+    var log = el('doLog'); log.textContent = '';
+    it.events.forEach(function (e) {
+      var li = add(log, 'li');
+      add(li, 'time', window.jtTime.dt(e.ts)); raw(li, 'span', e.actor_label); add(li, 'b', tr(ACTIONS[e.action] || e.action));
+      if (e.comment) raw(li, 'span', e.comment, 'do-sub');
+    });
+    main.hidden = true; el('doCase').hidden = false;
+  }
+  function small(p, name, label, fn) {
+    var b = add(p, 'button', null, 'btn btn-small');
+    b.type = 'button'; b.appendChild(el('doIcons').content.querySelector('[data-icon=' + name + '] svg').cloneNode(true)); add(b, 'span', label);
+    b.addEventListener('click', async function () { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+    p.appendChild(document.createTextNode(' '));
+  }
+  function failed(e) {
+    window.showAlert(e.message);
+    if (e.status === 409 && cur && !dirty()) open(cur.id);        // 別人先動過了：換成最新的內容
+  }
+  async function open(id, push) {
+    var d;
+    try { d = await call('/items/' + encodeURIComponent(id)); }
+    catch (e) { window.showAlert(e.message); if (!push) back(true); return; }
+    paint(d.item);
+    if (push) { history.pushState({ id: id }, '', '/doc-outbox?id=' + id); window.scrollTo(0, 0); }
+  }
+  function back(replace) {
+    cur = null; el('doCase').hidden = true; main.hidden = false;
+    if (replace) history.replaceState({}, '', '/doc-outbox');
+    load();
+  }
+  function dirty() { return !!cur && cur.actions.indexOf('edit') >= 0 && (el('doEdit').value !== cur.text || el('doEditTitle').value !== cur.subject); }
+  async function save() {
+    try { paint((await call('/items/' + cur.id, { rev: cur.rev, title: el('doEditTitle').value, text: el('doEdit').value }, 'PUT')).item); return true; }
+    catch (e) { failed(e); return false; }
+  }
+  async function saved() { return dirty() ? save() : true; }        // 送核、改附件之前先把還沒存的存起來
+  ['doEdit', 'doEditTitle'].forEach(function (i) { el(i).addEventListener('input', function () { el('doDirty').hidden = !dirty(); }); });
+  window.addEventListener('beforeunload', function (ev) { if (dirty()) ev.preventDefault(); });
+  async function busy(id, fn) { var b = el(id); if (b.disabled) return; b.disabled = true; try { await fn(); } finally { b.disabled = false; } }
+  el('doSave').addEventListener('click', function () { busy('doSave', save); });
+  el('doPdf').addEventListener('click', function () { busy('doPdf', async function () { if (await saved()) await download('/items/' + cur.id + '/pdf'); }); });
+  el('doBack').addEventListener('click', async function () { if (!await saved()) return; history.pushState({}, '', '/doc-outbox'); back(); });
+  window.addEventListener('popstate', function () {
+    var id = new URLSearchParams(location.search).get('id');
+    if (id) open(id); else back();
+  });
+
+  async function download(path, body) {
+    try {
+      var r = await fetch(BASE + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      if (!r.ok) { window.showAlert(await errorOf(r, tr('下載失敗'))); return false; }
+      var name = /filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition') || ''), x = document.createElement('a');
+      x.href = URL.createObjectURL(await r.blob()); x.download = name ? decodeURIComponent(name[1]) : 'document'; x.click();
+      setTimeout(function () { URL.revokeObjectURL(x.href); }, 10000);
+      return true;
+    } catch (e) { window.showAlert(tr('下載失敗')); return false; }
+  }
+
+  el('doBtns').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('[data-act]');
+    if (!b || b.disabled || !cur) return;
+    var act = b.dataset.act, note = el('doNote').value.trim();
+    if (NEED.indexOf(act) >= 0 && !note) { el('doNote').focus(); window.showAlert(act === 'comment' ? tr('請填寫說明') : tr('請在「說明」填寫原因')); return; }
+    var ask = { 'void': tr('確定作廢這份公文？作廢後不能恢復，號碼也不會再用。'), 'delete': tr('確定刪除這份公文？'), withdraw: tr('確定撤回這份公文？撤回後不能再送核。') }[act];
+    if (ask && !await window.showConfirm(ask, { title: b.textContent.trim(), okText: b.textContent.trim(), cancelText: tr('取消'), kind: 'warn' })) return;
+    var all = el('doBtns').querySelectorAll('[data-act]'), label = b.querySelector('span'), old = label.textContent;
+    all.forEach(function (x) { x.disabled = true; }); label.textContent = tr('處理中…');
+    try {
+      if (act === 'submit' && !await saved()) return;
+      if (act === 'package') { if (await download('/items/' + cur.id + '/package', { presentation: el('doPdfIn').checked })) await open(cur.id); return; }
+      var body = { rev: cur.rev, comment: note };
+      if (act === 'submit' && cur.flows.length > 1) body.flow_id = Number(el('doFlow').value);
+      if (act === 'number') { body.doc_date = el('doDate').value; body.doc_no = el('doNo').value.trim(); }
+      var d = await call('/items/' + cur.id + '/' + act, body);
+      badge(d.todo); label.textContent = old;
+      if (d.item) paint(d.item); else back(true);
+    } catch (e) { failed(e); }
+    finally { label.textContent = old; if (cur) { all.forEach(function (x) { x.disabled = false; }); el('doApproveText').textContent = cur.stage && cur.stage.index === cur.stages.length - 1 ? tr('決行') : tr('核准'); } }
+  });
+
+  var fu = new FileUpload(el('doUp'), async function (files) {
+    if (!files || !files.length || !cur) return;
+    if (!await saved()) { fu.reset(); return; }
+    var fd = new FormData();
+    fd.append('rev', cur.rev); files.forEach(function (f) { fd.append('files', f); });
+    try {
+      var r = await fu.upload(BASE + '/items/' + cur.id + '/attachments', fd, { processingLabel: tr('處理中…') });
+      if (!r.ok) window.showAlert(await errorOf(r, tr('上傳失敗'))); else paint((await r.json()).item);
+    } catch (e) { window.showAlert(tr('上傳失敗')); }
+    fu.reset();
+  });
+
+  // ---------------------------------------------------------------- 新公文與篩選
+  UNITS.forEach(function (u) { add(el('doNewUnit'), 'option', u.name).value = u.id; });
+  refresh(el('doNewUnit'));
+  el('doNewBox').hidden = !UNITS.length; el('doNewUnitBox').hidden = UNITS.length < 2;
+  el('doNew').addEventListener('click', function () {
+    busy('doNew', async function () {
+      var t = el('doNewTitle').value.trim();
+      if (!t) { el('doNewTitle').focus(); window.showAlert(tr('請填寫名稱')); return; }
+      try { var d = await call('/items', { unit_id: el('doNewUnit').value, title: t, blank: true }); el('doNewTitle').value = ''; paint(d.item); history.pushState({}, '', '/doc-outbox?id=' + d.item.id); window.scrollTo(0, 0); }
+      catch (e) { window.showAlert(e.message); }
+    });
+  });
+  add(el('doUnit'), 'option', tr('全部單位')).value = '';
+  UNITS.forEach(function (u) { add(el('doUnit'), 'option', u.name).value = u.id; });
+  refresh(el('doUnit'));
+  el('doUnitBox').hidden = UNITS.length < 2;
+  el('doTabs').querySelector('[data-view=desk]').hidden = !UNITS.some(function (u) { return u.roles.indexOf('clerks') >= 0; });
+  el('doTabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-view]'); if (b) { tab(b.dataset.view); load(); } });
+  ['doUnit', 'doState'].forEach(function (i) { el(i).addEventListener('change', function () { load(); }); });
+  el('doQ').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { load(); }, 250); });
+  el('doMore').addEventListener('click', function () { load(true); });
+
+  tab('all');
+  var first = new URLSearchParams(location.search).get('id');
+  if (first) open(first); else load();
+})();
+</script>
+{% endif %}
+{% endblock %}

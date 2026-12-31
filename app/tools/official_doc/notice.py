@@ -109,7 +109,7 @@ async def notice_export(request: Request):
 async def notice_package(request: Request, inputs: str = Form(...), dm_code: str = Form(""),
                          dm_memo: str = Form(""), presentation: bool = Form(False),
                          add_to_register: bool = Form(False), attachments: list[UploadFile] = File(default=[])):
-    """通知單的電子交換包（DI＋SW＋附件）。`inputs` 是表單的 JSON，其餘參數同公文的交換包。"""
+    """通知單的 ZIP 交換包（DI＋SW＋附件）。`inputs` 是表單的 JSON，其餘參數同公文的交換包。"""
     from .router import _exchange_error, read_attachments, register_sent
     try:
         raw = json.loads(inputs)
@@ -123,7 +123,7 @@ async def notice_package(request: Request, inputs: str = Form(...), dm_code: str
         code = codes(f["org"])
         return di.pack_exchange(
             lambda names, dm: (nt.build_di(f, code, names, dm), []), f["kind"],
-            nt.recipients(f, codes, can), base=f"{_name(f)}-交換包", attachments=files,
+            nt.recipients(f, codes, can), base=di.package_base(f["doc_no"]), attachments=files,
             dm_code=dm_code.strip(), dm_memo=dm_memo,
             presentation=_office(f, "pdf")[0] if presentation else None)
 

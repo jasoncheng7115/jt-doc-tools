@@ -1,11 +1,11 @@
-"""公文撰擬 DI 第二期：電子交換包（DI＋交換表單 SW＋附件，v1.17.58）。
+"""公文撰擬 DI 第二期：ZIP 交換包（DI＋交換表單 SW＋附件，v1.17.58）。
 
-企業用 WebjAgent 發文時上傳的那一包。要守住的事：
+企業用公文電子交換系統發文時上傳的那一包。要守住的事：
 
 * DI 與 SW 都驗得過官方 104 版 DTD；附件以 NDATA 實體宣告，`附件名` 對得上 zip 裡的檔名。
 * 沒有機關代碼、地址簿標 F / D（目前無法電子交換）、本機關內部單位 → **不放進 SW**，講出原因；
   一個都放不進去 → 400。代碼不猜（名稱完全相同而且只有一筆才填）。
-* WebjAgent 上限：DI＋SW＋附件合計、zip 本身都不可超過 2 MB。
+*公文電子交換系統上限：DI＋SW＋附件合計、zip 本身都不可超過 2 MB。
 * 簽不對外交換（400）；附件格式有白名單；檔名去掉路徑與 XML 不收的字元、不重複。
 * 端點綁在案件上、驗歸屬（不會變成「任意文字轉交換包」的服務）。
 """
@@ -43,15 +43,15 @@ def _zip(res) -> zipfile.ZipFile:
 def test_package_has_di_sw_and_attachments_that_validate():
     res = _build(attachments=[("計畫書.pdf", b"%PDF-1.4 demo"), ("預算表.ods", b"PK demo")])
     z = _zip(res)
-    assert z.namelist() == ["盤點.di", "盤點.sw", "計畫書.pdf", "預算表.ods"]
+    assert z.namelist() == ["盤點.di", "盤點.sw", "盤點_ATTCH1.pdf", "盤點_ATTCH2.ods"]
     assert res["valid"] is True, res["errors"]
     di_xml = z.read("盤點.di")
     assert di.validate(di_xml, "letter") == (True, [])
     assert di.validate_sw(z.read("盤點.sw")) == (True, [])
     # 附件實體：宣告的檔名就是 zip 裡的檔名，`附件名` 依序參照
     text = di_xml.decode("utf-8")
-    assert '<!ENTITY ATTCH1 SYSTEM "計畫書.pdf" NDATA _X>' in text
-    assert '<!ENTITY ATTCH2 SYSTEM "預算表.ods" NDATA _X>' in text
+    assert '<!ENTITY ATTCH1 SYSTEM "盤點_ATTCH1.pdf" NDATA _X>' in text
+    assert '<!ENTITY ATTCH2 SYSTEM "盤點_ATTCH2.ods" NDATA _X>' in text
     assert '附件名="ATTCH1 ATTCH2"' in text
 
 
@@ -133,14 +133,22 @@ def test_empty_attachment_is_refused():
     assert e.value.code == "empty_file"
 
 
-def test_attachment_names_are_cleaned_and_unique():
-    used: set = set()
-    assert di.attachment_name(r"C:\Users\x\計畫 書.PDF", used) == "計畫 書.pdf"
-    assert di.attachment_name("../../計畫 書.pdf", used) == "計畫 書-2.pdf"
-    assert di.attachment_name('a"<b>&%c.odt', used) == "abc.odt"
-    assert di.attachment_name(".pdf", used) == "附件.pdf"
-    res = _build(attachments=[("x/附件.pdf", b"1"), ("y\\附件.pdf", b"2"), ("盤點.di.pdf", b"3")])
-    assert _zip(res).namelist()[2:] == ["附件.pdf", "附件-2.pdf", "盤點.di.pdf"]
+def test_attachments_are_renamed_after_the_main_file():
+    """`1150000001.di`、`1150000001.sw`、`1150000001_ATTCH1.pdf`：路徑、怪字元、重複的檔名都不會帶進去。"""
+    names = [r"C:\Users\x\計畫 書.PDF", "../../計畫 書.pdf", 'a"<b>&%c.odt', ".pdf", "盤點_di.pdf"]
+    res = _build(attachments=[(n, b"%d" % i) for i, n in enumerate(names)])
+    z = _zip(res)
+    assert res["valid"] and z.namelist()[2:] == [
+        "盤點_ATTCH1.pdf", "盤點_ATTCH2.pdf", "盤點_ATTCH3.odt", "盤點_ATTCH4.pdf", "盤點_ATTCH5.pdf"]
+    assert [z.read(n) for n in z.namelist()[2:]] == [b"0", b"1", b"2", b"3", b"4"]       # 順序照放進來的
+
+
+@pytest.mark.parametrize("doc_no,want", [
+    ("嘉資字第1150000001號", "1150000001"), ("府資字第１１５００７號", "115007"), ("1229001A00", "1229001A00"),
+    ("A1字第1150000002號", "1150000002"), ("", "01020304"), ("../../x", "01020304")])
+def test_main_file_is_named_after_the_document_number(doc_no, want):
+    import time
+    assert di.package_base(doc_no, time.mktime((2026, 1, 2, 3, 4, 0, 0, 0, -1))) == want
 
 
 def test_without_attachments_the_di_has_no_subset_and_still_validates():
@@ -183,8 +191,10 @@ def test_plan_and_package_endpoints(client, auth_off, fake_llm, book):  # noqa: 
     assert r.headers["content-type"] == "application/zip"
     assert r.headers["x-jtdt-di-valid"] == "1"
     z = zipfile.ZipFile(io.BytesIO(r.content))
-    assert sorted(z.namelist()) == ["清單.pdf", "盤點-交換包.di", "盤點-交換包.sw"]
-    assert _root(z.read("盤點-交換包.sw")).findtext("機關代碼") == "Q20000000B"
+    main = next(n for n in z.namelist() if n.endswith(".di"))[:-3]
+    assert main.isascii() and main.isalnum()
+    assert sorted(z.namelist()) == [f"{main}.di", f"{main}.sw", f"{main}_ATTCH1.pdf"]
+    assert _root(z.read(f"{main}.sw")).findtext("機關代碼") == "Q20000000B"
 
 
 def test_package_endpoint_refuses_oversize_and_bad_types(client, auth_off, fake_llm, book):  # noqa: F811

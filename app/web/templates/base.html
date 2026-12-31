@@ -288,7 +288,9 @@
                 var ok = await window.showConfirm(tr('未儲存的變更將遺失。'), {
                   title: tr('確定要登出？'), okText: tr('登出'), cancelText: tr('取消')
                 });
-                if (ok) form.submit();
+                if (!ok) return;
+                try { sessionStorage.removeItem('jtdt:sbsearch'); } catch(e) {}
+                form.submit();
               });
             }
             // 帳號功能表：點按鈕開合、點外面關掉、Esc 關掉。
@@ -718,6 +720,20 @@
         </a>
       </div>
       {% endif %}
+      {# 發文匣：管理員啟用「電子公文交換」之後，單位裡的人與被請來審核的人看得到 #}
+      {% set _outbox = doc_outbox_badge(request) %}
+      {% if _outbox is not none %}
+      <div class="sb-solo">
+        <a class="sb-item sb-outbox-link" href="/doc-outbox" data-name="發文匣 document outbox outgoing official letter 發文 公文 電子公文 送核 決行 文號 電子公文交換">
+          <span class="sb-item-icon">{{ icon('doc-outbox', size=18) }}</span>
+          <span class="sb-item-text">
+            <span class="sb-item-name">{{ tr('發文匣') }}</span>
+            <span class="sb-item-desc">{{ tr('公文送核、決行、取號與發文') }}</span>
+          </span>
+          <span class="sb-count" id="sbOutboxCount" title="{{ tr('待我處理') }}"{% if not _outbox %} hidden{% endif %}>{{ _outbox }}</span>
+        </a>
+      </div>
+      {% endif %}
       {% if workspace_enabled(request) %}
       <div class="sb-solo">
         <a class="sb-item sb-workspace-link" href="/workspace" data-name="我的工作區 workspace 工作區 我的檔案 saved files 暫存">
@@ -889,6 +905,8 @@
           if (saved === '0') d.open = false;
           else if (saved === '1') d.open = true;   // 無記錄則沿用伺服器預設（展開）
           d.addEventListener('toggle', function(){
+            var s = document.getElementById('sidebarSearch');
+            if (s && s.value.trim()) return;   // 搜尋時自動展開的，不算使用者的選擇
             try { localStorage.setItem(gkey, d.open ? '1' : '0'); } catch(e) {}
           });
         });
@@ -917,6 +935,47 @@
       sb && sb.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
         if (isMobile()) closeMobile();
       }));
+      // 側欄搜尋：只留下符合的工具。搜尋文字記在這個分頁，換頁後照樣過濾（清掉搜尋或登出就不留）
+      const search = document.getElementById('sidebarSearch');
+      const SEARCH_KEY = 'jtdt:sbsearch';
+      function applySearch() {
+        const q = search ? search.value.trim().toLowerCase() : '';
+        sb.querySelectorAll('.sb-group').forEach(g => {
+          let shown = 0;
+          g.querySelectorAll('.sb-item').forEach(it => {
+            const match = !q || (it.dataset.name || '').toLowerCase().includes(q);
+            it.style.display = match ? '' : 'none';
+            if (match) shown++;
+          });
+          g.style.display = (q && shown === 0) ? 'none' : '';
+          if (q) g.open = true;
+          // 數字要跟著過濾走。過濾時仍顯示總數的話，「釘選 7」底下卻只剩
+          // 一項，看起來就像釘選突然掉了 —— 使用者會以為是壞掉而不是在搜尋。
+          const cnt = g.querySelector('.sb-count');
+          if (cnt) {
+            if (cnt.dataset.total === undefined) cnt.dataset.total = cnt.textContent.trim();
+            cnt.textContent = q ? String(shown) : cnt.dataset.total;
+            cnt.title = q ? tr('符合搜尋 {0} 項（共 {1} 項）').replace('{0}', shown).replace('{1}', cnt.dataset.total) : '';
+          }
+        });
+      }
+      if (search && sb) {
+        try { search.value = sessionStorage.getItem(SEARCH_KEY) || ''; } catch(e) {}
+        if (search.value) applySearch();
+        search.addEventListener('input', () => {
+          try {
+            if (search.value.trim()) sessionStorage.setItem(SEARCH_KEY, search.value);
+            else sessionStorage.removeItem(SEARCH_KEY);
+          } catch(e) {}
+          applySearch();
+          // 清掉搜尋：分類回到使用者原本的展開 / 收合（目前這一頁所在的分類維持展開）
+          if (!search.value.trim()) sb.querySelectorAll('details.sb-group[data-sbkey]').forEach(g => {
+            let saved = null;
+            try { saved = localStorage.getItem('jtdt:sbgroup:' + g.dataset.sbkey); } catch(e) {}
+            g.open = saved !== '0' || !!g.querySelector('.sb-item.active');
+          });
+        });
+      }
       // Highlight active link + ensure it's visible (auto-scroll sidebar)
       try {
         const path = location.pathname;
@@ -946,7 +1005,7 @@
             el = el.parentElement;
           }
           const scroller = sb.querySelector('.sidebar-scroll');
-          if (scroller) {
+          if (scroller && activeItem.offsetParent) {   // 被搜尋濾掉的不捲
             // Smooth-scroll so active item ends up roughly centered in view
             const rItem = activeItem.getBoundingClientRect();
             const rHost = scroller.getBoundingClientRect();
@@ -959,35 +1018,6 @@
           }
         }
       } catch(e) {}
-      // Sidebar search filter
-      const search = document.getElementById('sidebarSearch');
-      if (search) {
-        search.addEventListener('input', () => {
-          const q = search.value.trim().toLowerCase();
-          sb.querySelectorAll('.sb-group').forEach(g => {
-            const items = g.querySelectorAll('.sb-item');
-            let shown = 0;
-            items.forEach(it => {
-              const name = (it.dataset.name || '').toLowerCase();
-              const match = !q || name.includes(q);
-              it.style.display = match ? '' : 'none';
-              if (match) shown++;
-            });
-            g.style.display = (q && shown === 0) ? 'none' : '';
-            if (q) g.setAttribute('open', '');
-            // 數字要跟著過濾走。過濾時仍顯示總數的話，「釘選 7」底下卻只剩
-            // 一項，看起來就像釘選突然掉了 —— 使用者會以為是壞掉而不是在搜尋。
-            const cnt = g.querySelector('.sb-count');
-            if (cnt) {
-              if (cnt.dataset.total === undefined) {
-                cnt.dataset.total = cnt.textContent.trim();
-              }
-              cnt.textContent = q ? String(shown) : cnt.dataset.total;
-              cnt.title = q ? tr('符合搜尋 {0} 項（共 {1} 項）').replace('{0}', shown).replace('{1}', cnt.dataset.total) : '';
-            }
-          });
-        });
-      }
       // ---------- 站內通知 ----------
       // 資料直接由「我的作業」推導（見 /api/my/inbox）—— 沒有另一張通知表，
       // 就不會有「通知說完成了、清單裡卻沒有」這種兩邊不同步的狀況。
@@ -1162,6 +1192,7 @@
         grp.hidden = shown === 0;
         cnt.textContent = String(shown);
         cnt.dataset.total = String(shown);   // 搜尋清空後要還原成這個
+        if (search && search.value.trim()) applySearch();   // 剛放進去的也要照目前的搜尋過濾
       }
       function togglePin(tid) {
         const pins = loadPins();

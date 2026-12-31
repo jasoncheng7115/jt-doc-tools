@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Callable, Optional
@@ -399,14 +400,14 @@ def _validate_with_subset(data: bytes, mode: str) -> tuple[bool, list[str]]:
     return True, []
 
 
-# ------------------------------------------------------------------ 電子交換包（DI＋SW＋附件）
+# ------------------------------------------------------------------ ZIP 交換包（DI＋SW＋附件）
 #
-# 第二期（v1.17.58，2026-12-02 使用者：「做」）：企業用 WebjAgent（檔案管理局的網頁版收發模組，
+# 第二期（v1.17.58，2026-12-02 使用者：「做」）：企業用公文電子交換系統（檔案管理局的網頁版收發模組，
 # 要工商憑證）發文時，上傳「DI 檔＋交換表單 SW 檔＋附件」或一個裝著它們的 zip。這裡產生那個 zip；
-# **不送交換中心、不接 WebjAgent** —— 上傳與簽章照樣由使用者在 WebjAgent 做。
+# **不送交換中心、不接公文電子交換系統** —— 上傳與簽章照樣由使用者在公文電子交換系統做。
 #
-# 規則（WebjAgent 使用注意事項、操作手冊；104 版 DTD）：
-# * DI、SW 一律 UTF-8（Big5 會出「0201-發文執行時發生錯誤」）。
+# 規則（104 版 DTD 與公開的使用注意事項）：
+# * DI、SW 一律 UTF-8（Big5 會發文失敗）。
 # * DI＋SW＋附件合計不可超過 2 MB，zip 也不可超過 2 MB。
 # * 附件在 DI 的內部子集宣告成 NDATA 實體（ATTCH1、ATTCH2…），`<附件檔名 附件名="ATTCH1 …"/>` 參照。
 # * SW 照 `104_roster_utf8.dtd`：每一位受文機關「全銜、機關代碼、（含附件）、本別」。
@@ -416,7 +417,7 @@ def _validate_with_subset(data: bytes, mode: str) -> tuple[bool, list[str]]:
 
 SW_DTD = "104_roster_utf8.dtd"
 DM_DTD = "104_DM_utf8.dtd"
-#: WebjAgent：DI＋SW＋附件合計、或 zip 本身，都不可超過 2 MB
+#:公文電子交換系統：DI＋SW＋附件合計、或 zip 本身，都不可超過 2 MB
 EXCHANGE_MAX_BYTES = 2 * 1024 * 1024
 EXCHANGE_MAX_ATTACHMENTS = 20
 #: 公文附件常見的格式；壓縮檔、執行檔不收（收文端多半擋，也避免夾帶）
@@ -425,9 +426,9 @@ EXCHANGE_ATTACH_EXTS = (".pdf", ".odt", ".ods", ".odp", ".doc", ".docx", ".xls",
 _BAD_NAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\'<>&%\\/:*?|]')
 
 EXCHANGE_MESSAGES = {
-    "sign": "簽是機關內部的文件，不對外交換；電子交換包只做函。",
+    "sign": "簽是機關內部的文件，不對外交換；ZIP 交換包只做函。",
     "no_recipient": "正本、副本裡沒有任何一個機關可以電子交換（都沒有機關代碼，或地址簿標示目前無法電子交換）。",
-    "too_big": "DI、交換表單與附件合計 {0}，超過 WebjAgent 的 2 MB 上限；請縮小附件，或在說明裡改附下載位址。",
+    "too_big": "DI、交換表單與附件合計 {0}，超過公文電子交換系統的 2 MB 上限；請縮小附件，或在說明裡改附下載位址。",
     "too_many": "附件最多 {0} 個。",
     "bad_ext": "「{0}」不是公文附件常用的格式（收 PDF、ODF、Office、純文字、圖片）。",
     "empty_file": "「{0}」是空的檔案。",
@@ -455,22 +456,13 @@ def _size_text(n: int) -> str:
     return f"{n / 1048576:.2f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
 
 
-def attachment_name(name: str, used: set) -> str:
-    """附件檔名 → 放進 zip 與 DI 實體宣告的名稱：去掉路徑與 XML / 檔案系統不收的字元，
-    限長、不重複（不分大小寫）。副檔名不在 `EXCHANGE_ATTACH_EXTS` 的呼叫端先擋掉。"""
-    base = re.split(r"[\\/]", str(name or ""))[-1]
-    base = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub("", base)).strip()
-    stem, dot, ext = base.rpartition(".")
-    if not dot:
-        stem, ext = base, ""
-    ext = ("." + ext.lower()) if ext.strip() else ""
-    stem = stem[:60].strip(" .") or "附件"
-    cand, n = f"{stem}{ext}", 2
-    while cand.lower() in used:
-        cand = f"{stem}-{n}{ext}"
-        n += 1
-    used.add(cand.lower())
-    return cand
+def package_base(doc_no: str, now: Optional[float] = None) -> str:
+    """交換包裡主檔的檔名（不含副檔名）：發文字號裡的號碼，例如「嘉資字第1150000001號」→ `1150000001`。
+
+    還沒有字號時用月日時分。只用英數字：對方的系統不一定收得下中文檔名。"""
+    import time
+    runs = re.findall(r"[0-9A-Za-z]{3,30}", unicodedata.normalize("NFKC", doc_no or ""))
+    return runs[-1] if runs else time.strftime("%m%d%H%M", time.localtime(now))
 
 
 def _recipients(text: str, codes: _Codes,
@@ -577,18 +569,23 @@ def plan_exchange(text: str, mode: str, *, org_codes: Optional[dict] = None,
     return _recipients(text, codes, can_exchange or (lambda _c: True))
 
 
-def build_exchange(text: str, mode: str, *, base: str,
+def build_exchange(text: str, mode: str, *, base: str = "",
                    attachments: Optional[list[tuple[str, bytes]]] = None,
                    org_codes: Optional[dict] = None,
                    lookup: Optional[Callable[[str], str]] = None,
                    can_exchange: Optional[Callable[[str], bool]] = None,
                    book_available: bool = True, dm_code: str = "", dm_memo: str = "",
                    presentation: Optional[bytes] = None) -> dict:
-    """函的草稿＋附件 → 交換包（見 `pack_exchange`）。簽、沒有可交換的機關 → `ExchangeError`。"""
+    """函的草稿＋附件 → 交換包（見 `pack_exchange`）。簽、沒有可交換的機關 → `ExchangeError`。
+
+    `base` 空著時照本文的發文字號取（`package_base`）。"""
     if mode != "letter":
         raise ExchangeError("sign")
     recipients = plan_exchange(text, mode, org_codes=org_codes, lookup=lookup,
                                can_exchange=can_exchange, book_available=book_available)
+    if not base:
+        base = package_base(next((str(b.get("value") or "") for b in _blocks(text)
+                                  if b.get("kind") == "meta" and b.get("key") == "發文字號"), ""))
 
     def _di(names: list[str], dm_name: str) -> tuple[bytes, list]:
         return build(text, mode, org_codes=org_codes, lookup=lookup,
@@ -605,7 +602,10 @@ def pack_exchange(make_di: Callable[[list[str], str], tuple[bytes, list]], mode:
                   presentation: Optional[bytes] = None) -> dict:
     """DI＋SW＋附件（＋文書訊息檔 DM、本文呈現檔）→ zip。函與通知單共用。
 
-    回 `{zip, di_name, sw_name, dm_name, presentation_name, files, recipients, notes, valid,
+    附件一律改名成 `<主檔名>_ATTCH1.pdf`、`_ATTCH2`…（公文系統常見的寫法，跟 DI 裡的實體名稱對得上），
+    所以不會有路徑、不收的字元或重複的檔名。
+
+    回 `{zip, names, di_name, sw_name, dm_name, presentation_name, files, recipients, notes, valid,
     errors, size}`。檢查不過（沒有可交換的機關、超過 2 MB、附件格式）→ `ExchangeError`。"""
     import io
     import zipfile
@@ -615,9 +615,8 @@ def pack_exchange(make_di: Callable[[list[str], str], tuple[bytes, list]], mode:
         raise ExchangeError("too_many", str(EXCHANGE_MAX_ATTACHMENTS))
     base = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub("", base or "")).strip(" .")[:60] or "公文"
     di_name, sw_name, dm_name = f"{base}.di", f"{base}.sw", f"{base}.dm"
-    #: 規範第十五點（九）2：`abc.di` → `abc_di.pdf`；同 4：附件不可以跟它同名（所以沒放也先占著）
+    #: 規範第十五點（九）2：`abc.di` → `abc_di.pdf`；同 4：附件不可以跟它同名（附件都是 `_ATTCHn`）
     pres_name = f"{base}_di.pdf"
-    used = {n.lower() for n in (di_name, sw_name, dm_name, pres_name)}
     files: list[tuple[str, bytes]] = []
     for name, data in attachments:
         shown = re.split(r"[\\/]", str(name or ""))[-1][:80]
@@ -625,7 +624,7 @@ def pack_exchange(make_di: Callable[[list[str], str], tuple[bytes, list]], mode:
             raise ExchangeError("bad_ext", shown)
         if not data:
             raise ExchangeError("empty_file", shown)
-        files.append((attachment_name(name, used), data))
+        files.append((f"{base}_ATTCH{len(files) + 1}.{shown.rpartition('.')[2].lower()}", data))
     if not any(r["included"] for r in recipients):
         raise ExchangeError("no_recipient")
 
@@ -650,7 +649,7 @@ def pack_exchange(make_di: Callable[[list[str], str], tuple[bytes, list]], mode:
     blob = buf.getvalue()
     if len(blob) > EXCHANGE_MAX_BYTES:
         raise ExchangeError("too_big", _size_text(len(blob)))
-    return {"zip": blob, "di_name": di_name, "sw_name": sw_name,
+    return {"zip": blob, "names": [n for n, _d in parts], "di_name": di_name, "sw_name": sw_name,
             "dm_name": dm_name if dm_data else "",
             "presentation_name": pres_name if presentation else "",
             "files": [n for n, _d in files], "recipients": recipients, "notes": notes,

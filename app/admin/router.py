@@ -56,6 +56,8 @@ def build_router(templates) -> APIRouter:
     seal_request_admin.register(router, templates)   # 設定 → 用印申請
     from . import doc_inbox_admin
     doc_inbox_admin.register(router, templates)      # 設定 → 收文匣
+    from . import doc_outbox_admin
+    doc_outbox_admin.register(router, templates)     # 設定 → 電子公文交換（發文匣）
     from . import business_card_admin
     business_card_admin.register(router, templates)  # 設定 → 名片簿
     from . import office_editor_admin

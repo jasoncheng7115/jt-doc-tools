@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **665 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **667 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -876,6 +876,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_doc_diff_page_mode_e2e.py` | 頁面模式在**真的瀏覽器裡真的畫得出來** |
 | `test_doc_inbox.py` | 收文匣（v1.18.1）：單位權限、去重、樂觀鎖、狀態、期限提醒、保留期限、檔案下載 |
 | `test_doc_inbox_browser.py` | 收文匣的畫面（真瀏覽器）：上傳兩份、分文、承辦人退回、刪除確認，以及管理頁挑人 |
+| `test_doc_outbox.py` | 發文匣：開關、權限、送核與決行、文號、發文前檢查、決行後內容不可變、傳送層可以換掉 |
+| `test_doc_outbox_browser.py` | 發文匣的畫面（真瀏覽器）：管理員啟用與設定，擬稿 → 送核 → 決行 → 取號 → 下載 → 登記已送出 |
 | `test_doc_straighten.py` | 掃描修正（v1.15.33，第一期：只有自動模式） |
 | `test_doc_straighten_border_is_white.py` | 旋轉 / 透視補在邊緣的顏色必須是白的，不可以是紅的 |
 | `test_doc_straighten_enhance.py` | 掃描修正的「清晰化」—— 判準是**文字辨識率**與**內容有沒有被毀掉** |
@@ -1125,7 +1127,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_official_doc_di_cases_browser.py` | 歷史案件的 DI 檔 —— 真的在瀏覽器裡跑一次（伺服器那一側在 `test_official_doc_di_cases.py`） |
 | `test_official_doc_e2e_kb.py` | 公文撰擬：知識庫、機關範本、機關名稱建議 —— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_endorse_format.py` | 簽辦意見的格式（2026-10-08 使用者看預覽圖問「這樣格式正確嗎」） |
-| `test_official_doc_exchange_package.py` | 公文撰擬 DI 第二期：電子交換包（DI＋交換表單 SW＋附件，v1.17.58） |
+| `test_official_doc_exchange_package.py` | 公文撰擬 DI 第二期：ZIP 交換包（DI＋交換表單 SW＋附件，v1.17.58） |
 | `test_official_doc_gov_refs.py` | 公文撰擬 × 知識庫的政府公開資料（v1.16.66） |
 | `test_official_doc_history_browser.py` | 公文撰擬「參考歷史案件」—— 真的在瀏覽器裡跑一次 |
 | `test_official_doc_history_refs.py` | 公文撰擬「參考歷史案件」（2026-10-09 使用者：「加入一個勾選 歷史案件 這樣可以從之前的也做查詢或處理 |
@@ -3196,6 +3198,23 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `GET /doc-inbox/api/items/{item_id}/pdf` — **打開來看**是這一份公文；沒有 Office 引擎 503、逾時 504、本文檔毀損 400
 - [ ] `POST /doc-inbox/api/items/{item_id}/draft` — 沒有公文撰擬權限或 LLM 停用 → 403；回的網址打開就是這份來文，而且別人打不開
 
+### 電子公文交換（管理員，`/admin/doc-outbox`）🆕 v1.18.3
+- [ ] `GET /admin/doc-outbox` — 設定頁；單位的文號規則、送核流程、需要改派的公文；看不到公文內容
+- [ ] `GET /admin/doc-outbox/api/state` — 啟用狀態、保留天數、單位的文號規則與範例號碼、流程、需要改派的
+- [ ] `PUT /admin/doc-outbox/api/settings` — 預設不啟用；沒啟用帳號登入時啟用 → 409 `AUTH_REQUIRED`；設定檔讀不出來 → 409 而且不覆蓋；寫稽核
+- [ ] `PUT /admin/doc-outbox/api/units/{unit_id}/numbering` — 位數、起始號、發文字不合法 → 400；每年重編但沒有年度 → 400 `NUMBERING_NEEDS_YEAR`；單位不存在 404
+- [ ] `POST /admin/doc-outbox/api/flows`、`PUT|DELETE /admin/doc-outbox/api/flows/{flow_id}` — 沒有審核者的關卡 400；已經送出的公文不受影響
+- [ ] `POST /admin/doc-outbox/api/items/{case_id}/reassign` — 沒寫原因 400；改派後可以繼續
+
+### 發文匣（使用者，`/doc-outbox/api/*`）🆕 v1.18.3
+- [ ] `GET /doc-outbox/api/state`、`GET /doc-outbox/api/items` — 功能沒啟用一律 404；只列看得到的（擬稿人、審核者、已決行以後的收發人員、單位主管）
+- [ ] `POST /doc-outbox/api/items`、`GET|PUT /doc-outbox/api/items/{case_id}` — 別人的公文撰擬案件帶不進來；不是函 400；送核後不能改 409；舊分頁 409 `CONFLICT`
+- [ ] `POST /doc-outbox/api/items/{case_id}/attachments`、`GET|DELETE /doc-outbox/api/items/{case_id}/attachments/{att_id}` — 檔名不會變成路徑；別的單位 404
+- [ ] `POST /doc-outbox/api/items/{case_id}/submit`、`POST /doc-outbox/api/items/{case_id}/approve`、`POST /doc-outbox/api/items/{case_id}/return`、`POST /doc-outbox/api/items/{case_id}/reject`、`POST /doc-outbox/api/items/{case_id}/withdraw` — 不能核自己的；重新送核從第一關開始
+- [ ] `POST /doc-outbox/api/items/{case_id}/number` — 二十人同時取號不重複不跳號；跨年重編；作廢不重用；退回後沿用
+- [ ] `POST /doc-outbox/api/items/{case_id}/package`、`GET /doc-outbox/api/items/{case_id}/pdf` — 決行後改過檔案 409 `CONTENT_CHANGED`；**解開 ZIP 看檔名與附件**
+- [ ] `POST /doc-outbox/api/items/{case_id}/sent`、`POST /doc-outbox/api/items/{case_id}/unsent`、`POST /doc-outbox/api/items/{case_id}/reopen`、`POST /doc-outbox/api/items/{case_id}/void`、`POST /doc-outbox/api/items/{case_id}/comment`、`POST /doc-outbox/api/items/{case_id}/delete` — 角色不對 403、狀態不對 409、沒寫原因 400
+
 ### 4.6.1 之前靠「尾段字串」假通過的那幾支 🆕 v1.15.30
 
 > 涵蓋檢查原本比對「`/api/` 之後那一截」—— `list` / `count` / `assets` /
@@ -3628,7 +3647,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **355 支**（工具首頁不列，§2 已逐支驗收）。
+共 **356 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -3691,6 +3710,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /ai-stamp/api/presets/delete` — 網頁刪除常用組合（只收網頁登入，帶 API Token 403）
 - [ ] `GET /seal-request` — 用印申請頁（v1.17.29）：功能沒啟用時說明「尚未啟用」；啟用後側欄出現「用印申請」與待我審核件數
 - [ ] `GET /doc-inbox` — 收文匣頁（v1.18.1）：功能沒啟用時說明「尚未啟用」而且側欄沒有入口；啟用後單位人員看得到自己單位的清單與待處理件數，不屬於任何單位的人看到說明，不是空白頁
+- [ ] `GET /doc-outbox` — 發文匣頁（v1.18.3）：功能沒啟用時說明「尚未啟用」而且側欄沒有入口、公文撰擬沒有「送核」
 - [ ] `GET /setup-admin`
 - [ ] `POST /setup-admin`
 - [ ] `POST /setup-admin/reuse-existing`
@@ -6794,6 +6814,17 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 對象的權限不受影響：只給檢視的對象仍下載不到；不在對象裡的人仍是 404；撤銷、到期、功能關閉後分享的人自己也是 404
 - [ ] 自己的檔案不出現在「與我共用」，也不從分享連結進共編
 - [ ] OCR 的 CPU 秒數寫「約 20-90 秒」（README、介紹站、OCR 管理頁，各語言一致）
+
+
+### 6.215 發文匣與 ZIP 交換包命名（v1.18.3）🆕
+
+- [ ] 全新安裝與升級後「電子公文交換」都是關的：側欄沒有「發文匣」、公文撰擬沒有「送核」、`/doc-outbox/api/*` 一律 404。
+- [ ] 啟用後走一次：擬稿 → 送核 → 決行 → 取號 → 下載 ZIP → 登記已送出（`tests/test_doc_outbox_browser.py`）。
+- [ ] 解開 ZIP：`<號碼>.di`、`<號碼>.sw`、`<號碼>_ATTCH1.pdf`，DI 裡宣告的附件檔名跟 ZIP 裡一致；公文撰擬與通知單下載的也一樣。
+- [ ] 空白的必填欄位（「受文者：」後面沒有字）要擋下，不可以把欄名當成內容（開發時抓到的）。
+- [ ] 交換系統元件的名稱、技術文件內容、憑證與金鑰檔不在公開檔案裡（`tests/test_private_names_stay_private.py`）。
+- [ ] 側欄輸入搜尋、點結果進入工具：搜尋文字與過濾保留；清掉搜尋後原本收合的分類仍收合，換頁不再出現（`tests/test_sidebar_theme_browser.py`）。
+- [ ] 上傳檔案檢查的結果前面是圖示，不是文字符號（`tests/test_upload_scan_progress_browser.py`）。
 
 ### 6.213 用印申請的附件、統編檢查碼（v1.18.1）
 

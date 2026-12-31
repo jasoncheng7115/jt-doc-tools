@@ -24,8 +24,10 @@ sys.path.insert(0, str(ROOT))
 from tests.test_doc_straighten_quad_overlay_e2e import _browser, _free_port  # noqa: E402
 from tools.browser_probe import profile_arg as _profile_arg  # noqa: E402
 
-CHROME = "/usr/bin/chromium-browser"
-pytestmark = pytest.mark.skipif(not Path(CHROME).exists(), reason="沒有 chromium，跳過真瀏覽器測試")
+from tools.browser_probe import browser as _find_browser  # noqa: E402
+
+CHROME = _find_browser() or ""
+pytestmark = pytest.mark.skipif(not CHROME, reason="沒有 chromium，跳過真瀏覽器測試")
 
 _SETUP = r"""
 import io, json

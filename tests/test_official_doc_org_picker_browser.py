@@ -162,7 +162,7 @@ def test_the_di_preview_shows_three_views_and_downloads_the_same_file(live):  # 
 
 
 def test_the_exchange_package_dialog_lists_recipients_and_downloads_a_zip(live):  # noqa: F811
-    """電子交換包（v1.17.58）：接著上一條（同一頁、同一份函）。對話框列出受文機關與代碼，
+    """ZIP 交換包（v1.17.58）：接著上一條（同一頁、同一份函）。對話框列出受文機關與代碼，
     加一個附件後下載，回來的是 zip、DI 通過檢查。"""
     port, send, errs = live
     # 上一條把「主旨：」拿掉了 —— 補回來
@@ -171,7 +171,7 @@ def test_the_exchange_package_dialog_lists_recipients_and_downloads_a_zip(live):
                                          : '主旨：請回復資訊設備盤點結果。\\n' + d.value;
         d.dispatchEvent(new Event('input')); return true; })()""")
     assert _wait(send, "!document.getElementById('odXchg').hidden && "
-                       "!document.getElementById('odXchg').disabled", 10), "函要有「電子交換包」"
+                       "!document.getElementById('odXchg').disabled", 10), "函要有「ZIP 交換包」"
     _js(send, "document.getElementById('odXchg').click(), true")
     assert _wait(send, "!document.getElementById('odX').hidden", 30), "交換包對話框沒有打開"
     rows = _js(send, "document.getElementById('odXRcpt').textContent")

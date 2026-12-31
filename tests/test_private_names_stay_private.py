@@ -129,3 +129,33 @@ def test_the_sync_gate_reads_the_host_list_too():
     src = inspect.getsource(cpn.main)
     assert "load_host_patterns()" in src
 
+
+
+# ------------------------------------------------------------------ 公文電子交換的內部資料
+
+def test_exchange_terms_are_blocked(tmp_path):
+    """官方同意前，交換系統元件的名稱與技術用語一個字都不可以公開；對外一律寫「公文電子交換系統」。"""
+    pats = cpn.load_patterns(cpn.EXCHANGE_FILE)
+    samples = cpn.host_samples(cpn.EXCHANGE_FILE)
+    assert len(pats) >= 5 and len(samples) >= 3
+    for s in samples:
+        f = tmp_path / "x.py"
+        f.write_text(f"# {s}\n", encoding="utf-8")
+        assert cpn.scan([tmp_path], pats) == [(f, 1)], "清單裡有一個樣本沒有被擋下"
+    f.write_text("本軟體不含交換系統的程式。到公文電子交換系統上傳。\n", encoding="utf-8")
+    assert cpn.scan([tmp_path], pats) == []
+
+
+def test_nothing_from_the_exchange_system_is_published():
+    hits = cpn.scan(_publish_roots(), cpn.load_patterns(cpn.EXCHANGE_FILE))
+    assert not [f"{f.relative_to(ROOT).as_posix()}:{n}" for f, n in hits]
+
+
+def test_certificates_keys_and_components_are_never_published(tmp_path):
+    assert cpn.forbidden_files(_publish_roots()) == []
+    for name in ("a.p12", "b.JKS", "vendor/c.jar", "d.key"):
+        p = tmp_path / name
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes(b"x")
+    assert len(cpn.forbidden_files([tmp_path])) == 4
+    assert cpn.main([str(tmp_path)]) == 1

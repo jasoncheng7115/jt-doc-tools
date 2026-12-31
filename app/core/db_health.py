@@ -68,6 +68,10 @@ MANAGED: tuple[dict, ...] = (
      "impact": "收文匣的收文號、分文、期限與處理紀錄遺失（原始公文包在 doc_inbox 目錄，不受影響但對不上資料）",
      "impact_en": "document inbox numbers, assignments, due dates and history are lost (the original packages in "
                   "doc_inbox remain but can no longer be matched)"},
+    {"file": "doc_outbox.sqlite", "label": "發文匣", "backup": True,
+     "impact": "發文匣的送核流程、決行紀錄與已用過的文號遺失（公文的檔案在 doc_outbox 目錄，不受影響但對不上資料）",
+     "impact_en": "document outbox flows, approval records and the numbers already used are lost (the files in "
+                  "doc_outbox remain but can no longer be matched)"},
     {"file": "ai_stamp.sqlite", "label": "AI 用印", "backup": True,
      "impact": "AI 用印的待確認清單與紀錄遺失（已核准的檔案在工作區，不受影響）",
      "impact_en": "the AI stamping queue and records are lost (approved files are in the workspaces)"},

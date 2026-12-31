@@ -940,6 +940,8 @@ body:has(> .jt-scan-chip:not(.jt-scan-notice):not([hidden])) > .jt-scan-notice {
 .jt-scan-file { max-width: min(560px, calc(100vw - 66px)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jt-scan-result + .jt-scan-file { margin-top: 6px; }
 .fu-scan-results:not(:empty) { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin-top: 8px; font-size: 12.5px; }
+.jt-scan-result { display: inline-flex; align-items: flex-start; gap: 6px; }
+.jt-scan-result svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: .15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .jt-scan-result.ok { color: #047857; }
 .jt-scan-result.warn { color: #b45309; }
 @keyframes jtdt-stripes {

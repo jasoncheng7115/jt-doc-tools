@@ -17,8 +17,10 @@ import pytest
 
 from tests.test_pdf_editor_draft_survives_reload import editor  # noqa: F401
 
-CHROME = "/usr/bin/chromium-browser"
-pytestmark = pytest.mark.skipif(not Path(CHROME).exists(), reason="沒有 chromium，跳過真瀏覽器測試")
+from tools.browser_probe import browser as _find_browser  # noqa: E402
+
+CHROME = _find_browser() or ""
+pytestmark = pytest.mark.skipif(not CHROME, reason="沒有 chromium，跳過真瀏覽器測試")
 
 
 def test_rotated_objects_are_saved_rotated(editor):  # noqa: F811

@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}{{ tr('電子公文交換') }} · {{ app_name }}{% endblock %}
+{% block head %}
+<style nonce="{{ request.state.csp_nonce }}">
+.dx-chk { display:inline-flex; align-items:center; gap:6px; font-size:13.5px; }
+.dx-warn { color:var(--danger, #b91c1c); font-weight:600; }
+.dx-unit { border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin:0 0 12px; }
+.dx-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; } .dx-head h3 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+.dx-head .dx-btns { margin-left:auto; display:inline-flex; flex-wrap:wrap; gap:6px; }
+.dx-who { display:grid; grid-template-columns:90px minmax(0,1fr) auto; gap:8px 12px; align-items:center; font-size:13.5px; }
+.dx-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.dx-chip { padding:2px 10px; border-radius:999px; font-size:12px; background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary); overflow-wrap:anywhere; }
+.dx-chip.gone { background:transparent; border:1px solid #b91c1c; color:#b91c1c; } .dx-chip.none { background:transparent; border:1px dashed var(--border); color:var(--muted); }
+.dx-tag { padding:1px 9px; border-radius:999px; font-size:12px; background:#e5e7eb; color:#374151; }
+.dx-add { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; } .dx-add .field { flex:0 1 280px; }
+.dx-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; }
+.dx-list { max-height:320px; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:6px; margin-top:6px; }
+.dx-list label { display:flex; gap:8px; align-items:baseline; padding:3px 2px; font-size:13px; overflow-wrap:anywhere; } .dx-list label[hidden] { display:none; }
+.dx-list small { color:var(--muted); }
+@media (max-width:760px) { .dx-who { grid-template-columns:minmax(0,1fr) auto; } .dx-who > b { grid-column:1 / -1; } }
+.dx-num { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; font-size:13px; }
+.dx-num label:not(.dx-chk) { display:grid; gap:4px; font-weight:600; } .dx-num .field { height:36px; } .dx-num .w { width:130px; } .dx-num .n { width:110px; }
+.dx-num .dx-chk { height:36px; } .dx-sample { font-size:13px; margin:10px 0 0; } .dx-sample b { overflow-wrap:anywhere; }
+.dx-stage { border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin:0 0 10px; display:grid; gap:10px; }
+.dx-stage .top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .dx-stage .top input[type=text] { flex:1 1 180px; min-width:0; }
+.dx-stage .field { height:36px; }
+.dx-f2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 16px; margin:0 0 14px; } .dx-f2 > div { display:grid; gap:5px; align-content:start; font-size:13.5px; }
+.dx-f2 .field { width:100%; box-sizing:border-box; } .dx-steps { font-size:13.5px; margin:0; overflow-wrap:anywhere; }
+.form-row > label:first-child { min-width:120px; margin-right:12px; }
+.dx-up svg { transform:rotate(90deg); }
+@media (max-width:760px) { .dx-f2 { grid-template-columns:minmax(0,1fr); } }
+</style>
+{% endblock %}
+{% block content %}
+<h1>{{ icon('doc-outbox', size=22) }} {{ tr('電子公文交換') }}</h1>
+<p class="muted">{{ tr('啟用後，單位可以在「發文匣」把函送核、決行、取文號，並產生交換包。本站不連線到公文電子交換系統，發送由收發人員到公文電子交換系統辦理。') }}</p>
+<p class="dx-warn">{{ tr('使用公文電子交換系統前，要先向主管機關申請核准。本軟體不含交換系統的任何程式、元件與憑證。') }}</p>
+
+<div class="panel">
+  <h2>{{ icon('gear', size=18) }} {{ tr('設定') }}</h2>
+  <p id="dxAuthOff" class="dx-warn" hidden>{{ tr('要先啟用帳號登入，才能啟用電子公文交換（送核與決行要分得出是誰）。') }}</p>
+  <p id="dxUnreadable" class="dx-warn" hidden>{{ tr('電子公文交換的設定檔讀不出來，目前當成沒有啟用；請檢查資料目錄裡的 doc_outbox.json。') }}</p>
+  <div class="form-row"><label for="dxOn">{{ tr('啟用電子公文交換') }}</label>
+    <label class="dx-chk"><input type="checkbox" id="dxOn"> {{ tr('開啟此功能') }}</label></div>
+  <div class="form-row"><label for="dxDays">{{ tr('保留期限') }}</label>
+    <span><input class="field field-num" type="number" id="dxDays" min="0" max="36500"> <span class="field-unit">{{ tr('天（0 = 不自動刪除）') }}</span>
+    <button type="button" class="btn btn-small" id="dxDaysSave">{{ icon('save', size=14) }} <span>{{ tr('儲存') }}</span></button></span></div>
+  <p class="muted">{{ tr('已送出、不同意、撤回與作廢的公文，從結束那天起算保留這麼多天，到期由排程整件刪除。請依單位的公文保存年限規定設定。') }}</p>
+</div>
+
+<div class="panel" id="dxStuckBox" hidden>
+  <h2>{{ icon('user', size=18) }} {{ tr('需要改派') }}</h2>
+  <p class="muted">{{ tr('這些公文目前這一關合格的審核者不夠，要改派才能繼續。') }}</p>
+  <div id="dxStuck"></div>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('list', size=18) }} {{ tr('單位與文號') }}</h2>
+  <p class="muted">{{ tr('單位與人員跟收文匣共用：名單裡的人都可以擬稿送核，收發人員取號與發文，單位主管是預設的決行者。') }}
+    <a href="/admin/doc-inbox">{{ tr('設定單位與人員') }}</a></p>
+  <p class="muted" id="dxEmpty" hidden>{{ tr('還沒有單位。') }}</p>
+  <div id="dxUnits"></div>
+  <p class="muted">{{ tr('文號在決行之後才取，作廢的號碼不會再用。改規則只影響之後取的號。') }}</p>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('swap', size=18) }} {{ tr('送核流程') }}</h2>
+  <p class="muted">{{ tr('沒有設定流程的單位用「{0}」：任一位單位主管核准就是決行。擬稿的人不能核自己的公文。').replace('{0}', tr(default_flow)) }}</p>
+  <div id="dxFlows"></div>
+  <p><button type="button" class="btn btn-primary" id="dxFlowNew">{{ icon('plus', size=14) }} <span>{{ tr('新增流程') }}</span></button></p>
+</div>
+
+<div class="panel" id="dxFlowEd" hidden>
+  <h2 id="dxFlowTitle"></h2>
+  <div class="dx-f2">
+    <div><label for="dxFlowName">{{ tr('名稱') }}</label><input class="field" id="dxFlowName" maxlength="60"></div>
+    <div><label for="dxFlowDesc">{{ tr('說明') }}</label><input class="field" id="dxFlowDesc" maxlength="500"></div>
+    <div><b>{{ tr('適用單位') }}</b><div class="dx-chips" id="dxFlowUnits"></div><span class="muted">{{ tr('都不勾 = 所有單位') }}</span></div>
+    <div><b>{{ tr('狀態') }}</b><label class="dx-chk"><input type="checkbox" id="dxFlowOn"> {{ tr('啟用') }}</label></div>
+  </div>
+  <h3>{{ tr('關卡') }}</h3>
+  <p class="muted">{{ tr('依序審核，最後一關就是決行。') }}</p>
+  <div id="dxStages"></div>
+  <p><button type="button" class="btn" id="dxStageAdd">{{ icon('plus', size=14) }} <span>{{ tr('新增關卡') }}</span></button></p>
+  <p><button type="button" class="btn btn-primary" id="dxFlowSave">{{ icon('save', size=14) }} <span>{{ tr('儲存流程') }}</span></button>
+    <button type="button" class="btn" id="dxFlowClose">{{ icon('close', size=14) }} <span>{{ tr('關閉') }}</span></button></p>
+</div>
+
+<div class="panel" id="dxPicker" hidden>
+  <h2 id="dxPickTitle"></h2>
+  <div class="dx-cols">
+    <div><h3>{{ tr('使用者') }}</h3><input class="field" type="search" data-for="dxUsers" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋使用者') }}"><div class="dx-list" id="dxUsers" data-i18n="skip"></div></div>
+    <div><h3>{{ tr('群組') }}</h3><input class="field" type="search" data-for="dxGroups" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋群組') }}"><div class="dx-list" id="dxGroups" data-i18n="skip"></div></div>
+    <div><h3>{{ tr('組織單位') }}</h3><input class="field" type="search" data-for="dxOus" placeholder="{{ tr('搜尋') }}" aria-label="{{ tr('搜尋組織單位') }}"><div class="dx-list" id="dxOus" data-i18n="skip"></div></div>
+  </div>
+  <p><button class="btn btn-primary" type="button" id="dxPickSave">{{ icon('save', size=14) }} <span>{{ tr('儲存') }}</span></button>
+    <button class="btn" type="button" id="dxPickClose">{{ icon('close', size=14) }} <span>{{ tr('關閉') }}</span></button></p>
+</div>
+<template id="dxIcons"><span data-icon="user">{{ icon('user', size=14) }}</span><span data-icon="edit">{{ icon('edit', size=14) }}</span><span data-icon="trash">{{ icon('trash', size=14) }}</span><span data-icon="save">{{ icon('save', size=14) }}</span><span data-icon="up">{{ icon('back', size=14) }}</span></template>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/custom_select.js"></script>
+<script nonce="{{ request.state.csp_nonce }}">
+(function () {
+  'use strict';
+  var BASE = '/admin/doc-outbox/api', el = function (id) { return document.getElementById(id); };
+  var RULES = [['any', tr('任一人核准')], ['all', tr('全員核准')], ['n', tr('至少 N 人核准')]];
+  var S = null, people = null, picking = null, flow = null;
+  function add(p, tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    p.appendChild(e);
+    return e;
+  }
+  function raw(p, tag, text, cls) { var e = add(p, tag, text, cls); e.dataset.i18n = 'skip'; return e; }
+  function btn(p, icon, label, fn) {
+    var b = add(p, 'button', null, 'btn btn-small');
+    b.type = 'button';
+    b.appendChild(el('dxIcons').content.querySelector('[data-icon=' + icon + '] svg').cloneNode(true));
+    add(b, 'span', label);
+    b.addEventListener('click', async function () { b.disabled = true; try { await fn(); } finally { if (!b.dataset.off) b.disabled = false; } });
+    return b;
+  }
+  async function api(method, path, body) {
+    var r, j = null;
+    try {
+      r = await fetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) {
+        try { j = await r.clone().json(); } catch (e) { /* 交給共用的訊息 */ }
+        window.showAlert(j && j.message ? tr(j.message) : await window.friendlyServerError(r, tr('儲存失敗')));
+        return false;
+      }
+      render(await r.json());
+      return true;
+    } catch (e) { window.showAlert(tr('儲存失敗')); return false; }
+  }
+  function ruleText(s) { return s.rule === 'n' ? tr('至少 {0} 人核准').replace('{0}', s.n) : (RULES.find(function (r) { return r[0] === s.rule; }) || [0, ''])[1]; }
+  function field(p, label, cls, type, value) {
+    var l = add(p, 'label', label), i = add(l, 'input', null, 'field ' + cls);
+    i.type = type; i.value = value;
+    return i;
+  }
+  function check(p, label, on) {
+    var l = add(p, 'label', null, 'dx-chk'), i = add(l, 'input');
+    i.type = 'checkbox'; i.checked = on; add(l, 'span', label);
+    return i;
+  }
+  function render(s) {
+    S = s;
+    el('dxOn').checked = s.enabled; el('dxOn').disabled = !s.readable || (!s.auth_enabled && !s.enabled);
+    el('dxAuthOff').hidden = s.auth_enabled; el('dxUnreadable').hidden = s.readable; el('dxDays').value = s.retention_days;
+    el('dxEmpty').hidden = s.units.length > 0;
+    var box = el('dxUnits'); box.textContent = '';
+    s.units.forEach(function (u) {
+      var c = add(box, 'div', null, 'dx-unit'), h = add(c, 'div', null, 'dx-head');
+      raw(h, 'h3', u.name);
+      add(h, 'span', tr('{0} 份公文').replace('{0}', u.items), 'muted');
+      if (!u.enabled) add(h, 'span', tr('已停用'), 'dx-tag');
+      if (!u.clerks) add(h, 'span', tr('沒有收發人員，不能取號'), 'dx-warn');
+      if (!u.managers) add(h, 'span', tr('沒有單位主管'), 'dx-warn');
+      var g = add(c, 'div', null, 'dx-num'), r = u.rule;
+      var word = field(g, tr('發文字'), 'w', 'text', r.word), digits = field(g, tr('流水號位數'), 'n', 'number', r.digits), start = field(g, tr('起始號'), 'n', 'number', r.start);
+      word.maxLength = 20; word.placeholder = tr('例如：嘉資'); digits.min = 1; digits.max = 10; start.min = 1;
+      var year = check(g, tr('包含年度'), r.with_year), yearly = check(g, tr('每年重新編號'), r.yearly), manual = check(g, tr('人工填寫文號'), r.manual);
+      function off() { [word, digits, start, year, yearly].forEach(function (i) { i.disabled = manual.checked; }); }
+      manual.addEventListener('change', off); off();
+      btn(g, 'save', tr('儲存'), function () {
+        return api('PUT', '/units/' + u.id + '/numbering', { word: word.value, digits: Number(digits.value), start: Number(start.value),
+          with_year: year.checked, yearly: yearly.checked, manual: manual.checked });
+      });
+      var p = add(c, 'p', u.sample ? tr('第一個號碼：') : tr('取號時由收發人員填寫。'), 'dx-sample');
+      if (u.sample) raw(p, 'b', u.sample);
+    });
+    box = el('dxFlows'); box.textContent = '';
+    s.flows.forEach(function (f) {
+      var c = add(box, 'div', null, 'dx-unit'), h = add(c, 'div', null, 'dx-head');
+      raw(h, 'h3', f.name);
+      if (!f.enabled) add(h, 'span', tr('已停用'), 'dx-tag');
+      var names = f.units.map(function (id) { var u = s.units.find(function (x) { return x.id === id; }); return u ? u.name : ''; }).filter(Boolean);
+      raw(h, 'span', names.length ? names.join('、') : tr('所有單位'), 'muted');
+      var bs = add(h, 'span', null, 'dx-btns');
+      btn(bs, 'edit', tr('編輯'), function () { edit(f); });
+      btn(bs, 'trash', tr('刪除'), async function () {
+        if (await window.showConfirm(tr('確定刪除流程「{0}」？已經送出的案件不受影響。').replace('{0}', f.name), { title: tr('刪除流程'), okText: tr('刪除'), cancelText: tr('取消'), kind: 'warn' })) await api('DELETE', '/flows/' + f.id);
+      });
+      raw(c, 'p', f.stages.map(function (x, i) { return (i + 1) + '. ' + x.name + '（' + ruleText(x) + '）'; }).join(' → '), 'dx-steps');
+    });
+    el('dxStuckBox').hidden = !s.stuck.length;
+    box = el('dxStuck'); box.textContent = '';
+    s.stuck.forEach(function (c) {
+      var d = add(box, 'div', null, 'dx-head');
+      raw(d, 'b', c.number + '　' + c.subject); raw(d, 'span', c.applicant_label + '　' + c.stage.name, 'muted');
+      btn(add(d, 'span', null, 'dx-btns'), 'user', tr('改派'), function () {
+        return pick(tr('改派審核者') + '：' + c.number, [], async function (list) {
+          var why = await window.showPrompt(tr('改派的原因'), { title: tr('改派') });
+          return why != null && api('POST', '/items/' + c.id + '/reassign', { candidates: list, reason: why });
+        });
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- 流程
+  function edit(f) {
+    flow = f ? JSON.parse(JSON.stringify(f)) : { id: null, name: '', description: '', enabled: true, applicants: [], units: [], stages: [{ name: tr('決行'), rule: 'any', n: 1, candidates: [] }] };
+    el('dxFlowTitle').textContent = f ? tr('編輯流程') : tr('新增流程');
+    el('dxFlowName').value = flow.name; el('dxFlowDesc').value = flow.description; el('dxFlowOn').checked = flow.enabled;
+    var box = el('dxFlowUnits'); box.textContent = '';
+    S.units.forEach(function (u) { var i = check(box, u.name, flow.units.indexOf(u.id) >= 0); i.value = u.id; i.parentNode.dataset.i18n = 'skip'; });
+    stages(); el('dxFlowEd').hidden = false; el('dxFlowEd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function stages() {
+    var box = el('dxStages'); box.textContent = '';
+    flow.stages.forEach(function (st, i) {
+      var c = add(box, 'div', null, 'dx-stage'), top = add(c, 'div', null, 'top');
+      add(top, 'b', String(i + 1));
+      var nm = add(top, 'input', null, 'field'); nm.type = 'text'; nm.maxLength = 60; nm.value = st.name; nm.setAttribute('aria-label', tr('關卡名稱'));
+      nm.addEventListener('input', function () { st.name = nm.value; });
+      var sel = add(top, 'select', null, 'field jt-select'); sel.setAttribute('aria-label', tr('通過條件'));
+      RULES.forEach(function (r) { add(sel, 'option', r[1]).value = r[0]; }); sel.value = st.rule;
+      var n = add(top, 'input', null, 'field field-num'); n.type = 'number'; n.min = 1; n.max = 50; n.value = st.n; n.hidden = st.rule !== 'n'; n.setAttribute('aria-label', tr('人數'));
+      sel.addEventListener('change', function () { st.rule = sel.value; n.hidden = st.rule !== 'n'; });
+      n.addEventListener('input', function () { st.n = Number(n.value) || 1; });
+      if (i) btn(top, 'up', tr('往前移'), function () { flow.stages.splice(i - 1, 2, st, flow.stages[i - 1]); stages(); }).classList.add('dx-up');
+      if (flow.stages.length > 1) btn(top, 'trash', tr('移除'), function () { flow.stages.splice(i, 1); stages(); });
+      var who = add(c, 'div', null, 'dx-chips');
+      st.candidates.forEach(function (x) { raw(who, 'span', x.name || x.key, 'dx-chip' + (x.exists === false ? ' gone' : '')); });
+      if (!st.candidates.length) add(who, 'span', tr('未設定審核者'), 'dx-chip none');
+      btn(who, 'user', tr('設定審核者'), function () {
+        return pick(tr('第 {0} 關的審核者').replace('{0}', i + 1), st.candidates, function (list) { st.candidates = list; stages(); return true; });
+      });
+      if (window.JtSelect) new window.JtSelect(sel);
+    });
+    el('dxStageAdd').disabled = flow.stages.length >= 10;
+  }
+  el('dxFlowNew').addEventListener('click', function () { edit(null); });
+  el('dxFlowClose').addEventListener('click', function () { el('dxFlowEd').hidden = true; });
+  el('dxStageAdd').addEventListener('click', function () {
+    var last = flow.stages.length - 1;                     // 新的一關插在決行前面
+    flow.stages.splice(last, 0, { name: tr('審核'), rule: 'any', n: 1, candidates: [] }); stages();
+  });
+  el('dxFlowSave').addEventListener('click', async function () {
+    var b = el('dxFlowSave'), slim = function (l) { return l.map(function (x) { return { type: x.type, key: x.key }; }); };
+    if (b.disabled) return;
+    var body = { name: el('dxFlowName').value, description: el('dxFlowDesc').value, enabled: el('dxFlowOn').checked, applicants: slim(flow.applicants),
+      units: Array.prototype.map.call(el('dxFlowUnits').querySelectorAll('input:checked'), function (i) { return i.value; }),
+      stages: flow.stages.map(function (s) { return { name: s.name, rule: s.rule, n: s.rule === 'n' ? s.n : 1, candidates: slim(s.candidates) }; }) };
+    b.disabled = true;
+    try { if (await api(flow.id ? 'PUT' : 'POST', '/flows' + (flow.id ? '/' + flow.id : ''), body)) el('dxFlowEd').hidden = true; } finally { b.disabled = false; }
+  });
+
+  // ---------------------------------------------------------------- 選人
+  async function pick(title, selected, done) {
+    if (!people) {
+      var q = await fetch('/admin/seal-request/api/subjects');
+      if (!q.ok) { window.showAlert(await window.friendlyServerError(q, tr('讀取失敗'))); return; }
+      people = await q.json();
+    }
+    picking = done;
+    var chosen = {}; selected.forEach(function (x) { chosen[x.type + ':' + x.key] = x; });
+    function list(id, type, rows) {
+      var box = el(id); box.textContent = '';
+      Object.keys(chosen).forEach(function (k) {                 // 已經設定但清單裡沒有的也列出來，儲存時才不會無聲拿掉
+        var x = chosen[k];
+        if (x.type === type && !rows.some(function (y) { return y[0] === x.key; })) rows.push([x.key, x.name || x.key, '']);
+      });
+      rows.forEach(function (x) {
+        var l = add(box, 'label'), c = add(l, 'input');
+        c.type = 'checkbox'; c.dataset.type = type; c.dataset.key = x[0]; c.dataset.name = x[1]; c.checked = !!chosen[type + ':' + x[0]];
+        add(l, 'span', x[1]); if (x[2]) add(l, 'small', x[2]);
+        l.dataset.s = (x[1] + ' ' + x[2]).toLowerCase();
+      });
+      if (!rows.length) add(box, 'small', tr('沒有資料'));
+    }
+    list('dxUsers', 'user', people.users.map(function (x) { return [x.key, x.username + '@' + (x.source || 'local'), x.display_name && x.display_name !== x.username ? x.display_name : '']; }));
+    list('dxGroups', 'group', people.groups.map(function (x) { return [x.key, x.name || '', '']; }));
+    list('dxOus', 'ou', (people.ous || []).map(function (x) { return [x.key, x.name || x.key, '']; }));
+    el('dxPicker').querySelectorAll('input[type=search]').forEach(function (i) { i.value = ''; });
+    el('dxPickTitle').textContent = title; el('dxPickTitle').dataset.i18n = 'skip';
+    el('dxPicker').hidden = false; el('dxPicker').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  el('dxPicker').addEventListener('input', function (ev) {
+    if (!ev.target.dataset.for) return;
+    var q = ev.target.value.trim().toLowerCase();
+    el(ev.target.dataset.for).querySelectorAll('label').forEach(function (l) { l.hidden = q && l.dataset.s.indexOf(q) < 0; });
+  });
+  el('dxPickClose').addEventListener('click', function () { el('dxPicker').hidden = true; });
+  el('dxPickSave').addEventListener('click', async function () {
+    var b = el('dxPickSave');
+    if (b.disabled) return;
+    var list = Array.prototype.map.call(el('dxPicker').querySelectorAll('input[type=checkbox]:checked'),
+      function (c) { return { type: c.dataset.type, key: c.dataset.key, name: c.dataset.name }; });
+    b.disabled = true;
+    try { if (await picking(list)) el('dxPicker').hidden = true; } finally { b.disabled = false; }
+  });
+  el('dxOn').addEventListener('change', async function () { var on = el('dxOn').checked; if (!await api('PUT', '/settings', { enabled: on })) el('dxOn').checked = !on; });
+  el('dxDaysSave').addEventListener('click', function () { api('PUT', '/settings', { retention_days: Number(el('dxDays').value) }); });
+  api('GET', '/state');
+})();
+</script>
+{% endblock %}

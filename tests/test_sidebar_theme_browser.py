@@ -145,8 +145,15 @@ def open_page(send, url: str, ready: str) -> None:
 #: 換配色後先等轉場（`.sb-item` 的底色有 0.12 秒轉場）跑完再量，不然量到的是上一種配色的底。
 #: 滑過的那一格由 `force_hover` 用 DevTools 強制 `:hover`（標了 `data-hover-probe`）。
 _MEASURE = r"""(async function () {
-  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  await sleep(300);
+  // 等轉場真的跑完（機器忙的時候固定等 0.3 秒不夠，會量到中途的顏色）
+  var settled = async function () {
+    for (var i = 0; i < 200; i++) {
+      await new Promise(function (r) { setTimeout(r, 50); });
+      void document.body.offsetHeight;
+      if (i >= 2 && !document.getAnimations().some(function (a) { return a instanceof CSSTransition && a.playState !== 'finished'; })) return;
+    }
+  };
+  await settled();
   function parse(c) {
     var m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null;
     var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);
@@ -201,14 +208,14 @@ _MEASURE = r"""(async function () {
   function thumbRatio() { var c = parse(getComputedStyle(thumb).backgroundColor);
     return r2(Math.min(ratio(over(c, top), top), ratio(over(c, bottom), bottom))); }
   out.thumb = thumbRatio();
-  sb.classList.add('sb-dragging'); await sleep(300);
+  sb.classList.add('sb-dragging'); await settled();
   out.thumbHover = thumbRatio();
   sb.classList.remove('sb-dragging');
   // 目前所在的那一格（自己有底色）
-  item.classList.add('active'); await sleep(300);
+  item.classList.add('active'); await settled();
   out.activeName = text(item.querySelector('.sb-item-name'), top, [item]);
   out.activeDesc = text(item.querySelector('.sb-item-desc'), top, [item]);
-  item.classList.remove('active'); await sleep(300);
+  item.classList.remove('active'); await settled();
   return out;
 })()"""
 
@@ -493,4 +500,44 @@ def test_sidebar_beta_tag_is_vertically_centred(live):
     assert got, "側欄找不到任何 Beta 標籤 —— 這條檢查的判準失效了"
     bad = [g for g in got if g["diff"] > 1.5]
     assert not bad, ("Beta 標籤沒有跟名稱垂直置中", bad)
+    assert not errs, errs
+
+
+_VISIBLE = "Array.from(document.querySelectorAll('.sidebar .sb-group:not(.sb-pinned) .sb-item')).filter(a => a.offsetParent).map(a => a.dataset.toolId || a.getAttribute('href'))"
+
+
+def _type_search(send, text: str) -> None:
+    js(send, "(s => { s.value = " + json.dumps(text)
+       + "; s.dispatchEvent(new Event('input', {bubbles: true})); })(document.getElementById('sidebarSearch')), true")
+
+
+def test_search_text_is_kept_when_opening_a_result(live):
+    """v1.18.3：搜尋後點結果進去，搜尋文字與過濾都要還在；清掉之後換頁就不再出現。"""
+    base, send, errs = live
+    open_page(send, base + "/", ".sidebar .sb-item")
+    js(send, "sessionStorage.clear(); localStorage.clear(); true")
+    open_page(send, base + "/", ".sidebar .sb-item")
+    everything = js(send, _VISIBLE)
+    # 收合一個分類，等瀏覽器記下來
+    key = js(send, "(g => { g.open = false; return g.dataset.sbkey; })(document.querySelectorAll('.sidebar .sb-group:not(.sb-pinned)')[1])")
+    saved = "localStorage.getItem('jtdt:sbgroup:' + " + json.dumps(key) + ")"
+    assert wait(send, saved + " === '0'"), key
+    _type_search(send, "pdf")
+    found = js(send, _VISIBLE)
+    assert found and len(found) < len(everything), found
+    js(send, "window.__old = true; Array.from(document.querySelectorAll('.sidebar .sb-group:not(.sb-pinned) a.sb-item')).filter(a => a.offsetParent)[0].click(), true")
+    assert wait(send, "!window.__old && document.readyState === 'complete' && location.pathname.startsWith('/tools/')"), "沒有換頁"
+    assert js(send, "document.getElementById('sidebarSearch').value") == "pdf"
+    assert js(send, _VISIBLE) == found
+    assert js(send, "document.querySelectorAll('.sidebar .sb-item.active').length") >= 1
+    # 搜尋時自動展開的分類不可以記成使用者的選擇
+    time.sleep(0.3)
+    assert js(send, saved) == "0"
+    _type_search(send, "")
+    group = "Array.from(document.querySelectorAll('.sidebar .sb-group')).find(g => g.dataset.sbkey === " + json.dumps(key) + ")"
+    assert js(send, f"(g => g.open === !!g.querySelector('.sb-item.active'))({group})"), "清掉搜尋後分類沒有回到原本的收合"
+    open_page(send, base + "/", ".sidebar .sb-item")
+    assert js(send, "document.getElementById('sidebarSearch').value") == ""
+    assert js(send, "Array.from(document.querySelectorAll('.sidebar .sb-item')).every(a => a.style.display !== 'none')")
+    js(send, "localStorage.clear(); true")
     assert not errs, errs

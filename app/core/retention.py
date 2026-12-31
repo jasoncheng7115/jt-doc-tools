@@ -551,6 +551,12 @@ def sweep_all() -> dict[str, Any]:
         report["doc_inbox"] = doc_inbox.purge()
     except Exception:
         logger.exception("doc-inbox purge failed")
+    # 發文匣：保留期限由管理員設定（設定 → 電子公文交換），0 ＝ 不自動刪除
+    try:
+        from . import doc_outbox
+        report["doc_outbox"] = doc_outbox.purge()
+    except Exception:
+        logger.exception("doc-outbox purge failed")
     report["speech_audio"] = _sweep_speech_audio(s["speech_audio_days"])
     report["audit"] = _sweep_audit(s["audit_days"])
     report["job_records"] = _sweep_job_records(s["job_records_days"])

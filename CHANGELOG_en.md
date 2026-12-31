@@ -5,11 +5,24 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1031 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1032 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.18.3] - 2026-12-31
+
+### Added
+
+- **Document outbox** (optional, off by default): submit letters for approval, give final approval, assign a document number and build a ZIP exchange package that your organisation uploads to the official exchange system itself, then record it as sent. Flows can have several stages; numbers are assigned only after final approval, each unit has its own numbering and voided numbers are never reused; the letter and attachments cannot change after approval. An administrator turns it on under Settings → Electronic document exchange, and user sign-in must be on. Units and people are shared with the Document inbox. Official document drafting gains a "Submit for approval" button for letters.
+- Everything in the outbox is available through the API.
+
+### Changed
+
+- "E-exchange package" in Official document drafting is now called "ZIP package". Files inside are named after the document number: `1150000001.di`, `1150000001.sw`, `1150000001_ATTCH1.pdf`; without a number, the month, day and time are used. Packages for meeting and site-visit notices work the same way.
+- Upload file check results now use icons in front of each item.
+- Sidebar search: the search text and filtered list are kept after you open a result. Clearing the search puts each category back to how you had it, expanded or collapsed.
 
 ## [1.18.2] - 2026-12-31
 
@@ -534,7 +547,7 @@ This release tightens permission revocation, source IP handling and upload limit
 
 ### Added (Official document drafting: e-exchange package)
 
-- Letters get an "E-exchange package" button under Electronic document: it packs the DI file, the exchange form (SW) and attachments into a zip for businesses that send documents with WebjAgent. It first lists every original and copy recipient with its agency code and whether it goes into the exchange form; recipients without a matched code, or marked in the agency address book as unable to exchange, are shown as needing a paper copy. You can add several attachments (PDF, ODF, Office, plain text, images); the total of DI, exchange form and attachments must stay within WebjAgent's 2 MB limit. The DI and SW files are generated and checked against the 104 DTD. It only creates the files and does not send anything.
+- Letters get an "E-exchange package" button under Electronic document: it packs the DI file, the exchange form (SW) and attachments into a zip for businesses that send documents through the official exchange system. It first lists every original and copy recipient with its agency code and whether it goes into the exchange form; recipients without a matched code, or marked in the agency address book as unable to exchange, are shown as needing a paper copy. You can add several attachments (PDF, ODF, Office, plain text, images); the total of DI, exchange form and attachments must stay within the official exchange system's 2 MB limit. The DI and SW files are generated and checked against the 104 DTD. It only creates the files and does not send anything.
 - API: `POST /tools/official-doc/exchange-plan`, `POST /tools/official-doc/exchange-package`.
 
 ### Improved

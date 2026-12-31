@@ -22,6 +22,12 @@ NAMES_FILE = REPO / "docs-share" / "private-names.txt"
 #: 他們的文件會寫他們自己機器的代號。這一份只有我們讀。
 HOSTS_FILE = REPO / "docs-share" / "private-hosts.txt"
 
+#: 公文電子交換的技術用語（不可公開的內容）。清單本身也不公開，所以跟其他名單一樣放在私有檔案。
+EXCHANGE_FILE = REPO / "docs-share" / "private-exchange.txt"
+
+#: 憑證、金鑰、金鑰庫與別人的程式元件：這些檔案一律不可以出現在公開樹裡，看副檔名就擋。
+FORBIDDEN_SUFFIXES = {".p12", ".pfx", ".jks", ".keystore", ".pem", ".key", ".cer", ".crt", ".der", ".jar", ".war", ".dll"}
+
 #: 存取權杖的格式（不需要名單，公開的 clone 上也照樣檢查）。只寫格式、不寫任何真的權杖。
 #: GitHub：`github_pat_` 細粒度、`ghp_` / `gho_` / `ghu_` / `ghs_` / `ghr_` 傳統與 App 權杖。
 LEAK_FORMATS = [
@@ -82,6 +88,17 @@ def iter_files(roots):
             yield f
 
 
+def forbidden_files(roots) -> list[Path]:
+    """副檔名在 `FORBIDDEN_SUFFIXES` 的檔案（連 `vendor` 也看）。"""
+    out = []
+    for r in roots:
+        p = Path(r) if Path(r).is_absolute() else REPO / r
+        for f in [p] if p.is_file() else p.rglob("*") if p.is_dir() else []:
+            if f.suffix.lower() in FORBIDDEN_SUFFIXES and f.is_file() and not {".git", ".venv"} & set(f.parts):
+                out.append(f)
+    return out
+
+
 def scan(roots, patterns) -> list[tuple[Path, int]]:
     """命中的「檔案、行號」（一行命中幾個字都只算一次）。"""
     hits = []
@@ -112,7 +129,13 @@ def main(argv: list[str]) -> int:
         print(f"✗ {len(leaked_lines)} 行有存取權杖（GitHub token 等），不可以公開 —— 移掉之後也要到 GitHub 撤銷那一張",
               file=sys.stderr)
         return 1
-    patterns = load_patterns() + load_host_patterns()
+    files = forbidden_files(roots)
+    for f in files:
+        print(_shown(f))
+    if files:
+        print(f"✗ {len(files)} 個憑證、金鑰或程式元件檔，不可以公開", file=sys.stderr)
+        return 1
+    patterns = load_patterns() + load_host_patterns() + load_patterns(EXCHANGE_FILE)
     if not patterns:
         print("（沒有名單，只檢查了存取權杖）")
         return 0
@@ -120,7 +143,7 @@ def main(argv: list[str]) -> int:
     for f, no in hits:
         print(f"{_shown(f)}:{no}")
     if hits:
-        print(f"✗ {len(hits)} 行有名單上的字（客戶名稱、人名、真實會議裡的詞或內部主機代號），不可以公開",
+        print(f"✗ {len(hits)} 行有名單上的字（客戶名稱、人名、真實會議裡的詞、內部主機代號或公文交換的內部技術用語），不可以公開",
               file=sys.stderr)
         return 1
     print(f"✓ 名單上 {len(patterns)} 個字，要公開的檔案裡都沒有")

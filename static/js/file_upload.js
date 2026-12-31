@@ -331,10 +331,7 @@
       lines.forEach((l) => {
         if (this._scanSeen.has(l.text)) return;
         this._scanSeen.add(l.text);
-        const s = document.createElement('span');
-        s.className = 'jt-scan-result ' + (l.ok ? 'ok' : 'warn');
-        s.textContent = (l.ok ? '✓ ' : '! ') + l.text;
-        this._scanBox.appendChild(s);
+        this._scanBox.appendChild(window.jtUploadScan.resultNode(l));
       });
     }
     _clearScanResults() {

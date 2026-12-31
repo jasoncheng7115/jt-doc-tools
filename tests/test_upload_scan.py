@@ -102,16 +102,16 @@ def notified(monkeypatch):
     return sent
 
 
-def _audit_rows(event: str, since: int) -> list:
+def _audit_rows(event: str, since: int, want: int = 1) -> list:
     from app.core import audit_db
     for _ in range(100):
         rows = audit_db.conn().execute(
             "SELECT target, details_json FROM audit_events WHERE event_type=? AND id>? ORDER BY id",
             (event, since)).fetchall()
-        if rows:
-            return [(r[0], json.loads(r[1])) for r in rows]
+        if len(rows) >= want:          # 稽核是背景寫入，要等到齊；拿到第一筆就回會少算
+            break
         time.sleep(0.05)
-    return []
+    return [(r[0], json.loads(r[1])) for r in rows]
 
 
 def _max_audit_id() -> int:
@@ -169,7 +169,7 @@ def test_scanner_unreachable_lets_the_file_through_and_warns_once(client, cfg_fi
     since = _max_audit_id()
     assert _upload(client, BAD).status_code == 200, "掃不到要放行（使用者決定）"
     assert _upload(client, b"x\n").status_code == 200
-    rows = _audit_rows("upload_unscanned", since)
+    rows = _audit_rows("upload_unscanned", since, want=2)
     assert len(rows) >= 2 and "連不上 clamd" in rows[0][1]["reason"]
     time.sleep(0.3)
     assert len(notified) == 1, "同類情況 30 分鐘最多通知一次"

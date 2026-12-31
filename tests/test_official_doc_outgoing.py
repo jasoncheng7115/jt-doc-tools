@@ -56,7 +56,7 @@ def test_dm_with_attachments_and_presentation():
     assert res["valid"], res["errors"]
     names = _zip(res).namelist()
     assert "盤點_di.pdf" in names and _zip(res).read("盤點_di.pdf") == b"%PDF-1.4 p"
-    assert "盤點_di-2.pdf" in names, "附件不可以跟本文呈現檔同名"
+    assert "盤點_ATTCH1.pdf" in names, "附件不可以跟本文呈現檔同名"
     got = inc.read([("a.zip", res["zip"])])
     assert got["presentation"] == "盤點_di.pdf"
     assert [a["status"] for a in got["attachments"]] == ["ok"]

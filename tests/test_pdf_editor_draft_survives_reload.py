@@ -33,9 +33,11 @@ from tools.browser_probe import profile_arg as _profile_arg  # noqa: E402
 
 sys.path.insert(0, str(ROOT))
 
-CHROME = "/usr/bin/chromium-browser"
+from tools.browser_probe import browser as _find_browser  # noqa: E402
+
+CHROME = _find_browser() or ""
 pytestmark = pytest.mark.skipif(
-    not Path(CHROME).exists(), reason="沒有 chromium，跳過真瀏覽器測試")
+    not CHROME, reason="沒有 chromium，跳過真瀏覽器測試")
 
 
 def test_the_draft_notice_says_it_is_browser_only():

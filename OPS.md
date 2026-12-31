@@ -562,7 +562,7 @@ jtdt bind 0.0.0.0:8765
 | 層 | 用什麼 | 命中時 | 怎麼裝 |
 |---|---|---|---|
 | 病毒碼掃描 | Linux / macOS：ClamAV（clamd）；Windows：內建的 Microsoft Defender | 拒收，使用者看到原因 | Ubuntu / Debian `sudo jtdt av install`（安裝 clamav-daemon、等病毒碼下載完、啟動並用測試字串確認，之後 freshclam 自動更新病毒碼）；其他系統執行時會印出手動步驟；Windows 不用裝（`jtdt av status` 檢查 Defender 有沒有開） |
-| 文件規則 | YARA-X，內建十幾條文件規則，可以另放規則目錄 | 只記錄、通知管理員，不擋 | `sudo jtdt rules install`（Windows 以系統管理員身分 `jtdt rules install`）；不用時 `jtdt rules remove` |
+| 文件規則 | YARA-X，內建 11 條文件規則，可以另放規則目錄 | 只記錄、通知管理員，不擋 | `sudo jtdt rules install`（Windows 以系統管理員身分 `jtdt rules install`）；不用時 `jtdt rules remove` |
 
 - **掃毒服務連不上、逾時或檔案超過掃描上限時放行**，稽核記錄 `upload_unscanned`、通知管理員（同類 30 分鐘一次）。要「掃不到就不收」，請監控 clamd 是否在跑。
 - clamd 預設找本機常見的 socket（`/var/run/clamav/clamd.ctl` 等）；放在另一台時填 `tcp://主機:埠`，**只放內網**（clamd 本身沒有認證）。
@@ -795,6 +795,7 @@ Windows：停服務、用上面的 `robocopy` 把資料複製到新位置，再�
 | 乘車證明原始檔 | 365 天 | `data/transit_proof_files/` |
 | 公文撰擬案件 | 365 天 | `data/official_doc_cases/` |
 | 收文匣已結案的公文（在「設定 → 收文匣」設定） | 不自動刪除 | `data/doc_inbox/` |
+| 發文匣已結束的公文（在「設定 → 電子公文交換」設定） | 不自動刪除 | `data/doc_outbox/` |
 | 會議錄音（還在排隊或辨識中的不刪） | 30 天 | `data/speech_audio/` |
 | 暫存上傳 / 工作檔 | 2 小時 | `data/temp/` |
 | 作業結果檔（結果與「開啟」要讀的資料） | 24 小時 | 多半在 `data/temp/` |

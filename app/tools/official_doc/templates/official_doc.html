@@ -466,7 +466,7 @@ a.od-ref-title:hover { text-decoration:underline; }
 .od-di-xml .x-text { color:#e2e8f0; }
 .od-di-xml .x-ent { color:#f472b6; }
 .od-di-xml .x-todo { background:rgba(251, 191, 36, .25); color:#fde68a; border-radius:3px; }
-/* 電子交換包：同一種卡片，內容是三個區塊 */
+/* ZIP 交換包：同一種卡片，內容是三個區塊 */
 .od-x-card { height:auto; max-height:min(88vh, 900px); width:min(820px, 100%); }
 .od-x-body { padding:16px; display:flex; flex-direction:column; gap:14px; }
 .od-x-sec { background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
@@ -1332,7 +1332,12 @@ a.od-ref-title:hover { text-decoration:underline; }
           <button type="button" class="btn btn-secondary" id="odDiPreview"
                   data-title="{{ tr('打開檢視器，看 DI 檔裡每個欄位放了什麼') }}">{{ icon('eye', size=16) }} <span>{{ tr('匯出預覽') }}</span></button>
           <button type="button" class="btn btn-secondary" id="odXchg"
-                  data-title="{{ tr('DI 檔、交換表單（SW）與附件打包成 zip，用 WebjAgent 發文') }}">{{ icon('archive', size=16) }} <span>{{ tr('電子交換包') }}</span></button>
+                  data-title="{{ tr('DI 檔、交換表單（SW）與附件打包成 zip，用公文電子交換系統發文') }}">{{ icon('archive', size=16) }} <span>{{ tr('ZIP 交換包') }}</span></button>
+          {% if outbox_units %}
+          {# 管理員啟用「電子公文交換」、而且這個人在某個單位裡才有：草稿帶進發文匣送核 #}
+          <span data-units='{{ outbox_units|tojson }}' id="odOutboxBox"><button type="button" class="btn btn-secondary" id="odOutbox"
+                  data-title="{{ tr('把這份草稿放進發文匣，送核、決行後取文號') }}">{{ icon('doc-outbox', size=16) }} <span>{{ tr('送核') }}</span></button></span>
+          {% endif %}
         </div>
       </div>
       {% if workspace_enabled(request) %}
@@ -1386,13 +1391,13 @@ a.od-ref-title:hover { text-decoration:underline; }
   </template>
 </div>
 
-{# 電子交換包（DI 第二期，v1.17.58）：DI＋交換表單 SW＋附件打包成 zip，給用 WebjAgent 發文的企業。
+{# ZIP 交換包（DI 第二期，v1.17.58）：DI＋交換表單 SW＋附件打包成 zip，給用公文電子交換系統發文的企業。
    先列出正本、副本每一個機關會不會放進交換表單（沒有代碼、地址簿標示無法電子交換的要改寄紙本），
-   再挑附件、下載。合計不可超過 2 MB（WebjAgent 的上限）。 #}
+   再挑附件、下載。合計不可超過 2 MB（公文電子交換系統的上限）。 #}
 <div class="od-di" id="odX" hidden>
   <div class="od-di-card od-x-card" role="dialog" aria-modal="true" aria-labelledby="odXTitle">
     <div class="od-di-head">
-      <h3 id="odXTitle">{{ icon('archive', size=18) }} <span>{{ tr('電子交換包') }}</span></h3>
+      <h3 id="odXTitle">{{ icon('archive', size=18) }} <span>{{ tr('ZIP 交換包') }}</span></h3>
       <span class="od-di-name">{{ tr('DI 檔＋交換表單（SW）＋附件') }}</span>
       <button type="button" class="od-di-x" id="odXClose" title="{{ tr('關閉') }}" aria-label="{{ tr('關閉') }}">{{ icon('close', size=18) }}</button>
     </div>
@@ -1413,7 +1418,7 @@ a.od-ref-title:hover { text-decoration:underline; }
           <span class="od-x-size" id="odXSize"></span>
         </div>
         <ul class="od-x-files" id="odXList"></ul>
-        <p class="muted od-x-note">{{ tr('收 PDF、ODF、Office、純文字與圖片；DI、交換表單與附件合計不可超過 2 MB。附件太大時，請在說明裡改附下載位址。') }}</p>
+        <p class="muted od-x-note">{{ tr('收 PDF、ODF、Office、純文字與圖片；DI、交換表單與附件合計不可超過 2 MB。附件太大時，請在說明裡改附下載位址。') }} {{ tr('附件在 ZIP 裡會改名，例如「1150000001_ATTCH1.pdf」。') }}</p>
       </section>
       <section class="od-x-sec">
         <h4>{{ tr('文書訊息') }}</h4>
@@ -1427,7 +1432,7 @@ a.od-ref-title:hover { text-decoration:underline; }
       <section class="od-x-sec">
         <h4>{{ tr('怎麼發文') }}</h4>
         <ol class="od-x-steps">
-          <li>{{ tr('用工商憑證登入 WebjAgent（檔案管理局的網頁版公文收發模組）。') }}</li>
+          <li>{{ tr('用工商憑證登入公文電子交換系統（檔案管理局的網頁版公文收發模組）。') }}</li>
           <li>{{ tr('「公文資料夾 → 公文發送」：先選 DI 檔上傳，再選交換表單（SW）與附件，按發文；也可以直接上傳這個 zip。') }}</li>
           <li>{{ tr('發文後 24～72 小時內到「發文匣」確認全部機關都已確認；沒有確認的改寄紙本。') }}</li>
         </ol>
@@ -3576,6 +3581,8 @@ a.od-ref-title:hover { text-decoration:underline; }
     // 交換包只做函（簽是機關內部的文件，不對外交換）
     var xb = el('odXchg');
     if (xb) xb.hidden = !result || result.mode !== 'letter';
+    var ob = el('odOutboxBox');
+    if (ob) ob.hidden = !result || result.mode !== 'letter';
   }
 
   function diIcon(name) {
@@ -3926,7 +3933,7 @@ a.od-ref-title:hover { text-decoration:underline; }
     catch (e) { showAlert(tr('瀏覽器不讓網頁寫入剪貼簿，請在「XML 原始碼」裡自己選取複製。')); }
   });
 
-  // ---------------------------------------------------------------- 電子交換包（DI＋SW＋附件）
+  // ---------------------------------------------------------------- ZIP 交換包（DI＋SW＋附件）
   //
   // `/exchange-plan` 先列出哪些機關會放進交換表單、哪些要改寄紙本；挑好附件後 `/exchange-package`
   // 下載 zip。檔案只在下載那一次送到伺服器，不留。
@@ -4079,6 +4086,31 @@ a.od-ref-title:hover { text-decoration:underline; }
         toast(tr('已下載交換包'), 'ok');
       }
     } catch (e) { showAlert((e && e.message) || tr('產生交換包失敗')); }
+    finally { done(); }
+  });
+
+  // 送核：先存成一版，再在發文匣開新的一件（本文與選過的機關帶過去，附件到發文匣再放）
+  if (el('odOutbox')) el('odOutbox').addEventListener('click', async function () {
+    var btn = el('odOutbox'), units = JSON.parse(el('odOutboxBox').dataset.units), unit = units[0].id;
+    if (btn.disabled) return;
+    if (units.length > 1) {
+      var n = await window.showPrompt(tr('要由哪一個單位發文？請輸入編號：') + '\n' + units.map(function (u, i) { return (i + 1) + '. ' + u.name; }).join('\n'), { title: tr('送核'), defaultValue: '1' });
+      if (n == null) return;
+      if (!units[Number(n) - 1]) { showAlert(tr('沒有這個編號')); return; }
+      unit = units[Number(n) - 1].id;
+    }
+    var done = busy(btn, tr('處理中…'));
+    try {
+      if (!(await saveRevision({ source: 'edit' }))) return;
+      var r = await fetch('/doc-outbox/api/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unit_id: unit, case_id: caseId }) });
+      if (!r.ok) {
+        var j = null;
+        try { j = await r.clone().json(); } catch (e) { j = null; }
+        showAlert(j && j.message ? tr(j.message) : await window.friendlyServerError(r, tr('送核失敗')));
+        return;
+      }
+      location.href = '/doc-outbox?id=' + (await r.json()).item.id;
+    } catch (e) { showAlert(tr('送核失敗')); }
     finally { done(); }
   });
 

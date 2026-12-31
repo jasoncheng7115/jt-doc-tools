@@ -87,7 +87,8 @@ def test_workspace_upload_shows_each_step_and_what_passed(live, slow_clamd, loca
         text = t.js(NOTICE + ".innerText")
         assert f"scan-{locale}.txt" in text, "要看得出是哪個檔案的結果"
         assert not t.js(f"({ZONE} || {{}}).textContent || ''"), "上傳框已經清空，不可以還列著結果"
-        assert "✓" in text and "!" not in text and (("YARA-X" in text) == RULES), text
+        assert t.js(NOTICE + ".querySelectorAll('.jt-scan-result.ok svg path').length") and "✓" not in text
+        assert not t.js(NOTICE + ".querySelectorAll('.jt-scan-result.warn').length") and (("YARA-X" in text) == RULES), text
         if locale in ("en", "th"):
             assert not HAN.search(text + "".join(t.js("window.__seen"))), text
             busy = t.js("document.querySelector('#wsUpload .drop-zone').dataset.busyText")
@@ -166,7 +167,7 @@ def test_page_without_the_upload_box_uses_the_bar_and_does_not_repeat(live, slow
         t.js(send)
         assert t.wait_for("window.__seen.includes('正在掃描病毒碼（ClamAV）…')"), t.js("window.__seen")
         assert t.wait_for("!!document.querySelector('.jt-scan-notice:not([hidden])')")
-        assert "✓ 病毒碼掃描通過（ClamAV）" in t.js("document.querySelector('.jt-scan-notice').innerText")
+        assert "病毒碼掃描通過（ClamAV）" in t.js("document.querySelector('.jt-scan-notice').innerText")
         assert t.js("document.querySelector('.jt-scan-chip:not(.jt-scan-notice)').hidden") is True
         t.js("document.querySelector('.jt-scan-notice').hidden = true, 1")
         t.js(send)                                       # 同一個檔案再送一次（預覽、套用）：不重複跳結果

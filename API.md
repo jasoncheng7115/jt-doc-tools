@@ -20,6 +20,7 @@ Jason Tools 文件工具箱對外提供 RESTful API，所有工具皆有對應 e
 - [9b. 事務機掃描取件 API](#9b-事務機掃描取件-api)
 - [9c. 用印申請 API](#9c-用印申請-api)
 - [9d. 收文匣 API](#9d-收文匣-api)
+- [9e. 發文匣 API](#9e-發文匣-api)
 - [10. Job 模式 API](#10-job-模式-api)
 - [10b. MCP（AI 客戶端）](#10b-mcpai-客戶端)
 - [11. 管理端 API](#11-管理端-api)
@@ -2229,8 +2230,8 @@ curl -X POST http://localhost:8765/tools/official-doc/api/official-doc \
 | `POST /tools/official-doc/check` | 送 `{"case_id": "...", "text": "改過的草稿"}`，回 `{"issues": [...]}`：拿目前的文字重新檢查，**不呼叫模型**；依據是建立案件時你送進來的內容 |
 | `POST /tools/official-doc/export` | 送 `{"case_id": "...", "text": "...", "fmt": "odt", "title": "...", "draft_mark": true, "extras": {...}}`，回檔案。格式（`fmt`）有 `txt` / `odt` / `docx` / `pdf` / `png` / `svg` / `json` / `di`；照**送來的文字**匯出，也就是你改過的版本 |
 | `POST /tools/official-doc/di-preview` | 送 `{"case_id": "...", "text": "...", "title": "..."}`，回 `{filename, mode, root, dtd, xml, notes, valid, errors}`：跟匯出 `di` 同一支產生器，`xml` 就是下載拿到的那一份；`valid` 是有沒有通過 DTD 檢查，`notes` 是注意事項（`{code, args}`，例如沒對到機關代碼的機關） |
-| `POST /tools/official-doc/exchange-plan` | 電子交換包（DI＋交換表單 SW＋附件，給用 WebjAgent 發文的企業）產生之前先看：送 `{"case_id": "...", "text": "..."}`，回 `{recipients, reasons, messages, max_bytes, max_files, exts, dm_codes}`。`recipients` 是正本、副本每一個機關的 `{name, kind, code, attached, included, reason}`：`included` 為 false 時 `reason` 是 `no_code`（沒對到機關代碼）、`not_exchangeable`（地址簿標示目前無法電子交換）、`internal`（本機關內部單位）或 `duplicate`（代碼重複）。只做函，簽回 400 |
-| `POST /tools/official-doc/exchange-package` | multipart：`case_id`、`text`、`title`、`attachments`（可多個，最多 20 個；PDF、ODF、Office、純文字、圖片）；選填 `dm_code`（文書訊息：`4` 修正重發、`5` 錯發、`6` 測試）、`dm_memo`、`presentation=true`（放進本文呈現檔 PDF，需要 Office 引擎）、`add_to_register=true`（加進收發文登記）。回 zip，內含 `.di`、`.sw` 與附件；附件在 DI 裡以 NDATA 實體宣告。DI、SW 與附件合計、zip 本身都不可超過 2 MB（WebjAgent 的上限）。沒有任何可以交換的機關、超過上限、附件格式不收 → 400，`detail` 是 `{code, args, message}`。標頭 `X-Jtdt-Exchange-Recipients` / `X-Jtdt-Exchange-Skipped` 是放進與沒放進交換表單的機關數。**只產生檔案，不送交換中心** |
+| `POST /tools/official-doc/exchange-plan` | ZIP 交換包（DI＋交換表單 SW＋附件，給用公文電子交換系統發文的企業）產生之前先看：送 `{"case_id": "...", "text": "..."}`，回 `{recipients, reasons, messages, max_bytes, max_files, exts, dm_codes}`。`recipients` 是正本、副本每一個機關的 `{name, kind, code, attached, included, reason}`：`included` 為 false 時 `reason` 是 `no_code`（沒對到機關代碼）、`not_exchangeable`（地址簿標示目前無法電子交換）、`internal`（本機關內部單位）或 `duplicate`（代碼重複）。只做函，簽回 400 |
+| `POST /tools/official-doc/exchange-package` | multipart：`case_id`、`text`、`title`、`attachments`（可多個，最多 20 個；PDF、ODF、Office、純文字、圖片）；選填 `dm_code`（文書訊息：`4` 修正重發、`5` 錯發、`6` 測試）、`dm_memo`、`presentation=true`（放進本文呈現檔 PDF，需要 Office 引擎）、`add_to_register=true`（加進收發文登記）。回 zip，內含 `<號碼>.di`、`<號碼>.sw` 與改名後的附件 `<號碼>_ATTCH1.pdf`…（號碼取自發文字號，沒有字號時用月日時分）；附件在 DI 裡以 NDATA 實體宣告。DI、SW 與附件合計、zip 本身都不可超過 2 MB（公文電子交換系統的上限）。沒有任何可以交換的機關、超過上限、附件格式不收 → 400，`detail` 是 `{code, args, message}`。標頭 `X-Jtdt-Exchange-Recipients` / `X-Jtdt-Exchange-Skipped` 是放進與沒放進交換表單的機關數。**只產生檔案，不送交換中心** |
 | `GET /tools/official-doc/orgs` | 查機關名稱（公文電子交換系統地址簿，管理員下載過才有）：參數 `q`（名稱或代碼開頭）與 `limit`（1 到 2000，預設 10），回 `{"orgs": [{"name": "...", "id": "...", "exchangeable": true}], "exact": "...", "total": 23, "max": 2000}`；`exchangeable` 為 false 是地址簿標示這個機關目前無法電子交換（STATUSCODE 為 F 或 D，紙本照寄）；`exact` 是名稱完全相同而且只有一筆時的機關代碼，同名好幾個就是空的；`total` 是符合的總筆數（清單只列前幾筆時用來講出還有幾筆沒列），`max` 是一次最多列幾筆。排序：名稱完全相同的在前，接著是主機關，內部單位排在後面 |
 | `POST /tools/official-doc/extract-text` | multipart `file` → `{"text": "...", "chars": 11, "filename": "..."}`：從 PDF、Word（`.docx` / `.doc`）、ODT、RTF、純文字（`.txt` / `.md`）抽出文字給你貼進欄位，**檔案不留**；上限 20 MB |
 | `GET /tools/official-doc/api/cases` | 歷史案件清單：`{"cases": [...], "show_owner": false, "limit": 500}`，新的在前。查詢參數 `q`（比對名稱、標題、文號、案件編號）與 `mode`（`sign` / `letter` / `endorse`）都選填。每一筆有 `case_id`、`name`、`title`（檔名用，主旨前 20 字）、`subject`（主旨整句）、`doc_no`（文號；函撰擬時填的發文字號、DI 匯入的函與簽會自動帶入，之後可以補填或改）、`mode`、`latest_rev`、`issues`、`created_at`、`updated_at`、`deleted`、`imported`（從 DI 檔匯入的）、`di_ok`（下載得到 DI 檔嗎）；管理員拿到的是每個人的（含已刪除），多一個 `owner` |
@@ -2248,7 +2249,7 @@ curl -X POST http://localhost:8765/tools/official-doc/api/official-doc \
 | `POST /tools/official-doc/incoming/{upload_id}/register` | 把這份來文加進收發文登記，選填 `{"due_date": "YYYY-MM-DD"}`。回 `{id}` |
 | `POST /tools/official-doc/notice/preview` | 開會、會勘通知單：送表單欄位，回 `{text, recipients, reasons}`。`kind` 是 `meeting` 或 `site`；必填 `org`、`subject`、`date`（YYYY-MM-DD）、`start`（HH:MM）、`place`、`host`、`attendees`；選填 `end`、`receiver`、`host_title`、`contact`、`contact_title`、`phone`、`observers`、`cc`、`notes`、`doc_date`、`doc_no`、`speed`、`attachment`、`signature`、`org_codes`。多個機關用 `、` 隔開。星期由程式計算，不使用語言模型。欄位不對回 **400**，`detail` 是 `{code, args, message}` |
 | `POST /tools/official-doc/notice/export` | 同一份欄位加 `format`：`pdf`、`docx`、`odt` 或 `di`。前三種需要 Office 引擎的回 **503** |
-| `POST /tools/official-doc/notice/package` | 通知單的電子交換包，multipart：`inputs`（上述欄位的 JSON）、`attachments`，以及 `dm_code`、`dm_memo`、`presentation`、`add_to_register`，意義與限制同 `exchange-package` |
+| `POST /tools/official-doc/notice/package` | 通知單的 ZIP 交換包，multipart：`inputs`（上述欄位的 JSON）、`attachments`，以及 `dm_code`、`dm_memo`、`presentation`、`add_to_register`，意義與限制同 `exchange-package` |
 | `GET /tools/official-doc/register/list` | 收發文登記，只列自己的：`?direction=in&status=open&q=`（`direction` 是 `in` 或 `out`，`status` 是 `open` 或 `done`，都可以不給）。每一筆的 `deadlines` 是 `{code, at, state}`，`state` 為 `later`、`soon` 或 `over` |
 | `GET /tools/official-doc/register/export.csv` | 同樣條件匯出 CSV |
 | `POST /tools/official-doc/register` | 新增一筆：`{"direction": "in", "subject": "...", "org", "doc_no", "event_at", "due_date", "note", "track", "recipients"}`，`subject` 必填 |
@@ -3132,6 +3133,44 @@ curl http://localhost:8765/doc-inbox/api/units/UNIT_ID/upload \
 
 除了 `note`，每次變更都要帶 `rev`（讀到的那一版）；已經被別人更新過回 409 `CONFLICT`，狀態不對回 409 `BAD_STATE`，角色不能做回 403 `NOT_ALLOWED`。
 
+## 9e. 發文匣 API
+
+把函送核、決行、取文號，再產生 ZIP 交換包。功能要管理員在「設定 → 電子公文交換」啟用、而且要啟用帳號登入；沒有啟用時每支都回 404。所有端點都要登入（瀏覽器的登入 cookie，或綁了使用者的 API Token）。單位與人員跟收文匣共用：單位裡的人都可以擬稿送核，收發人員（`clerks`）取號與發文、看得到已決行以後的公文，單位主管（`managers`）看得到單位的全部公文；看不到的一律回 404。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/doc-outbox/api/state` | GET | 我所在的單位與角色 `units`、待處理件數 `todo` |
+| `/doc-outbox/api/items` | GET | 公文清單 `{items, total}`，最近更新的在前。參數都選填：`view`（`mine` 我擬的 / `review` 待我審核 / `desk` 待發文 / `all`）、`unit`、`state`、`q`、`limit`（最多 200）、`offset` |
+| `/doc-outbox/api/items` | POST | 新的一件：`{"unit_id": "…", "title": "…", "text": "…", "org_codes": {}}`；`"blank": true` 用空白函；`"case_id"` 從自己的公文撰擬案件帶入。只收函 |
+| `/doc-outbox/api/items/{case_id}` | GET | 一件公文：本文、附件、檢查結果 `issues`、關卡 `stages`、處理紀錄 `events`、我現在能做的動作 `actions` |
+| `/doc-outbox/api/items/{case_id}` | PUT | 擬稿人修改 `title`、`text`、`org_codes`（只有擬稿與退回修改時可以） |
+| `/doc-outbox/api/items/{case_id}/attachments` | POST | 加附件：multipart `rev`、`files` |
+| `/doc-outbox/api/items/{case_id}/attachments/{att_id}` | GET / DELETE | 下載 / 移除附件（移除要帶 `?rev=`） |
+| `/doc-outbox/api/items/{case_id}/pdf` | GET | 本文的 PDF；取號之前有「草稿」浮水印 |
+| `/doc-outbox/api/items/{case_id}/submit` | POST | 送核；單位有多個流程時帶 `flow_id`。檢查沒過回 409 `CHECK_FAILED`，`detail.issues` 列出原因 |
+| `/doc-outbox/api/items/{case_id}/approve` | POST | 核准；最後一關核准就是決行。不能核自己擬的公文 |
+| `/doc-outbox/api/items/{case_id}/return` | POST | 退回修改，`comment` 必填；重新送核從第一關開始 |
+| `/doc-outbox/api/items/{case_id}/reject` | POST | 不同意，`comment` 必填 |
+| `/doc-outbox/api/items/{case_id}/withdraw` | POST | 擬稿人撤回 |
+| `/doc-outbox/api/items/{case_id}/number` | POST | 決行後取號（收發人員）：`doc_date`（空著＝今天）；人工填寫文號的單位帶 `doc_no` |
+| `/doc-outbox/api/items/{case_id}/package` | POST | 下載 ZIP 交換包（收發人員）：`{"presentation": true}` 放進本文的 PDF。內容跟決行的那一版不同時回 409 `CONTENT_CHANGED` |
+| `/doc-outbox/api/items/{case_id}/sent` | POST | 登記已送出（收發人員）；只是記錄，本站不知道對方有沒有收到 |
+| `/doc-outbox/api/items/{case_id}/unsent` | POST | 取消已送出，`comment` 必填 |
+| `/doc-outbox/api/items/{case_id}/reopen` | POST | 已決行或已取號的退回擬稿，`comment` 必填；重新決行後沿用原號 |
+| `/doc-outbox/api/items/{case_id}/void` | POST | 作廢（收發人員），`comment` 必填；號碼不再使用 |
+| `/doc-outbox/api/items/{case_id}/comment` | POST | 加註說明，`comment` 必填 |
+| `/doc-outbox/api/items/{case_id}/delete` | POST | 擬稿人刪除（擬稿、撤回、不同意的）；365 天後才真正清除 |
+
+```bash
+curl http://localhost:8765/doc-outbox/api/items/CASE_ID/number \
+  -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"rev": 4, "doc_date": "2027-01-05"}' | jq
+```
+
+除了 `comment` 與 `package`，每次變更都要帶 `rev`（讀到的那一版）；已經被別人更新過回 409 `CONFLICT`，狀態不對回 409 `BAD_STATE`，角色不能做回 403 `NOT_ALLOWED`。
+
+ZIP 交換包裡是 `<號碼>.di`、`<號碼>.sw`、`<號碼>_ATTCH1.pdf`…，有放本文 PDF 時多一個 `<號碼>_di.pdf`；號碼取自發文字號。
+
 ## 10. Job 模式 API
 
 長時間或批次操作走 job queue。流程：
@@ -3595,6 +3634,24 @@ curl -X POST http://localhost:8765/admin/branding/default-locale \
 
 ```bash
 curl http://localhost:8765/admin/doc-inbox/api/state \
+  -H "Authorization: Bearer ADMIN_TOKEN" | jq
+```
+
+### 電子公文交換（管理員）
+
+發文匣的功能開關、保留期限、各單位的文號規則與送核流程。功能預設不啟用；啟用前要先啟用帳號登入（否則回 409 `AUTH_REQUIRED`）。單位與人員在收文匣的設定維護。管理員在這裡看不到公文內容。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/admin/doc-outbox/api/state` | GET | 目前狀態：`enabled`、`auth_enabled`、`retention_days`、`units`（含文號規則 `rule`）、`flows`、需要改派的 `stuck` |
+| `/admin/doc-outbox/api/settings` | PUT | 改設定，只送要改的：`{"enabled": true, "retention_days": 0}`（從結束那天起算，0 ＝ 不自動刪除） |
+| `/admin/doc-outbox/api/units/{unit_id}/numbering` | PUT | 文號規則：`word`（發文字）、`with_year`、`digits`（1～10）、`yearly`（每年重新編號）、`start`、`manual`（人工填寫） |
+| `/admin/doc-outbox/api/flows` | POST | 新增送核流程：`name`、`description`、`enabled`、`units`（適用單位，空＝全部）、`applicants`、`stages`（同用印流程） |
+| `/admin/doc-outbox/api/flows/{flow_id}` | PUT / DELETE | 修改 / 刪除流程；已經送出的公文不受影響 |
+| `/admin/doc-outbox/api/items/{case_id}/reassign` | POST | 改派目前這一關的審核者：`candidates`、`reason`（必填） |
+
+```bash
+curl http://localhost:8765/admin/doc-outbox/api/state \
   -H "Authorization: Bearer ADMIN_TOKEN" | jq
 ```
 

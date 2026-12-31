@@ -59,6 +59,7 @@ TITLE = "資料保護與合規 | Jason Tools 文件工具箱"
 
 #: 圖示（Lucide 的線條圖示，同介紹站其他區塊的畫法）
 _IC = {
+    "outbox": '<path d="M12 12V2"/><path d="M8.5 5.5L12 2l3.5 3.5"/><path d="M4 13h4l1.5 3h5l1.5-3h4v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
     "inbox": '<path d="M4 13h4l1.5 3h5l1.5-3h4"/><path d="M4 13l2.5-8h11L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/>',
     "lock": '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     "card": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.2"/><line x1="14" y1="10" x2="18" y2="10"/><line x1="14" y1="14" x2="18" y2="14"/>',
@@ -94,7 +95,7 @@ _IC = {
 CARD_SECTIONS = ("工具本身做到的", "你的組織使用後要做的")
 CARD_ICONS = {
     "存取控制": "lock", "上傳檔案檢查": "shield", "稽核記錄": "log", "保留期限與備份": "clock", "AI 產出可核對": "sparkle",
-    "文件處理的隔離": "box", "事務機連線與取件": "printer", "用印申請": "seal", "收文匣": "inbox", "AI 用印": "seal", "加密紙本備份": "paper", "名片辨識": "card", "透明與安全開發": "code",
+    "文件處理的隔離": "box", "事務機連線與取件": "printer", "用印申請": "seal", "收文匣": "inbox", "發文匣": "outbox", "AI 用印": "seal", "加密紙本備份": "paper", "名片辨識": "card", "透明與安全開發": "code",
     "部署與連線": "globe", "靜態資料加密": "lock", "必須對外開放時": "shield", "帳號與權限": "users", "保留與備份": "db", "AI 使用與人工覆核": "eye",
 }
 

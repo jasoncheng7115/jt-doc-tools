@@ -1291,6 +1291,7 @@ async def index(request: Request):
         "kb_notes": KB_NOTES,
         "history_notes": HISTORY_NOTES,
         "di_notes": _di_messages(),
+        "outbox_units": _outbox_units(request),
         "request": request,
         "llm_enabled": llm_settings.is_enabled(),
         "llm_model": llm_settings.get_model_for(TOOL_ID),
@@ -2155,11 +2156,20 @@ async def di_preview(request: Request):
             "notes": notes, "valid": ok, "errors": errors}
 
 
-# ------------------------------------------------------------------ 電子交換包（DI＋SW＋附件，第二期）
+# ------------------------------------------------------------------ ZIP 交換包（DI＋SW＋附件，第二期）
 #
-# 企業用 WebjAgent 發文時上傳的那一包：先 `/exchange-plan` 看哪些機關會放進交換表單（SW）、
+# 企業用公文電子交換系統發文時上傳的那一包：先 `/exchange-plan` 看哪些機關會放進交換表單（SW）、
 # 哪些要改寄紙本，再 `/exchange-package` 帶附件下載 zip。**不送交換中心** —— 上傳、簽章、發文
-# 照樣由使用者在 WebjAgent 做。跟 `/export` 一樣綁在案件上、驗歸屬。
+# 照樣由使用者在公文電子交換系統做。跟 `/export` 一樣綁在案件上、驗歸屬。
+
+def _outbox_units(request: Request) -> list[dict]:
+    """可以送核的單位（發文匣）。電子公文交換沒啟用、或不在任何單位裡時是空的，畫面就沒有「送核」。"""
+    from ...core import doc_outbox, doc_outbox_policy
+    u = getattr(request.state, "user", None)
+    if not doc_outbox_policy.is_enabled() or not u or not u.get("user_id"):
+        return []
+    return [{"id": x["id"], "name": x["name"]} for x in doc_outbox.my_units(int(u["user_id"]))]
+
 
 def _exchange_ctx(case_id: str) -> dict:
     """機關代碼、地址簿、能不能交換的判斷 —— 跟 `_di_build` 同一套來源。阻塞呼叫。"""
@@ -2245,7 +2255,7 @@ async def exchange_package(request: Request, case_id: str = Form(""), text: str 
                            dm_memo: str = Form(""), presentation: bool = Form(False),
                            add_to_register: bool = Form(False),
                            attachments: list[UploadFile] = File(default=[])):
-    """DI＋SW＋附件打包成 zip（WebjAgent 上傳用）。合計超過 2 MB、沒有可交換的機關 → 400。
+    """DI＋SW＋附件打包成 zip（公文電子交換系統上傳用）。合計超過 2 MB、沒有可交換的機關 → 400。
 
     `dm_code`（1～6）：夾帶文書訊息檔（修正重發、錯發、測試…），`dm_memo` 是備註；
     `presentation`：放進本文呈現檔（PDF，要 Office 引擎）；`register`：同時加一筆發文登記。"""
@@ -2265,7 +2275,7 @@ async def exchange_package(request: Request, case_id: str = Form(""), text: str 
         pdf = (_office_bytes(case_id, text, "pdf", title, False, "",
                              _odx().PageExtras(page_numbers=True))[0]
                if presentation and mode == "letter" else None)
-        return di.build_exchange(text, mode, base=f"{title}-交換包", attachments=files,
+        return di.build_exchange(text, mode, attachments=files,
                                  dm_code=dm_code.strip(), dm_memo=dm_memo, presentation=pdf, **ctx)
 
     try:

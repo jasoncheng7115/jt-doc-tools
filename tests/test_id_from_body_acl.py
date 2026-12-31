@@ -55,6 +55,11 @@ ACL_PATTERNS = (
     r"\b_owner_file\(", r"\b_access\(request, share_id",
     # 版本歷史（v1.17.70）：`_owned` 只在呼叫者自己的工作區找檔案（別人的、分享對象一律 404；test_file_versions 驗）
     r"\b_owned\(request, file_id\)",
+    # 發文匣（v1.18.3）：核心的這幾個函式第一件事就是 `for_user(user, case_id)`，看不到的一律 404
+    # （下面 test_doc_outbox_core_checks_access_first 驗原始碼，test_doc_outbox 用外人帳號逐支打）
+    r"\bO\.(?:for_user|edit|add_attachments|remove_attachment|act|package)\b",
+    r"\b_from_draft\b",           # 從公文撰擬帶過來：裡面走 `_require_case`
+    r"\b_detail, _me\(request\)",  # 發文匣的詳情：`_detail` 第一行就是 `O.for_user`
     r"\brequire_admin\b", r"\b_require_admin\b",
     r"\b_require_tool\(",
     r"Depends\(require_login\)",   # router 參數層級的登入閘
@@ -195,6 +200,27 @@ def test_scan_actually_finds_endpoints():
     assert len(eps) >= 30, f"只掃到 {len(eps)} 個端點，掃描邏輯可能失效"
 
 
+def test_doc_outbox_core_checks_access_first():
+    """上面把發文匣的核心函式當成權限檢查，所以它們真的要先檢查：每一支的第一個呼叫都是 `for_user`。"""
+    def funcs(path):
+        tree = ast.parse(pathlib.Path(path).read_text(encoding="utf-8"))
+        return {n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def first_call(node):
+        calls = [c for stmt in node.body for c in ast.walk(stmt) if isinstance(c, ast.Call)]
+        calls.sort(key=lambda c: (c.lineno, c.col_offset))
+        names = [ast.unparse(c.func) for c in calls]
+        return next((n for n in names if n != "isinstance" and not n.endswith(".get")), "")   # 只是整理參數的不算
+
+    core = funcs("app/core/doc_outbox.py")
+    for name in ("edit", "add_attachments", "remove_attachment", "package", "act"):
+        assert first_call(core[name]) == "for_user", name
+        assert "for_user(user, case_id)" in ast.unparse(core[name]), name
+    web = funcs("app/web/doc_outbox_routes.py")
+    assert first_call(web["_detail"]) == "O.for_user"
+    assert "_require_case(case_id, request)" in ast.unparse(web["_from_draft"])
+
+
 def test_every_user_supplied_id_endpoint_has_an_acl_check():
     """每個吃使用者 id 的端點都要有 ACL 呼叫。"""
     missing = []
@@ -319,6 +345,10 @@ def _conditional_acl_sites() -> list[tuple[str, str, str]]:
 
 #: 例外：條件不成立的那條路徑另有更強的保護，每筆都要寫明。
 FAILOPEN_EXEMPT: dict[tuple[str, str], str] = {
+    ("app/web/doc_outbox_routes.py", "create"):
+        "不帶 case_id 就是用自己送來的文字新增一件，不會讀到任何既有的資料；單位資格由 `O.create` 檢查。"
+        "帶了 case_id 一定走 `_from_draft` → `_require_case`（tests/test_doc_outbox.py 用別人的案件打，404）",
+    ("app/web/doc_outbox_routes.py", "build_router"): "同上（create 是它裡面的函式）",
     ("app/tools/submission_check/router.py", "_ingest"):
         "`if case_id:` 的另一條路徑是**建立新案件**（擁有者就是當下這個人），"
         "沒有既有資料可被越權存取",

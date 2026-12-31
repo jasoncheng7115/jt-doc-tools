@@ -42,7 +42,7 @@
 
 {% block content %}
 <h1>{{ icon('official-doc', size=22) }} {{ tr('公文撰擬') }} — {{ tr('開會與會勘通知單') }}</h1>
-<p class="muted">{{ tr('填好欄位就能產生通知單與電子交換包，星期由系統計算，不使用語言模型。') }}</p>
+<p class="muted">{{ tr('填好欄位就能產生通知單與 ZIP 交換包，星期由系統計算，不使用語言模型。') }}</p>
 <div class="odn-bar">
   <a class="btn" href="/tools/official-doc/register">{{ icon('list', size=14) }} {{ tr('收發文登記') }}</a>
   <a class="btn" href="/tools/official-doc/">{{ icon('plus', size=14) }} {{ tr('撰擬新公文') }}</a>
@@ -111,7 +111,7 @@
     </div>
   </div>
   <div class="panel">
-    <h2>{{ tr('電子交換包') }}</h2>
+    <h2>{{ tr('ZIP 交換包') }}</h2>
     <table class="odn-tbl">
       <thead><tr><th>{{ tr('受文者') }}</th><th>{{ tr('本別') }}</th><th>{{ tr('機關代碼') }}</th><th>{{ tr('交換表單') }}</th></tr></thead>
       <tbody id="odnRcpt"></tbody>
@@ -119,7 +119,7 @@
     <div class="odn-act">
       <label class="btn btn-secondary" for="odnFiles">{{ icon('paperclip', size=16) }} <span>{{ tr('加入附件') }}</span></label>
       <input type="file" id="odnFiles" class="odn-off" multiple accept="{{ exts }}">
-      <span class="odn-hint">{{ tr('合計不可超過 2 MB') }}</span>
+      <span class="odn-hint">{{ tr('合計不可超過 2 MB') }}　{{ tr('附件在 ZIP 裡會改名，例如「1150000001_ATTCH1.pdf」。') }}</span>
     </div>
     <ul class="odn-files" id="odnList"></ul>
     <div class="odn-grid">
