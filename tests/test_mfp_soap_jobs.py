@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -177,4 +178,5 @@ def test_ricoh_locked_document_needs_the_document_password(env, ws_on):
                                                                        box_password="9999"))
     s = _wait(e["a"], r.json()["scan"]["id"])
     assert s["status"] == "done" and [f["name"] for f in s["files"]] == ["會議紀錄.pdf"], s
-    assert "9999" not in str(s) and "pw-2" not in str(s)
+    # 只看獨立出現的 9999：時間的小數與檔案編號會碰巧含有這四個數字
+    assert not re.search(r"(?<![0-9a-f.])9999(?![0-9a-f])", str(s)) and "pw-2" not in str(s)

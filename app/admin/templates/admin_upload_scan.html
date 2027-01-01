@@ -15,6 +15,8 @@
 <h1>{{ icon('shield', size=22) }} {{ tr('上傳檔案檢查') }}</h1>
 <p class="muted">{{ tr('使用者上傳的檔案在交給工具處理之前先檢查。兩層都是選用、預設關閉，可以只開其中一層。') }}</p>
 
+<p class="us-errors" id="usBroken" hidden>{{ tr('設定檔讀不出來，下面顯示的是預設值。確認內容後按「儲存設定」會重新建立設定檔；在那之前，上傳的檔案都記為沒有檢查。') }}</p>
+
 <div class="us-stats">
   <div class="us-stat"><span class="us-stat-l">{{ tr('病毒碼掃描') }}</span><span class="us-pill off" id="usStAv">…</span></div>
   <div class="us-stat"><span class="us-stat-l">{{ tr('掃描引擎') }}</span><b class="us-stat-t" id="usStEngine">…</b><span class="us-pill off" id="usStReady" hidden></span></div>
@@ -24,7 +26,7 @@
 
 <div class="us-points">
   <div class="us-point"><span class="us-ico violet">{{ icon('shield', size=18) }}</span><div><b>{{ tr('病毒碼掃描') }}</b>
-    <p>{{ tr('判定有惡意程式就拒收，使用者會看到原因。Linux / macOS 用 ClamAV，Windows 用內建的 Microsoft Defender。') }}</p></div></div>
+    <p>{{ tr('判定有惡意程式就拒收，使用者會看到原因。Linux / macOS 用 ClamAV，Windows 用 Microsoft Defender 或主機上的其他防毒軟體（AMSI）。') }}</p></div></div>
   <div class="us-point"><span class="us-ico sky">{{ icon('search', size=18) }}</span><div><b>{{ tr('文件規則不是防毒') }}</b>
     <p>{{ tr('找出值得注意的文件結構（PDF 內嵌 JavaScript、Office 巨集等），只記錄並通知管理員，不擋檔案。') }}</p></div></div>
   <div class="us-point"><span class="us-ico amber">{{ icon('warn', size=18) }}</span><div><b>{{ tr('掃不到時放行') }}</b>
@@ -43,11 +45,12 @@
       </div>
     </div>
     <div class="us-tile">
-      <label for="usEngine"><b>{{ tr('掃描引擎') }}</b></label>
+      <label for="usEngine"><b>{{ tr('掃描引擎') }}</b><span>{{ tr('自動：Linux / macOS 用 ClamAV；Windows 先用 Microsoft Defender，不能用時改由主機上支援 AMSI 的防毒軟體檢查。') }}</span></label>
       <select class="field jt-select" id="usEngine">
-        <option value="auto">{{ tr('自動（Windows 用 Microsoft Defender，其他用 ClamAV）') }}</option>
+        <option value="auto">{{ tr('自動（依主機選擇）') }}</option>
         <option value="clamav">ClamAV</option>
         <option value="defender">Microsoft Defender</option>
+        <option value="amsi">{{ tr('主機的防毒軟體（Windows AMSI）') }}</option>
       </select>
     </div>
     <div class="us-tile">
@@ -68,7 +71,7 @@
     </div>
     <div class="us-tile wide">
       {% if is_windows %}
-      <div class="us-tile-h"><b>{{ tr('在主機上執行') }}</b><span>{{ tr('Microsoft Defender 是 Windows 內建的，不用另外安裝。') }}</span></div>
+      <div class="us-tile-h"><b>{{ tr('在主機上執行') }}</b><span>{{ tr('Microsoft Defender 是 Windows 內建的，不用另外安裝。安裝了其他防毒軟體時，會透過 AMSI 由那套軟體檢查；能不能用以實際抓到測試字串為準。') }}</span></div>
       {% else %}
       <div class="us-tile-h"><b>{{ tr('在主機上執行') }}</b><span id="usAvInstallHint">{{ tr('安裝時會等病毒碼下載完、啟動 ClamAV 並用測試字串確認，不會自動打開掃描。Ubuntu / Debian 以外的系統會印出手動步驟。') }}</span></div>
       <div id="usAvInstall">{{ cmd_row(tr('安裝 ClamAV'), 'av install', True) }}</div>
@@ -104,9 +107,13 @@
     </div>
   </div>
   <h3 class="us-sub">{{ tr('內建規則') }}</h3>
+  <p class="muted us-rules-note">{{ tr('壓縮檔、Office 文件、巨集原始碼與 PDF 的壓縮內容會先解開再比對。有密碼的檔案看不到內容。') }}</p>
+  {% for g in rule_groups %}
+  <h4 class="us-group">{{ tr(g.name) }}<span>{{ g.rules|length }}</span></h4>
   <ul class="us-rules">
-    {% for r in builtin_rules %}<li><b>{{ tr(r.desc) }}</b><code>{{ r.rule }}</code></li>{% endfor %}
+    {% for r in g.rules %}<li><b>{{ tr(r.desc) }}</b><code>{{ r.rule }}</code></li>{% endfor %}
   </ul>
+  {% endfor %}
 </div>
 
 <div class="panel" id="usTestPanel" hidden>
@@ -120,6 +127,8 @@
   <button class="btn" id="usTest" type="button">{{ icon('refresh', size=14) }} <span>{{ tr('測試') }}</span></button>
   <span id="usMsg" class="muted" role="status"></span>
 </div>
+<template id="usIcoOk">{{ icon('check', size=16) }}</template>
+<template id="usIcoBad">{{ icon('warn', size=16) }}</template>
 
 <style nonce="{{ request.state.csp_nonce }}">
   .us-stats, .us-points { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin-bottom:14px; }
@@ -149,6 +158,9 @@
   .us-tile-top > :first-child { min-width:0; }
   .us-tile b { display:block; font-size:13.5px; color:#0f172a; }
   .us-tile label > span, .us-tile-h > span, .us-tile-top > div > span { display:block; margin-top:2px; font-size:12.5px; line-height:1.55; color:#64748b; font-weight:400; }
+  .us-msg { display:inline-flex; align-items:center; gap:6px; }
+  .us-msg.us-ok { color:#047857; }
+  .us-msg.us-bad { color:#b91c1c; }
   .us-tile .us-ok { color:#047857; }
   .us-tile .us-bad { color:#b91c1c; }
   .us-tile .field { width:100%; max-width:560px; box-sizing:border-box; }
@@ -176,6 +188,9 @@
   .us-code .us-copy:hover { background:rgba(255,255,255,.22); color:#fff; }
   .us-errors { color:#b91c1c; font-size:13px; white-space:pre-line; }
   .us-sub { margin:18px 0 10px; font-size:14px; color:#0f172a; }
+  .us-rules-note { margin:0 0 4px; font-size:12.5px; }
+  .us-group { display:flex; align-items:center; gap:8px; margin:14px 0 8px; font-size:13px; color:#334155; }
+  .us-group span { padding:1px 8px; border-radius:999px; background:#f1f5f9; color:#64748b; font-size:11.5px; font-weight:600; }
   .us-rules { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; }
   .us-rules li { margin:0; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; min-width:0; }
   .us-rules b { display:block; margin-bottom:4px; font-size:13px; font-weight:600; line-height:1.5; color:#0f172a; }
@@ -199,6 +214,15 @@
   let installed = false;
   let avOn = false;
 
+  // 圖示＋文字（圖示在下面的 <template>）
+  function say(ok, text) {
+    const t = document.createElement('span');
+    t.textContent = text;
+    $('usMsg').replaceChildren($(ok ? 'usIcoOk' : 'usIcoBad').content.firstElementChild.cloneNode(true), t);
+    $('usMsg').className = 'us-msg ' + (ok ? 'us-ok' : 'us-bad');
+  }
+  function busy(text) { $('usMsg').className = 'muted'; $('usMsg').textContent = text; }
+
   // 沒啟用時不用紅字（選用功能，沒裝、沒開不是錯誤）；啟用了卻不能用才用紅字
   function setState(el, ok, text, alarm) {
     el.textContent = text;
@@ -212,6 +236,7 @@
 
   function fill(st) {
     const s = st.settings;
+    $('usBroken').hidden = !s.broken;
     $('usAvEnabled').checked = !!s.av.enabled;
     $('usEngine').value = s.av.engine || 'auto';
     if ($('usEngine')._jtSelect) $('usEngine')._jtSelect.refresh();
@@ -221,13 +246,13 @@
     const av = st.av || {};
     avOn = !!s.av.enabled;
     const ready = !!av.available;
-    const name = av.engine === 'defender' ? 'Microsoft Defender' : 'ClamAV';
+    const name = av.engine === 'defender' ? 'Microsoft Defender' : av.engine === 'amsi' ? tr('主機的防毒軟體（Windows AMSI）') : 'ClamAV';
     setState($('usAvState'), ready, (ready ? tr('{0}：可以使用', name) : tr('{0}：無法使用', name)) + (av.detail && av.detail !== name ? tr('（') + av.detail + tr('）') : ''), avOn);
     pill($('usStAv'), avOn ? (ready ? 'ok' : 'bad') : 'off', avOn ? tr('已啟用') : tr('未啟用'));
     $('usStEngine').textContent = name;
     pill($('usStReady'), ready ? 'ok' : (avOn ? 'bad' : 'off'), ready ? tr('可以使用') : tr('無法使用'));
     if ($('usAvInstall')) {
-      const hide = ready && av.engine !== 'defender';
+      const hide = ready && av.engine === 'clamav';
       $('usAvInstall').hidden = hide;
       $('usAvInstallHint').hidden = hide;
     }
@@ -240,7 +265,7 @@
     $('usRulesInstall').hidden = installed;
     $('usRulesManage').hidden = !installed;
     $('usRulesEnabled').checked = rulesOn;
-    $('usRulesEnabled').disabled = !installed;
+    $('usRulesEnabled').disabled = !installed && !rulesOn;      // 搬機後缺套件：要關得掉
     $('usExtraDir').value = s.rules.extra_dir || '';
     const extra = (r.extra_files || []).length;
     $('usStExtra').hidden = !extra;
@@ -253,7 +278,7 @@
   async function load() {
     const r = await fetch('/admin/upload-scan/api/status', { headers: { 'Accept': 'application/json' } });
     if (r.ok) fill(await r.json());
-    else $('usMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('載入失敗'));
+    else say(false, await window.friendlyServerError(r, tr('載入失敗')));
   }
 
   // 內網多半是 http，那時候沒有 navigator.clipboard，要有備援
@@ -284,23 +309,23 @@
   }));
 
   $('usSave').addEventListener('click', async () => {
-    $('usMsg').textContent = tr('儲存中…');
+    busy(tr('儲存中…'));
     const body = {
       av: { enabled: $('usAvEnabled').checked, engine: $('usEngine').value, clamd: $('usClamd').value.trim(),
             max_mb: parseInt($('usMax').value, 10), timeout_s: parseInt($('usTimeout').value, 10) },
-      rules: { enabled: installed && $('usRulesEnabled').checked, extra_dir: $('usExtraDir').value.trim() },
+      rules: { enabled: $('usRulesEnabled').checked, extra_dir: $('usExtraDir').value.trim() },
     };
     const r = await fetch('/admin/upload-scan/api/settings', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!r.ok) { $('usMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('儲存失敗')); return; }
-    $('usMsg').textContent = tr('✓ 已儲存');
+    if (!r.ok) { say(false, await window.friendlyServerError(r, tr('儲存失敗'))); return; }
+    say(true, tr('已儲存'));
     load();
   });
 
   $('usTest').addEventListener('click', async () => {
-    $('usMsg').textContent = tr('測試中…');
+    busy(tr('測試中…'));
     const r = await fetch('/admin/upload-scan/api/test', { method: 'POST' });
-    if (!r.ok) { $('usMsg').textContent = '✗ ' + await window.friendlyServerError(r, tr('測試失敗')); return; }
+    if (!r.ok) { say(false, await window.friendlyServerError(r, tr('測試失敗'))); return; }
     const d = await r.json();
     $('usMsg').textContent = '';
     const out = $('usTestOut');

@@ -109,7 +109,7 @@ def test_workspace_several_files_are_named_together(live, slow_clamd):  # noqa: 
         assert t.wait_for(f"!!{NOTICE} && {NOTICE}.textContent.includes('m3.txt')")
         text = t.js(NOTICE + ".innerText")
         assert "2 個檔案：m1.txt、m2.txt" in text, text
-        assert "沒有經過病毒碼掃描" in text.split("m3.txt", 1)[1], text
+        assert "沒有經過完整的病毒碼掃描" in text.split("m3.txt", 1)[1], text
         assert not t.js(f"({ZONE} || {{}}).textContent || ''")
         t.shot("scan_notice_many", 1280)
         assert not t.errs, t.errs
@@ -149,7 +149,7 @@ def test_several_files_in_one_request_count_and_a_skipped_one_is_not_passed(live
         assert t.wait_for("window.__seen.includes('正在掃描病毒碼（ClamAV），第 1 / 2 個檔案…')"), t.js("window.__seen")
         assert t.wait_for("!!document.querySelector('.jt-scan-notice:not([hidden])')")
         text = t.js("document.querySelector('.jt-scan-notice').innerText")
-        assert "沒有經過病毒碼掃描" in text and "病毒碼掃描通過" not in text, text
+        assert "沒有經過完整的病毒碼掃描" in text and "病毒碼掃描通過" not in text, text
         t.shot("scan_notice", 1280)
 
 

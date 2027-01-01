@@ -39,6 +39,7 @@ SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 LATEST = SUPPORTED_VERSIONS[0]
 MAX_BODY = 1024 * 1024              # 一則 JSON-RPC 請求的上限
 BLOCKED_TEXT = "the antivirus scan found malware in this file; it was not saved"
+POLICY_TEXT = "the antivirus software on this server blocked this file by administrative policy; it was not saved"
 INLINE_MAX = 256 * 1024             # workspace_upload_inline 解碼後的上限
 RUN_WAIT = 45                       # jtdt_run 同步等多久（秒），超過回 job_id
 STATUS_WAIT_MAX = 50
@@ -493,7 +494,12 @@ def _ws_upload_inline(ctx, args):
     from ..core import upload_scan
     v = upload_scan.check_upload_bytes(data, name=name, username=ctx.user_label, ip=ctx.ip, path="/mcp")
     if v.blocked:
-        raise ToolError(f"{BLOCKED_TEXT} ({v.signature})")
+        raise ToolError(f"{POLICY_TEXT if v.policy else BLOCKED_TEXT} ({v.signature})")
+    try:
+        # 檢查的這段時間 Token 可能已經被撤銷、帳號可能已經停用（票證上傳也在存檔前再確認一次）
+        tickets.ensure_token({"token_ref": ctx.token_ref, "user_id": (ctx.user or {}).get("user_id")})
+    except tickets.TicketError:
+        raise ToolError("the API token is no longer valid; the file was not saved") from None
     try:
         meta = ws.save_bytes_for_key(ctx.ws_key, data, name, "mcp", user_label=ctx.user_label)
     except ws.WorkspaceError as e:
@@ -778,7 +784,7 @@ async def files_upload(request: Request):
                                     username=row.get("user_label") or "", ip=_ip(request), path="/mcp/files/upload")
         if v.blocked:
             return JSONResponse({"ok": False, "error": "BLOCKED", "signature": v.signature,
-                                 "detail": BLOCKED_TEXT},
+                                 "detail": POLICY_TEXT if v.policy else BLOCKED_TEXT},
                                 status_code=400)
         try:
             tickets.ensure_token(row)                # 收檔案的這段時間 Token 可能已經被撤銷
@@ -799,7 +805,8 @@ async def files_upload(request: Request):
     finally:
         _uploading.discard(row["hash"])
         if tmp is not None:
-            tmp.unlink(missing_ok=True)
+            from ..core import upload_scan
+            upload_scan.discard(tmp)
 
 
 @router.get("/mcp/files/download")

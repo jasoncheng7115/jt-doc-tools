@@ -944,8 +944,12 @@ def delete_doc(sess: Session, doc_id: str) -> dict:
 
 
 def download(sess: Session, doc_id: str, workdir: Path, *, budget_bytes: int,
-             is_cancelled: Callable[[], bool], on_progress: Callable[[dict], None]) -> list[dict]:
-    """下載一份文件的所有檔案到 workdir，回傳 `[{"path", "kind", "bytes", "sha256", "source"}]`（依序）。"""
+             is_cancelled: Callable[[], bool], on_progress: Callable[[dict], None],
+             check: Callable[[Path], None]) -> list[dict]:
+    """下載一份文件的所有檔案到 workdir，回傳 `[{"path", "kind", "bytes", "sha256", "source"}]`（依序）。
+
+    `check(路徑)`：檔案檢查，在**開啟檔案讀頁數之前**呼叫；不收就丟 `BoxError`，整份文件不留。"""
+    from .upload_scan import discard
     doc = sess.docs.get(str(doc_id))
     if not doc:
         raise BoxError("DOC_NOT_FOUND")
@@ -974,6 +978,13 @@ def download(sess: Session, doc_id: str, workdir: Path, *, budget_bytes: int,
                 raise BoxError("DOC_BAD_FILE", {"content_type": r["headers"].get("content-type", "")[:60]})
             final = part.with_suffix(mfp_output.EXT[kind])
             part.rename(final)
+            started = time.monotonic()
+            try:
+                check(final)
+            except BaseException:
+                discard(final)
+                raise
+            deadline += time.monotonic() - started            # 檢查的時間不算在下載時限裡
             try:
                 info = mfp_output.inspect(final, kind)
             except mfp_output.OutputError:
@@ -983,9 +994,9 @@ def download(sess: Session, doc_id: str, workdir: Path, *, budget_bytes: int,
             on_progress({"files": len(files)})
     except BaseException:
         for f in files:
-            Path(f["path"]).unlink(missing_ok=True)
+            discard(Path(f["path"]))
         for p in workdir.glob("part*.bin"):
-            p.unlink(missing_ok=True)
+            discard(p)
         raise
     return files
 

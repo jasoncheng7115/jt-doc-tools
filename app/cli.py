@@ -3131,10 +3131,10 @@ def svc_rules(action: str) -> int:
 
     def installed_version() -> str:
         try:
-            r = subprocess.run([str(venv_py), "-c", "from importlib.metadata import version; print(version('yara-x'))"],
+            r = subprocess.run([str(venv_py), "-c", "import yara_x; from importlib.metadata import version; print(version('yara-x'))"],
                                capture_output=True, text=True, timeout=60)
             return r.stdout.strip() if r.returncode == 0 else ""
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             return ""
 
     if action == "status":
@@ -3153,18 +3153,19 @@ def svc_rules(action: str) -> int:
         print(f"uv not found (looked at {root / 'bin'} and PATH).", file=sys.stderr)
         return 1
     owner = _install_owner(root)
-    extras = _read_extras(root)
-    extras = sorted(set(extras) | {"rules"}) if action == "install" else [x for x in extras if x != "rules"]
-    _write_extras(root, extras)
-    env = _uv_tls_env(uv, os.environ.copy())
-    env, py_args = _python_for_sync(root, env)
+    before = _read_extras(root)
+    _write_extras(root, sorted({*before, "rules"}) if action == "install" else [x for x in before if x != "rules"])
     print(("Installing" if action == "install" else "Removing") + " the document rules (YARA-X) ...")
-    rc = subprocess.call([uv, "sync", "--no-dev", *_extras_args(root), *py_args], cwd=str(root), env=env)
-    _restore_ownership(root, owner)
+    rc = 1
+    try:
+        env, py_args = _python_for_sync(root, _uv_tls_env(uv, os.environ.copy()))
+        rc = subprocess.call([uv, "sync", "--no-dev", *_extras_args(root), *py_args], cwd=str(root), env=env)
+    finally:
+        if rc != 0:
+            _write_extras(root, before)      # 沒做成就照原本的：不然下次更新會把裝好的移除
+        _restore_ownership(root, owner)
     if rc != 0:
         print("uv sync failed; nothing else was changed.", file=sys.stderr)
-        if action == "install":
-            _write_extras(root, [x for x in extras if x != "rules"])
         return rc
     if action == "remove":
         # 移除後把設定裡的開關關掉，設定頁才不會顯示「啟用中」卻沒有作用
@@ -3183,6 +3184,8 @@ def svc_rules(action: str) -> int:
         return 0
     ver = installed_version()
     if not ver:
+        _write_extras(root, before)
+        _restore_ownership(root, owner)
         print("Installed, but yara_x cannot be imported; see the output above.", file=sys.stderr)
         return 1
     print(f"Installed YARA-X {ver}. Turn it on under Settings > Upload file checks (no restart needed).")
@@ -3365,21 +3368,57 @@ def _av_manual_steps() -> None:
     print("Then in jt-doc-tools: Settings > Upload file checks > ClamAV address (socket path or tcp://host:port) > Test.")
 
 
+def _site_av() -> Optional[dict]:
+    """服務實際用的病毒碼掃描設定；還沒設定過回空的 dict，檔案在但讀不出來回 None。"""
+    import json
+    try:
+        return dict(json.loads((_data_dir() / "upload_scan.json").read_text(encoding="utf-8")).get("av") or {})
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+
+
 def svc_av(action: str) -> int:
-    """`jtdt av install|status`：上傳檔案檢查的病毒碼掃描（ClamAV；Windows 用內建的 Defender）。"""
+    """`jtdt av install|status`：上傳檔案檢查的病毒碼掃描（ClamAV；Windows 用 Defender 或 AMSI）。"""
     from .core import upload_scan as us
-    if _is_windows():
+    site = _site_av()
+    engine = str((site or {}).get("engine") or "auto")
+    if action == "status" and not _is_windows() and engine in ("defender", "amsi"):
+        # 從 Windows 搬過來的設定：服務會照這個引擎走，不會自己改用 ClamAV
+        print(f"Engine set on the site: {engine} (Windows only, not available on this system)")
+        print("Choose Automatic or ClamAV under Settings > Upload file checks.")
+        return 1
+    if _is_windows() and not (action == "status" and engine == "clamav"):
         av = {"engine": "defender", "timeout_s": 60}
+        os.environ.setdefault("JTDT_DATA_DIR", str(_data_dir()))     # 測試檔放服務的資料目錄，不要在程式目錄另外建一個
         ok, detail = us._defender_probe(av)
         print("Windows uses the built-in Microsoft Defender; nothing to install.")
         print(f"Microsoft Defender: {'available' if ok else 'NOT available'}"
               + ("" if ok else f" ({_ascii_reason(detail, 'the scan failed; Defender may be turned off')})"))
-        if not ok:
+        amsi, why = us._amsi_probe(av)
+        print(f"Other antivirus through AMSI: {'available (test string detected)' if amsi else 'NOT available'}"
+              + ("" if amsi else f" ({_ascii_reason(why, 'no antivirus on this host detected the test string')})"))
+        clam = False
+        if action == "status" and engine == "auto" and not (ok or amsi) and site and site.get("clamd") and not us.defender_path():
+            # 服務的自動選擇在這種主機上會改用設定裡的 ClamAV（`_auto_probe`）
+            up, clam, info = _clamd_ready(str(site["clamd"]))
+            print(f"ClamAV (clamd) at {site['clamd']}: {'running' if up else 'not responding'}; "
+                  f"test string (EICAR): {'detected (' + info + ')' if clam else 'NOT detected: ' + info}")
+        if not (ok or amsi or clam):
             print("Turn Microsoft Defender Antivirus on (Windows Security > Virus & threat protection), "
-                  "or another antivirus product has replaced it.")
-        return 0 if ok else 1
+                  "or use an antivirus product that supports AMSI.")
+        if site is None:
+            print("Cannot read the site settings (upload_scan.json); run as Administrator.", file=sys.stderr)
+            return 1
+        print(f"Engine set on the site: {engine}")
+        return 0 if {"defender": ok, "amsi": amsi}.get(engine, ok or amsi or clam) else 1
     addr = CLAMD_SOCKET_DEBIAN if os.path.exists(CLAMD_SOCKET_DEBIAN) else us.clamd_address({})
     if action == "status":
+        if site is None:
+            print("Cannot read the site settings (upload_scan.json); run with sudo.", file=sys.stderr)
+            return 1
+        addr = str(site.get("clamd") or "") or addr
         if not addr:
             print("ClamAV (clamd): not found. Install it with: sudo jtdt av install")
             return 1
@@ -3419,7 +3458,7 @@ def svc_av(action: str) -> int:
         print("The signatures did not finish downloading in 20 minutes; check: journalctl -u clamav-freshclam",
               file=sys.stderr)
         return 1
-    _clamd_tune(int(us.get()["av"].get("max_mb") or 100))
+    _clamd_tune(int((_site_av() or {}).get("max_mb") or 100))
     subprocess.call(["systemctl", "enable", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.call(["systemctl", "restart", "clamav-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("Starting clamd (loading the signatures takes up to a minute) ...")

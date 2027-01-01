@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
+from .upload_scan import discard as drop_file
 from . import mfp_box, mfp_escl, mfp_output, mfp_queue, mfp_share, mfp_store
 
 logger = logging.getLogger("app.mfp_fetch")
@@ -61,6 +62,7 @@ MESSAGES: dict[str, str] = {
     # 工作區不收的格式（例如檔案分享裡的 DocuWorks .xdw）：原本混在 WS_FAILED 裡，畫面說「可能超過大小上限」，
     # 讓人以為是檔案太大（2026-11-02 文章查證時發現）
     "UPLOAD_BLOCKED": "病毒碼掃描判定這份檔案含有惡意程式，已拒收",
+    "UPLOAD_BLOCKED_POLICY": "這份檔案被主機防毒軟體的管理原則擋下，已拒收",
     "WS_UNSUPPORTED": "有檔案的格式工作區不收（例如 DocuWorks 的 .xdw），沒有轉成 PDF，原樣留在暫存區 24 小時，請下載",
     "BOX_PARTIAL": "部分文件沒有取到（每份文件的原因列在下面）",
     "BOX_ALL_FAILED": "選的文件都沒有取到",
@@ -373,8 +375,8 @@ def _run_box(*, job_id: str, ticket, cancel: threading.Event, user_id: Optional[
                 got = mfp_box.download(sess, doc_id, workdir / f"d{n:02d}",
                                        budget_bytes=mfp_box.MAX_TOTAL_BYTES - total,
                                        is_cancelled=cancel.is_set,
-                                       on_progress=lambda d: _set(job_id, files=d.get("files", 0)))
-                _scan_sources([Path(f["path"]) for f in got], name or f"{box}-{doc_id}", job_id)
+                                       on_progress=lambda d: _set(job_id, files=d.get("files", 0)),
+                                       check=lambda p, what=name or f"{box}-{doc_id}": _scan_sources([p], what, job_id))
             except mfp_box.BoxError as e:
                 item.update(status="error", error_code=e.code)
                 if e.code in mfp_box.FATAL:
@@ -507,10 +509,10 @@ def _share_outputs(path: Path, src_name: str, output: str, workdir: Path) -> tup
         out = workdir / "document.pdf"
         try:
             n = mfp_output.to_pdf([(path, kind)], out, info.get("dpi") or 0)
-            path.unlink(missing_ok=True)
+            drop_file(path)
             return [{"path": out, "kind": "pdf", "pages": n, "name": stem + ".pdf"}], None
         except mfp_output.OutputError:
-            out.unlink(missing_ok=True)
+            drop_file(out)
             note = "PDF_FALLBACK_ORIGINAL"
     else:
         note = None
@@ -593,7 +595,8 @@ def _run_share(*, job_id: str, ticket, cancel: threading.Event, user_id: Optiona
                 else:
                     files, note = _share_outputs(dest, fname, output, d)
             except mfp_box.BoxError as e:
-                dest.unlink(missing_ok=True)
+                from .upload_scan import discard
+                discard(dest)            # 防毒軟體還開著時刪不掉，不可以讓整批失敗
                 item.update(status="error", error_code=e.code)
                 if e.code in mfp_share.FATAL:
                     stop = e
@@ -721,10 +724,10 @@ def _box_outputs(got: list[dict], workdir: Path, stem: str, output: str,
             pages = mfp_output.to_pdf([(Path(f["path"]), f["kind"]) for f in got], out, resolution)
             for f in got:
                 if Path(f["path"]) != out:
-                    Path(f["path"]).unlink(missing_ok=True)
+                    drop_file(Path(f["path"]))
             return [{"path": out, "kind": "pdf", "pages": pages, "name": stem + ".pdf"}], None
         except mfp_output.OutputError:
-            out.unlink(missing_ok=True)
+            drop_file(out)
             note = "PDF_FALLBACK_ORIGINAL"
     else:
         note = None
@@ -747,8 +750,8 @@ def _scan_sources(paths: list[Path], name: str, job_id: str) -> None:
         _set(job_id, phase=phase)
         if v.blocked:
             for q in paths:
-                Path(q).unlink(missing_ok=True)
-            raise mfp_box.BoxError("UPLOAD_BLOCKED")
+                upload_scan.discard(Path(q))
+            raise mfp_box.BoxError("UPLOAD_BLOCKED_POLICY" if v.policy else "UPLOAD_BLOCKED")
 
 
 def _save_files(files: list[dict], user_id: Optional[int], user_label: str, job_id: str,
@@ -770,7 +773,7 @@ def _save_files(files: list[dict], user_id: Optional[int], user_label: str, job_
                 meta = ws.save_file_for_key(key, p, f["name"], source_tool="mfp-fetch", user_label=user_label,
                                             verify=True, expect=expect, origin=dict(origin, mfp_scan_id=job_id))
                 rec["workspace_file_id"] = str(meta.get("file_id"))
-                p.unlink(missing_ok=True)
+                drop_file(p)
             except ws.WorkspaceDisabled:
                 note = "WS_DISABLED"
             except ws.UnsupportedType as e:
@@ -929,7 +932,7 @@ def merge(*, owner: str, user_id: Optional[int], user_label: str, pages: list, f
                     mfp_output.to_pdf([(path, "jpeg")], one, res)
                     with fitz.open(str(one), filetype="pdf") as src:
                         doc.insert_pdf(src)
-                    one.unlink(missing_ok=True)
+                    drop_file(one)
             doc.save(str(out), garbage=3, deflate=True)
             n_pages = doc.page_count
         finally:

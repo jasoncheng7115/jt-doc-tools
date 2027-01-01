@@ -109,6 +109,7 @@ def test_av_on_windows_only_checks_defender(monkeypatch, capsys):
     from app import cli
     monkeypatch.setattr(cli, "_is_windows", lambda: True)
     monkeypatch.setattr(us, "_defender_probe", lambda av: (False, "Microsoft Defender 無法掃描（錯誤碼 0x80004005）"))
+    monkeypatch.setattr(us, "_amsi_probe", lambda av: (False, "AMSI 沒有抓到測試字串"))
     assert cli.svc_av("install") == 1
     out = capsys.readouterr().out
     assert "nothing to install" in out and "NOT available" in out and "Windows Security" in out
@@ -138,3 +139,93 @@ def test_clamd_tune_keeps_an_edited_cpu_limit(tmp_path, monkeypatch):
     cli._clamd_tune(200)
     assert "CPUQuota=50%" in drop.read_text(encoding="utf-8")
     assert "StreamMaxLength 210M" in conf.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("action, before", [("install", ["rules"]), ("install", []), ("remove", ["rules"])])
+def test_a_failed_rules_change_keeps_the_old_record(tmp_path, monkeypatch, action, before):
+    """`uv sync` 失敗：記錄要跟動手之前一樣，不然下次更新會把已經裝好的 YARA-X 移除。"""
+    from app import cli
+    (tmp_path / "pyproject.toml").write_text('[project]\nname="x"\n[project.optional-dependencies]\nrules=["yara-x"]\n',
+                                             encoding="utf-8")
+    cli._write_extras(tmp_path, before)
+    monkeypatch.setattr(cli, "_is_admin", lambda: True)
+    monkeypatch.setattr(cli, "_find_uv", lambda root: "uv")
+    monkeypatch.setattr(cli, "_install_root", lambda: tmp_path, raising=False)
+    monkeypatch.setattr(cli, "_python_for_sync", lambda root, env: (env, []))
+    monkeypatch.setattr(cli, "_uv_tls_env", lambda uv, env: env)
+    monkeypatch.setattr(cli.subprocess, "call", lambda *a, **k: 2)
+    assert cli.svc_rules(action) == 2
+    assert cli._read_extras(tmp_path) == before
+
+
+def test_av_status_uses_the_address_set_on_the_site(tmp_path, monkeypatch, capsys):
+    from app import cli
+    monkeypatch.setattr(cli, "_is_windows", lambda: False)
+    monkeypatch.setattr(cli, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(cli, "_clamd_ready", lambda addr: (addr == "tcp://198.51.100.7:3310", True, "Eicar"))
+    (tmp_path / "upload_scan.json").write_text('{"av": {"clamd": "tcp://198.51.100.7:3310"}}', encoding="utf-8")
+    assert cli.svc_av("status") == 0 and "tcp://198.51.100.7:3310" in capsys.readouterr().out
+    (tmp_path / "upload_scan.json").write_text("{broken", encoding="utf-8")
+    assert cli.svc_av("status") == 1 and "Cannot read the site settings" in capsys.readouterr().err, "讀不到設定時不可以拿別的位址充數"
+
+
+def test_rules_that_cannot_be_imported_are_not_recorded(tmp_path, monkeypatch):
+    """裝好了但載入不了：不留安裝記錄。"""
+    from app import cli
+    (tmp_path / "pyproject.toml").write_text('[project]\nname="x"\n[project.optional-dependencies]\nrules=["yara-x"]\n',
+                                             encoding="utf-8")
+    monkeypatch.setattr(cli, "_is_admin", lambda: True)
+    monkeypatch.setattr(cli, "_find_uv", lambda root: "uv")
+    monkeypatch.setattr(cli, "_install_root", lambda: tmp_path)
+    monkeypatch.setattr(cli, "_python_for_sync", lambda root, env: (env, []))
+    monkeypatch.setattr(cli, "_uv_tls_env", lambda uv, env: env)
+    monkeypatch.setattr(cli.subprocess, "call", lambda *a, **k: 0)
+    assert cli.svc_rules("install") == 1 and cli._read_extras(tmp_path) == []
+
+
+@pytest.mark.parametrize("engine, defender, amsi, want", [
+    ("auto", False, True, 0), ("defender", False, True, 1), ("defender", True, False, 0), ("amsi", True, False, 1)])
+def test_windows_status_follows_the_engine_set_on_the_site(tmp_path, monkeypatch, capsys, engine, defender, amsi, want):
+    from app import cli
+    monkeypatch.setattr(cli, "_is_windows", lambda: True)
+    monkeypatch.setattr(cli, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(us, "_defender_probe", lambda av: (defender, ""))
+    monkeypatch.setattr(us, "_amsi_probe", lambda av: (amsi, ""))
+    monkeypatch.setenv("JTDT_DATA_DIR", str(tmp_path))
+    (tmp_path / "upload_scan.json").write_text('{"av": {"engine": "%s"}}' % engine, encoding="utf-8")
+    assert cli.svc_av("status") == want and f"Engine set on the site: {engine}" in capsys.readouterr().out
+
+
+def test_windows_status_checks_a_remote_clamd_when_that_is_the_engine(tmp_path, monkeypatch):
+    from app import cli
+    monkeypatch.setattr(cli, "_is_windows", lambda: True)
+    monkeypatch.setattr(cli, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(us, "_defender_probe", lambda av: pytest.fail("站台用的是 ClamAV"))
+    monkeypatch.setattr(cli, "_clamd_ready", lambda addr: (False, False, "x"))
+    (tmp_path / "upload_scan.json").write_text('{"av": {"engine": "clamav", "clamd": "tcp://198.51.100.7:3310"}}', encoding="utf-8")
+    assert cli.svc_av("status") == 1
+
+
+def test_windows_automatic_falls_back_to_clamav_like_the_service(tmp_path, monkeypatch, capsys):
+    from app import cli
+    monkeypatch.setattr(cli, "_is_windows", lambda: True)
+    monkeypatch.setattr(cli, "_data_dir", lambda: tmp_path)
+    monkeypatch.setenv("JTDT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(us, "_defender_probe", lambda av: (False, ""))
+    monkeypatch.setattr(us, "_amsi_probe", lambda av: (False, ""))
+    monkeypatch.setattr(us, "defender_path", lambda: None)
+    monkeypatch.setattr(cli, "_clamd_ready", lambda addr: (True, True, "Eicar"))
+    (tmp_path / "upload_scan.json").write_text('{"av": {"engine": "auto", "clamd": "tcp://198.51.100.7:3310"}}', encoding="utf-8")
+    assert cli.svc_av("status") == 0
+    out = capsys.readouterr().out
+    assert "tcp://198.51.100.7:3310: running" in out and "Turn Microsoft Defender" not in out
+
+
+@pytest.mark.parametrize("engine", ["defender", "amsi"])
+def test_windows_only_engine_on_another_system_is_reported(tmp_path, monkeypatch, capsys, engine):
+    from app import cli
+    monkeypatch.setattr(cli, "_is_windows", lambda: False)
+    monkeypatch.setattr(cli, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(cli, "_clamd_ready", lambda addr: (True, True, "Eicar"))
+    (tmp_path / "upload_scan.json").write_text('{"av": {"engine": "%s"}}' % engine, encoding="utf-8")
+    assert cli.svc_av("status") == 1 and "Windows only" in capsys.readouterr().out

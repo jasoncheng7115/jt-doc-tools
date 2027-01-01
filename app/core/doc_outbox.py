@@ -17,7 +17,6 @@ import datetime as _dt
 import hashlib
 import json
 import re
-import shutil
 import sqlite3
 import time
 import uuid
@@ -28,6 +27,7 @@ from . import approval, db, doc_inbox_policy, doc_outbox_policy as policy
 from .approval import FlowError, people
 from .approval.engine import EDITABLE, ApprovalEngine, clean_stages, check_candidates, check_text
 from .approval.store import ApprovalStore, base_schema
+from .upload_scan import discard
 from .doc_exchange import AddressBook, Document, formats, precheck, transports
 
 DAY = 86400.0
@@ -116,8 +116,14 @@ def _m1(conn: sqlite3.Connection) -> None:
     """)
 
 
-store = ApprovalStore(prefix="odout", db_path=db_path, cases_root=files_dir, number_prefix="OUT", migrations=[_m1],
-                      case_cols=_CASE_COLS, flow_json={"units": []}, version_json={"content": {}})
+def _m2(conn: sqlite3.Connection) -> None:
+    """編輯中的本文、機關代碼與附件清單放進案件那一列：跟 `rev` 一起成功、一起失敗。"""
+    if "draft" not in {r[1] for r in conn.execute("PRAGMA table_info(odout_cases)")}:
+        conn.execute("ALTER TABLE odout_cases ADD COLUMN draft TEXT NOT NULL DEFAULT '{}'")
+
+
+store = ApprovalStore(prefix="odout", db_path=db_path, cases_root=files_dir, number_prefix="OUT", migrations=[_m1, _m2],
+                      case_json={"draft": {}}, case_cols=_CASE_COLS, flow_json={"units": []}, version_json={"content": {}})
 
 
 def _ready() -> None:
@@ -327,37 +333,57 @@ def _dir(case: dict, version: Optional[int] = None) -> Path:
     return store.version_dir(case["id"], case["version"] + 1 if version is None else version)
 
 
-def _read_meta(d: Path) -> dict:
+# 內容怎麼存：
+# * **編輯中**的放在案件那一列（`draft`），跟 `rev` 同一個交易更新：不會有「版號是新的、本文是舊的」。
+# * **送出的每一版**另外寫成一個檔案，檔名是內容的雜湊，寫好之後不再改；版本紀錄記著檔名與各項雜湊，
+#   決行後取號、產生交換包之前都重新比對（`verify_frozen`）。先寫好檔案才換狀態，寫不進去就不會送出。
+# * **附件**一個一個檔案、檔名是亂數編號，寫好之後不再改；編輯時拿掉的只刪還沒送出過的。
+
+def _read_meta(path: Path) -> dict:
     try:
-        return json.loads((d / "doc.json").read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise FlowError("FILE_GONE", 410) from None
 
 
-def _write_meta(d: Path, meta: dict) -> None:
+def _frozen_path(case: dict) -> Path:
+    """送出的那一版的內容檔。v1.18.3 的檔名固定是 `doc.json`。"""
+    version = case["version"] or 1
+    name = ((store.get_version(case["id"], version) or {}).get("content") or {}).get("doc") or "doc.json"
+    if not re.fullmatch(r"doc(-[0-9a-f]{32})?\.json", name):
+        raise FlowError("FILE_GONE", 410)
+    return _dir(case, version) / name
+
+
+def _freeze(case: dict, meta: dict) -> str:
+    """把要送出的內容寫成檔案，回檔名。檔名帶內容的雜湊：同時送出的兩個請求不會互相蓋掉。"""
     from . import atomic_json
+    name = f"doc-{_sha(json.dumps(meta, ensure_ascii=False, sort_keys=True).encode('utf-8'))[:32]}.json"
+    d = _dir(case)
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    atomic_json.write_json(d / "doc.json", meta, mode=0o600)
+    atomic_json.write_json(d / name, meta, mode=0o600)
+    return name
+
+
+def _shows_draft(case: dict) -> bool:
+    """看的是不是編輯中的那一份。撤回的也是：沒送過的只有這一份，送過的這一份跟送出的一樣或更新。"""
+    return case["state"] in EDITABLE or case["state"] == "withdrawn" or not case["version"]
 
 
 def _pending(case: dict) -> dict:
-    """編輯中的那一份；退回之後第一次打開時從上一版複製。"""
-    d = _dir(case)
-    if not (d / "doc.json").exists() and case["version"]:
-        src, tmp = _dir(case, case["version"]), d.with_name(d.name + "." + uuid.uuid4().hex[:8])
-        shutil.copytree(src, tmp)
-        try:
-            tmp.rename(d)
-        except OSError:                                 # 另一個請求先複製好了
-            shutil.rmtree(tmp, ignore_errors=True)
-    return _read_meta(d)
+    """編輯中的那一份。"""
+    if case["draft"]:
+        return {"text": case["draft"]["text"], "org_codes": dict(case["draft"]["org_codes"]),
+                "attachments": [dict(a) for a in case["draft"]["attachments"]]}
+    old = _dir(case) / "doc.json"                       # v1.18.3 存的；下一次儲存就換成新的放法
+    return _read_meta(old if old.exists() or not case["version"] else _frozen_path(case))
 
 
 def content(case: dict) -> dict:
-    """目前該看的那一份：可以編輯時是編輯中的，其他時候是送出的那一版。"""
-    if case["state"] in EDITABLE:
+    """目前該看的那一份：可以編輯或已撤回時是編輯中的，其他時候是送出的那一版。"""
+    if _shows_draft(case):
         return _pending(case)
-    return _read_meta(_dir(case, case["version"] or 1))
+    return _read_meta(_frozen_path(case))
 
 
 def create(user: dict, unit_id: str, body: dict) -> dict:
@@ -368,11 +394,9 @@ def create(user: dict, unit_id: str, body: dict) -> dict:
     if body.get("mode", "letter") != "letter":
         raise FlowError("NOT_LETTER")
     title, text = _clean_title(body.get("title")), with_number(_with_fixed_lines(_clean_text(body.get("text"))))
-    case = store.create_case(user["id"], user["label"], default_flow(unit_id))
-    _write_meta(_dir(case), {"text": text, "org_codes": _codes(body.get("org_codes")), "attachments": []})
-    out = store.update_case(case["id"], case["rev"], unit_id=unit_id, subject=title,
-                            source_case=str(body.get("source_case") or "")[:32], **_index(text))
-    return out
+    return store.create_case(user["id"], user["label"], default_flow(unit_id), unit_id=unit_id, subject=title,
+                             draft={"text": text, "org_codes": _codes(body.get("org_codes")), "attachments": []},
+                             source_case=str(body.get("source_case") or "")[:32], **_index(text))
 
 
 def _codes(v: Any) -> dict:
@@ -404,10 +428,9 @@ def edit(user: dict, case_id: str, body: dict) -> dict:
 
 
 def _save_pending(case: dict, meta: dict, cols: dict) -> dict:
-    out = store.update_case(case["id"], case["rev"], **cols)     # 先搶到 rev 再寫檔，兩個分頁不會互相蓋掉
+    out = store.update_case(case["id"], case["rev"], draft=meta, **cols)     # 兩個分頁同時存：後到的那個 rev 對不上
     if out is None:
         raise FlowError("CONFLICT", 409)
-    _write_meta(_dir(case), meta)
     return out
 
 
@@ -422,13 +445,19 @@ def add_attachments(user: dict, case_id: str, rev: Any, uploads: list[tuple[str,
         raise FlowError("FILE_TOO_BIG", 413)
     d = _dir(case) / "att"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name, data in uploads:
-        aid = uuid.uuid4().hex
-        name = re.sub(r"[\x00-\x1f\x7f]", "", re.split(r"[\\/]", name or "")[-1]).strip()[:150] or "附件"
-        (d / aid).write_bytes(data)
-        (d / aid).chmod(0o600)
-        meta["attachments"].append({"id": aid, "name": name, "size": len(data), "sha256": _sha(data)})
-    return _save_pending(case, meta, {})
+    written: list[Path] = []
+    try:
+        for name, data in uploads:
+            aid = uuid.uuid4().hex
+            name = re.sub(r"[\x00-\x1f\x7f]", "", re.split(r"[\\/]", name or "")[-1]).strip()[:150] or "附件"
+            written.append(d / aid)
+            (d / aid).write_bytes(data)
+            (d / aid).chmod(0o600)
+            meta["attachments"].append({"id": aid, "name": name, "size": len(data), "sha256": _sha(data)})
+        return _save_pending(case, meta, {})
+    except BaseException:
+        _drop_unrecorded(case, written)
+        raise
 
 
 def remove_attachment(user: dict, case_id: str, rev: Any, att_id: str) -> dict:
@@ -441,7 +470,7 @@ def remove_attachment(user: dict, case_id: str, rev: Any, att_id: str) -> dict:
         raise FlowError("NOT_FOUND", 404)
     out = _save_pending(case, {**meta, "attachments": left}, {})
     if is_file_id(att_id):
-        (_dir(case) / "att" / att_id).unlink(missing_ok=True)
+        discard(_dir(case) / "att" / att_id)             # 已經存好了：刪不掉（Windows 有人開著）不算失敗
     return out
 
 
@@ -449,8 +478,23 @@ def is_file_id(v: str) -> bool:
     return bool(re.fullmatch(r"[0-9a-f]{32}", v or ""))
 
 
-def _content_dir(case: dict) -> Path:
-    return _dir(case) if case["state"] in EDITABLE else _dir(case, case["version"] or 1)
+def _drop_unrecorded(case: dict, files: list[Path]) -> None:
+    """附件沒有存成功：刪掉沒有人認得的檔案。案件已經記著的（存好之後才出錯）要留，看不出來時也留。"""
+    try:
+        now = store.get_case(case["id"])
+        kept = {a["id"] for a in _pending(now)["attachments"]} if now else set()
+    except Exception:  # noqa: BLE001
+        return
+    for p in files:
+        if p.name not in kept:
+            discard(p)
+
+
+def _attachment_path(case: dict, att_id: str) -> Path:
+    """附件在加進來的那一版的資料夾；後來的版本沿用同一個檔案。"""
+    last = case["version"] + _shows_draft(case)
+    return next((p for v in range(max(last, 1), 0, -1) if (p := _dir(case, v) / "att" / att_id).is_file()),
+                _dir(case, max(last, 1)) / "att" / att_id)
 
 
 def attachment(case: dict, att_id: str) -> tuple[str, bytes]:
@@ -458,7 +502,7 @@ def attachment(case: dict, att_id: str) -> tuple[str, bytes]:
     if a is None or not is_file_id(att_id):
         raise FlowError("NOT_FOUND", 404)
     try:
-        return a["name"], (_content_dir(case) / "att" / att_id).read_bytes()
+        return a["name"], _attachment_path(case, att_id).read_bytes()
     except OSError:
         raise FlowError("FILE_GONE", 410) from None
 
@@ -502,7 +546,7 @@ def submit(user: dict, case_id: str, body: dict) -> dict:
         if flow["id"] == 0 and e.code == "INSUFFICIENT_APPROVERS":
             raise FlowError("NO_MANAGER", 409) from None
         raise
-    frozen = {"text_sha256": _sha(meta["text"].encode("utf-8")), "org_codes": meta["org_codes"],
+    frozen = {"doc": _freeze(case, meta), "text_sha256": _sha(meta["text"].encode("utf-8")), "org_codes": meta["org_codes"],
               "attachments": [{k: a[k] for k in ("id", "name", "size", "sha256")} for a in meta["attachments"]]}
     return engine.submit(user, case, flow, {"stages": stages, "fields": {"subject": case["subject"]}, "content": frozen})
 
@@ -515,7 +559,7 @@ def verify_frozen(case: dict) -> None:
     """要發出去的內容跟決行的那一版一樣才放行。"""
     v = store.get_version(case["id"], case["version"])
     want = (v or {}).get("content") or {}
-    meta = _read_meta(_dir(case, case["version"]))
+    meta = _read_meta(_frozen_path(case))
     ok = _sha(meta["text"].encode("utf-8")) == want.get("text_sha256") and meta["org_codes"] == want.get("org_codes")
     ok = ok and [a["id"] for a in meta["attachments"]] == [a["id"] for a in want.get("attachments", [])]
     for a in want.get("attachments", []) if ok else []:
@@ -584,17 +628,25 @@ def _next(c: sqlite3.Connection, unit_id: str, r: dict, year: int) -> tuple[str,
     return policy.format_number(r, year, seq), seq
 
 
-def package(user: dict, case_id: str, *, presentation: Optional[bytes] = None) -> tuple[dict, formats.Package]:
-    """決行並取號的公文做成交換包。每次都重新檢查與比對內容。"""
+def package(user: dict, case_id: str, *, presentation: Optional[bytes] = None, rev: Optional[int] = None) -> tuple[dict, formats.Package]:
+    """決行並取號的公文做成交換包。每次都重新檢查與比對內容。
+
+    只做檔案，**不會送出去**：下載幾次都一樣。要送件的傳送方式另外走自己的動作（見 `transports.Transport.send`）。
+    `rev`：本文 PDF 是照哪一版產生的；轉檔期間案件被改過就不做，免得 PDF 跟本文不是同一版。"""
     case, roles = for_user(user, case_id)
+    if rev is not None and rev != case["rev"]:
+        raise FlowError("CONFLICT", 409)
     _require(user, roles, case, "package")
     verify_frozen(case)
     issues, pkg = check(case, final=True, presentation=presentation)
     if pkg is None:
         raise FlowError("CHECK_FAILED", 409, {"issues": describe(issues)})
-    transports.get().send(pkg, doc_no=case["doc_no"])
     c = store.conn()
     with db.tx(c):
+        # 做檔案要時間：這期間被退回、作廢或改過的，不可以交出去
+        now = c.execute("SELECT rev, state FROM odout_cases WHERE id=? AND deleted_at IS NULL", (case["id"],)).fetchone()
+        if not now or (now["rev"], now["state"]) != (case["rev"], case["state"]):
+            raise FlowError("CONFLICT", 409)
         store.add_event(c, case["id"], "package", actor_id=user["id"], actor_label=user["label"], version=case["version"],
                         detail={"sha256": _sha(pkg.data), "size": pkg.size, "names": list(pkg.names)})
     return case, pkg

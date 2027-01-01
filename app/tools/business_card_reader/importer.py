@@ -360,14 +360,12 @@ def _read_csv(data: bytes) -> list[list[str]]:
 
 def _guard_zip(data: bytes) -> None:
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
+        zf = zip_guard.open_zip(data, max_uncompressed=MAX_UNPACKED)
+    except zip_guard.ZipBombError:
+        raise TableError(MSG_ZIP_BOMB)
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError):
         raise TableError(MSG_UNREADABLE)
-    with zf:
-        try:
-            zip_guard.check(zf, max_uncompressed=MAX_UNPACKED)
-        except zip_guard.ZipBombError:
-            raise TableError(MSG_ZIP_BOMB)
+    zf.close()
 
 
 def _read_xlsx(data: bytes) -> list[list[str]]:

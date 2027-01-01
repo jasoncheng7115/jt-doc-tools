@@ -1462,7 +1462,7 @@
       <div class="ent-card">
         <div class="ent-num">J</div>
         <h3>アップロードファイルの検査</h3>
-        <p>アップロードされたファイルをツールに渡す前に検査します。<b>任意で、既定では無効</b>です。<b>ウイルススキャン</b>：Linux / macOS は ClamAV（Ubuntu / Debian は <code>sudo jtdt av install</code> の 1 行）、Windows は標準の Microsoft Defender を使い、マルウェアと判定されたファイルは受け付けません。スキャナーに接続できない場合は通過させて記録し、管理者に通知します。<b>文書ルール</b>（YARA-X、別途インストール）は PDF に埋め込まれた JavaScript や Office マクロなどを検出し、該当しても記録するだけでファイルは止めません。</p>
+        <p>アップロードされたファイルをツールに渡す前に検査します。<b>任意で、既定では無効</b>です。<b>ウイルススキャン</b>：Linux / macOS は ClamAV（Ubuntu / Debian は <code>sudo jtdt av install</code> の 1 行）、Windows は標準の Microsoft Defender（ほかのウイルス対策ソフトがある場合は AMSI を通じてそのソフト）を使い、マルウェアと判定されたファイルは受け付けません。スキャナーに接続できない場合は通過させて記録し、管理者に通知します。<b>文書ルール</b>（YARA-X、別途インストール、内蔵 56 件）は ZIP、Office マクロ、PDF の圧縮された内容を展開してから照合し、該当しても記録するだけでファイルは止めません。</p>
       </div>
 
       <div class="ent-card">

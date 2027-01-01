@@ -41,6 +41,8 @@ MAX_UNCOMPRESSED = 400 * 1024 * 1024
 MAX_RECORD_CHARS = 32 * 1024 * 1024
 #: 一個下載檔最多幾筆（實際：法律 1,347、命令 10,451）。
 MAX_RECORDS = 50_000
+#: zip 裡最多幾個檔案（一則公告一個檔的資料包會有好幾萬個）
+MAX_ZIP_MEMBERS = 200_000
 _READ = 1 << 20
 
 
@@ -84,14 +86,11 @@ def _open_payload(path: Path, *, max_uncompressed: int) -> tuple[io.BufferedIOBa
         head = fh.read(8)
     if head.startswith(b"PK"):
         try:
-            zf = zipfile.ZipFile(path)
+            zf = zip_guard.open_zip(path, max_uncompressed=max_uncompressed, max_members=MAX_ZIP_MEMBERS)
+        except zip_guard.ZipBombError as e:
+            raise PackageError(str(e)) from None
         except (zipfile.BadZipFile, OSError, ValueError):
             raise PackageError("zip 檔毀損，打不開") from None
-        try:
-            zip_guard.check(zf, max_uncompressed=max_uncompressed)
-        except zip_guard.ZipBombError as e:
-            zf.close()
-            raise PackageError(str(e)) from None
         members = [i for i in zf.infolist() if not i.is_dir()
                    and i.filename.lower().endswith((".json", ".xml"))]
         if not members:

@@ -287,3 +287,22 @@ def test_ncods_offline_image_is_the_pinned_one():
     assert "docker load" in load and "ncods_image_ok ||" in load
     assert 'if [ -n "${BUNDLE}" ]; then echo "    pull_policy: never"; fi' in src
     assert "docker run --rm --pull never" in src
+
+
+@pytest.mark.parametrize("jtdt, host", [
+    ("https://doc.example.com", "https://doc.example.com:443"), ("http://doc.example.com:8765", "http://doc.example.com:8765"),
+    ("https://[2001:db8::5]", "https://[2001:db8::5]:443"), ("http://[2001:db8::5]:8765", "http://[2001:db8::5]:8765")])
+def test_the_allowed_host_keeps_ipv6_brackets(tmp_path, jtdt, host):
+    """只跑參數那一段：寫進伺服器設定的允許來源，IPv6 要有方括號、沒寫連接埠的補預設值。"""
+    src = SCRIPT.read_text(encoding="utf-8")
+    part = src[src.index('JTDT="${JTDT%/}"'):src.index('if [ -n "${SERVER_NAME}" ]; then')]
+    r = subprocess.run(["bash", "-c", f'die() {{ echo "$*" >&2; exit 1; }}; JTDT="$1"; {part} echo "$WOPI_HOST $JTDT_NAME"', "x", jtdt],
+                       capture_output=True, text=True, timeout=30)
+    name = "2001:db8::5" if "[" in jtdt else "doc.example.com"
+    assert r.stdout.split() == [host, name], r.stderr
+
+
+@pytest.mark.parametrize("bad", ["https://2001:db8::5", "https://[doc.example.com]", "https://[2001:db8::5", "https://[2001:db8::5]:x"])
+def test_ipv6_without_brackets_is_refused(bad):
+    r = _run("--kind", "cool", "--jtdt", bad)
+    assert r.returncode != 0 and "needs brackets" in r.stderr

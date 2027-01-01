@@ -133,3 +133,12 @@ def test_the_uninstall_prompts_go_through_langstrings():
         assert f"$({name})" in text, f"{name} 沒有被用到"
         assert re.search(rf'LangString\s+{name}\s+\$\{{LANG_ENGLISH\}}', text), \
             f"{name} 沒有英文版本"
+
+
+def test_reinstall_keeps_the_list_of_optional_packages():
+    """不是 git 的安裝重跑安裝程式會清掉舊檔；`.jtdt-extras` 記著選用套件，清掉就會在重裝時被移除。"""
+    from tools.repo_paths import public_root
+    for name in ("install.ps1", "packaging/windows/install_core.ps1"):
+        src = (public_root() / name).read_text(encoding="utf-8-sig")
+        assert "$_.Name -notin @('bin', '.jtdt-extras')" in src, name
+        assert "$_.Name -ne 'bin'" not in src, name

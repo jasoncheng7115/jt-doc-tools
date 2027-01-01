@@ -1408,6 +1408,8 @@ curl -X POST http://localhost:8765/tools/pdf-hidden-scan/api/pdf-hidden-scan \
 
 回應 JSON：`findings`（各類的明細）與 `totals`（各類的數量）。
 
+JavaScript 在 `findings.js_events`，每一段一項：`scope` 是 `document`（整份文件）或 `page`（屬於某一頁，`page` 是頁碼，從 1 起算），`kind` 是觸發的位置。只指定開檔時顯示哪一頁的設定不會列出。
+
 沒有顯示的圖片在 `findings.hidden_images`，欄位是 `reason`、`pages`、`width`、`height`：
 
 | `reason` | 說明 |
@@ -3482,7 +3484,7 @@ PUT  /admin/upload-scan/api/settings
 POST /admin/upload-scan/api/test
 ```
 
-兩層都選用、預設關閉（v1.17.77）。`PUT` 收 JSON：`av`（`enabled`、`engine`：`auto` / `clamav` / `defender`、`clamd`：空白或 socket 路徑或 `tcp://主機:埠`、`max_mb` 1～2048、`timeout_s` 5～600）與 `rules`（`enabled`、`extra_dir`：這台主機上存在的絕對路徑或空白）。文件規則要先在主機上 `sudo jtdt rules install`（YARA-X，預設不裝），沒裝時 `rules.enabled: true` 回 400。`status` 回目前設定、病毒碼掃描引擎是否可用（ClamAV 版本或 Defender 路徑）、YARA-X 是否安裝與版本、自訂規則檔與編譯失敗的檔案。`test` 用防毒測試字串（EICAR）與一份帶 JavaScript 的範例 PDF 實際檢查一次，回 `{av: {engine, detected, signature, unscanned}, rules: {hits, error}}`，不寫稽核。
+兩層都選用、預設關閉（v1.17.77）。`PUT` 收 JSON：`av`（`enabled`、`engine`：`auto` / `clamav` / `defender` / `amsi`、`clamd`：空白或 socket 路徑或 `tcp://主機:埠`、`max_mb` 1～2048、`timeout_s` 5～600）與 `rules`（`enabled`、`extra_dir`：這台主機上存在的絕對路徑或空白）。文件規則要先在主機上 `sudo jtdt rules install`（YARA-X，預設不裝），沒裝時 `rules.enabled: true` 回 400。`status` 回目前設定、病毒碼掃描引擎是否可用（ClamAV 版本、Defender 或 AMSI）、YARA-X 是否安裝與版本、自訂規則檔與編譯失敗的檔案。`test` 用防毒測試字串（EICAR）與一份帶 JavaScript 的範例 PDF 實際檢查一次，回 `{av: {engine, detected, signature, unscanned}, rules: {hits, error}}`，不寫稽核。
 
 啟用病毒碼掃描後，所有上傳端點（含本文件的 `/api/*` 與 MCP 傳檔）收到判定有惡意程式的檔案時回 **400**（`detail` 寫檔名與病毒碼名稱；MCP 傳檔回 `{"ok": false, "error": "BLOCKED", "signature": …}`），檔案不會進到工具；掃毒服務連不上、逾時或超過 `max_mb` 時照常處理。稽核事件：`upload_blocked`、`upload_unscanned`、`upload_rule_match`（文件規則命中只記錄、不擋）。
 
@@ -3490,7 +3492,7 @@ POST /admin/upload-scan/api/test
 GET /upload-scan/progress/{progress_id}?after=0&wait=true
 ```
 
-上傳時想知道檢查進行到哪裡（v1.17.94）：自己產生一個 32 位小寫十六進位的編號，放在上傳請求的 `X-Upload-Scan-Id` 標頭，再用同一個編號查這個端點。回 `{seq, stage, engine, index, total, checks}`：`stage` 是 `av`（掃描病毒碼）、`rules`（檢查文件規則）、`done`（檢查結束），還沒開始或沒有啟用檢查時是空字串；`index` / `total` 是第幾個檔案；`checks` 是各項結果，值為 `passed`（通過）、`skipped`（沒有檢查到）、`flagged`（文件規則有命中，不擋）、`blocked`（拒收）。`after` 帶上次的 `seq`，`wait=true` 時狀態一變就回，最多等 10 秒。只有上傳的人查得到，編號格式不正確回 400。
+上傳時想知道檢查進行到哪裡（v1.17.94）：自己產生一個 32 位小寫十六進位的編號，放在上傳請求的 `X-Upload-Scan-Id` 標頭，再用同一個編號查這個端點。回 `{seq, stage, engine, index, total, checks}`：`stage` 是 `av`（掃描病毒碼）、`rules`（檢查文件規則）、`done`（檢查結束），還沒開始或沒有啟用檢查時是空字串；`index` / `total` 是第幾個檔案；`checks` 是各項結果，值為 `passed`（通過）、`skipped`（沒有檢查到）、`partial`（文件規則只檢查了一部分：有密碼、內容太多或層數太深）、`flagged`（文件規則有命中，不擋）、`blocked`（拒收）；`rules_seen` 只說文件規則有沒有全部檢查（`passed`、`partial`、`skipped`），有命中時也看得出來。`after` 帶上次的 `seq`，`wait=true` 時狀態一變就回，最多等 10 秒。只有上傳的人查得到，編號格式不正確回 400。
 
 ### 列出資產
 

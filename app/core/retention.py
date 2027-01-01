@@ -288,6 +288,16 @@ def _sweep_temp_dir(temp_seconds: int, jobs_seconds: int) -> int:
                     except OSError:
                         pass
                 continue
+            if child.is_dir() and child.name in ("upload-scan", "mcp_upload"):
+                # 一直有人上傳時目錄的時間永遠是新的；防毒軟體開著而沒刪掉的暫存檔要一個一個看
+                for left in child.iterdir():
+                    try:
+                        if left.stat().st_mtime < cutoff:
+                            left.unlink(missing_ok=True)
+                            n += 1
+                    except OSError:
+                        pass
+                continue
             try:
                 if protect and _kept(child):
                     continue

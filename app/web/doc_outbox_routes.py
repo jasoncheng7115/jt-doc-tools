@@ -266,7 +266,8 @@ def build_router(templates) -> APIRouter:
             shown = await _render(case, draft=False)
             if isinstance(shown, JSONResponse):
                 return shown
-        case, pkg = await asyncio.to_thread(functools.partial(O.package, user, case_id, presentation=shown))
+        case, pkg = await asyncio.to_thread(functools.partial(O.package, user, case_id, presentation=shown,
+                                                                  rev=case["rev"] if shown else None))
         _audit(request, user, "doc_outbox_package", case, bytes=pkg.size,
                recipients=sum(1 for r in pkg.recipients if r["included"]))
         return _download(pkg.data, f"{case['doc_no']}.zip", "application/zip")

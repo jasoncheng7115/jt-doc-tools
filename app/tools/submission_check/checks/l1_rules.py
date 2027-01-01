@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from ....core import pdf_actions
 from ....core.tw_tax_id import is_valid as _validate_tax_id
 
 
@@ -74,7 +75,10 @@ def _scan_pdf(path: Path) -> list[dict]:
         try:
             cat = doc.pdf_catalog()
             cat_obj = doc.xref_object(cat, compressed=False) if cat else ""
-            if "/JavaScript" in cat_obj or "/JS" in cat_obj:
+            found = pdf_actions.find_js(doc)
+            whole = any(e["kind"] in ("names", "other", "xfa") for e in found)     # 不是只在欄位或註解裡
+            scripts = [e for e in found if e["kind"] != "open-action"]
+            if scripts:
                 # 抽 JS 實際內容（truncate 避免 evidence 過大）
                 js_snippets = []
                 for xref in range(1, doc.xref_length()):
@@ -97,14 +101,14 @@ def _scan_pdf(path: Path) -> list[dict]:
                     except Exception:
                         continue
                 findings.append({
-                    "layer": "L1", "severity": "fail",
+                    "layer": "L1", "severity": "fail" if whole else "warn",
                     "category": "js",
                     "title": "PDF 含 JavaScript",
-                    "detail": f"Catalog 內含 JavaScript 動作（找到 {len(js_snippets)} 段 JS 程式碼）— 送件前應清除。",
+                    "detail": f"檔案裡有 {len(scripts)} 個 JavaScript 動作（取出 {len(js_snippets)} 段程式碼）— 送件前應清除。",
                     "page": None,
                     "evidence": {"js_snippets": js_snippets},
                 })
-            if "/OpenAction" in cat_obj:
+            if any(e["kind"] == "open-action" for e in found):
                 # 抽 OpenAction 實際指向的 action（從 catalog object）
                 import re as _re
                 m = _re.search(r"/OpenAction\s*(<<[^>]*>>|\d+\s+\d+\s+R)", cat_obj)
@@ -183,7 +187,6 @@ def _scan_docx(path: Path) -> list[dict]:
     """對 .docx 做 L1 規則掃描 — track changes / comments / hidden / metadata。"""
     findings: list[dict] = []
     try:
-        from zipfile import ZipFile
         # 解析使用者上傳的 XML 一律走 defusedxml（實體展開 DoS）
         from defusedxml import ElementTree as ET
     except ImportError:
@@ -194,9 +197,8 @@ def _scan_docx(path: Path) -> list[dict]:
           "dc": "http://purl.org/dc/elements/1.1/"}
 
     try:
-        with ZipFile(path) as z:
-            from ....core.zip_guard import check as _zip_check
-            _zip_check(z)
+        from ....core.zip_guard import open_zip
+        with open_zip(path) as z:
             names = z.namelist()
             # core.xml metadata
             if "docProps/core.xml" in names:

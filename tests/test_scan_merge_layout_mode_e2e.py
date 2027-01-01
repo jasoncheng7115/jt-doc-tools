@@ -213,8 +213,9 @@ def test_switching_layout_mode_moves_the_blocks(page):
     a, b = ev(_RECTS)
     assert not _overlap(a, b), f"自動排列後畫面上仍重疊：{a} {b}"
     # 選取的那一個要看得出來（有底色）
-    sel = ev("getComputedStyle(document.querySelector('input[name=smLayout][value=auto]').closest('label')).backgroundColor")
-    assert sel not in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"), sel
+    # 底色有漸變時間，慢的機器上馬上讀會讀到還沒變的顏色
+    assert wait("!['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(document.querySelector("
+                "'input[name=smLayout][value=auto]').closest('label')).backgroundColor)", 10), "選取的排列方式看不出來"
 
     # 切回依原始位置 → 回到原本的位置
     ev("document.querySelector('input[name=smLayout][value=original]').closest('label').click()")

@@ -561,8 +561,8 @@ jtdt bind 0.0.0.0:8765
 
 | 層 | 用什麼 | 命中時 | 怎麼裝 |
 |---|---|---|---|
-| 病毒碼掃描 | Linux / macOS：ClamAV（clamd）；Windows：內建的 Microsoft Defender | 拒收，使用者看到原因 | Ubuntu / Debian `sudo jtdt av install`（安裝 clamav-daemon、等病毒碼下載完、啟動並用測試字串確認，之後 freshclam 自動更新病毒碼）；其他系統執行時會印出手動步驟；Windows 不用裝（`jtdt av status` 檢查 Defender 有沒有開） |
-| 文件規則 | YARA-X，內建 11 條文件規則，可以另放規則目錄 | 只記錄、通知管理員，不擋 | `sudo jtdt rules install`（Windows 以系統管理員身分 `jtdt rules install`）；不用時 `jtdt rules remove` |
+| 病毒碼掃描 | Linux / macOS：ClamAV（clamd）；Windows：內建的 Microsoft Defender，不能用時透過 AMSI 由主機上的其他防毒軟體檢查 | 拒收，使用者看到原因 | Ubuntu / Debian `sudo jtdt av install`（安裝 clamav-daemon、等病毒碼下載完、啟動並用測試字串確認，之後 freshclam 自動更新病毒碼）；其他系統執行時會印出手動步驟；Windows 不用裝（`jtdt av status` 檢查 Defender 與 AMSI 能不能用） |
+| 文件規則 | YARA-X，內建 56 條文件規則，可以另放規則目錄 | 只記錄、通知管理員，不擋 | `sudo jtdt rules install`（Windows 以系統管理員身分 `jtdt rules install`）；不用時 `jtdt rules remove` |
 
 - **掃毒服務連不上、逾時或檔案超過掃描上限時放行**，稽核記錄 `upload_unscanned`、通知管理員（同類 30 分鐘一次）。要「掃不到就不收」，請監控 clamd 是否在跑。
 - clamd 預設找本機常見的 socket（`/var/run/clamav/clamd.ctl` 等）；放在另一台時填 `tcp://主機:埠`，**只放內網**（clamd 本身沒有認證）。
@@ -571,7 +571,12 @@ jtdt bind 0.0.0.0:8765
 - `jtdt av install` 會限制 ClamAV 最多用三分之一的處理器核心，並把 `clamd.conf` 的大小上限調到不小於設定頁的「最大檔案」。要改處理器用量，編輯 `/etc/systemd/system/clamav-daemon.service.d/jtdt-cpu.conf` 的 `CPUQuota`（`100%` 等於一核），再執行 `systemctl daemon-reload && systemctl restart clamav-daemon`；設定頁的「最大檔案」調大之後，重跑一次 `sudo jtdt av install`。
 - `jtdt av install` 與 `jtdt av status`：裝好、確認之後**不會自動打開掃描**，要到設定頁打開並按「測試」。
 - **掃描範圍**：網頁與 API 上傳、MCP 傳檔（票證上傳與直接帶內容）、「事務機取件」從設備信箱與檔案分享取回的檔案（在轉檔與存檔之前掃）。不掃的是辦公文件編輯器存回來的內容（由你自己的文件伺服器產生）與掃描器直接產生的影像。
-- 稽核事件：`upload_blocked`（拒收）、`upload_unscanned`（未掃描）、`upload_rule_match`（文件規則命中），記使用者、位置、檔名與大小，不記內容。
+- **Windows 裝了別套防毒軟體時**：Defender 通常會自動停用，引擎選「自動」就會改用 AMSI，由那套防毒軟體檢查；每 10 分鐘用防毒測試字串（EICAR）實際測一次，抓得到才算可用。防毒軟體透過 AMSI 通常只看檔案最外層，所以會先解開 ZIP、Office 文件與 PDF 的壓縮內容（最多三層），再逐一送檢；有密碼的內容、7z、RAR 等格式與解不完的部分記為「未掃描」。已用 Avast 實測。
+- **文件規則會先解開再比對**：ZIP（最多三層）、Office 文件、VBA 巨集原始碼、PDF 的壓縮內容；一個檔案最多看 96 MB、單一部分最多 16 MB。有密碼的看不到內容。沒有全部看到時，上傳結果顯示「只檢查了一部分」，並記一筆 `upload_unscanned`（不另外通知）。自訂規則只比對整個檔案，不比對解開的內容；可以用變數 `jt_kind`（`pdf` `ooxml` `odf` `zip` `ole` `rtf` `other`）。
+- 同時解開內容的檔案最多 4 個，其他的排隊，避免一次佔用太多記憶體。
+- YARA-X 在 macOS 要 14 以上才有現成的安裝檔。
+- 只啟用文件規則時，檔案超過上限、規則沒有跑成或主機上沒有 YARA-X，一樣記 `upload_unscanned` 並通知管理員。設定檔 `upload_scan.json` 毀損時也會，到設定頁重新儲存就好。
+- 稽核事件：`upload_blocked`（拒收）、`upload_unscanned`（未掃描）、`upload_rule_match`（文件規則命中）、`upload_rules_broken`（自訂規則沒有載入），記使用者、位置、檔名與大小，不記內容。
 
 ## 處理程序隔離（Linux，bubblewrap）
 

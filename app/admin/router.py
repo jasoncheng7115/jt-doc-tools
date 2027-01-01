@@ -239,10 +239,9 @@ def build_router(templates) -> APIRouter:
         if not raw:
             raise HTTPException(400, "檔案是空的")
         try:
-            zf = zipfile.ZipFile(io.BytesIO(raw))
             # zip 炸彈：判斷集中在 `zip_guard`，全站一份
-            from ..core.zip_guard import check as _zip_check, ZipBombError
-            _zip_check(zf)
+            from ..core.zip_guard import open_zip, ZipBombError
+            zf = open_zip(raw)
         except zipfile.BadZipFile:
             raise HTTPException(400, "不是合法的 ZIP 檔")
         except ZipBombError:
@@ -1904,7 +1903,7 @@ def build_router(templates) -> APIRouter:
             f"jtdt-settings-{time.strftime('%Y%m%d-%H%M%S')}-v{VERSION}.zip"
         )
         out_path = settings.temp_dir / out_name
-        result = settings_export.export_to_zip(out_path, selected, app_version=VERSION)
+        result = await asyncio.to_thread(settings_export.export_to_zip, out_path, selected, app_version=VERSION)
         _audit(request, "settings_export", "download", {
             "categories": selected if selected is not None else "default", "file_count": result["file_count"], "filename": out_name})
         return FileResponse(
@@ -1915,7 +1914,8 @@ def build_router(templates) -> APIRouter:
     def _stash_import_zip(data: bytes) -> Path:
         if not data:
             raise HTTPException(400, "檔案是空的")
-        if len(data) > 200 * 1024 * 1024:
+        from ..core import settings_export
+        if len(data) > settings_export.MAX_IMPORT_BYTES:
             raise HTTPException(400, "import file too large (>200 MB)")
         zip_path = settings.temp_dir / f"settings_import_{uuid.uuid4().hex}.zip"
         zip_path.write_bytes(data)
@@ -1929,8 +1929,8 @@ def build_router(templates) -> APIRouter:
         from ..core import settings_export
         zip_path = _stash_import_zip(await file.read())
         try:
-            manifest = settings_export.read_manifest(zip_path)
-        except (ValueError, FileNotFoundError):
+            manifest = await asyncio.to_thread(settings_export.read_manifest, zip_path)
+        except (ValueError, FileNotFoundError, zipfile.BadZipFile):
             import logging as _lg
             _lg.getLogger("app.admin").exception("preview_settings failed")
             try: zip_path.unlink()
@@ -1954,9 +1954,9 @@ def build_router(templates) -> APIRouter:
         if not zip_path.exists():
             raise HTTPException(410, "匯入檔已過期，請重新上傳")
         try:
-            result = settings_export.import_from_zip(
-                zip_path, selected, app_version=VERSION)
-        except (ValueError, FileNotFoundError):
+            result = await asyncio.to_thread(
+                settings_export.import_from_zip, zip_path, selected, app_version=VERSION)
+        except (ValueError, FileNotFoundError, zipfile.BadZipFile):
             import logging as _lg
             _lg.getLogger("app.admin").exception("import_settings failed")
             _audit(request, "settings_import", "upload", {"ok": False, "categories": selected if selected is not None else "all"})
@@ -1984,7 +1984,7 @@ def build_router(templates) -> APIRouter:
     async def settings_export_run_now(request: Request):
         from ..core import scheduled_export
         try:
-            res = scheduled_export.run_export_now()
+            res = await asyncio.to_thread(scheduled_export.run_export_now)
         except Exception as e:  # noqa: BLE001
             import logging as _lg
             _lg.getLogger("app.admin").exception("run_export_now failed")

@@ -38,7 +38,7 @@ def _get(client, pid=PID, **q):  # noqa: F811
 
 def test_stages_are_reported_in_order_and_the_result_lists_what_passed(client, cfg_file, clamd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(us, "rules_installed", lambda: True)
-    monkeypatch.setattr(us, "_rules_scan", lambda *a, **k: [])
+    monkeypatch.setattr(us, "_rules_scan", lambda *a, **k: ([], ""))
     _on(clamd, rules=True)
     seen = []
     real = us.progress_set
@@ -47,7 +47,7 @@ def test_stages_are_reported_in_order_and_the_result_lists_what_passed(client, c
     assert _post(client, ("a.txt", b"hello\n", "text/plain")).status_code == 200
     assert seen == [("av", "clamav", 1, 1), ("rules", "yara-x", 1, 1), ("done", "clamav", 1, 1)]
     d = _get(client).json()
-    assert d["stage"] == "done" and d["seq"] == 3 and d["checks"] == {"av": "passed", "rules": "passed"}
+    assert d["stage"] == "done" and d["seq"] == 3 and d["checks"] == {"av": "passed", "rules": "passed", "rules_seen": "passed"}
 
 
 def test_unscanned_is_never_reported_as_passed(client, cfg_file, clamd, notified):  # noqa: F811
@@ -86,7 +86,7 @@ def test_rule_results(v, want, monkeypatch):
     monkeypatch.setattr(us, "rules_installed", lambda: True)
     checks: dict = {}
     us.merge_checks(checks, v, {"av": {"enabled": False}, "rules": {"enabled": True}})
-    assert checks == {"rules": want}
+    assert checks["rules"] == want
 
 
 def test_only_the_uploader_can_ask(client, cfg_file, monkeypatch):  # noqa: F811

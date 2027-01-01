@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import json
 import shutil
 import threading
 import zipfile
@@ -344,6 +345,153 @@ def test_reopen_keeps_the_number_and_void_never_reuses_it(env):
     assert numbered(env)["doc_no"].endswith("0000002號")
 
 
+# ------------------------------------------------------------------ 本文與版號一起成功、一起失敗
+
+def test_readers_never_see_a_new_revision_with_the_old_text(env):
+    """一邊一直存、一邊一直讀：讀到的版號與本文要是同一次存的。"""
+    it, user, bad, stop = new(env), env.user("H"), [], threading.Event()
+    texts = {it["rev"]: O.content(O.store.get_case(it["id"]))["text"]}
+
+    def read():
+        while not stop.is_set():
+            c = O.store.get_case(it["id"])
+            want = texts.get(c["rev"])
+            if want is not None and O.content(c)["text"] != want:
+                bad.append(c["rev"])
+    ts = [threading.Thread(target=read) for _ in range(3)]
+    [t.start() for t in ts]
+    rev = it["rev"]
+    for i in range(40):
+        text = TEXT.replace("全年度", f"第{i}次")
+        texts[rev + 1] = O.with_number(O._with_fixed_lines(O._clean_text(text)))
+        rev = O.edit(user, it["id"], {"rev": rev, "text": text})["rev"]
+    stop.set()
+    [t.join() for t in ts]
+    assert not bad
+
+
+def test_nothing_is_submitted_when_the_content_cannot_be_written(env, monkeypatch):
+    it = new(env)
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    from app.core import atomic_json
+    with monkeypatch.context() as m:
+        m.setattr(atomic_json, "write_json", full)
+        with pytest.raises(OSError):
+            O.submit(env.user("H"), it["id"], {"rev": it["rev"]})
+    c = O.store.get_case(it["id"])
+    assert (c["state"], c["version"], c["rev"]) == ("draft", 0, it["rev"]), "沒寫好就不可以變成審核中"
+    assert do(env, "H", it, "submit")["state"] == "reviewing"
+
+
+def test_a_failed_upload_leaves_no_files(env, monkeypatch):
+    it = new(env)
+    monkeypatch.setattr(O.store, "update_case", lambda *a, **k: None)          # 別人剛好先存了
+    with pytest.raises(O.FlowError):
+        O.add_attachments(env.user("H"), it["id"], it["rev"], [("a.pdf", PDF), ("b.pdf", PDF)])
+    assert not [p for p in O.store.case_dir(it["id"]).rglob("*") if p.is_file()]
+
+
+def test_returned_letters_keep_every_submitted_version(env):
+    """退回、拿掉附件、改本文、再送：第一版的檔案與附件都還在，第二版用的是新的。"""
+    it = do(env, "H", attach(env, new(env), [("報告.pdf", PDF), ("b.pdf", PDF + b"2")]), "submit")
+    first = O.store.get_case(it["id"])
+    path1, atts = O._frozen_path(first), [a["id"] for a in it["attachments"]]
+    it = do(env, "M", it, "return", comment="請修改")
+    assert [a["id"] for a in it["attachments"]] == atts and it["text"]
+    r = env.c["H"].delete(f"{B}/items/{it['id']}/attachments/{atts[1]}?rev={it['rev']}")
+    it = r.json()["item"]
+    it = env.c["H"].put(f"{B}/items/{it['id']}", json={"rev": it["rev"], "text": TEXT.replace("全年度", "半年度")}).json()["item"]
+    it = do(env, "C", do(env, "M", do(env, "H", it, "submit"), "approve"), "number")
+    assert "全年度" in O._read_meta(path1)["text"] and (path1.parent / "att" / atts[1]).is_file(), "送出過的那一版不可以動"
+    got = pack(env, it)
+    assert sum(n.lower().endswith(".pdf") and "ATTCH" in n for n in got.namelist()) == 1
+
+
+def test_letters_saved_by_the_previous_version_still_work(env):
+    """v1.18.3：編輯中的內容在 `doc.json`，送出的那一版檔名也固定是 `doc.json`。"""
+    it = attach(env, new(env), [("報告.pdf", PDF)])
+    c = O.store.get_case(it["id"])
+
+    def old_layout(case, version):
+        d = O._dir(case, version)
+        (d / "doc.json").write_text(json.dumps(O._pending(case)), encoding="utf-8")
+        con = O.store.conn()
+        con.execute("UPDATE odout_cases SET draft='{}' WHERE id=?", (case["id"],))
+        for p in d.glob("doc-*.json"):
+            p.unlink()
+        for r in con.execute("SELECT version, content FROM odout_case_versions WHERE case_id=?", (case["id"],)).fetchall():
+            con.execute("UPDATE odout_case_versions SET content=? WHERE case_id=? AND version=?",
+                        (json.dumps({k: v for k, v in json.loads(r["content"]).items() if k != "doc"}), case["id"], r["version"]))
+    old_layout(c, 1)
+    fresh = env.c["H"].get(f"{B}/items/{it['id']}").json()["item"]
+    assert "全年度" in fresh["text"] and len(fresh["attachments"]) == 1
+    it = do(env, "H", fresh, "submit")
+    c = O.store.get_case(it["id"])
+    con = O.store.conn()
+    con.execute("UPDATE odout_cases SET draft='{}' WHERE id=?", (c["id"],))
+    (O._dir(c, 1) / "doc.json").write_text(O._frozen_path(c).read_text(encoding="utf-8"), encoding="utf-8")
+    con.execute("UPDATE odout_case_versions SET content=? WHERE case_id=?",
+                (json.dumps({k: v for k, v in O.store.get_version(c["id"], 1)["content"].items() if k != "doc"}), c["id"]))
+    it = do(env, "M", it, "return", comment="再看一次")                 # 退回後從舊格式的那一版接著改
+    assert "全年度" in it["text"] and len(it["attachments"]) == 1
+    it = do(env, "C", do(env, "M", do(env, "H", it, "submit"), "approve"), "number")
+    assert pack(env, it).namelist()
+
+
+@pytest.mark.parametrize("old_format", [False, True])
+def test_withdrawn_letters_still_open_with_the_latest_text(env, old_format):
+    """沒送過就撤回的公文照樣打得開；舊版存的草稿改過再撤回，看到的是改過的。"""
+    it = attach(env, new(env), [("報告.pdf", PDF)])
+    if old_format:
+        c = O.store.get_case(it["id"])
+        (O._dir(c, 1) / "doc.json").write_text(json.dumps(O._pending(c)), encoding="utf-8")
+        O.store.conn().execute("UPDATE odout_cases SET draft='{}' WHERE id=?", (c["id"],))
+    r = env.c["H"].put(f"{B}/items/{it['id']}", json={"rev": it["rev"], "text": TEXT.replace("全年度", "半年度")})
+    it = do(env, "H", r.json()["item"], "withdraw")
+    it = env.c["H"].get(f"{B}/items/{it['id']}").json()["item"]
+    assert it["state"] == "withdrawn" and "半年度" in it["text"]
+    r = env.c["H"].get(f"{B}/items/{it['id']}/attachments/{it['attachments'][0]['id']}")
+    assert r.status_code == 200 and r.content == PDF
+
+
+def test_attachments_stay_when_only_the_read_back_fails(env, monkeypatch):
+    """資料庫已經記著附件、之後讀回來才失敗：檔案不可以刪。"""
+    it, real = new(env), O.store.update_case
+
+    def update(*a, **k):
+        assert real(*a, **k)
+        raise OSError("read back failed")
+    with monkeypatch.context() as m:
+        m.setattr(O.store, "update_case", update)
+        with pytest.raises(OSError):
+            O.add_attachments(env.user("H"), it["id"], it["rev"], [("a.pdf", PDF)])
+    c = O.store.get_case(it["id"])
+    a = O.content(c)["attachments"][0]
+    assert O.attachment(c, a["id"]) == ("a.pdf", PDF)
+
+
+def test_a_new_letter_is_created_with_its_content_or_not_at_all(env, monkeypatch):
+    before = O.store.list_cases()
+    monkeypatch.setattr(O.store, "update_case", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
+    it = new(env)
+    assert it["text"] and len(O.store.list_cases()) == len(before) + 1, "新增只有一次寫入，不可以分成兩段"
+
+
+def test_removing_an_attachment_succeeds_even_if_the_file_is_in_use(env, monkeypatch):
+    it = attach(env, new(env), [("a.pdf", PDF)])
+    real = O.Path.unlink
+
+    def unlink(self, *a, **k):
+        if self.parent.name == "att":
+            raise PermissionError("in use")
+        return real(self, *a, **k)
+    monkeypatch.setattr(O.Path, "unlink", unlink)
+    r = env.c["H"].delete(f"{B}/items/{it['id']}/attachments/{it['attachments'][0]['id']}?rev={it['rev']}")
+    assert r.status_code == 200 and not r.json()["item"]["attachments"]
+
+
 # ------------------------------------------------------------------ 決行後內容不可變
 
 @pytest.mark.parametrize("what", ["text", "attachment", "codes"])
@@ -355,9 +503,10 @@ def test_changed_files_are_never_packed(env, what):
         f = next((d / "att").iterdir())
         f.write_bytes(f.read_bytes() + b"x")
     else:
-        meta = O._read_meta(d)
+        path = O._frozen_path(O.store.get_case(it["id"]))
+        meta = O._read_meta(path)
         meta.update({"text": meta["text"].replace("全年度", "半年度")} if what == "text" else {"org_codes": {"嘉禾市政府": "X"}})
-        O._write_meta(d, meta)
+        path.write_text(json.dumps(meta), encoding="utf-8")
     assert pack(env, it, want=409)["code"] == "CONTENT_CHANGED"
 
 
@@ -580,8 +729,8 @@ def test_blank_letter_can_be_edited(env):
     assert r.status_code == 200 and it["blocked"] and "主旨：" in it["text"]
 
 
-def test_a_fake_transport_runs_the_whole_flow(env, monkeypatch):
-    """換一種傳送方式不用改發文匣。"""
+def test_downloading_never_sends(env, monkeypatch):
+    """換一種傳送方式不用改發文匣；下載幾次都只做檔案，不會真的送出去，狀態也不變。"""
     got = []
 
     class Fake(transports.Transport):
@@ -594,7 +743,36 @@ def test_a_fake_transport_runs_the_whole_flow(env, monkeypatch):
     monkeypatch.setattr(transports, "get", lambda *_a: Fake())
     it = numbered(env)
     pack(env, it)
-    assert got[0][1]["doc_no"] == it["doc_no"]
+    pack(env, it)
+    assert got == []
+    assert env.c["C"].get(f"{B}/items/{it['id']}").json()["item"]["state"] == "numbered"
+
+
+def test_package_refuses_a_pdf_from_another_version(env):
+    """本文 PDF 轉檔期間案件被退回、改過：PDF 跟本文不是同一版，不可以放進同一包。"""
+    from app.core import doc_outbox as O
+    it = numbered(env)
+    user = {"id": env.ids["C"], "label": "c"}
+    with pytest.raises(O.FlowError) as e:
+        O.package(user, it["id"], presentation=PDF, rev=it["rev"] - 1)
+    assert e.value.code == "CONFLICT"
+
+
+def test_package_is_dropped_when_the_case_changes_meanwhile(env, monkeypatch):
+    """做交換包的時候案件被作廢：不可以把做好的檔案交出去，也不留下「已下載」的紀錄。"""
+    from app.core import doc_outbox as O
+    it = numbered(env)
+    real = O.check
+
+    def slow(*a, **k):
+        out = real(*a, **k)
+        O.store.conn().execute("UPDATE odout_cases SET state='void', rev=rev+1 WHERE id=?", (it["id"],))
+        return out
+    monkeypatch.setattr(O, "check", slow)
+    with pytest.raises(O.FlowError) as e:
+        O.package({"id": env.ids["C"], "label": "c"}, it["id"])
+    assert e.value.code == "CONFLICT"
+    assert not O.store.conn().execute("SELECT 1 FROM odout_events WHERE case_id=? AND action='package'", (it["id"],)).fetchone()
 
 
 def test_same_package_as_the_drafting_tool():

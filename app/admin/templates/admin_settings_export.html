@@ -24,7 +24,7 @@
     {% for c in categories %}
     <label class="cat-row {% if not c.present %}cat-absent{% endif %}">
       <input type="checkbox" class="exp-cat" data-id="{{ c.id }}" data-default="{{ '1' if c.default else '0' }}"
-             {% if c.default and c.present %}checked{% endif %} {% if not c.present %}disabled{% endif %}>
+             {% if c.present and (c.id in sched.categories if sched.categories else c.default) %}checked{% endif %} {% if not c.present %}disabled{% endif %}>
       <span class="cat-body">
         <span class="cat-label">{{ tr(c.label) }}{% if c.sensitive %} <span class="cat-badge">{{ tr('敏感') }}</span>{% endif %}{% if not c.present %} <span class="muted">{{ tr('（無）') }}</span>{% endif %}</span>
         <span class="cat-desc muted">{% set d = c.detail_parts %}{{ tr(c.desc) }} · {% if d.kind == "rbac" %}{{ d.roles }} {{ tr("個角色") }} / {{ d.perms }} {{ tr("項權限") }} / {{ d.ou }} {{ tr("條 OU 規則") }}{% elif d.kind == "files" %}{{ d.count }} {{ tr("個檔案") }}・{{ d.kb }} KB{% else %}{{ tr("（無）") }}{% endif %}</span>
@@ -94,6 +94,8 @@
   .cat-label { font-size:13px; font-weight:600; color:#374151; }
   .cat-desc { font-size:11.5px; }
   .cat-badge { background:#fee2e2; color:#991b1b; font-size:10px; padding:0 5px; border-radius:4px; }
+  .exp-actions .btn { white-space:nowrap; flex:none; }
+  .exp-warn { color:#b91c1c; }
   .exp-note { font-size:11.5px; background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:6px 8px; }
   .exp-actions { display:flex; align-items:center; gap:10px; margin-top:10px; }
   .import-cats { margin-top:10px; }
@@ -232,6 +234,7 @@ $('btnImport').addEventListener('click', async () => {
 });
 
 // ---- scheduled export ----
+const SCHED_CATS = {{ (sched.categories or []) | tojson }};
 $('btnSchedSave').addEventListener('click', async () => {
   $('btnSchedSave').disabled = true;
   $('schStatus').textContent = tr('儲存中…');
@@ -241,7 +244,11 @@ $('btnSchedSave').addEventListener('click', async () => {
       interval: $('schInterval').value,
       keep: parseInt($('schKeep').value, 10) || 14,
       target_dir: $('schTargetDir').value,
-      categories: selectedExportCats(),
+      // 目前沒有資料、不能勾的類別：原本排程有選就照樣留著
+      categories: selectedExportCats().concat(SCHED_CATS.filter((id) => {
+        const box = document.querySelector(`.exp-cat[data-id="${id}"]`);
+        return box && box.disabled;
+      })),
     };
     const r = await fetch('/admin/settings-export/schedule', {
       method:'POST', headers: {'Content-Type':'application/json'},
@@ -260,7 +267,9 @@ $('btnRunNow').addEventListener('click', async () => {
     const r = await fetch('/admin/settings-export/run-now', {method:'POST'});
     if (!r.ok) { $('schStatus').textContent = await window.friendlyServerError(r, tr('測試失敗')); return; }
     const j = await r.json();
-    $('schStatus').textContent = tr('已匯出：') + (j.result && j.result.file || '');
+    const warn = (j.result && j.result.warning) || '';
+    $('schStatus').classList.toggle('exp-warn', !!warn);
+    $('schStatus').textContent = tr('已匯出：') + (j.result && j.result.file || '') + (warn ? '　' + warn : '');
     $('schLast').textContent = tr('上次執行：剛剛（') + (j.result && j.result.file_count) + tr(' 檔）');
   } catch (e) { $('schStatus').textContent = tr('錯誤：') + e.message; }
   finally { $('btnRunNow').disabled = false; }

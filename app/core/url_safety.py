@@ -137,9 +137,31 @@ def safe_remote_base_url(url: str) -> str:
     if not _HOST_RE.fullmatch(host):
         raise ValueError("URL hostname contains illegal characters")
     port = parsed.port  # raises ValueError on out-of-range automatically
-    clean = f"{parsed.scheme}://{host}"
+    clean = f"{parsed.scheme}://" + (f"[{host}]" if ":" in host else host)
     if port is not None:
         if not (1 <= port <= 65535):
             raise ValueError("port out of range")
         clean += f":{port}"
     return clean
+
+
+def repair_ipv6_base(url: str) -> str:
+    """v1.18.3 以前存 IPv6 網址時方括號會不見（`https://2001:db8::5`）。
+
+    看得出哪裡是位址、哪裡是連接埠就補回方括號；兩種解讀都說得通的（最後一段也可能是連接埠）回空字串，
+    請管理員重填，不用猜的。本來就正確的網址原樣回傳。"""
+    import ipaddress
+    scheme, sep, host = (url or "").partition("://")
+    if not sep or "[" in host or host.count(":") < 2:
+        return url
+
+    def ok(s: str) -> bool:
+        try:
+            return ipaddress.ip_address(s).version == 6
+        except ValueError:
+            return False
+    addr, _, last = host.rpartition(":")
+    with_port = ok(addr) and _re.fullmatch(r"[1-9][0-9]{0,4}", last) is not None and int(last) <= 65535
+    if ok(host) == with_port:                           # 兩種都說得通，或兩種都不通
+        return ""
+    return f"{scheme}://[{addr}]:{last}" if with_port else f"{scheme}://[{host}]"

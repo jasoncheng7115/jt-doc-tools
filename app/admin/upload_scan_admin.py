@@ -47,7 +47,7 @@ def register(router, templates) -> None:
     @router.get("/upload-scan", response_class=HTMLResponse)
     async def upload_scan_page(request: Request):
         return templates.TemplateResponse(request, "admin_upload_scan.html", {
-            "request": request, "builtin_rules": upload_scan.builtin_rules(),
+            "request": request, "builtin_rules": upload_scan.builtin_rules(), "rule_groups": upload_scan.rule_groups(),
             "is_windows": upload_scan.is_windows()})
 
     @router.get("/upload-scan/api/status")
@@ -65,7 +65,9 @@ def register(router, templates) -> None:
             return JSONResponse({"ok": False, "detail": "內容不是 JSON"}, status_code=400)
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "detail": "內容格式不正確"}, status_code=400)
-        if ((body.get("rules") or {}).get("enabled") and not upload_scan.rules_installed()):
+        # 原本就啟用、後來主機上沒有 YARA-X 的（搬機）要能存其他設定；這裡只擋「現在才要打開」
+        if ((body.get("rules") or {}).get("enabled") and not upload_scan.rules_installed()
+                and not upload_scan.get()["rules"]["enabled"]):
             return JSONResponse({"ok": False, "detail": "文件規則檢查還沒有安裝：請在主機上執行 sudo jtdt rules install"
                                  "（Windows 以系統管理員身分執行 jtdt rules install）"}, status_code=400)
         try:
@@ -83,4 +85,6 @@ def register(router, templates) -> None:
         r = await asyncio.to_thread(upload_scan.self_test)
         if isinstance(r.get("av"), dict) and r["av"].get("unscanned"):
             r["av"]["unscanned"] = _tr(r["av"]["unscanned"], request)
+        if isinstance(r.get("av"), dict) and r["av"].get("signature"):
+            r["av"]["signature"] = _tr(r["av"]["signature"], request)      # AMSI 沒有病毒碼名稱，回的是固定文字
         return JSONResponse(r, headers=_NO_STORE)

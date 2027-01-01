@@ -109,3 +109,32 @@ def test_upload_scan_page(live, locale):
         assert t.js("document.documentElement.scrollWidth") <= 391, "390 寬出現橫向捲動"
         t.shot(f"upload_scan_{locale}_390", 390)
         assert not t.errs, t.errs
+
+
+def test_saving_other_settings_keeps_rules_that_are_on(live):
+    """搬到還沒裝 YARA-X 的主機：改別的設定再儲存，原本啟用的文件規則不可以被關掉，也要能自己關掉。設定檔毀損時要有說明。"""
+    port, cdp = live
+    base = f"http://127.0.0.1:{port}"
+    with _open(cdp) as ws:
+        t = _tab(ws, base, locale="zh-Hant")
+        t.send("Page.addScriptToEvaluateOnNewDocument", {"source": """(() => {
+          const real = window.fetch; window.__put = [];
+          window.fetch = async (u, o) => {
+            if (String(u).includes('/upload-scan/api/settings')) { window.__put.push(JSON.parse(o.body)); return new Response('{"ok":true}', {status: 200}); }
+            const r = await real(u, o);
+            if (!String(u).includes('/upload-scan/api/status')) return r;
+            const d = await r.json();
+            d.rules.installed = false; d.settings.rules.enabled = true; d.settings.broken = true;
+            return new Response(JSON.stringify(d), {status: 200, headers: {'Content-Type': 'application/json'}});
+          }; })()"""})
+        _go(t, base + "/admin/upload-scan", "document.getElementById('usStEngine').textContent !== '…'")
+        assert t.js("!document.getElementById('usBroken').hidden && document.getElementById('usBroken').innerText.includes('讀不出來')")
+        t.js("document.getElementById('usSave').click()")
+        assert t.wait_for("window.__put.length === 1")
+        assert t.js("window.__put[0].rules.enabled") is True
+        import time
+        time.sleep(1.2)                                      # 全站的防連點時間
+        t.js("document.getElementById('usRulesEnabled').click(); document.getElementById('usSave').click()")
+        assert t.wait_for("window.__put.length === 2")
+        assert t.js("window.__put[1].rules.enabled") is False
+        t.shot("upload_scan_broken_1280", 1280)

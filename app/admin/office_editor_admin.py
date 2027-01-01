@@ -24,6 +24,7 @@ def _err(e: oe.OfficeEditorError) -> JSONResponse:
 
 def _state(request: Request) -> dict:
     s = oe.get()
+    base, base_source = oe.wopi_base_source(request)
     return {
         "ok": True,
         "enabled": s["enabled"],
@@ -34,7 +35,8 @@ def _state(request: Request) -> dict:
         "status": oe.status(),
         "formats": list(oe.EDIT_EXTS),
         "wopi_base": s["wopi_base"],
-        "wopi_base_effective": oe.wopi_base(request),
+        "wopi_base_effective": base,
+        "wopi_base_source": base_source,
         "token_hours": s["token_hours"],
         "kinds": oe.KINDS,
     }

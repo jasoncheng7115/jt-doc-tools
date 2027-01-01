@@ -219,8 +219,7 @@ def split_packages(uploads: list[tuple[str, bytes]]) -> list[tuple[str, list[tup
 
 def _looks_like_package(data: bytes) -> bool:
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            zip_guard.check(z)                          # 過大的也自己算一份，由讀取那一步拒收
+        with zip_guard.open_zip(data) as z:             # 過大的也自己算一份，由讀取那一步拒收
             return any(n.lower().endswith((".di", ".sw", ".so")) for n in z.namelist())
     except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, NotImplementedError):
         return True                                     # 壞掉的 zip 自己算一份，錯誤才講得清楚是哪一個

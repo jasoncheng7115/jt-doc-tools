@@ -71,8 +71,7 @@ def _load(upload_id: str) -> dict:
 
 def _content(uid: str, meta: dict, name: str) -> bytes:
     try:
-        with zipfile.ZipFile(_pack(uid)) as z:
-            zip_guard.check(z)
+        with zip_guard.open_zip(_pack(uid)) as z:
             return z.read(str(meta["names"].index(name)))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         raise HTTPException(410, "這份公文已經過期，請重新上傳。") from None

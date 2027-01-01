@@ -5,11 +5,53 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1032 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1033 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
 
 ---
+
+## [1.18.4] - 2027-01-01
+
+### Added
+
+- Upload file checks: on a Windows host where another antivirus product has replaced Microsoft Defender, files are now checked by that product through AMSI. It counts as available only when it actually detects the antivirus test string. ZIP files, Office documents and compressed PDF content are unpacked first, and anything not fully seen is recorded as "not scanned".
+- Built-in document rules grew from 11 to 56 and are grouped by type on the settings page. New rules cover macros that run programs or download content, remote templates, DDE, legacy equation objects, disguised extensions, shortcuts and script files.
+- Upload file checks: when a document is password protected, too large inside or nested too deeply, the result now says the document rules checked only part of it instead of showing a pass.
+- The Office editing settings page now shows where the current callback URL comes from: entered there, the site URL in the notification settings, or the local address you are connected to.
+
+### Changed
+
+- Document rules now unpack ZIP files, Office documents, VBA source code and compressed PDF content before matching; previously only the outer file was visible.
+- Messages on the upload file check settings page now use icons.
+
+### Fixed
+
+- On Windows with Microsoft Defender turned off, uploads are no longer all reported as malicious; files are checked through AMSI instead, or recorded as "not scanned".
+- With only document rules enabled, a file over the size limit or a rule check that did not run is now written to the audit log and reported to administrators.
+- On Windows, a failure to create the temporary file is no longer always shown as blocked by Microsoft Defender; host problems such as a full disk are recorded as "not scanned".
+- Upload file checks: a rejected file that also matches document rules now sends a single notification, without a second one saying it was accepted.
+- Uploading a logo, font or similar file in the admin area left no "settings changed" audit record when the file check wrote its own record. Both are now kept.
+- On Windows, a failure to read a file or to write or delete a temporary file is no longer reported as malware and no longer makes the upload fail.
+- `jtdt av status` now checks the engine and ClamAV address chosen on the settings page. If `jtdt rules install` or `jtdt rules remove` fails, the previous install record is kept, so a later update does not remove an installed YARA-X.
+- Upload file checks are no longer skipped silently when the settings file cannot be read, or when document rules are on but YARA-X is not installed: the last settings stay in use, or the file is recorded as not checked and the administrator is notified. Custom rules that fail to load are reported too.
+- After moving to a server without YARA-X, changing another option on the settings page no longer turns off document rules that were on, and an old custom rules folder that does not exist no longer blocks saving.
+- MCP inline upload: a file is no longer saved to the workspace if the token is revoked while the file is being checked.
+- Document outbox: if a letter is returned or voided while the ZIP package is being produced, the outdated content is no longer handed out; the user is asked to refresh the page.
+- The Office editing callback URL can now be an IPv6 address.
+- Hidden content scan and pre-submission check: a PDF that only sets which page to show on opening is no longer listed as JavaScript or an automatic action, and removing JavaScript keeps that setting.
+- PDF hidden content removal: JavaScript, attachments, media and 3D content are now removed object by object, and the saved file is opened again and checked. Anything that could not be removed is listed instead of always reporting success.
+- A PDF open action that does not lead to any JavaScript no longer matches the document rule for JavaScript that runs on opening.
+- Document outbox: the letter text, agency codes and attachment list are now saved together with the revision number. A failed write no longer leaves a new revision with old content, and a letter that was not fully saved cannot be submitted.
+- Importing a settings backup now checks the whole backup before changing anything. Files that are too large, duplicated or not settings are skipped, with the reason shown. If the import fails partway, the previous settings are put back, and imported settings are no longer overwritten by older ones kept in memory. When a scheduled backup is too large for the settings page to import, its result says so.
+- PDF hidden content scan: white text on a dark background, and visible text on rotated pages, are no longer listed or removed as hidden text.
+- Files fetched from a multifunction printer mailbox now go through the upload file checks before they are opened to read details such as the page count.
+- The number of files inside a ZIP or Office document is checked before it is read. Files with an abnormal count are refused instead of using a large amount of memory.
+- After YARA-X is removed, the settings page shows it as not installed without restarting the service.
+- On Windows hosts not installed with Git, running the installer again keeps an installed YARA-X.
+- IPv6 callback URLs that an earlier version saved without square brackets are repaired automatically; when the address is ambiguous, the settings page asks the administrator to enter it again. `--jtdt` in `install-office.sh` accepts IPv6 addresses.
+- MFP scan and document outbox: when the file was saved but a temporary file or old attachment could not be deleted on Windows at that moment, the operation is no longer reported as failed.
+- Scheduled backup: when a new backup is too large to import, the last importable backup is kept. Saving the schedule again no longer changes the items that were selected.
 
 ## [1.18.3] - 2026-12-31
 

@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **667 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **671 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -1176,6 +1176,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_password_forms_use_post.py` | 含密碼欄位的 `<form>` 一律宣告 `method="post"`（v1.17.72，原始碼掃描「Password Management: Insecure Submission」） |
 | `test_passwords.py` | Tests for app.core.passwords (scrypt hashing + policy). |
 | `test_path_traversal_audit.py` | Audit every tool router for unsafe path expressions. |
+| `test_pdf_actions.py` | PDF 的 JavaScript、夾帶檔案、多媒體：在哪裡都要找得到，清完重新開檔要真的沒有 |
 | `test_pdf_annotations.py` | Tests for the pdf-annotations tool. |
 | `test_pdf_annotations_flatten.py` | Tests for the pdf-annotations-flatten tool. |
 | `test_pdf_annotations_strip.py` | Tests for the pdf-annotations-strip tool. |
@@ -1200,6 +1201,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_pdf_hidden_images_browser.py` | 沒有顯示的圖片：掃描、擷取圖片、浮水印三頁真的操作一次 |
 | `test_pdf_isolate.py` | 解析器的行程隔離（外部稽核 F04） |
 | `test_pdf_ocr_preview_acl.py` | End-to-end ACL test for pdf-ocr `/preview/{uid}.pdf` endpoint (v1.7.6). |
+| `test_pdf_open_action.py` | PDF 的 `/OpenAction`：指定開檔時顯示哪一頁不是 JavaScript，不可以報、也不可以清掉；真的會執行的動作照樣要報 |
 | `test_pdf_page_size.py` | 頁面尺寸統一 |
 | `test_pdf_pageno_cjk.py` | pdf-pageno 中文頁碼字型回歸 |
 | `test_pdf_password_upload.py` | 上傳有開啟密碼的 PDF：檢查、解開、權限、稽核 |
@@ -1283,6 +1285,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_seam_preview_speed.py` | 騎縫章預覽：只蓋要看的那一頁 |
 | `test_secret_storage.py` | 「設定檔裡的密碼加密存放」（v1.17.76，選用、預設不啟用） |
 | `test_security_reports.py` | 交付用資安報告（`tools/build_security_reports.py`；使用者 2026-10-21：客戶要弱點掃描與原始碼檢測報告） |
+| `test_security_suite_list.py` | 資安測試清單只有一份：`tests/security_suite.txt`，CI 與 TEST_PLAN_SECURITY.md 都讀它 |
 | `test_seed_bootstrap_gap.py` | 新工具要真的到得了**既有客戶**，不是只有全新安裝看得到 |
 | `test_self_intro.py` | 從逐字稿的自我介紹找出發言者可能的名字（`app/core/self_intro.py`，2026-10-03 使用者要求） |
 | `test_service_unit_hardening.py` | Linux 服務的安全強化：一行安裝產生的 systemd unit 要跟附帶的範本有同一組限制（外部稽核 F02，v1.15.31） |
@@ -1358,6 +1361,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_upload_413_says_which_layer.py` | 「檔案太大」要說得出是哪一段擋的（v1.16.34） |
 | `test_upload_filename_capture.py` | 上傳檔名記進稽核（`main._capture_upload_filename`），而且不可以弄壞後面讀請求內容與回檔案的流程 |
 | `test_upload_limits.py` | 這台機器實際能收多大的檔案 —— 系統狀態頁的「可上傳的檔案大小」 |
+| `test_upload_rules.py` | 內建文件規則：每一條都有會命中的樣本；乾淨的文件不命中；拆解有上限、壞檔不丟例外 |
 | `test_upload_scan.py` | 上傳檔案檢查（v1.17.77）：病毒碼掃描（ClamAV / Microsoft Defender）＋文件規則（YARA-X） |
 | `test_upload_scan_cli.py` | 上傳檔案檢查的命令列（v1.17.77）：`jtdt rules install｜remove｜status`（YARA-X 選用群組） |
 | `test_upload_scan_coverage.py` | 上傳檔案檢查的涵蓋範圍（v1.17.77）：掛在全站、MCP 傳檔另外掃、原始碼不放完整的防毒測試字串 |
@@ -6815,6 +6819,52 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 自己的檔案不出現在「與我共用」，也不從分享連結進共編
 - [ ] OCR 的 CPU 秒數寫「約 20-90 秒」（README、介紹站、OCR 管理頁，各語言一致）
 
+
+### 6.216 上傳檔案檢查：AMSI、規則增加、先解開再比對（v1.18.4）🆕
+
+- [ ] Windows 裝了別套防毒軟體、Defender 停用：引擎「自動」顯示「主機的防毒軟體（Windows AMSI）」可以使用；測試字串直接上傳、放進 ZIP、Word、PDF 都被拒收；7z 與有密碼的 ZIP 顯示沒有經過掃描（實機）。
+- [ ] 防毒軟體沒有抓到測試字串、子行程當掉、逾時、回錯誤碼：一律「未掃描」，不可以顯示通過。
+- [ ] 每一條內建規則都有命中樣本，乾淨的 PDF、Office、ODF、SVG、HTML、ZIP 不命中；新增規則時 `SAMPLES` 沒補會紅。
+- [ ] 壓縮炸彈、鏈結有環的 OLE、截斷的檔案：不丟例外、拆解有上限。
+- [ ] 自訂規則只比對整個檔案：不會拿去比壓縮檔裡的小檔案，也不比對巨集原始碼。
+- [ ] 只啟用文件規則時，檔案超過上限也有 `upload_unscanned` 稽核與通知。
+- [ ] Windows 磁碟滿、暫存目錄寫不進去時不可以把檔案判成有毒。
+- [ ] Defender 停用而且用**服務帳號**執行時（回傳 2、沒有輸出），乾淨的檔案不可以被判成有毒；Windows 的引擎一律要用服務帳號實測，不能只用一般帳號。
+- [ ] 帶 JavaScript 的 PDF（前面有別的資料流）要命中：每一段資料流都要解開。讀不出來的內容要標成沒有掃描。
+- [ ] 有密碼的 Word、Excel（新舊格式）都要標成沒有全部檢查；PDF 裡不會解的編碼、資料不完整、OLE 鏈結斷掉、最深一層的文件也是。
+- [ ] 檔案裡亂寫的大小（OLE 配置表、幾萬筆的 ZIP 清單、大量未壓縮的 PDF 資料流）不會讓記憶體跟著長。
+- [ ] 壓縮檔裡的檔案叫 `names`、`raw` 這些內部名稱時照樣送檢；ZIP 開頭放著 PDF 時其他成員也要看得到。
+- [ ] `upload_scan.json` 毀損、啟用了規則但沒有 YARA-X、自訂規則編譯失敗：都要有紀錄與通知，設定頁還存得了。
+- [ ] 搬機後缺 YARA-X：設定頁改別的設定，原本啟用的文件規則不可以被關掉，也要能自己關掉；設定檔毀損時頁面要用紅字說明。
+- [ ] 做交換包期間案件被退回或作廢：回 409，不交出檔案。
+- [ ] MCP 直接上傳檢查期間 Token 被撤銷：不可以存檔。發文匣產生 PDF 期間案件被改過：回 409。
+- [ ] 被拒收又符合文件規則的檔案只有一則通知，內容不可以寫「已放行」；防毒軟體依管理原則擋下的不可以說成有惡意程式。
+- [ ] 有密碼、內容太多或層數太深的文件顯示「文件規則只檢查了一部分」，不可以顯示通過；一般文件不可以顯示這句。
+- [ ] 管理區換標誌時同時有檔案檢查紀錄：`settings_change` 照樣要有。
+- [ ] Windows 上讀檔失敗、暫存檔寫不進去或刪不掉：不可以判成有毒、不可以回 500；同樣的內容一再被防毒擋下才算。
+- [ ] 300 MB 的檔案檢查文件規則時，記憶體用量不會跟著檔案大小長。
+- [ ] 設定頁開著測試引擎時，其他人上傳不用等。
+- [ ] `jtdt rules install` / `remove` 失敗後 `.jtdt-extras` 跟動手前一樣；`jtdt av status` 用設定頁填的 clamd 位址。
+- [ ] 只指定開檔頁面的 PDF，隱藏內容掃描不列為 JavaScript，清除後設定還在（`tests/test_pdf_open_action.py`）。
+- [ ] 發文匣：下載交換包幾次都不會呼叫傳送介面；瀏覽器流程開著 CSRF、從登入頁登入走完（`tests/test_doc_outbox.py`、`tests/test_doc_outbox_browser.py`）。
+- [ ] 辦公文件編輯器設定頁的回連網址標示來源：這裡填的、站台網址、本機位址、不知道四種（`tests/test_office_editor_commit.py`）。
+- [ ] 資安測試清單只有 `tests/security_suite.txt` 一份，CI 與 `TEST_PLAN_SECURITY.md` 都讀它（`tests/test_security_suite_list.py`）。
+- [ ] PDF 隱藏內容清除：註解、欄位、書籤、XFA 裡的 JavaScript，附件、影音、3D 都真的移除；存檔後重新打開計數，沒清乾淨要說是哪一類（`tests/test_pdf_actions.py`）。
+- [ ] `pdf_auto_action` 只在開檔動作真的接到 JavaScript 時命中：指定開檔頁面加上別處的表單 JavaScript 不算；超大量互相連結的動作也要很快結束。
+- [ ] 發文匣：一邊存一邊讀，版號與本文要是同一次存的；寫檔失敗時案件狀態不變；附件上傳失敗不留檔案；舊版存的案件照樣能編輯、送核、退回、產包（`tests/test_doc_outbox.py`）。
+- [ ] 設定匯入：根目錄 JSON 過大、路徑往外跑、成員重複、分類寫錯都不會動到現有設定（`tests/test_settings_export.py`）。
+- [ ] 事務機信箱取件：檔案檢查在開啟檔案之前（`tests/test_mfp_box.py`）。
+- [ ] ZIP 成員數過多或清單過大，開檔之前就拒絕；程式裡不可以自己用 `ZipFile()` 讀上傳檔（`tests/test_zip_bomb_guard.py`）。
+- [ ] 服務執行中 `jtdt rules remove` 之後，設定頁顯示未安裝；Windows 非 Git 安裝重跑安裝程式後 `.jtdt-extras` 還在、YARA-X 還能用（實機）。
+- [ ] IPv6：沒有方括號的舊設定，確定的補回、不確定的請管理員重填；`install-office.sh --jtdt https://[2001:db8::5]` 寫進伺服器設定的允許來源有方括號。
+- [ ] 隱藏文字：深色底的白字、旋轉 90 / 180 / 270 度頁面的頁尾不可以被當成隱藏文字清掉；白底白字、被深色方塊蓋住的白字照樣列出。
+- [ ] 發文匣：沒送過就撤回的公文打得開，舊版草稿改過再撤回看到的是改過的。
+- [ ] 設定匯入：換到一半失敗要全部換回來、不留暫存檔；同一秒匯入兩次各有各的備份；匯入後「立即備份」不會把舊設定寫回去。
+- [ ] 隱藏文字清除不可以套用檔案裡原本就有的密文標記；窄底框上的粗體白字要留著。
+- [ ] 排程備份：`keep=1` 而新備份超過上限時，上一份可匯入的還在；預設沒勾的項目選進排程後，重開設定頁存檔不會掉；匯出時正在匯入要等。
+- [ ] 設定匯入：Windows / macOS 上只有大小寫不同的檔案要中止並列出來；匯入辦公文件編輯器設定後馬上用新伺服器。
+- [ ] 贊助段落只在 `README.md` 與 `docs/index.html`，其他語言都沒有（`tests/test_docs_english_pages.py`）。
+- 自動化：`tests/test_upload_rules.py`、`tests/test_upload_scan.py`、`tests/test_upload_scan_cli.py`、`tests/test_audit_admin_changes.py`
 
 ### 6.215 發文匣與 ZIP 交換包命名（v1.18.3）🆕
 

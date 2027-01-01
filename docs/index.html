@@ -1501,7 +1501,7 @@
       <div class="ent-card">
         <div class="ent-num">J</div>
         <h3>上傳檔案檢查</h3>
-        <p>使用者上傳的檔案在交給工具之前先檢查，<b>選用、預設關閉</b>。<b>病毒碼掃描</b>：Linux / macOS 用 ClamAV（Ubuntu / Debian 一行 <code>sudo jtdt av install</code>），Windows 用內建的 Microsoft Defender，判定有惡意程式就拒收；掃毒服務連不上時放行並記錄、通知管理員。<b>文件規則</b>（YARA-X，另外安裝）找出 PDF 內嵌 JavaScript、Office 巨集等，命中只記錄不擋檔案。</p>
+        <p>使用者上傳的檔案在交給工具之前先檢查，<b>選用、預設關閉</b>。<b>病毒碼掃描</b>：Linux / macOS 用 ClamAV（Ubuntu / Debian 一行 <code>sudo jtdt av install</code>），Windows 用內建的 Microsoft Defender，裝了別套防毒軟體時透過 AMSI 由那套軟體檢查，判定有惡意程式就拒收；掃毒服務連不上時放行並記錄、通知管理員。<b>文件規則</b>（YARA-X，另外安裝，內建 56 條）先解開 ZIP、Office 巨集與 PDF 壓縮內容再比對，命中只記錄不擋檔案。</p>
       </div>
 
       <div class="ent-card">

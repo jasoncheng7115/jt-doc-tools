@@ -216,13 +216,23 @@ def test_callback_address_never_comes_from_the_host_header(oe_env):  # noqa: F81
     notify_settings.save({"site_url": ""})
 
     def base(host, server="192.0.2.5"):
-        return oe.wopi_base(Request({"type": "http", "method": "GET", "path": "/", "scheme": "http", "query_string": b"",
+        return oe.wopi_base_source(Request({"type": "http", "method": "GET", "path": "/", "scheme": "http", "query_string": b"",
                                      "headers": [(b"host", host.encode())], "server": (server, 8765),
                                      "client": ("198.51.100.1", 1)}))
     try:
-        assert base("evil.example.net") == "" and base("192.0.2.99:8765") == ""
-        assert base("192.0.2.5:8765") == "http://192.0.2.5:8765"
-        assert base("127.0.0.1:8765", "127.0.0.1") == ""
+        none = ("", "none")
+        assert base("evil.example.net") == none and base("192.0.2.99:8765") == none
+        assert base("192.0.2.5:8765") == ("http://192.0.2.5:8765", "direct")
+        assert base("127.0.0.1:8765", "127.0.0.1") == none
+        # 站台網址排在本機位址前面，這一頁填的又排在最前面
+        notify_settings.save({"site_url": "https://site.example.org"})
+        assert base("192.0.2.5:8765") == ("https://site.example.org", "site_url")
+        oe.save({"wopi_base": "https://own.example.org"})
+        assert base("192.0.2.5:8765") == ("https://own.example.org", "setting")
+        s = oe_env["admin"].get("/admin/office-editor/api/settings").json()
+        assert (s["wopi_base_effective"], s["wopi_base_source"]) == ("https://own.example.org", "setting")
+        oe.save({"wopi_base": ""})
+        notify_settings.save({"site_url": ""})
         r = oe_env["ca"].post("/tools/office-editor/api/open", json={"file_id": oe_env["fid"], "mode": "edit"},
                               headers={"Host": "evil.example.net"})
         assert r.status_code == 409 and "access_token" not in r.text
@@ -281,3 +291,61 @@ def test_doc_lock_is_reclaimed_and_exclusive():
     assert peak[0] == 1 and "u1-x" not in doc_commit._locks
     doc_commit.barrier("u1-x")
     doc_commit.barrier()
+
+
+@pytest.mark.parametrize("url, want", [
+    ("http://[2001:db8::5]:8765/x", "http://[2001:db8::5]:8765"), ("https://[2001:db8::5]", "https://[2001:db8::5]"),
+    ("http://192.0.2.5:8765", "http://192.0.2.5:8765"), ("https://doc.example.org/", "https://doc.example.org")])
+def test_ipv6_addresses_keep_their_brackets(url, want):
+    from app.core.url_safety import safe_remote_base_url
+    assert safe_remote_base_url(url) == want
+
+
+@pytest.mark.parametrize("old, want", [
+    ("https://2001:db8:0:0:0:0:0:5", "https://[2001:db8:0:0:0:0:0:5]"),                 # 八段都在：沒有連接埠
+    ("https://2001:db8:0:0:0:0:0:5:8443", "https://[2001:db8:0:0:0:0:0:5]:8443"),
+    ("http://fd00::a1b2", "http://[fd00::a1b2]"), ("http://fd00::1:18765", "http://[fd00::1]:18765"),
+    ("https://2001:db8::5", "https://[2001:db8::5]"), ("http://fd00::1:8765", ""),     # 後者最後一段也可能是連接埠
+    ("http://1:2:3", ""), ("https://[2001:db8::5]:1", "https://[2001:db8::5]:1"),
+    ("http://192.0.2.5:8765", "http://192.0.2.5:8765"), ("", "")])
+def test_old_ipv6_addresses_are_repaired_only_when_certain(old, want):
+    from app.core.url_safety import repair_ipv6_base
+    assert repair_ipv6_base(old) == want
+
+
+def test_settings_saved_without_brackets(tmp_path, monkeypatch):
+    """舊版存壞的：看得出來的補好；看不出來的不拿去用，也不可以改用別的網址，設定頁請管理員重填。"""
+    import json
+
+    from app.core import office_editor as oe
+    monkeypatch.setattr(oe, "_path", lambda: tmp_path / "office_editor.json")
+
+    def load(base, url):
+        (tmp_path / "office_editor.json").write_text(json.dumps(
+            {"wopi_base": base, "servers": [{"id": "a1", "name": "x", "url": url}]}), encoding="utf-8")
+        monkeypatch.setattr(oe, "_cache", None)
+    load("https://fd00::a1b2", "https://fd00::1:18765")
+    assert oe.wopi_base_source() == ("https://[fd00::a1b2]", "setting")
+    assert oe.get()["servers"][0]["url"] == "https://[fd00::1]:18765"
+    load("https://fd00::1:8765", "https://fd00::2:8765")
+    assert oe.wopi_base_source() == ("", "broken")
+    with pytest.raises(oe.OfficeEditorError) as e:
+        oe.fetch_discovery(oe.get()["servers"][0], force=True)
+    assert e.value.code == "BAD_URL"
+    monkeypatch.setattr(oe, "_cache", None)
+
+
+def test_the_same_ipv6_address_written_differently_is_the_same_server():
+    from app.core.office_editor import same_origin
+    a = "https://[2001:db8::5]:9980/browser/x/cool.html?"
+    assert same_origin(a, "https://[2001:db8:0:0:0:0:0:5]:9980")
+    assert not same_origin(a, "https://[2001:db8::6]:9980") and not same_origin(a, "https://[2001:db8::5]:9981")
+    assert not same_origin(a, "http://[2001:db8::5]:9980")
+
+
+def test_importing_settings_drops_everything_learned_from_the_old_server(monkeypatch):
+    from app.core import office_editor as oe, settings_export
+    oe._discovery["a1"] = object()
+    oe._health["a1"] = {}
+    settings_export._forget_cached_settings()
+    assert "a1" not in oe._discovery and "a1" not in oe._health

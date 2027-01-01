@@ -723,8 +723,7 @@ def _odt_problem(data: bytes) -> Optional[str]:
     if not data.startswith(b"PK"):
         return "不是 ODF 文件"
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            zip_guard.check(z, max_uncompressed=ODT_MAX_UNCOMPRESSED)
+        with zip_guard.open_zip(data, max_uncompressed=ODT_MAX_UNCOMPRESSED) as z:
             names = set(z.namelist())
             if "content.xml" not in names:
                 return "缺少 content.xml"
@@ -746,7 +745,9 @@ def _build_templates(raw: bytes, staging: Path) -> dict:
     if not raw.startswith(b"PK"):
         raise SourceDataError("不是 zip 檔（公文範本來源要的是內含 .odt 的 zip）")
     try:
-        zf = zipfile.ZipFile(io.BytesIO(raw))
+        zf = zip_guard.open_zip(raw, max_uncompressed=TEMPLATES_MAX_UNCOMPRESSED)
+    except zip_guard.ZipBombError as e:
+        raise SourceDataError(str(e)) from None
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError):
         raise SourceDataError("zip 檔毀損，打不開") from None
     tdir = staging / "templates"
@@ -755,10 +756,6 @@ def _build_templates(raw: bytes, staging: Path) -> dict:
     skipped: list[dict] = []
     seen: set[str] = set()
     with zf:
-        try:
-            zip_guard.check(zf, max_uncompressed=TEMPLATES_MAX_UNCOMPRESSED)
-        except zip_guard.ZipBombError as e:
-            raise SourceDataError(str(e)) from None
         infos = zf.infolist()
         if len(infos) > MAX_ZIP_MEMBERS:
             raise SourceDataError(f"zip 裡的檔案太多（超過 {MAX_ZIP_MEMBERS} 個）")

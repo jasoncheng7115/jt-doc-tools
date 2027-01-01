@@ -37,6 +37,86 @@ def _load(name: str):
 pdf_hidden_images = _load("pdf_hidden_images")
 pdf_clipped_images = _load("pdf_clipped_images")
 pdf_cropped_content = _load("pdf_cropped_content")
+pdf_actions = _load("pdf_actions")
+
+#: 多媒體註解（3D、影片、聲音、Flash）
+MEDIA = {"3D", "RichMedia", "Movie", "Screen", "Sound"}
+
+_JS_DETAIL = {
+    "names": "文件開啟時執行的 JavaScript",
+    "open-action": "/OpenAction（開檔即執行動作）",
+    "page-js": "第 {0} 頁的頁面、欄位或註解帶有 JavaScript",
+    "xfa": "XFA 表單裡的指令碼",
+    "other": "檔案裡有 JavaScript",
+}
+
+
+def _name(s: str) -> str:
+    """PyMuPDF 把 UTF-8 的檔名當成 Latin-1 讀：還原得回來就還原。"""
+    try:
+        return s.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return s
+
+
+def media_annots(page) -> list:
+    return [a for a in page.annots() or [] if a.type[1] in MEDIA]
+
+
+def _on_white(page, spans: list) -> list:
+    """白色文字底下是不是白的（看不見）；畫不出來、判斷不了回 None。藍底、黑底上的白字看得見，不是隱藏文字。
+
+    看畫出來的結果，只看字身那一截（不含上下留白，底框可能只有字那麼高）：深色畫素有三成以上，
+    而且裡面有更亮的字，才算看得見。整塊都是深的，表示文字被別的東西蓋住，一樣看不見。"""
+    try:
+        area = max(1.0, page.rect.width * page.rect.height)
+        zoom = min(3.0, (6_000_000 / area) ** 0.5)
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY, alpha=False)
+    except Exception:  # noqa: BLE001
+        return [None] * len(spans)
+    out, data, stride = [], memoryview(pix.samples), pix.stride
+    for sp, flat in spans:
+        box = fitz.Rect(*sp["bbox"])
+        if flat:                                        # 橫排：基線往上一個大寫字母高
+            base, size = sp["origin"][1], float(sp["size"])
+            box = fitz.Rect(box.x0, max(box.y0, base - size * 0.72), box.x1, min(box.y1, base))
+        r = (box * page.rotation_matrix * fitz.Matrix(zoom, zoom)).irect & fitz.IRect(0, 0, pix.width, pix.height)
+        if r.is_empty:
+            out.append(True)
+            continue
+        got = [v for y in range(r.y0, r.y1, max(1, r.height // 60)) for v in data[y * stride + r.x0:y * stride + r.x1]]
+        dark = sorted(v for v in got if v < 225)
+        out.append(len(dark) < 0.3 * len(got) or max(got) < dark[len(dark) // 2] + 30)
+    return out
+
+
+def hidden_spans(page, *, sure: bool = False) -> list[tuple[str, str, tuple]]:
+    """看不見的文字：`(原因, 文字, 位置)`。掃描、清除、清除後的檢查用同一套判斷。
+    `sure`：只要確定看不見的（清除用）；判斷不了的白字照樣列出來，但不動手刪。"""
+    out, white = [], []
+    rect = page.rect
+    for block in page.get_text("dict").get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            for sp in line.get("spans", []):
+                text = (sp.get("text") or "").strip()
+                if not text:
+                    continue
+                box = sp.get("bbox", (0, 0, 0, 0))
+                if int(sp.get("color", 0) or 0) == 0xFFFFFF:
+                    white.append((("white", text, box), (sp, tuple(line.get("dir", (1, 0))) == (1.0, 0.0))))
+                    continue
+                # 文字座標是頁面旋轉之前的，要先轉成看到的方向才能跟頁面大小比
+                x0, y0, x1, y1 = fitz.Rect(*box) * page.rotation_matrix
+                if x1 < 0 or y1 < 0 or x0 > rect.width or y0 > rect.height:
+                    out.append(("outside-page", text, box))       # 整段在頁面外
+                elif float(sp.get("size", 0) or 0) < 0.5:
+                    out.append(("zero-size", text, box))
+    if white:
+        found = zip((w for w, _ in white), _on_white(page, [s for _, s in white]))
+        out += [w for w, hidden in found if hidden or (hidden is None and not sure)]
+    return out
 
 
 def _scan(doc: "fitz.Document", data: bytes = b"") -> dict:
@@ -50,33 +130,29 @@ def _scan(doc: "fitz.Document", data: bytes = b"") -> dict:
     annot_details: list[dict] = []
     threed_multi: list[dict] = []
 
-    # 1) Document-level JS (/OpenAction, /AA, /Names/JavaScript)
-    try:
-        cat = doc.pdf_catalog()
-        cat_obj = doc.xref_object(cat, compressed=False) if cat else ""
-        if "/JavaScript" in cat_obj or "/JS" in cat_obj:
-            js_events.append({"scope": "document", "kind": "catalog-js",
-                              "detail": "Catalog 內含 JavaScript 或 Names tree /JavaScript"})
-        if "/OpenAction" in cat_obj:
-            js_events.append({"scope": "document", "kind": "open-action",
-                              "detail": "/OpenAction（開檔即執行動作）"})
-    except Exception:
-        pass
+    # 1) JavaScript 與開檔動作：整份檔案逐一物件找，不只目錄
+    for e in pdf_actions.find_js(doc):
+        row = {"scope": "page" if e["page"] else "document", "kind": e["kind"],
+               "detail": _JS_DETAIL[e["kind"]].replace("{0}", str(e["page"]))}
+        if e["page"]:
+            row["page"] = e["page"]
+        js_events.append(row)
 
-    # 2) Embedded files
+    # 2) 夾帶的檔案：文件層級的清單有大小與說明，其他地方（附件註解、關聯檔案）只有名稱
     try:
         for name in doc.embfile_names():
             try:
                 meta = doc.embfile_info(name) or {}
                 embeds.append({
-                    "name": name,
+                    "name": _name(meta.get("ufilename") or meta.get("filename") or name),
                     "size": meta.get("size"),
                     "subtype": meta.get("subject") or meta.get("description") or "",
                 })
             except Exception:
-                embeds.append({"name": name})
+                embeds.append({"name": _name(name)})
     except Exception:
         pass
+    embeds += [{"name": e["name"]} for e in pdf_actions.find_files(doc) if not e["listed"]]
 
     for pno in range(doc.page_count):
         page = doc[pno]
@@ -108,56 +184,18 @@ def _scan(doc: "fitz.Document", data: bytes = b"") -> dict:
         except Exception:
             pass
 
-        # 5) White-on-white / outside-page text
+        # 5) 看不見的文字
         try:
-            prect = page.rect
-            td = page.get_text("dict")
-            for block in td.get("blocks", []):
-                if block.get("type") != 0:
-                    continue
-                for line in block.get("lines", []):
-                    for sp in line.get("spans", []):
-                        txt = (sp.get("text") or "").strip()
-                        if not txt:
-                            continue
-                        col = int(sp.get("color", 0) or 0)
-                        # White text (0xFFFFFF)
-                        if col == 0xFFFFFF:
-                            hidden_text.append({
-                                "page": pno + 1, "reason": "white",
-                                "text": txt[:60]
-                            })
-                            continue
-                        bbox = sp.get("bbox", [0, 0, 0, 0])
-                        bx0, by0, bx1, by1 = bbox
-                        # Entirely outside the page (common smuggling trick)
-                        if bx1 < 0 or by1 < 0 or bx0 > prect.width or by0 > prect.height:
-                            hidden_text.append({
-                                "page": pno + 1, "reason": "outside-page",
-                                "text": txt[:60]
-                            })
-                            continue
-                        # Font size zero or near-zero
-                        if float(sp.get("size", 0) or 0) < 0.5:
-                            hidden_text.append({
-                                "page": pno + 1, "reason": "zero-size",
-                                "text": txt[:60]
-                            })
+            hidden_text += [{"page": pno + 1, "reason": why, "text": text[:60]} for why, text, _box in hidden_spans(page)]
         except Exception:
             pass
 
-    # 6) 3D / RichMedia — look for /Type /3D or /RichMedia in page contents
-    try:
-        for pno in range(doc.page_count):
-            try:
-                page_xref = doc.page_xref(pno)
-                obj = doc.xref_object(page_xref, compressed=False) or ""
-                if "/3D" in obj or "/RichMedia" in obj or "/Movie" in obj:
-                    threed_multi.append({"page": pno + 1})
-            except Exception:
-                continue
-    except Exception:
-        pass
+        # 6) 3D / 多媒體
+        try:
+            if media_annots(page):
+                threed_multi.append({"page": pno + 1})
+        except Exception:
+            pass
 
     return {
         "js_events": js_events,

@@ -59,7 +59,7 @@
   <div class="oe-form">
     <label for="oeBase">{{ tr('回連網址') }}</label>
     <div><input class="field" id="oeBase" type="url" placeholder="https://doc.example.com">
-      <p class="muted oe-hint">{{ tr('網頁 Office 伺服器用這個網址連回本站讀寫檔案。留空＝用通知設定的站台網址；目前會用：') }} <code id="oeBaseEff"></code></p></div>
+      <p class="muted oe-hint">{{ tr('網頁 Office 伺服器用這個網址連回本站讀寫檔案。留空＝用通知設定的站台網址；目前會用：') }} <code id="oeBaseEff"></code> <span id="oeBaseSrc"></span></p></div>
     <label for="oeHours">{{ tr('權杖時效') }}</label>
     <div><span class="oe-inline"><input class="field oe-num" id="oeHours" type="number" min="1" max="24"><span class="muted">{{ tr('小時') }}</span></span>
       <p class="muted oe-hint">{{ tr('打開一份文件後，可以編輯多久（超過要重新打開）。') }}</p></div>
@@ -326,6 +326,12 @@
     rows = (s.servers || []).map((x) => ({ ...x }));
     $('oeBase').value = s.wopi_base || '';
     $('oeBaseEff').textContent = s.wopi_base_effective || tr('（不知道，請填回連網址）');
+    $('oeBaseSrc').textContent = {
+      setting: tr('（來源：這裡填的回連網址）'),
+      site_url: tr('（來源：通知設定的站台網址）'),
+      broken: tr('（上面填的網址格式不對，請重新填寫；IPv6 位址要用方括號包起來）'),
+      direct: tr('（來源：你現在連進來的本機位址，建議改填固定網址）'),
+    }[s.wopi_base_source] || '';
     $('oeHours').value = s.token_hours;
     const base = s.wopi_base_effective || 'https://<jt-doc-tools>';
     const url = 'https://raw.githubusercontent.com/jasoncheng7115/jt-doc-tools/main/install-office.sh';

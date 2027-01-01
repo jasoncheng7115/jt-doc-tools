@@ -160,10 +160,9 @@ def _extract_text_from_odf(data: bytes, kind: str) -> str:
     from defusedxml import ElementTree as ET
     from defusedxml.common import DefusedXmlException
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            # 整份的總量與壓縮比走共用判斷（全站一份）
-            from ...core.zip_guard import check as _zip_check
-            _zip_check(zf)
+        # 整份的總量、壓縮比與成員數走共用判斷（全站一份）
+        from ...core.zip_guard import open_zip
+        with open_zip(data) as zf:
             # 另外針對 content.xml 再設一道更緊的上限（正常文件遠小於此）。
             if zf.getinfo("content.xml").file_size > 200 * 1024 * 1024:
                 raise HTTPException(400, "文件內容過大（疑似解壓縮炸彈），已中止")

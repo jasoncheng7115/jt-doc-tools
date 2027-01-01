@@ -263,6 +263,10 @@ _ADMIN_READ_ONLY_RE = re.compile(
     r"|[a-z-]*test-connection|[a-z-]*test-login)(?:/[^/]+)?/?$")
 
 
+#: 上傳檔案檢查順帶寫的紀錄，不代表管理區的變更已經記過了（換標誌、匯入字型時檢查也會寫一筆）
+_SIDE_EVENTS = frozenset({"upload_blocked", "upload_unscanned", "upload_rule_match", "upload_rules_broken"})
+
+
 def admin_change_target(method: str, path: str) -> str:
     """這個請求是不是「在管理區改了東西」。是 → 回設定名稱，不是 → 空字串。"""
     if method not in ("POST", "PUT", "PATCH", "DELETE") or not path.startswith("/admin/"):
@@ -299,7 +303,7 @@ def after_response(request, response, events: Optional[list] = None) -> None:
             return
         # 不是被擋下、只是處理失敗（檔案有問題、沒有裝 Office…）：往下照樣記使用了哪支工具
     headers = getattr(response, "headers", {}) or {}
-    if status < 400 and events is not None and not events:
+    if status < 400 and events is not None and not set(events) - _SIDE_EVENTS:
         _after_admin_change(request, status, headers, path, method)
     if not auth_settings.is_enabled():
         return

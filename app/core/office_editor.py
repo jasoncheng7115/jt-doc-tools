@@ -149,6 +149,8 @@ def get() -> dict[str, Any]:
                     data.update({k: raw[k] for k in _DEFAULTS if k in raw})
                     data["servers"] = [_upgrade_server(x, raw.get("allowed_ips")) for x in data["servers"]
                                        if isinstance(x, dict)]
+                    from .url_safety import repair_ipv6_base
+                    data["wopi_base"] = repair_ipv6_base(str(data["wopi_base"] or "")) or data["wopi_base"]
             except Exception:                       # noqa: BLE001 —— 讀不出來就當沒啟用（預設關閉）
                 log.warning("office_editor.json 讀不出來，當作未啟用", exc_info=True)
                 data = dict(_DEFAULTS)
@@ -158,7 +160,9 @@ def get() -> dict[str, Any]:
 
 def _upgrade_server(x: dict, old_ips=None) -> dict:
     """舊版（v1.17.64 試做第一版）只有一份全站的允許來源 IP、伺服器沒有啟用 / 上限 / 格式欄位 —— 補上。"""
+    from .url_safety import repair_ipv6_base
     y = dict(x)
+    y["url"] = repair_ipv6_base(str(y.get("url") or "")) or y.get("url")
     y.setdefault("enabled", True)
     if "allowed_ips" not in y:
         y["allowed_ips"] = [str(i) for i in (old_ips or [])]
@@ -285,6 +289,14 @@ def save(new: dict) -> dict:
     data["updated_at"] = time.time()
     with _LOCK:
         atomic_json.write_json(_path(), data, mode=0o600)
+    settings_changed()
+    return get()
+
+
+def settings_changed() -> None:
+    """設定檔換過了（儲存、匯入備份）：記憶體裡照舊設定算出來的都放掉。"""
+    global _cache
+    with _LOCK:
         _cache = None
     _discovery.clear()
     # 管理員改了伺服器或策略：沒鎖住的綁定放掉（下次開照新規則挑）；鎖住的留著（正在編輯，換台會各存各的）
@@ -292,7 +304,6 @@ def save(new: dict) -> dict:
         for k in [k for k in _bindings if not lock_server(k)]:
             _bindings.pop(k, None)
         _health.clear()
-    return get()
 
 
 def server(sid: str) -> Optional[dict]:
@@ -308,22 +319,32 @@ def default_server() -> Optional[dict]:
 
 
 def wopi_base(request=None) -> str:
-    """網頁 Office 伺服器回連本站的網址：設定值 → 站台網址 → 這次連線確實連到的本機位址。
+    return wopi_base_source(request)[0]
+
+
+def wopi_base_source(request=None) -> tuple[str, str]:
+    """回 (網址, 來源)；來源是 setting / site_url / direct / none；broken＝填過但格式不對，要重填。
+
+    網頁 Office 伺服器回連本站的網址：設定值 → 站台網址 → 這次連線確實連到的本機位址。
 
     權杖會照這個網址送出去，所以**不可以直接用請求的 Host**（那是用戶端自己填的）。兩項都沒設定時，
     只收「Host 就是這台主機自己」的情況（`_direct_base`）；其他回空字串，請管理員填。"""
+    from .url_safety import safe_remote_base_url
     s = get()
     if s["wopi_base"]:
-        return s["wopi_base"]
+        try:
+            return safe_remote_base_url(s["wopi_base"]), "setting"
+        except ValueError:
+            return "", "broken"
     try:
         from . import notify_settings
-        from .url_safety import safe_remote_base_url
         su = (notify_settings.get().get("site_url") or "").strip()
         if su:
-            return safe_remote_base_url(su)
+            return safe_remote_base_url(su), "site_url"
     except Exception:                               # noqa: BLE001
         pass
-    return _direct_base(request) if request is not None else ""
+    here = _direct_base(request) if request is not None else ""
+    return (here, "direct") if here else ("", "none")
 
 
 def _direct_base(request) -> str:
@@ -567,7 +588,10 @@ def fetch_discovery(srv: dict, *, force: bool = False) -> Discovery:
         if d and not force and time.time() - d.fetched_at < DISCOVERY_TTL:
             return d
     from .url_safety import safe_remote_base_url
-    base = safe_remote_base_url(srv["url"])
+    try:
+        base = safe_remote_base_url(srv["url"])
+    except ValueError:
+        raise OfficeEditorError("BAD_URL") from None
     try:
         status, content = _get_limited(f"{base}/hosting/discovery", 2 * 1024 * 1024)
         if status != 200:
@@ -607,10 +631,15 @@ def same_origin(urlsrc: str, server_url: str) -> bool:
     from urllib.parse import urlsplit
     a, b = urlsplit(urlsrc), urlsplit(server_url)
 
-    def port(u):
-        return u.port or (443 if u.scheme == "https" else 80)
+    def origin(u):
+        host = (u.hostname or "").lower()
+        try:
+            host = str(ipaddress.ip_address(host))          # 同一個 IPv6 位址有好幾種寫法
+        except ValueError:
+            pass
+        return u.scheme.lower(), host, u.port or (443 if u.scheme.lower() == "https" else 80)
     try:
-        return (a.scheme.lower(), (a.hostname or "").lower(), port(a)) == (b.scheme.lower(), (b.hostname or "").lower(), port(b))
+        return origin(a) == origin(b)
     except ValueError:
         return False
 

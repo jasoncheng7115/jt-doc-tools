@@ -125,7 +125,12 @@ class ApprovalStore:
         n = c.execute(f"SELECT COUNT(*) FROM {self.prefix}_cases WHERE number LIKE ?", (f"{head}-%",)).fetchone()[0]
         return f"{head}-{n + 1:04d}"
 
-    def create_case(self, applicant_id: int, applicant_label: str, flow: dict) -> dict:
+    def create_case(self, applicant_id: int, applicant_label: str, flow: dict, **cols) -> dict:
+        """`cols`：工具自己的欄位，跟案件一起寫進去（不會留下只有案號、沒有內容的案件）。"""
+        for k in cols:
+            if k not in {*self.case_fields, *self.case_cols, *self.case_json}:
+                raise KeyError(k)
+        vals = [dumps(v) if k in self.case_json else v for k, v in cols.items()]
         c = self.conn()
         now = time.time()
         cid = uuid.uuid4().hex
@@ -133,8 +138,9 @@ class ApprovalStore:
             number = self._next_number(c, now)
             c.execute(
                 f"INSERT INTO {self.prefix}_cases(id, number, applicant_id, applicant_label, flow_id, flow_name, state, "
-                "stage_idx, version, rev, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (cid, number, int(applicant_id), applicant_label, flow["id"], flow["name"], "draft", 0, 0, 1, now, now))
+                f"stage_idx, version, rev, created_at, updated_at{''.join(f', {k}' for k in cols)}) "
+                f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?{',?' * len(cols)})",
+                (cid, number, int(applicant_id), applicant_label, flow["id"], flow["name"], "draft", 0, 0, 1, now, now, *vals))
         return self.get_case(cid)
 
     def get_case(self, case_id: str) -> Optional[dict]:

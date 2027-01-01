@@ -1462,7 +1462,7 @@
       <div class="ent-card">
         <div class="ent-num">J</div>
         <h3>Upload file checks</h3>
-        <p>Uploaded files are checked before tools process them, <b>optional and off by default</b>. <b>Antivirus scanning</b>: ClamAV on Linux / macOS (one line on Ubuntu / Debian: <code>sudo jtdt av install</code>), the built-in Microsoft Defender on Windows; files found to contain malware are rejected, and if the scanner cannot be reached the file is let through, logged and reported to administrators. <b>Document rules</b> (YARA-X, installed separately) flag JavaScript in PDFs, Office macros and the like; a match is only logged, the file is not blocked.</p>
+        <p>Uploaded files are checked before tools process them, <b>optional and off by default</b>. <b>Antivirus scanning</b>: ClamAV on Linux / macOS (one line on Ubuntu / Debian: <code>sudo jtdt av install</code>), the built-in Microsoft Defender on Windows, or another installed antivirus product through AMSI; files found to contain malware are rejected, and if the scanner cannot be reached the file is let through, logged and reported to administrators. <b>Document rules</b> (YARA-X, installed separately, 56 built in) unpack ZIP files, Office macros and compressed PDF content before matching; a match is only logged, the file is not blocked.</p>
       </div>
 
       <div class="ent-card">

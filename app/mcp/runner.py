@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import asyncio
-import io
 import json
 import re
 import secrets
@@ -405,8 +404,7 @@ def _save_files(resp, fallback: str, tool: registry.McpTool, ctx: Ctx, keep: tup
         return [_save(ctx, data, name, tool)]
     from ..core import zip_guard
     out = []
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        zip_guard.check(zf)
+    with zip_guard.open_zip(data) as zf:
         members = [m for m in zf.infolist() if not m.is_dir()
                    and m.filename.lower().endswith(keep) and "/" not in m.filename.strip("/")]
         if len(members) > MAX_OUTPUT_FILES:

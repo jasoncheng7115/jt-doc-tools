@@ -9,10 +9,13 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 
 from ...config import settings
-from .scan_core import _scan, scan_path
+from ...core import pdf_actions
+from ...logging_setup import get_logger
+from .scan_core import MEDIA, hidden_spans, media_annots, scan_path
 
 
 router = APIRouter()
+logger = get_logger(__name__)
 
 
 
@@ -76,14 +79,42 @@ def _scan_isolated_or_inline(src) -> dict:
         return scan_path(str(src))
 
 
+def _left(doc, strip: set) -> dict[str, list[int]]:
+    """這幾類目前還有哪些，一項一個頁碼（0＝不屬於哪一頁）。清除前後各數一次。"""
+    out: dict[str, list[int]] = {}
+    if "js" in strip:
+        out["js"] = [e["page"] for e in pdf_actions.find_js(doc)]
+    if "embeds" in strip:
+        out["embeds"] = [0] * max(len(pdf_actions.find_files(doc)), len(doc.embfile_names()))
+    per_page = {
+        "uri": lambda p: sum(k.get("kind") == fitz.LINK_URI for k in p.get_links()),
+        "launch": lambda p: sum(k.get("kind") == fitz.LINK_LAUNCH for k in p.get_links()),
+        "annots": lambda p: len(list(p.annots() or [])),
+        "3d": lambda p: len(media_annots(p)),
+        "hidden_text": lambda p: len(hidden_spans(p)),
+    }
+    for key in strip & set(per_page):
+        out[key] = []
+        for pno in range(doc.page_count):
+            try:
+                out[key] += [pno + 1] * per_page[key](doc[pno])
+            except Exception:  # noqa: BLE001
+                out[key].append(pno + 1)                # 看不出來的當成還有，不可以說已經清乾淨
+    return out
+
+
 def _clean_sync(src, out, strip):
-    """Heavy hidden-content cleanup (PyMuPDF), called via asyncio.to_thread."""
+    """Heavy hidden-content cleanup (PyMuPDF), called via asyncio.to_thread.
+
+    回 (清掉幾個, 沒清乾淨的頁)。**數字來自存檔後重新開檔再找一次**，不是動手時自己加的。"""
     doc = fitz.open(str(src))
     removed = {"js": 0, "embeds": 0, "uri": 0, "launch": 0,
                "hidden_text": 0, "annots": 0, "3d": 0, "hidden_images": 0,
                "clipped_images": 0, "cropped_content": 0}
-    failed: dict[str, list[int]] = {"clipped_images": [], "cropped_content": []}    # 沒清乾淨的頁
+    failed: dict[str, list[int]] = {"clipped_images": [], "cropped_content": []}    # 沒清乾淨的頁；0＝不屬於哪一頁
+    checked = strip & {"js", "embeds", "uri", "launch", "hidden_text", "annots", "3d"}
     try:
+        before = _left(doc, checked)
         if "hidden_images" in strip:
             # 舊版本裡的圖片由最後的完整重存去掉，這裡只計數
             from ...core import pdf_hidden_images as _hi
@@ -95,104 +126,54 @@ def _clean_sync(src, out, strip):
         if "cropped_content" in strip:
             from ...core import pdf_cropped_content as _cc
             removed["cropped_content"], failed["cropped_content"] = _cc.remove(doc)
-        # Document-level JavaScript: clear Names /JavaScript tree +
-        # /OpenAction + each page /AA entries.
-        if "js" in strip:
-            try:
-                cat = doc.pdf_catalog()
-                if cat:
-                    obj = doc.xref_object(cat, compressed=False) or ""
-                    new_obj = obj
-                    for key in ("/OpenAction", "/AA", "/JavaScript", "/JS"):
-                        while key in new_obj:
-                            # naive strip — remove the key/value pair line
-                            idx = new_obj.find(key)
-                            # find the end of this entry (next newline or >>)
-                            end_idx = new_obj.find("\n", idx)
-                            if end_idx < 0:
-                                end_idx = idx + len(key)
-                            new_obj = new_obj[:idx] + new_obj[end_idx:]
-                            removed["js"] += 1
-                    if new_obj != obj:
-                        doc.update_object(cat, new_obj)
-            except Exception:
-                pass
-
-        if "embeds" in strip:
-            try:
-                for name in list(doc.embfile_names()):
-                    try:
-                        doc.embfile_del(name)
-                        removed["embeds"] += 1
-                    except Exception:
-                        pass
-            except Exception:
-                pass
-
-        # Per-page cleanup for links + annotations
-        if any(k in strip for k in ("uri", "launch", "annots", "hidden_text")):
-            for pno in range(doc.page_count):
-                page = doc[pno]
-                # Links: rebuild without URI/Launch ones
-                if "uri" in strip or "launch" in strip:
-                    try:
-                        for link in list(page.get_links() or []):
-                            k = link.get("kind")
-                            if "uri" in strip and k == fitz.LINK_URI:
-                                try: page.delete_link(link); removed["uri"] += 1
-                                except Exception: pass
-                            elif "launch" in strip and k == fitz.LINK_LAUNCH:
-                                try: page.delete_link(link); removed["launch"] += 1
-                                except Exception: pass
-                    except Exception:
-                        pass
-                if "annots" in strip:
-                    try:
-                        for a in list(page.annots() or []):
-                            try: page.delete_annot(a); removed["annots"] += 1
-                            except Exception: pass
-                    except Exception:
-                        pass
-                if "hidden_text" in strip:
-                    # Re-scan and redact each hidden-text bbox
-                    try:
-                        prect = page.rect
-                        td = page.get_text("dict")
-                        any_redact = False
-                        for block in td.get("blocks", []):
-                            if block.get("type") != 0:
-                                continue
-                            for line in block.get("lines", []):
-                                for sp in line.get("spans", []):
-                                    if not (sp.get("text") or "").strip():
-                                        continue
-                                    col = int(sp.get("color", 0) or 0)
-                                    bbox = sp.get("bbox", [0, 0, 0, 0])
-                                    bx0, by0, bx1, by1 = bbox
-                                    bad = False
-                                    if col == 0xFFFFFF: bad = True
-                                    elif bx1 < 0 or by1 < 0 or bx0 > prect.width or by0 > prect.height: bad = True
-                                    elif float(sp.get("size", 0) or 0) < 0.5: bad = True
-                                    if bad:
-                                        try:
-                                            page.add_redact_annot(fitz.Rect(*bbox))
-                                            any_redact = True
-                                            removed["hidden_text"] += 1
-                                        except Exception:
-                                            pass
-                        if any_redact:
-                            try:
-                                page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
-                            except Exception:
-                                page.apply_redactions()
-                    except Exception:
-                        pass
+        for key, act in (("js", pdf_actions.remove_js), ("embeds", pdf_actions.remove_files)):
+            if key in strip:
+                _try(key, act, doc)
+        for pno in range(doc.page_count) if checked - {"js", "embeds"} else []:
+            _try(f"page {pno + 1}", _clean_page, doc[pno], strip)
+            if "hidden_text" in strip:
+                _try(f"text on page {pno + 1}", _clean_text, doc, pno)
         # 原檔有壓縮物件的就照樣壓縮，不然檔案會變大好幾倍
         packed = b"/ObjStm" in src.read_bytes()
         doc.save(str(out), garbage=4, deflate=True, clean=True, use_objstms=int(packed))
     finally:
         doc.close()
+    with fitz.open(str(out)) as done:
+        after = _left(done, checked)
+    for key in checked:
+        removed[key] = max(0, len(before[key]) - len(after[key]))
+        failed[key] = sorted(set(after[key]))
     return removed, failed
+
+
+def _try(what: str, act, *args) -> None:
+    """一類清不掉不影響其他類：沒清掉的由最後那一次檢查列出來，這裡只留紀錄。"""
+    try:
+        act(*args)
+    except Exception:  # noqa: BLE001
+        logger.warning("hidden-content cleanup failed: %s", what, exc_info=True)
+
+
+def _clean_page(page, strip: set) -> None:
+    for link in page.get_links():
+        kind = link.get("kind")
+        if ("uri" in strip and kind == fitz.LINK_URI) or ("launch" in strip and kind == fitz.LINK_LAUNCH):
+            page.delete_link(link)
+    if strip & {"annots", "3d"}:
+        for a in list(page.annots() or []):
+            if "annots" in strip or a.type[1] in MEDIA:
+                page.delete_annot(a)
+
+
+def _clean_text(doc, pno: int) -> None:
+    from ...core import pdf_cropped_content as _cc
+    boxes = [box for _why, _text, box in hidden_spans(doc[pno], sure=True)]
+    if not boxes:
+        return
+    with _cc.keep_redact_marks(doc, pno) as page:       # 這時不可以還拿著同一頁（重新載入會失敗）
+        for box in boxes:
+            page.add_redact_annot(fitz.Rect(*box))
+        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
 
 
 @router.post("/clean")
@@ -215,7 +196,7 @@ async def clean(request: Request):
     import asyncio as _asyncio
     removed, failed = await _asyncio.to_thread(_clean_sync, src, out, strip)
     return {
-        "ok": True, "removed": removed, "failed": failed,
+        "ok": not any(failed.values()), "removed": removed, "failed": failed,
         "failed_pages": failed["cropped_content"],          # 舊欄位
         "download_url": f"/tools/pdf-hidden-scan/download/{uid}",
     }

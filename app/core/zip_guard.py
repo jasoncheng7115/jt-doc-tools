@@ -14,6 +14,8 @@ zip。判斷寫在各處一定會漂（這個專案在「同一份清單寫兩�
 * **壓縮比**超過 200 倍**而且**解開後超過 64 MB → 拒絕。
   只看比例會誤傷「很多重複內容」的正常文件（純文字的 .odt 壓縮比可以很高
   但總量很小），所以兩個條件要同時成立。
+* **成員太多**（預設 5 萬個）→ 拒絕。`zipfile` 一開檔就把整份檔案清單讀進記憶體，
+  所以要在開檔**之前**看清單有多大 —— 一律用 `open_zip()` 開，不要自己開了再檢查。
 * **只看檔頭宣告的大小，不真的解壓** —— 毫秒級，而且不會為了檢查先把炸彈
   展開一次（那就本末倒置了）。
 
@@ -27,7 +29,9 @@ zip。判斷寫在各處一定會漂（這個專案在「同一份清單寫兩�
 """
 from __future__ import annotations
 
+import io
 import os
+import struct
 import zipfile
 from typing import Union
 
@@ -37,6 +41,12 @@ MAX_UNCOMPRESSED = 1024 * 1024 * 1024
 MAX_RATIO = 200
 #: 低於這個大小不看壓縮比 —— 小檔案的高壓縮比很常見且無害。
 MIN_SIZE_FOR_RATIO = 64 * 1024 * 1024
+#: 成員數上限。正常的辦公文件幾十到幾百個，政府開放資料幾千個。
+MAX_MEMBERS = 50_000
+#: 檔案清單平均一筆幾個位元組（固定 46 ＋ 檔名 ＋ 附加欄位），換算清單大小的上限用。
+BYTES_PER_MEMBER = 200
+
+_TOO_MANY = "這份壓縮檔裡的檔案太多，為了避免耗盡伺服器資源而拒絕處理。"
 
 
 class ZipBombError(ValueError):
@@ -45,7 +55,8 @@ class ZipBombError(ValueError):
 
 def check(zf: zipfile.ZipFile, *,
           max_uncompressed: int = MAX_UNCOMPRESSED,
-          max_ratio: int = MAX_RATIO) -> None:
+          max_ratio: int = MAX_RATIO,
+          max_members: int = MAX_MEMBERS) -> None:
     """檢查一個**已開啟**的 ZipFile。超標就丟 `ZipBombError`。
 
     上限可以依用途調整，但**實作只有這一份** —— 例如統編資料庫的匯入
@@ -53,6 +64,8 @@ def check(zf: zipfile.ZipFile, *,
     那種地方要**明確傳一個更大的值並寫明理由**，而不是各自再寫一套判斷。
     """
     total = comp = 0
+    if len(zf.infolist()) > max_members:
+        raise ZipBombError(_TOO_MANY)
     for info in zf.infolist():
         total += info.file_size
         comp += info.compress_size
@@ -66,10 +79,63 @@ def check(zf: zipfile.ZipFile, *,
             "為了避免耗盡伺服器資源而拒絕處理。")
 
 
+def index_size(fp) -> int:
+    """檔案清單有幾個位元組（結尾的紀錄寫的），不開檔就看得到；找不到時回 0（`zipfile` 也開不了）。
+
+    找法跟 `zipfile` 一樣：先看最後 22 個位元組，不是才往前找（結尾可以有註解）。"""
+    def read(at: int, n: int) -> bytes:
+        if at < 0:
+            return b""
+        fp.seek(at)
+        return fp.read(n)
+    length = fp.seek(0, 2)
+    length = fp.tell() if length is None else length          # 舊版 Python 的 mmap.seek 不回位置
+    end = length - 22
+    rec = read(end, 22)
+    if not (rec[:4] == b"PK\x05\x06" and rec[-2:] == b"\0\0"):
+        start = max(0, length - 65557)
+        tail = read(start, 65557)
+        at = tail.rfind(b"PK\x05\x06")
+        if at < 0 or len(tail) < at + 22:
+            return 0
+        end, rec = start + at, tail[at:at + 22]
+    size = struct.unpack_from("<I", rec, 12)[0]
+    loc = read(end - 20, 20)
+    if loc[:4] == b"PK\x06\x07":                                   # ZIP64：真正的大小另外記
+        big = 0
+        for at in (end - 20 - 56, struct.unpack_from("<Q", loc, 8)[0]):
+            r = read(at, 56) if at < length else b""
+            if len(r) == 56 and r[:4] == b"PK\x06\x06":
+                big = max(big, struct.unpack_from("<Q", r, 40)[0])
+        size = max(big, 0 if size == 0xFFFFFFFF else size)
+    return size
+
+
+def open_zip(src, *, max_uncompressed: int = MAX_UNCOMPRESSED, max_ratio: int = MAX_RATIO,
+             max_members: int = MAX_MEMBERS) -> zipfile.ZipFile:
+    """開一個**別人給的** zip 來讀（路徑、bytes 或檔案物件）。超標丟 `ZipBombError`，不是 zip 丟 `BadZipFile`。"""
+    if isinstance(src, (bytes, bytearray)):
+        src = io.BytesIO(src)
+    if isinstance(src, (str, os.PathLike)):
+        with open(src, "rb") as f:
+            size = index_size(f)
+    else:
+        size = index_size(src)
+        src.seek(0)
+    if size > max_members * BYTES_PER_MEMBER:
+        raise ZipBombError(_TOO_MANY)
+    zf = zipfile.ZipFile(src)
+    try:
+        check(zf, max_uncompressed=max_uncompressed, max_ratio=max_ratio, max_members=max_members)
+    except BaseException:
+        zf.close()
+        raise
+    return zf
+
+
 def check_path(path: Union[str, "os.PathLike"]) -> None:
     """檢查一個 zip 檔（不是 zip 就直接放行，交給呼叫端自己判斷格式）。"""
     try:
-        with zipfile.ZipFile(path) as zf:
-            check(zf)
+        open_zip(path).close()
     except zipfile.BadZipFile:
         return

@@ -1,13 +1,16 @@
 """發文匣的畫面（真瀏覽器）：管理員啟用與設定，擬稿 → 送核 → 決行 → 取號 → 下載 → 登記已送出。
 
 規則在 `test_doc_outbox.py`；這裡驗按鈕真的接到 API、不同人看到的按鈕不同、窄螢幕不溢出。
+這個檔**開著 CSRF 驗證**、每個人都從登入頁用帳號密碼登入：頁面有沒有把驗證資訊帶上，只有這樣才看得出來。
 設 `JTDT_SHOTS=<目錄>` 會順便存截圖。
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -55,7 +58,7 @@ uvicorn.run("app.main:app", host="127.0.0.1", port=int(sys.argv[1]), log_level="
 @pytest.fixture(scope="module")
 def site():
     data = tempfile.mkdtemp(prefix="outboxpage-")
-    env = {**os.environ, "JTDT_DATA_DIR": data, "JTDT_CSRF_DISABLE": "1"}
+    env = {**os.environ, "JTDT_DATA_DIR": data, "JTDT_CSRF_DISABLE": "0"}
     out = subprocess.run([sys.executable, "-c", _SETUP], cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
     assert out.returncode == 0, out.stderr[-1200:]
     info = json.loads(out.stdout.strip().splitlines()[-1])
@@ -94,7 +97,7 @@ def site():
                     return m
         pdf = Path(_uploadable_dir()) / "維護報告.pdf"
         pdf.write_bytes(PDF)
-        p = Page(port, send, info)
+        p = LoginPage(port, send, {**info, "data": data})
         got = Path(_uploadable_dir()) / f"outbox-{port}"       # 瀏覽器寫得到的地方（snap 版碰不到 /tmp）
         got.mkdir()
         p.send("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(got)})
@@ -110,6 +113,25 @@ def site():
             except subprocess.TimeoutExpired:
                 x.kill()
         shutil.rmtree(data, ignore_errors=True)
+
+
+class LoginPage(Page):
+    """從登入頁用帳號密碼登入，不直接塞登入 cookie。"""
+
+    def login(self, who):
+        self.send("Network.deleteCookies", {"name": self.info["cookie"], "url": self.base})
+        self.go("/login", "document.getElementById('password')")
+        name, pw = ("jtdt-admin", "TestAdmin1234") if who == "admin" else (who, "UserPass1234")
+        self.js(f"(() => {{ document.getElementById('username').value = '{name}';"
+                f" document.getElementById('password').value = '{pw}';"
+                " document.querySelector('.login-card .login-btn').click(); })()")
+        self.wait("location.pathname !== '/login' && document.readyState === 'complete'")
+
+
+def audited(p):
+    """發文匣到目前為止的稽核紀錄：[(事件, 帳號), …]"""
+    with contextlib.closing(sqlite3.connect(f"file:{Path(p.info['data'], 'audit.sqlite')}?mode=ro", uri=True)) as c:
+        return c.execute("SELECT event_type, username FROM audit_events WHERE event_type LIKE 'doc_outbox_%' ORDER BY id").fetchall()
 
 
 def buttons(p):
@@ -203,7 +225,25 @@ def test_whole_flow(site):
     state(p, "已登記送出")
     assert buttons(p) == ["package", "unsent", "comment"]
     p.shot("o6-sent")
+    # 每一步都留下是誰做的（`@local` 是本機帳號）
+    want = [("doc_outbox_" + e, who + "@local") for e, who in (
+        ("toggle", "jtdt-admin"), ("numbering", "jtdt-admin"), ("create", "handler"), ("submit", "handler"),
+        ("approve", "manager"), ("number", "clerk"), ("package", "clerk"), ("sent", "clerk"))]
+    end = time.time() + 20                               # 稽核由背景執行緒寫入
+    while audited(p) != want and time.time() < end:
+        time.sleep(0.2)
+    assert audited(p) == want
     assert not errors, errors
+
+
+def test_csrf_is_really_on(site):
+    """上面那條流程的前提：少了驗證資訊的請求，同一個登入狀態也會被擋。"""
+    p, _pdf, _errors, _data = site
+    p.login("handler")
+    p.go("/doc-outbox", "document.getElementById('doNew')")
+    call = ("(() => { const x = new XMLHttpRequest(); x.open('POST', '/doc-outbox/api/items', false);"
+            " x.setRequestHeader('Content-Type', 'application/json'); %s x.send('{}'); return x.status; })()")
+    assert p.js(call % "x.setRequestHeader('X-CSRF-Token', 'wrong');") == 403
 
 
 def test_admin_flow_editor(site):

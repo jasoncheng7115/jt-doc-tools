@@ -146,7 +146,7 @@ jobs:
   security:
     name: 資安測試
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -156,19 +156,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest bandit
+          pip install pytest bandit "yara-x>=1.25.0,<2"
+          python -c "import yara_x"      # 沒裝的話文件規則的測試會整份跳過
       - name: OWASP / 越權 / CSRF / SSRF / path traversal
         run: |
           set +e
-          pytest -q -p no:cacheprovider \
-            tests/test_owasp_top10.py \
-            tests/test_authz_boundaries.py \
-            tests/test_llm_url_ssrf.py \
-            tests/test_path_traversal_audit.py \
-            tests/test_open_redirect.py \
-            tests/test_id_from_body_acl.py \
-            tests/test_csv_injection.py \
-            tests/test_broken_input_no_500.py > /tmp/sec.out 2>&1
+          # 清單跟 TEST_PLAN_SECURITY.md §1 共用同一份，不要在這裡另外列檔名
+          pytest -q -rs -p no:cacheprovider @tests/security_suite.txt > /tmp/sec.out 2>&1
           code=$?
           tail -60 /tmp/sec.out
           if [ $code -ne 0 ]; then

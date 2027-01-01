@@ -14,7 +14,6 @@
 """
 from __future__ import annotations
 
-import io
 import json
 import re
 import zipfile
@@ -500,17 +499,15 @@ def parse_plain(text: str, shape: str = "auto") -> tuple[list[dict], str]:
 def _office_text(data: bytes, ext: str) -> str:
     """從 .docx / .odt 抽段落。**只抽文字，段落之間留空行**（純文字那條路
     才分得出段落）。"""
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as e:
-        raise TranscriptError("這個檔案讀不開 —— 可能不是 Word / ODF 檔，或已經毀損。") from e
     # **zip 炸彈**：這是使用者上傳的檔案，`.docx` / `.odt` 就是 zip。
     # 判斷集中在 `zip_guard`，全站一份。
-    from .zip_guard import ZipBombError, check as _zip_check
+    from .zip_guard import ZipBombError, open_zip
     try:
-        _zip_check(zf)
+        zf = open_zip(data)
     except ZipBombError as e:
         raise TranscriptError(f"這個檔案被拒絕：{e}") from e
+    except zipfile.BadZipFile as e:
+        raise TranscriptError("這個檔案讀不開 —— 可能不是 Word / ODF 檔，或已經毀損。") from e
     inner = "word/document.xml" if ext == ".docx" else "content.xml"
     names = zf.namelist()
     if inner not in names:

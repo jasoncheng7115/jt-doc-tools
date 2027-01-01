@@ -24,6 +24,7 @@ class Transport:
     max_attachments = 0
 
     def send(self, package, *, doc_no: str) -> Handover:
+        """真的送出去。只能由使用者明確按下的送件動作呼叫，**不可以放在產生或下載交換包的路徑上**。"""
         raise NotSupported("send")
 
 

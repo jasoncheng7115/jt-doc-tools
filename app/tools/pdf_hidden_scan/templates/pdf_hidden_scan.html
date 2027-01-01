@@ -57,7 +57,7 @@
 </div>
 
 <div class="panel" id="dlPanel" hidden data-s="s611babd7">
-  <h3 data-s="s8b6172c3">{{ tr('清除完成') }}</h3>
+  <h3 id="dlTitle" data-s="s8b6172c3">{{ tr('清除完成') }}</h3>
   <div id="dlSummary" data-s="se51dd4d2"></div>
   <div id="dlFailed" class="hs-failed" hidden></div>
   <a class="btn btn-primary" id="dlLink" href="#">{{ icon('download') }} {{ tr('下載清除後的 PDF') }}</a>
@@ -74,13 +74,22 @@ let lastFindings = null;
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
+// 每一項 JavaScript 在哪裡（API 的 detail 是同一句中文，畫面依介面語言重寫）
+const JS_WHERE = {
+  'names': tr('文件開啟時執行的 JavaScript'),
+  'open-action': tr('/OpenAction（開檔即執行動作）'),
+  'xfa': tr('XFA 表單裡的指令碼'),
+  'other': tr('檔案裡有 JavaScript'),
+};
+function jsDetail(x) { return x.page ? tr('第 {0} 頁的頁面、欄位或註解帶有 JavaScript', x.page) : (JS_WHERE[x.kind] || x.detail); }
+
 const CATS = [
   { key:'js',          strip:'js',          title:tr('JavaScript 動作'),        severity:'alert',
     desc:tr('PDF 開檔自動執行或使用者互動時觸發的 JS。多半不是正常需求，建議清除。'),
-    list:(f)=>f.js_events.map(x=>`[${x.scope}] ${x.kind} — ${esc(x.detail)}`) },
+    list:(f)=>f.js_events.map(x=>esc(jsDetail(x))) },
   { key:'embeds',      strip:'embeds',      title:tr('嵌入檔案 (EmbeddedFiles)'), severity:'alert',
     desc:tr('PDF 可以藏任何檔案（.exe / .js / 另一份 PDF）。外送前應清除或改用「附件萃取」手動取出審查。'),
-    list:(f)=>f.embeds.map(x=>`📎 ${esc(x.name)} ${x.size?`(${x.size} bytes)`:''}`) },
+    list:(f)=>f.embeds.map(x=>`${esc(x.name)} ${x.size?`(${x.size} bytes)`:''}`) },
   { key:'uri',         strip:'uri',         title:tr('外部連結 (URI)'),          severity:'warn',
     desc:tr('可連結到外部網站。若敏感文件，建議視情況清除。'),
     list:(f)=>f.uri_links.map(x=>`p.${x.page} → ${esc(x.uri)}`) },
@@ -188,7 +197,8 @@ async function runClean(all) {
   });
   if (!r.ok) { $('cleanStatus').textContent = await window.friendlyServerError(r, tr('失敗')); return; }
   const d = await r.json();
-  $('cleanStatus').textContent = tr('完成');
+  $('cleanStatus').textContent = d.ok ? tr('完成') : tr('部分內容沒有清乾淨');
+  $('dlTitle').textContent = d.ok ? tr('清除完成') : tr('部分內容沒有清乾淨');
   const rm = d.removed || {};
   $('dlSummary').textContent =
     tr('已清除：') + Object.entries(rm).filter(([_,v])=>v>0).map(([k,v])=>`${(CATS.find(c => c.strip === k) || {title: k}).title} ${v}`).join('　·　');
@@ -196,6 +206,12 @@ async function runClean(all) {
   const left = [];
   if (bad('clipped_images')) left.push(tr('只露出一部分的圖片沒有清乾淨的頁：{0}。外送前請另外確認。', bad('clipped_images')));
   if (bad('cropped_content')) left.push(tr('裁切框外的內容沒有清乾淨的頁：{0}。外送前請另外確認。', bad('cropped_content')));
+  for (const c of CATS) {
+    if (['clipped_images', 'cropped_content'].includes(c.strip) || !(d.failed[c.strip] || []).length) continue;
+    const pages = d.failed[c.strip].map(Number).filter((p) => p > 0);
+    left.push(pages.length ? tr('「{0}」沒有清乾淨的頁：{1}。外送前請另外確認。', c.title, pages.join(', '))
+      : tr('「{0}」沒有清乾淨，外送前請另外確認。', c.title));
+  }
   $('dlFailed').hidden = !left.length;
   $('dlFailed').textContent = left.join('\n');
   $('dlLink').href = d.download_url;

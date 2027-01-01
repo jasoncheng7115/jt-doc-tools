@@ -683,7 +683,8 @@ function Fetch-Code {
     # 全新安裝時這裡只有前面幾步放進來的 bin/ —— 那不是「舊的、不是 git 的安裝」，
     # 不可以印警告（2026-10-06 Windows 實機：全新安裝的記錄裡出現 `[!] … not a git repo`，
     # 讀的人會以為哪裡裝壞了）。只有真的有別的東西時才是警告。
-    $leftover = @(Get-ChildItem $InstallDir -Force | Where-Object { $_.Name -ne 'bin' })
+    # `.jtdt-extras` 記著選用套件（`jtdt rules install`），setup-python.cmd 會照它安裝：清掉的話重跑就不見了。
+    $leftover = @(Get-ChildItem $InstallDir -Force | Where-Object { $_.Name -notin @('bin', '.jtdt-extras') })
     if ($leftover.Count -gt 0) {
         Warn "$InstallDir is not a git repo; removing $($leftover.Count) leftover item(s) (keeping bin/) ..."
         $leftover | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue

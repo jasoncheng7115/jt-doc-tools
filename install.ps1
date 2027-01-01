@@ -569,9 +569,11 @@ function Fetch-Code {
         Stop-Service jt-doc-tools -Force -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 2
     }
+    # .jtdt-extras records the optional packages (`jtdt rules install`); setup-python.cmd reads it, so
+    # wiping it here would silently uninstall them on a re-run.
     Warn "$InstallDir is not a git repo; cleaning non-bin files (keeping bin/uv.exe, bin/jtdt-svc.exe, and bin/nssm.exe if present) ..."
     Get-ChildItem $InstallDir -Force |
-        Where-Object { $_.Name -ne 'bin' } |
+        Where-Object { $_.Name -notin @('bin', '.jtdt-extras') } |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     # Verify .venv actually went away — if not, the service stop above didn't
     # release file handles in time, and uv sync will see "broken venv" and

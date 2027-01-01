@@ -24,7 +24,6 @@ XML 裡，直接讀比轉成純文字再猜段落準。舊格式（.doc / .rtf�
 """
 from __future__ import annotations
 
-import io
 import re
 import unicodedata
 import zipfile
@@ -92,9 +91,8 @@ def sniff_ok(data: bytes, ext: str) -> bool:
         if not data.startswith(b"PK\x03\x04"):
             return False
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                # 判斷格式也會讀成員（`mimetype`）—— 先過 zip 炸彈防護，過不了就當格式不對
-                zip_guard.check(zf)
+            # 判斷格式也會讀成員（`mimetype`）—— 先過 zip 炸彈防護，過不了就當格式不對
+            with zip_guard.open_zip(data) as zf:
                 names = set(zf.namelist())
                 if ext == ".docx":
                     return "word/document.xml" in names
@@ -267,14 +265,11 @@ def _merge_split_markers(lines: list[Line]) -> list[Line]:
 # ---------------------------------------------------------------- DOCX / ODT
 def _open_zip(data: bytes) -> zipfile.ZipFile:
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
+        zf = zip_guard.open_zip(data)
+    except zip_guard.ZipBombError as e:
+        raise ExtractError(str(e)) from e
     except zipfile.BadZipFile as e:
         raise ExtractError("檔案打不開（不是有效的 Office 文件，或已毀損）。") from e
-    try:
-        zip_guard.check(zf)
-    except zip_guard.ZipBombError as e:
-        zf.close()
-        raise ExtractError(str(e)) from e
     return zf
 
 

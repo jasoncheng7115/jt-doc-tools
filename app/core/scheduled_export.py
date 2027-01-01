@@ -16,11 +16,10 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from . import safe_paths
 from . import atomic_json
@@ -31,7 +30,7 @@ logger = logging.getLogger(__name__)
 _INTERVAL_SECONDS = {"daily": 86400, "weekly": 7 * 86400}
 _CHECK_EVERY = 3600  # 每小時檢查一次是否到期
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _CACHE: dict[str, Any] | None = None
 
 _DEFAULTS: dict[str, Any] = {
@@ -133,18 +132,35 @@ def _do_export(cfg: dict) -> dict:
     out_path = target / name
     result = settings_export.export_to_zip(
         out_path, cfg.get("categories"), app_version=VERSION)
+    problem = settings_export.import_problem(out_path)
+    if problem:
+        logger.warning("settings export cannot be imported from the settings page: %s", problem)
     _rotate(target, int(cfg.get("keep", 14)))
     return {"file": str(out_path), "file_count": result["file_count"],
-            "bytes": result["total_bytes"]}
+            "bytes": result["total_bytes"], "warning": problem}
+
+
+def _record(result: str) -> None:
+    """只更新上次執行的時間與結果；設定照磁碟上現在的，不拿開始時讀的那一份蓋回去。"""
+    global _CACHE
+    with _LOCK:
+        _CACHE = None
+        cur = {k: v for k, v in get_settings().items() if k in _DEFAULTS}
+        _write({**cur, "last_run": time.time(), "last_result": result})
 
 
 def _rotate(target: Path, keep: int) -> None:
-    """Keep only the newest `keep` jtdt-settings-*.zip in target."""
+    """Keep only the newest `keep` jtdt-settings-*.zip in target, plus the newest one the
+    settings page can actually import (a backup that grew too large must not push it out)."""
+    from . import settings_export
     try:
         backups = sorted(
             [p for p in target.glob("jtdt-settings-*.zip") if p.is_file()],
             key=lambda p: p.stat().st_mtime, reverse=True)
+        usable = next((p for p in backups if not settings_export.import_problem(p)), None)
         for p in backups[keep:]:
+            if p == usable:
+                continue
             try:
                 p.unlink()
             except OSError:
@@ -157,11 +173,7 @@ def run_export_now() -> dict:
     """Force one export immediately (admin 'test' button). Updates last_run."""
     cfg = get_settings()
     res = _do_export(cfg)
-    cur = get_settings()
-    cur_raw = {k: cur[k] for k in _DEFAULTS}
-    cur_raw["last_run"] = time.time()
-    cur_raw["last_result"] = f"OK: {res['file_count']} 檔 / {res['bytes']/1024:.0f} KB"
-    _write(cur_raw)
+    _record(f"{'WARN' if res.get('warning') else 'OK'}: {res['file_count']} 檔 / {res['bytes']/1024:.0f} KB" + (f"；{res['warning']}" if res.get("warning") else ""))
     return res
 
 
@@ -212,10 +224,7 @@ def _loop() -> None:
             cfg = get_settings()
             if _due(cfg, time.time()):
                 res = _do_export(cfg)
-                cur = {k: cfg[k] for k in _DEFAULTS}
-                cur["last_run"] = time.time()
-                cur["last_result"] = f"OK: {res['file_count']} 檔"
-                _write(cur)
+                _record(f"{'WARN' if res.get('warning') else 'OK'}: {res['file_count']} 檔" + (f"；{res['warning']}" if res.get("warning") else ""))
                 _audit_scheduled({"ok": True, "file": res["file"], "file_count": res["file_count"]})
                 # 只記檔案數（int，非使用者可控），不把檔名塞進 log → 徹底無 log
                 # injection 疑慮（CodeQL 不認 re.sub 為 sanitizer，改從源頭不記 tainted 值）。

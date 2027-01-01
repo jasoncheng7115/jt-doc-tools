@@ -1769,8 +1769,7 @@ def _di_items(uploads: list[tuple[str, bytes]]) -> tuple[list[tuple[str, bytes]]
             items.append((name, data))
             continue
         try:
-            zf = zipfile.ZipFile(io.BytesIO(data))
-            zip_guard.check(zf)
+            zf = zip_guard.open_zip(data)
         except (zipfile.BadZipFile, zip_guard.ZipBombError, ValueError):
             failed.append(_import_failure(name, "bad_zip"))
             continue

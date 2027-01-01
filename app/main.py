@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.18.3"
+VERSION = "1.18.4"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -801,7 +801,7 @@ templates.env.globals["nav_settings"] = [
      "keywords": "syslog cef gelf forward log siem splunk graylog 轉發"},
     {"icon": "shield", "name": "上傳檔案檢查", "description": "病毒碼掃描（ClamAV / Microsoft Defender）與文件規則（YARA-X），選用、預設關閉",
      "url": "/admin/upload-scan",
-     "keywords": "upload scan antivirus virus malware clamav clamd defender yara yara-x rules eicar 上傳 檢查 掃毒 防毒 病毒 惡意程式 規則"},
+     "keywords": "upload scan antivirus virus malware clamav clamd defender amsi yara yara-x rules eicar 上傳 檢查 掃毒 防毒 病毒 惡意程式 規則"},
     {"icon": "office-edit", "name": "辦公文件編輯器設定", "description": "網頁 Office 伺服器（Collabora Online / OxOOL / NCODS），在瀏覽器裡編輯工作區的文件",
      "url": "/admin/office-editor",
      "keywords": "office editor online wopi collabora cool code oxool web office server 辦公文件編輯器 網頁 office 線上編輯 伺服器 文件編輯"},

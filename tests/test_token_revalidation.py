@@ -170,6 +170,22 @@ def test_inline_upload_is_scanned_before_it_is_saved(mcp, clamd, monkeypatch):  
         us.save({"av": {"enabled": old["av"]["enabled"], "clamd": old["av"].get("clamd") or ""}})
 
 
+def test_inline_upload_checks_the_token_again_after_scanning(mcp, monkeypatch):  # noqa: F811
+    """掃描期間 Token 被撤銷：檔案不可以存進工作區。"""
+    import base64
+    from app.core import api_tokens as at, workspace as ws
+    c, tok = mcp
+    real = us.check_upload_bytes
+
+    def slow(*a, **k):
+        at.api_tokens.revoke(tok)
+        return real(*a, **k)
+    monkeypatch.setattr(us, "check_upload_bytes", slow)
+    monkeypatch.setattr(ws, "save_bytes_for_key", lambda *a, **k: pytest.fail("Token 已經撤銷，檔案還是存進去了"))
+    err, res = _call(c, tok, "workspace_upload_inline", {"filename": "a.txt", "content_base64": base64.b64encode(b"hi").decode()})
+    assert err and "no longer valid" in res
+
+
 def test_files_fetched_from_a_device_are_scanned(tmp_path, clamd):  # noqa: F811
     from app.core import mfp_box, mfp_scan
     old = us.get()

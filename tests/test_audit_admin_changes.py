@@ -227,3 +227,22 @@ def test_an_attempt_without_permission_is_not_a_change(admin_session):
         r = c.post("/admin/branding/reset", follow_redirects=False)
         assert r.status_code in (302, 303, 401, 403)
         assert _rows(start, "settings_change") == []
+
+
+def test_a_file_check_record_does_not_hide_the_change(admin_session, monkeypatch):
+    """換標誌時上傳檔案檢查也會寫一筆紀錄：那不是「設定變更已經記過了」。"""
+    from io import BytesIO
+    from PIL import Image
+    from app.core import upload_scan as us
+    c, admin, _ = admin_session
+    b = BytesIO()
+    Image.new("RGB", (64, 64), "white").save(b, "PNG")
+    monkeypatch.setattr(us, "enabled_any", lambda cfg=None: True)
+    monkeypatch.setattr(us, "check_stream", lambda *a, **k: us.Verdict(unscanned="測試"))
+    monkeypatch.setattr(us, "_notify", lambda *a: None)
+    start = _max_id()
+    r = c.post("/admin/branding/upload", files={"file": ("logo.png", b.getvalue(), "image/png")}, follow_redirects=False)
+    assert r.status_code < 400, r.text[:300]
+    assert _one(_rows(start, "upload_unscanned"))
+    row = _one(_rows(start, "settings_change"))
+    assert row["target"] == "branding" and row["username"] == admin

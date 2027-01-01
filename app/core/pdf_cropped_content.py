@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 
 import fitz
 
@@ -220,23 +221,29 @@ def _clean_page(page) -> None:
                 page.delete_annot(a)
 
 
+@contextlib.contextmanager
+def keep_redact_marks(doc, pno: int):
+    """檔案裡原本就有、還沒套用的密文標記先換成別的類型，免得被一起套用；結束後（含失敗）換回來。"""
+    page = doc[pno]
+    kept = [a.xref for a in page.annots(types=[fitz.PDF_ANNOT_REDACT])]
+    for x in kept:
+        doc.xref_set_key(x, "Subtype", "/Square")
+    try:
+        yield doc.reload_page(page) if kept else page
+    finally:
+        for x in kept:
+            doc.xref_set_key(x, "Subtype", "/Redact")
+
+
 def remove(doc) -> tuple[int, list[int]]:
     """清掉裁切框外的內容，回 (清了幾頁, 沒清乾淨的頁碼)。裁切框本身不變，看得到的畫面不變；
     要接著用 `garbage=4` 完整存檔，換下來的舊內容才會真的從檔案消失。"""
     done, failed = 0, []
     for pno in [r["page"] - 1 for r in scan(doc, with_thumbs=False)]:
-        page = doc[pno]
-        # 檔案裡原本就有、還沒套用的密文標記先換成別的類型，免得被一起套用
-        kept = [a.xref for a in page.annots(types=[fitz.PDF_ANNOT_REDACT])]
-        for x in kept:
-            doc.xref_set_key(x, "Subtype", "/Square")
-        if kept:
-            page = doc.reload_page(page)
-        try:
-            _clean_page(page)
-            done += 1
-        except Exception:
-            failed.append(pno + 1)
-        for x in kept:
-            doc.xref_set_key(x, "Subtype", "/Redact")
+        with keep_redact_marks(doc, pno) as page:
+            try:
+                _clean_page(page)
+                done += 1
+            except Exception:
+                failed.append(pno + 1)
     return done, failed

@@ -589,7 +589,9 @@ def ensure_readable(src: Path) -> None:
         if head.startswith(b"<?xml") or b"office:document" in head:
             return
     try:
-        with zipfile.ZipFile(src) as z:
+        # zip 炸彈的判斷**全站只有一份**（`zip_guard`）—— 寫在各處一定會漂
+        from .zip_guard import open_zip
+        with open_zip(src) as z:
             names = set(z.namelist())
             if ext in _ZIP_OOXML and "[Content_Types].xml" not in names:
                 raise OfficeSourceError(
@@ -599,12 +601,8 @@ def ensure_readable(src: Path) -> None:
                 raise OfficeSourceError(
                     "這份檔案缺少 ODF 文件必要的內部結構（可能已毀損，"
                     "或只是副檔名被改過）。")
-            # zip 炸彈的判斷**全站只有一份**（`zip_guard`）—— 寫在各處一定會漂
-            try:
-                from .zip_guard import check as _zip_check
-                _zip_check(z)
-            except ZipBombError as e:
-                raise OfficeSourceError(str(e)) from e
+    except ZipBombError as e:
+        raise OfficeSourceError(str(e)) from e
     except zipfile.BadZipFile as e:
         # 被截斷的檔案最常見：有局部檔頭、**沒有中央目錄**。
         raise OfficeSourceError(

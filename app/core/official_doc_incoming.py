@@ -97,8 +97,7 @@ def unpack(uploads: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
         out: list[tuple[str, bytes]] = []
         left = MAX_TOTAL
         try:
-            with zipfile.ZipFile(io.BytesIO(uploads[0][1])) as zf:
-                zip_guard.check(zf)
+            with zip_guard.open_zip(uploads[0][1]) as zf:
                 infos = [i for i in zf.infolist() if not i.is_dir()
                          and not i.filename.startswith("__MACOSX/")
                          and not _base(i.filename).startswith("._")]

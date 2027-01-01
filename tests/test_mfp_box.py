@@ -361,7 +361,7 @@ def test_a_device_account_with_digest(box):
     s = _open(box, B.Creds(user="clerk01", password="pw:with\"quote"))
     assert list(s.docs) == ["3"]
     files = B.download(s, "3", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False,
-                       on_progress=lambda d: None)
+                       on_progress=lambda d: None, check=lambda p: None)
     assert files[0]["kind"] == "tiff"
     assert all(r["headers"]["authorization"].startswith("Digest ") for r in _auth_sent(box))
 
@@ -479,7 +479,7 @@ def test_a_zero_padded_box_path_from_the_device_is_followed(box):
     s = _open(box)
     assert list(s.docs) == ["9"]
     files = B.download(s, "9", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False,
-                       on_progress=lambda d: None)
+                       on_progress=lambda d: None, check=lambda p: None)
     assert files and box.requests[-1]["path"] == "/dav/box-001/9.tif"
 
 
@@ -538,10 +538,10 @@ def test_a_whole_tiff_and_a_page_folder(box):
     box.add_pages(2, {"2-1.tif": tiff_bytes(1), "1-1.tif": tiff_bytes(1), "1-1.jpg": jpeg_bytes(),
                       "10-1.jpg": jpeg_bytes()})
     s = _open(box)
-    w = B.download(s, "1", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+    w = B.download(s, "1", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     assert len(w) == 1 and w[0]["kind"] == "tiff" and w[0]["pages"] == 3 and w[0]["dpi"] == 200
     assert w[0]["sha256"] == hashlib.sha256(box.docs["1"]["whole"]).hexdigest()
-    p = B.download(s, "2", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+    p = B.download(s, "2", box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     assert [f["source"] for f in p] == ["1-1.tif", "2-1.tif", "10-1.jpg"], \
         "依兩個數字排序；同一個位置有 TIFF 就不取 JPEG；縮圖不取"
     assert not any("thumbnail" in r["path"] for r in box.requests if r["method"] == "GET")
@@ -553,7 +553,7 @@ def test_only_propfind_and_get_ever_reach_the_device(box):
     box.add_pages(2, {"1-1.tif": tiff_bytes(1)})
     s = _open(box, B.Creds(box_password="1234"))
     for d in ("1", "2"):
-        B.download(s, d, box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+        B.download(s, d, box_tmp(s), budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     s.list()
     assert _methods(box) <= {"PROPFIND", "GET"}
     for m in ("DELETE", "PUT", "MOVE", "PROPPATCH", "POST"):
@@ -574,7 +574,7 @@ def test_a_login_page_instead_of_a_file_is_refused(box, tmp_path):
     box.add_whole(1, data=b"<html><form><input type=password></form></html>")
     s = _open(box)
     with pytest.raises(B.BoxError) as e:
-        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     assert e.value.code == "DOC_BAD_FILE"
     assert not list((tmp_path / "d").iterdir())
 
@@ -584,8 +584,26 @@ def test_a_document_over_the_limit_stops_and_cleans_up(box, tmp_path, monkeypatc
     box.add_whole(1, data=tiff_bytes(3, mode="L"))
     s = _open(box)
     with pytest.raises(B.BoxError) as e:
-        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     assert e.value.code == "DOC_TOO_LARGE" and not list((tmp_path / "d").iterdir())
+
+
+def test_every_file_is_checked_before_it_is_opened(box, tmp_path, monkeypatch):
+    """檔案檢查在前、開啟讀頁數在後；不收的那一份一個檔案都不留。"""
+    box.add_pages(2, {"1-1.tif": tiff_bytes(1), "2-1.tif": tiff_bytes(1)})
+    s, order = _open(box), []
+    real = B.mfp_output.inspect
+    monkeypatch.setattr(B.mfp_output, "inspect", lambda p, k: order.append("open") or real(p, k))
+
+    def check(p):
+        assert p.is_file()
+        order.append("check")
+        if len(order) > 2:
+            raise B.BoxError("UPLOAD_BLOCKED")
+    with pytest.raises(B.BoxError) as e:
+        B.download(s, "2", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=check)
+    assert e.value.code == "UPLOAD_BLOCKED" and order == ["check", "open", "check"]
+    assert not list((tmp_path / "d").iterdir())
 
 
 def test_a_document_that_disappeared_is_reported(box, tmp_path):
@@ -593,7 +611,7 @@ def test_a_document_that_disappeared_is_reported(box, tmp_path):
     s = _open(box)
     box.docs.clear()
     with pytest.raises(B.BoxError) as e:
-        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None)
+        B.download(s, "1", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: False, on_progress=lambda d: None, check=lambda p: None)
     assert e.value.code == "DOC_NOT_FOUND"
 
 
@@ -601,7 +619,7 @@ def test_cancel_stops_between_files(box, tmp_path):
     box.add_pages(2, {"1-1.tif": tiff_bytes(1), "2-1.tif": tiff_bytes(1)})
     s = _open(box)
     with pytest.raises(B.BoxError) as e:
-        B.download(s, "2", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: True, on_progress=lambda d: None)
+        B.download(s, "2", tmp_path / "d", budget_bytes=10 ** 9, is_cancelled=lambda: True, on_progress=lambda d: None, check=lambda p: None)
     assert e.value.code == "CANCELLED"
 
 

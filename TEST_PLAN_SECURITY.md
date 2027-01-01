@@ -28,38 +28,11 @@
 ## 1. 自動化（pytest）—— 每次發版必跑
 
 ```bash
-.venv/bin/python -m pytest -q \
-    tests/test_owasp_top10.py \
-    tests/test_llm_url_ssrf.py \
-    tests/test_path_traversal_audit.py \
-    tests/test_redos_ad_dn.py \
-    tests/test_authz_boundaries.py \
-    tests/test_auth_modes_matrix.py \
-    tests/test_id_from_body_acl.py \
-    tests/test_job_id_acl.py \
-    tests/test_job_api_acl.py \
-    tests/test_submission_check_acl.py \
-    tests/test_preview_acl_failopen.py \
-    tests/test_stamp_watermark_preview_acl.py \
-    tests/test_safe_paths_and_owner.py \
-    tests/test_auditor_readonly.py \
-    tests/test_audit_gaps.py \
-    tests/test_audit_admin_changes.py \
-    tests/test_roles_rbac.py \
-    tests/test_api_gate_and_csrf_edges.py \
-    tests/test_csrf.py \
-    tests/test_csp_nonce.py \
-    tests/test_csv_injection.py \
-    tests/test_upload_validation_parity.py \
-    tests/test_cookie_flags_on_delete.py \
-    tests/test_error_message_scrub.py \
-    tests/test_forwarded_proto.py \
-    tests/test_broken_input_no_500.py \
-    tests/test_mcp_server.py \
-    tests/test_mcp_cross_user.py \
-    tests/test_mcp_admin.py \
-    tests/test_api_token_owner.py
+.venv/bin/python -m pytest -q -rs @tests/security_suite.txt
 ```
+
+清單只有 `tests/security_suite.txt` 這一份，CI 的「資安測試」也讀它；要增減就改那個檔（一行一個測試檔，要 pytest 8.2 以上）。
+`-rs` 會列出跳過的項目與原因。
 
 各檔的分工：
 
@@ -80,6 +53,7 @@
 | `test_token_revalidation.py` | Token 撤銷之後它發出的票證與用印申請都失效；MCP 上傳掃描；存取記錄遮罩（v1.17.90） |
 | `test_doc_inbox.py` | 收文匣的存取範圍：別的單位、沒有分到的承辦人、管理員都拿不到公文與檔案（一律 404）；移出名單立即失效；下載一律當附件；壓縮檔的檔名與大小檢查（v1.18.1） |
 | `test_doc_outbox.py` | 發文匣的存取範圍：別的單位、還沒決行時的收發人員、管理員都拿不到公文與檔案（一律 404）；擬稿的人不能核自己的；決行後換過檔案不能產生交換檔案；附件檔名不會變成路徑（v1.18.3） |
+| `test_approval_core.py` | 共用簽核核心：擬稿的人不能核自己的、只有輪到的人能核、移出名單立即失效 |
 | `test_audit_gaps.py` | 被擋下的存取（別人的作業 / 上傳檔、管理頁、壞的 API Token、CSRF）、資產與設定匯出入、備份、命令列操作都要留稽核紀錄；Token 本身與設定內容不可寫進紀錄；偽造來源 IP 也灌不爆資料庫 |
 | `test_audit_admin_changes.py` | 管理區每一種變更（沒有自己寫紀錄的端點由中介層補記，排除清單逐條核對）、工作區刪除改名、上傳過大、作業失敗、服務啟動停止、稽核到期清理 |
 | `test_roles_rbac.py` | 內建角色名實相符、工具 id 存在、升級步驟編號連續 |

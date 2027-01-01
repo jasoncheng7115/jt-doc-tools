@@ -69,11 +69,65 @@ def test_office_conversion_refuses_a_bomb(tmp_path):
         oc.ensure_readable(p)
 
 
+def _many(n: int, name: str = "{}") -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for i in range(n):
+            z.writestr(zipfile.ZipInfo(name.format(i)), b"")
+    return buf.getvalue()
+
+
+def test_too_many_members_are_refused_before_opening(monkeypatch):
+    """檔案清單一開檔就整份讀進記憶體：要在開檔之前就擋掉。"""
+    data = _many(3000, "{:060d}")
+    opened = []
+    real = zipfile.ZipFile
+    monkeypatch.setattr(zip_guard.zipfile, "ZipFile", lambda *a, **k: opened.append(1) or real(*a, **k))
+    with pytest.raises(zip_guard.ZipBombError):
+        zip_guard.open_zip(data, max_members=1000)
+    assert not opened
+    with pytest.raises(zip_guard.ZipBombError):             # 檔名短、清單不大，開了之後數到太多
+        zip_guard.open_zip(_many(3000), max_members=2000)
+    with zip_guard.open_zip(data, max_members=3000) as z:
+        assert len(z.infolist()) == 3000
+
+
+@pytest.mark.parametrize("comment", [b"", b"hello", b"x" * 60000])
+def test_index_size_agrees_with_zipfile(comment, tmp_path):
+    """結尾的紀錄要跟 `zipfile` 找到同一個，不然量到的不是它真正會讀的那一份。"""
+    buf = io.BytesIO(_many(20))
+    with zipfile.ZipFile(buf, "a") as z:
+        z.comment = comment
+    data = buf.getvalue()
+    want = zipfile._EndRecData(io.BytesIO(data))[zipfile._ECD_SIZE]
+    assert zip_guard.index_size(io.BytesIO(data)) == want > 0
+    p = tmp_path / "a.zip"
+    p.write_bytes(b"junk in front" + data)
+    with zip_guard.open_zip(p) as z:
+        assert len(z.infolist()) == 20
+
+
+def test_index_size_reads_zip64(monkeypatch):
+    monkeypatch.setattr(zipfile, "ZIP_FILECOUNT_LIMIT", 5)
+    data = _many(20)
+    assert b"PK\x06\x06" in data
+    want = zipfile._EndRecData(io.BytesIO(data))[zipfile._ECD_SIZE]
+    at = data.rfind(b"PK\x05\x06")
+    lied = data[:at + 12] + b"\x01\0\0\0" + data[at + 16:]        # 一般紀錄寫很小，真正的在 ZIP64
+    assert zip_guard.index_size(io.BytesIO(lied)) == want
+
+
+def test_not_a_zip_is_reported_as_such():
+    for data in (b"", b"hello", b"PK\x05\x06"):
+        with pytest.raises(zipfile.BadZipFile):
+            zip_guard.open_zip(data)
+
+
 def test_every_user_facing_zip_read_is_guarded():
     """**檢查的檢查**：新增一處讀使用者 zip 卻沒接防護時要紅。
 
-    判準是原始碼形狀 —— 掃出「開啟 zip 來讀」的地方，逐一確認同一個函式裡
-    有呼叫防護。已知的例外寫在 `EXEMPT` 並附理由（設定匯入有自己更嚴格的
+    判準是原始碼形狀 —— 除了例外清單，讀 zip 一律要用 `zip_guard.open_zip()`：
+    自己先 `ZipFile()` 再檢查，檔案清單已經整份讀進記憶體了。已知的例外寫在 `EXEMPT` 並附理由（設定匯入有自己更嚴格的
     一套；讀我們自己產出的檔不算使用者輸入）。
     """
     import ast
@@ -90,6 +144,9 @@ def test_every_user_facing_zip_read_is_guarded():
         "tools/pdf_to_office/engines/draw_engine.py": "讀 soffice 產出的中間檔",
         "tools/pdf_to_slides/engines/slides_engine.py": "讀 soffice 產出的中間檔",
         "core/zip_guard.py": "防護本身",
+        "core/upload_rules.py":
+            "檢查上傳內容用：每個成員只讀到額度為止（單一、總量、個數、層數、時間都有上限），"
+            "超過就停下來標成沒有全部看到；見 test_upload_rules.py 的壓縮炸彈測試",
     }
     bad = []
     for p in sorted(root.rglob("*.py")):
@@ -109,7 +166,7 @@ def test_every_user_facing_zip_read_is_guarded():
             # `"zip_guard" not in body`，結果被我自己寫的**註解**騙過去
             # （註解裡就有 `zip_guard` 四個字），變異驗證時才發現檢查是假的。
             # 這個坑本專案記過很多次：靜態掃描不可以連註解一起掃。
-            reads = guarded = False
+            reads = False
             for sub in ast.walk(node):
                 if not isinstance(sub, ast.Call):
                     continue
@@ -121,13 +178,9 @@ def test_every_user_facing_zip_read_is_guarded():
                             else None)
                     if mode != "w":
                         reads = True
-                elif fname in ("_zip_check", "check_path") or (
-                        fname == "check"
-                        and getattr(getattr(sub.func, "value", None), "id", "") == "zip_guard"):
-                    guarded = True
-            if reads and not guarded:
+            if reads:
                 bad.append(f"{rel}::{node.name}")
     assert not bad, (
-        "這些地方讀了 zip 卻沒有接 zip 炸彈防護（`app/core/zip_guard.py`）：\n  "
+        "這些地方自己開 zip 來讀，要改用 `zip_guard.open_zip()`：\n  "
         + "\n  ".join(bad)
         + "\n真的不需要就加進本測試的 EXEMPT 並寫明理由。")

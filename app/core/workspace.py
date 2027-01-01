@@ -399,12 +399,9 @@ def detect_kind(data: bytes, name: str = "") -> Optional[tuple[str, str]]:
         return img
     if data[:4] == b"PK\x03\x04":  # ZIP-based Office document
         try:
-            import io
-            import zipfile
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                # zip 炸彈：判斷集中在 `zip_guard`，全站一份
-                from .zip_guard import check as _zip_check
-                _zip_check(z)
+            # zip 炸彈：判斷集中在 `zip_guard`，全站一份
+            from .zip_guard import open_zip
+            with open_zip(data) as z:
                 names = set(z.namelist())
                 # ODF: a leading uncompressed "mimetype" member states the type.
                 if "mimetype" in names:

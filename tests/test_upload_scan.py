@@ -15,10 +15,12 @@
 from __future__ import annotations
 
 import re
+import io
 import json
 import os
 import socket
 import socketserver
+import subprocess
 import struct
 import sys
 import threading
@@ -244,6 +246,14 @@ def test_custom_rules_dir_and_broken_files(cfg_file):
         us.save({"rules": {"extra_dir": "relative/dir"}})
 
 
+def _fake_mpcmdrun(monkeypatch, script: Path) -> None:
+    """用 Python 腳本假裝 MpCmdRun（不靠 shebang，Windows 上也能跑）。"""
+    real = subprocess.run
+    monkeypatch.setattr(us, "defender_path", lambda: str(script))
+    monkeypatch.setattr(us.subprocess, "run", lambda cmd, **k: real(
+        [sys.executable, *cmd] if cmd[0] == str(script) else cmd, **k))
+
+
 def test_defender_exit_codes(cfg_file, tmp_path, monkeypatch):
     import io
     script = tmp_path / "MpCmdRun.py"
@@ -253,10 +263,7 @@ def test_defender_exit_codes(cfg_file, tmp_path, monkeypatch):
                       # Defender 停用時：一樣回傳 2，但輸出是失敗（win11 測試機實測；中文錯誤訊息是 UTF-8）
                       "if b'OFF' in d: sys.stdout.buffer.write('[Failed][0x80004005] 無法指出的錯誤\\r\\nCmdTool: Failed with hr = 0x80004005.\\r\\n'.encode('utf-8')); sys.exit(2)\n"
                       "sys.exit(0)\n", encoding="utf-8")
-    wrapper = tmp_path / "mp"
-    wrapper.write_text(f"#!/bin/sh\nexec {sys.executable} {script} \"$@\"\n", encoding="utf-8")
-    wrapper.chmod(0o755)
-    monkeypatch.setattr(us, "defender_path", lambda: str(wrapper))
+    _fake_mpcmdrun(monkeypatch, script)
     cfg = {"rules": {"enabled": False, "extra_dir": ""},
            "av": {"enabled": True, "engine": "defender", "clamd": "", "max_mb": 10, "timeout_s": 30}}
     v = us.check_stream(io.BytesIO(b"xx BAD xx"), cfg=cfg)
@@ -276,6 +283,24 @@ def test_defender_exit_codes(cfg_file, tmp_path, monkeypatch):
         "掃描用的暫存檔要刪掉"
 
 
+def test_silent_defender_failure_is_not_malware(cfg_file, tmp_path, monkeypatch):
+    """服務帳號底下停用的 Defender：每個檔案都回傳 2、沒有任何輸出。不可以把所有上傳都拒收。"""
+    import io
+    script = tmp_path / "MpCmdRun.py"
+    script.write_text("import os,sys\nd=open(sys.argv[sys.argv.index('-File')+1],'rb').read()\n"
+                      "sys.exit(2 if os.path.exists(sys.argv[0]+'.off') or b'BAD' in d else 0)\n", encoding="utf-8")
+    _fake_mpcmdrun(monkeypatch, script)
+    av = {"enabled": True, "engine": "defender", "clamd": "", "max_mb": 10, "timeout_s": 30}
+    cfg = {"rules": {"enabled": False, "extra_dir": ""}, "av": av}
+    v = us.check_stream(io.BytesIO(b"xx BAD xx"), cfg=cfg)
+    assert v.blocked and v.signature == "Microsoft Defender", "引擎正常、只是沒有印威脅名稱時照樣拒收"
+    assert us._defender_probe(av)[0]
+    (tmp_path / "MpCmdRun.py.off").touch()
+    v = us.check_stream(io.BytesIO(b"clean"), cfg=cfg)
+    assert not v.blocked and "停用" in v.unscanned
+    assert not us._defender_probe(av)[0], "自動模式要能換成 AMSI"
+
+
 def test_settings_validation_and_admin_api(admin_session, cfg_file, clamd, monkeypatch):
     c, _, _ = admin_session
     assert c.put("/admin/upload-scan/api/settings", json={"av": {"engine": "norton"}}).status_code == 400
@@ -293,3 +318,489 @@ def test_settings_validation_and_admin_api(admin_session, cfg_file, clamd, monke
     page = c.get("/admin/upload-scan").text
     shown = re.sub(r"<[^>]+>", "", page)          # 指令有語法上色，去掉標籤才是使用者看到、複製到的字
     assert "上傳檔案檢查" in page and "pdf_javascript" in page and "jtdt rules install" in shown
+
+
+# ------------------------------------------------------------------ AMSI（Windows 上的其他防毒軟體）
+
+#: 假的 AMSI：跟實測的 Avast 一樣**只認開頭就是測試字串的內容**，放進壓縮檔就認不出來
+_FAKE_AMSI = """
+import json, sys
+mode = open(sys.argv[0] + ".mode").read().strip()
+if mode == "crash": sys.exit(3)
+if mode == "hang":
+    import time; time.sleep(60)
+worst, r, whole = 0, sys.stdin.buffer, False
+while True:
+    h = r.read(4)
+    if len(h) < 4: break
+    if h == bytes(4): whole = mode != "cut"; break
+    d = r.read(int.from_bytes(h, "big"))
+    if mode == "on" and d.startswith(b"X5O!P%@AP"): worst = 32768; break
+    if mode == "policy" and b"POLICY" in d: worst = 0x4001
+    if mode == "policy" and d.startswith(b"X5O!P%@AP"): worst = 32768
+print(json.dumps({"hr": 0x80070005 if mode == "error" else 0, "step": "", "result": None if mode == "error" else worst, "complete": whole}))
+"""
+
+
+@pytest.fixture
+def amsi(cfg_file, tmp_path, monkeypatch):
+    w = tmp_path / "worker.py"
+    w.write_text(_FAKE_AMSI, encoding="utf-8")
+
+    def mode(m: str) -> None:
+        Path(str(w) + ".mode").write_text(m, encoding="utf-8")
+        us._amsi_ready["at"] = 0.0
+        us._auto_windows.update(engine="", at=0.0)
+    mode("on")
+    monkeypatch.setattr(us, "AMSI_WORKER", w)
+    monkeypatch.setattr(us, "is_windows", lambda: True)
+    monkeypatch.setattr(us, "defender_path", lambda: "")
+    yield mode
+    us._amsi_ready["at"] = 0.0
+    us._auto_windows.update(engine="", at=0.0)
+
+
+def _amsi_cfg(engine="amsi", timeout=30, rules=False):
+    return {"rules": {"enabled": rules, "extra_dir": ""},
+            "av": {"enabled": True, "engine": engine, "clamd": "", "max_mb": 10, "timeout_s": timeout}}
+
+
+def _zip(files: dict) -> bytes:
+    import io
+    import zipfile
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for k, v in files.items():
+            z.writestr(k, v)
+    return b.getvalue()
+
+
+def _check(data: bytes, cfg: dict):
+    import io
+    return us.check_stream(io.BytesIO(data), size=len(data), cfg=cfg)
+
+
+def test_amsi_scans_what_is_inside_archives(amsi):
+    """防毒軟體透過 AMSI 只看最外層：我們要先解開再交給它（v1.18.4，Avast 實測）。"""
+    e = us.eicar()
+    for data in (e, _zip({"a/b.txt": e}), _zip({"x.zip": _zip({"y.txt": e})}),
+                 _zip({"[Content_Types].xml": "<Types/>", "word/embeddings/a.bin": e})):
+        v = _check(data, _amsi_cfg())
+        assert v.blocked and v.engine == "amsi" and v.signature == us.AMSI_LABEL, v
+    v = _check(b"hello", _amsi_cfg())
+    assert not v.blocked and not v.unscanned and v.signature == ""
+    amsi("policy")
+    v = _check(b"has POLICY word", _amsi_cfg())
+    assert v.blocked and v.policy and v.signature == us.AMSI_POLICY, "管理原則封鎖的也拒收"
+    assert "管理原則" in us.blocked_message("a.txt", v) and "惡意程式" not in us.blocked_message("a.txt", v)
+
+
+def test_amsi_never_reports_unseen_content_as_clean(amsi):
+    deep = us.eicar()
+    for _ in range(5):
+        deep = _zip({"a.zip": deep})
+    assert "沒有全部掃描" in _check(deep, _amsi_cfg()).unscanned
+    locked = bytearray(_zip({"a.txt": "x"}))
+    i, j = locked.index(b"PK\x03\x04"), locked.index(b"PK\x01\x02")
+    locked[i + 6] |= 1
+    locked[j + 8] |= 1
+    assert "加密" in _check(bytes(locked), _amsi_cfg()).unscanned
+    assert "壓縮格式" in _check(b"7z\xbc\xaf\x27\x1c" + b"x" * 40, _amsi_cfg()).unscanned
+    for m, word in (("crash", "異常結束"), ("cut", "沒有收到完整的內容"), ("error", "0x80070005"), ("off", "沒有抓到測試字串")):
+        amsi(m)
+        v = _check(b"hello", _amsi_cfg())
+        assert not v.blocked and word in v.unscanned, (m, v)
+    amsi("hang")
+    t = time.monotonic()
+    assert "逾時" in _check(b"hello", _amsi_cfg(timeout=2)).unscanned and time.monotonic() - t < 20
+
+
+def test_auto_engine_on_windows(amsi, monkeypatch):
+    """Defender 可以用就用它；不能用才看 AMSI；都不行時維持原本的樣子（放行並記錄）。"""
+    av = _amsi_cfg("auto")["av"]
+    monkeypatch.setattr(us, "defender_path", lambda: "C:/MpCmdRun.exe")
+    probe = {"defender": (True, "Microsoft Defender")}
+    monkeypatch.setattr(us, "_defender_probe", lambda cfg: probe["defender"])
+    assert us.resolve_engine(av, fresh=True) == "defender"
+    probe["defender"] = (False, "停用")
+    assert us.resolve_engine(av) == "defender", "十分鐘內不重測"
+    assert us.resolve_engine(av, fresh=True) == "amsi" == us.effective_engine(av)
+    assert _check(us.eicar(), _amsi_cfg("auto")).engine == "amsi"
+    st = us.status()["av"]
+    amsi("off")
+    assert us.resolve_engine(av, fresh=True) == "defender"
+    monkeypatch.setattr(us, "defender_path", lambda: "")
+    assert us.resolve_engine(av, fresh=True) == "clamav"
+    monkeypatch.setattr(us, "is_windows", lambda: False)
+    assert us.effective_engine(av) == us.resolve_engine(av) == "clamav"
+    assert "只有 Windows" in _check(b"x", _amsi_cfg("amsi")).unscanned
+    assert st["engine"] in ("amsi", "clamav")
+
+
+def test_temp_file_errors_are_not_blamed_on_defender(amsi, monkeypatch):
+    """暫存檔寫不進去：只有「無害的檔案寫得進去」才算即時防護攔的；磁碟滿不可以當成有毒。"""
+    import errno
+    cfg = _amsi_cfg("defender")
+    real = us._materialize
+
+    def blocked_by_content(f, d):
+        head = f.read(9)
+        f.seek(0)
+        if head == b"X5O!P%@AP":
+            raise us._WriteRefused(errno.EACCES, "blocked")
+        return real(f, d)
+    monkeypatch.setattr(us, "_materialize", blocked_by_content)
+    v = _check(us.eicar(), cfg)
+    assert v.blocked and v.engine == "realtime" and "Defender" not in v.signature
+
+    def full(f, d):
+        raise OSError(errno.ENOSPC, "full")
+    monkeypatch.setattr(us, "_materialize", full)
+    v = _check(b"hello", cfg)
+    assert not v.blocked and "暫存檔" in v.unscanned
+
+    def denied(f, d):
+        raise PermissionError(errno.EACCES, "denied")
+    monkeypatch.setattr(us, "_materialize", denied)
+    assert not _check(b"hello", cfg).blocked, "整個目錄都寫不進去是主機的問題，不是檔案有毒"
+
+
+@needs_yara
+def test_rules_that_did_not_run_are_recorded(client, cfg_file, notified):
+    """只開文件規則時，檔案太大、規則沒跑成也要留記錄並通知（v1.18.4 之前沒有）。"""
+    us.save({"rules": {"enabled": True}, "av": {"enabled": False, "max_mb": 1}})
+    since = _max_audit_id()
+    _upload(client, b"a" * (2 * 1024 * 1024), "big.txt")
+    rows = _audit_rows("upload_unscanned", since)
+    assert len(rows) == 1 and rows[0][1]["engine"] == "yara-x" and "1 MB" in rows[0][1]["reason"]
+
+
+def test_amsi_worker_uses_only_the_standard_library():
+    """在獨立子行程用 `-I` 執行：不可以匯入本專案或第三方套件，也不可以在匯入時就碰 Windows 專屬的東西。"""
+    import subprocess
+    src = Path(us.__file__).with_name("amsi_worker.py")
+    r = subprocess.run([sys.executable, "-I", str(src)], input=b"\0\0\0\x01x", capture_output=True, timeout=30)
+    out = json.loads(r.stdout)
+    if not sys.platform.startswith("win"):
+        assert out["result"] is None and out["hr"] != 0, "掃不到不可以回沒有問題"
+
+
+# ------------------------------------------------------------------ 第三方審查指出的情況（v1.18.4）
+
+def _pdf(extra: bytes = b"") -> bytes:
+    return b"%PDF-1.7\n1 0 obj << /OpenAction 2 0 R >> endobj\n2 0 obj << /S /JavaScript /JS (x) >> endobj\n" + extra
+
+
+@pytest.fixture
+def recorded(monkeypatch):
+    from app.core import audit_db
+    got = {"events": [], "mails": []}
+    monkeypatch.setattr(audit_db, "log_event", lambda e, **k: got["events"].append((e, k["details"])))
+    monkeypatch.setattr(us, "_notify", lambda kind, subject, lines: got["mails"].append((kind, subject, "\n".join(lines))))
+    return got
+
+
+def _record(v):
+    us.record(v, name="a.pdf", size=1, username="u", ip="", path="/p")
+
+
+def test_a_refused_file_gets_one_notice(recorded):
+    """同一份檔案不可以同時通知「已拒收」與「已放行」。"""
+    hit = {"rule": "pdf_javascript", "desc": "PDF 內嵌 JavaScript", "source": "builtin"}
+    _record(us.Verdict(blocked=True, signature="X", engine="clamav", rule_hits=[hit]))
+    assert [e for e, _ in recorded["events"]] == ["upload_blocked", "upload_rule_match"]
+    assert len(recorded["mails"]) == 1 and recorded["mails"][0][0] == "blocked"
+    assert "PDF 內嵌 JavaScript" in recorded["mails"][0][2] and "放行" not in "".join(recorded["mails"][0])
+    recorded["mails"].clear()
+    _record(us.Verdict(blocked=True, signature=us.AMSI_POLICY, engine="amsi", policy=True))
+    assert recorded["mails"][0][0] == "policy" and "惡意程式" not in "".join(recorded["mails"][0])
+    assert recorded["events"][-1][1]["policy"] is True
+    recorded["mails"].clear()
+    _record(us.Verdict(rule_hits=[hit]))
+    assert recorded["mails"][0][0] == "rules" and "已放行" in recorded["mails"][0][1]
+
+
+@needs_yara
+def test_partly_read_files_are_not_shown_as_passed(cfg_file, recorded):
+    """規則跑了，但有內容看不到：不可以顯示「通過」；命中的照樣留著。"""
+    cfg = {"rules": {"enabled": True, "extra_dir": ""}, "av": dict(us.get()["av"], enabled=False)}
+    v = _check(_zip({"a.txt": "x"}), cfg)
+    assert not v.rules_partial and not us._worth_recording(v)
+    v = _check(b"%PDF-1.7\n1 0 obj <</Length 3>> endobj\ntrailer <</Encrypt 5 0 R>>\n", cfg)
+    assert "加密" in v.rules_partial and not v.rule_hits
+    checks: dict = {}
+    us.merge_checks(checks, v, cfg)
+    assert checks == {"rules": "partial", "rules_seen": "partial"}
+    _record(v)
+    assert recorded["events"][0][0] == "upload_unscanned" and not recorded["mails"], "有密碼的文件很常見，只留紀錄不通知"
+    v = _check(_pdf(b"trailer <</Encrypt 5 0 R>>\n"), cfg)
+    assert v.rule_hits and v.rules_partial
+    us.merge_checks(checks := {}, v, cfg)
+    assert checks == {"rules": "flagged", "rules_seen": "partial"}
+    us.merge_checks(checks, us.Verdict(), cfg)
+    assert checks == {"rules": "flagged", "rules_seen": "partial"}, "另一個檔案沒事，不可以蓋掉前一個的結果"
+
+
+@needs_yara
+def test_custom_rules_only_see_the_original_file(cfg_file):
+    """升級前寫的自訂規則只比對整個檔案（大小、檔頭）：不可以拿去比拆出來的內容，巨集原始碼也不行。"""
+    from tests.test_upload_rules import macro
+    d = cfg_file / "yara2"
+    d.mkdir()
+    (d / "a.yar").write_text('rule tiny { condition: filesize < 200 } rule whole { condition: uint16(0) == 0x4b50 }', encoding="utf-8")
+    cfg = {"rules": {"enabled": True, "extra_dir": str(d)}, "av": dict(us.get()["av"], enabled=False)}
+    data = macro("Sub AutoOpen()\nEnd Sub")
+    assert len(data) > 200
+    got = {(h["source"], h["rule"]) for h in _check(data, cfg).rule_hits}
+    assert ("custom", "whole") in got and ("custom", "tiny") not in got
+    assert any(s == "builtin" for s, _ in got), "內建規則照樣看得到巨集"
+
+
+@needs_yara
+def test_a_large_file_is_not_read_into_memory(cfg_file, tmp_path):
+    """300 MB 的檔案：Python 這一端不可以整份讀進來。"""
+    import tracemalloc
+    p = tmp_path / "big.bin"
+    with open(p, "wb") as f:
+        f.write(b"%PDF-1.7\n")
+        f.truncate(300 * 1024 * 1024)
+    us._compiled("")
+    tracemalloc.start()
+    try:
+        us._rules_scan(p, extra_dir="", timeout=120)
+        assert tracemalloc.get_traced_memory()[1] < 60 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
+    p.unlink()
+
+
+def test_io_errors_are_not_malware(amsi, monkeypatch):
+    """Windows 上讀來源失敗、暫存檔建不起來、只被擋一次，都不是「有毒」；同樣的內容一再被擋才是。"""
+    import errno
+    import io
+    cfg = _amsi_cfg("defender")
+
+    class Broken(io.BytesIO):
+        def read(self, *a):
+            raise OSError(errno.EIO, "disk")
+    v = us.check_stream(Broken(b"abc"), size=3, cfg=cfg)
+    assert not v.blocked and v.unscanned
+
+    real = us._refused
+    state = {"left": 0, "err": errno.EACCES, "win": None}
+
+    def patched(target):
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            with real():
+                if state["left"] and target["on"]:
+                    state["left"] -= 1
+                    e = OSError(state["err"], "x")
+                    if state["win"]:
+                        e.winerror = state["win"]
+                    raise e
+                yield
+        return cm
+    target = {"on": True}
+    monkeypatch.setattr(us, "_refused", patched(target))
+    good = us._can_write_temp
+
+    def can_write():
+        target["on"] = False
+        try:
+            return good()
+        finally:
+            target["on"] = True
+    monkeypatch.setattr(us, "_can_write_temp", can_write)
+    for left, err, win, bad in ((1, errno.EACCES, None, False), (99, errno.EACCES, None, True), (99, errno.EIO, None, False),
+                                (99, errno.ENOSPC, None, False), (1, errno.EINVAL, 225, True)):
+        state.update(left=left, err=err, win=win)
+        v = us.check_stream(io.BytesIO(b"abc"), size=3, cfg=cfg)
+        assert v.blocked is bad and bool(v.unscanned) is not bad, (left, err, win, v)
+        assert v.engine == "realtime" or not bad
+
+
+def test_temp_file_trouble_never_breaks_the_upload(amsi, tmp_path, monkeypatch):
+    import io
+    import tempfile
+    real = Path.unlink
+
+    def busy(self, *a, **k):
+        if self.name.startswith(("scan-", "probe-")):
+            raise PermissionError(13, "in use")
+        return real(self, *a, **k)
+    script = tmp_path / "Mp.py"
+    script.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+    _fake_mpcmdrun(monkeypatch, script)
+    monkeypatch.setattr(Path, "unlink", busy)
+    v = us.check_stream(io.BytesIO(b"abc"), size=3, cfg=_amsi_cfg("defender"))
+    assert not v.blocked and not v.unscanned, "刪不掉暫存檔不影響結果"
+    monkeypatch.setattr(Path, "unlink", real)
+
+    def no_temp(*a, **k):
+        raise PermissionError(13, "no temp")
+    for name in ("TemporaryFile", "mkstemp"):
+        monkeypatch.setattr(tempfile, name, no_temp)
+    for engine in ("amsi", "defender", "auto"):
+        us._auto_windows.update(engine="", at=0.0)
+        v = _check(b"abc", _amsi_cfg(engine))
+        assert not v.blocked and v.unscanned, engine
+    assert us.status()["av"]["available"] is False
+
+
+def test_status_probes_once_and_uploads_do_not_queue_behind_it(amsi, monkeypatch):
+    import threading
+    av = _amsi_cfg("auto")["av"]
+    us.save({"av": {"engine": "auto"}})
+    monkeypatch.setattr(us, "defender_path", lambda: "C:/MpCmdRun.exe")
+    calls, gate, inside = [], threading.Event(), threading.Event()
+    monkeypatch.setattr(us, "_defender_probe", lambda cfg: (calls.append(1), (True, "Microsoft Defender"))[1])
+    assert us.status()["av"]["available"] is True and len(calls) == 1
+
+    def slow(cfg):
+        inside.set()
+        gate.wait(20)
+        return True, "Microsoft Defender"
+    monkeypatch.setattr(us, "_defender_probe", slow)
+    th = threading.Thread(target=us.status)
+    th.start()
+    try:
+        assert inside.wait(10)
+        us._auto_windows["at"] = -1e9                      # 過期了，而且正好有人在測
+        t = time.monotonic()
+        assert us.resolve_engine(av) == "defender" and time.monotonic() - t < 2
+    finally:
+        gate.set()
+        th.join()
+
+
+def test_files_with_reserved_names_inside_an_archive_are_scanned(amsi):
+    """壓縮檔裡的檔案剛好叫程式內部用的名字（names、raw…）：不可以因此漏送。"""
+    for name in ("names", "pdf-hidden-names", "raw", "VBA"):
+        assert _check(_zip({name: us.eicar()}), _amsi_cfg()).blocked, name
+
+
+def test_amsi_worker_keeps_the_most_serious_result(tmp_path):
+    """管理原則封鎖（0x4000–0x4FFF）不可以被數值更大、但不算有毒的結果蓋掉；中途斷掉要看得出來。"""
+    import io
+    from app.core import amsi_worker as w
+    assert max([0, 0x4001, 0x6000], key=w.rank) == 0x4001 and max([0x4001, 32768, 1], key=w.rank) == 32768
+    def feed(raw):
+        st = {"complete": False}
+        return list(w.blocks(io.BytesIO(raw), st)), st["complete"]
+    assert feed(b"\0\0\0\2ab\0\0\0\0") == ([b"ab"], True)
+    assert feed(b"\0\0\0\2ab") == ([b"ab"], False)
+    assert feed(b"\0\0\0\5ab") == ([], False)
+
+
+def test_an_unreadable_settings_file_does_not_switch_the_checks_off(cfg_file, clamd, recorded, caplog):
+    us.save({"av": {"enabled": True, "engine": "clamav", "clamd": clamd}})
+    assert us.get()["av"]["enabled"]
+    us._path().write_text("{broken", encoding="utf-8")
+    assert us.get()["av"]["enabled"] and "broken" not in us.get(), "上次讀到的設定繼續用"
+    us._last_good.clear()                                    # 重新啟動之後
+    cfg = us.get()
+    assert cfg["broken"] and us.enabled_any(cfg)
+    v = us.check_upload_bytes(b"x", name="a")
+    assert not v.blocked and "設定檔" in v.unscanned and recorded["events"][0][0] == "upload_unscanned"
+    us.save({"av": {"enabled": False}})
+    assert "broken" not in us.get() and not us.enabled_any()
+
+
+def test_rules_switched_on_but_not_installed_leaves_a_record(admin_session, cfg_file, recorded, monkeypatch):
+    c, _, _ = admin_session
+    us.save({"rules": {"enabled": True}})
+    monkeypatch.setattr(us, "rules_installed", lambda: False)
+    v = us.check_upload_bytes(b"x", name="a")
+    assert "沒有安裝" in v.rules_error and recorded["events"][0][0] == "upload_unscanned"
+    us.merge_checks(checks := {}, v, us.get())
+    assert checks["rules"] == "skipped"
+    # 搬機後缺套件：其他設定還是要存得起來，也關得掉
+    assert c.put("/admin/upload-scan/api/settings", json={"rules": {"enabled": True}, "av": {"max_mb": 50}}).status_code == 200
+    assert c.put("/admin/upload-scan/api/settings", json={"rules": {"enabled": False}}).status_code == 200
+    assert c.put("/admin/upload-scan/api/settings", json={"rules": {"enabled": True}}).status_code == 400
+
+
+@needs_yara
+def test_broken_custom_rules_are_reported_once(cfg_file, recorded):
+    d = cfg_file / "yara3"
+    d.mkdir()
+    (d / "bad.yar").write_text("rule x { condition: nope }", encoding="utf-8")
+    cfg = {"rules": {"enabled": True, "extra_dir": str(d)}, "av": dict(us.get()["av"], enabled=False)}
+    _check(b"a", cfg)
+    _check(b"b", cfg)
+    assert [e for e, _ in recorded["events"]] == ["upload_rules_broken"] and "bad.yar" in recorded["mails"][0][2]
+
+
+def test_policy_block_is_not_a_successful_self_test(cfg_file, monkeypatch):
+    monkeypatch.setattr(us, "check_stream", lambda *a, **k: us.Verdict(blocked=True, policy=True, signature=us.AMSI_POLICY))
+    monkeypatch.setattr(us, "rules_installed", lambda: False)
+    av = us.self_test()["av"]
+    assert not av["detected"] and "管理原則" in av["unscanned"]
+
+
+def test_left_over_scan_files_are_cleaned_one_by_one(cfg_file):
+    from app.config import settings
+    from app.core import retention
+    d = Path(settings.temp_dir) / "upload-scan"
+    d.mkdir(parents=True, exist_ok=True)
+    old, new = d / "scan-old.bin", d / "scan-new.bin"
+    old.write_bytes(b"x")
+    os.utime(old, (1, 1))
+    new.write_bytes(b"x")                                    # 目錄的時間因此是新的
+    retention._sweep_temp_dir(3600, 3600)
+    assert not old.exists() and new.exists()
+    new.unlink()
+
+
+def test_the_fallback_settings_are_the_saved_ones(cfg_file):
+    us.save({"av": {"max_mb": 100}})
+    us.save({"av": {"max_mb": 250}})
+    us._path().write_text("{broken", encoding="utf-8")
+    assert us.get()["av"]["max_mb"] == 250
+
+
+def test_an_old_rules_folder_does_not_block_other_settings(cfg_file):
+    """設定搬到另一台：自訂規則目錄還不存在，改別的設定要存得起來；改成另一個不存在的照樣擋。"""
+    gone = cfg_file / "gone"
+    gone.mkdir()
+    us.save({"rules": {"extra_dir": str(gone)}})
+    gone.rmdir()
+    assert us.save({"rules": {"extra_dir": str(gone)}, "av": {"max_mb": 60}})["av"]["max_mb"] == 60
+    with pytest.raises(us.SettingsError):
+        us.save({"rules": {"extra_dir": str(cfg_file / "nope")}})
+
+
+def test_defender_control_scan_stays_within_the_timeout(cfg_file, tmp_path, monkeypatch):
+    f = tmp_path / "a.bin"
+    f.write_bytes(b"x")
+    given, now = [], [0.0]
+    monkeypatch.setattr(us.time, "monotonic", lambda: now[0])
+
+    def run(path, cfg):
+        given.append(cfg["timeout_s"])
+        now[0] += 4
+        return 2, ""
+    monkeypatch.setattr(us, "_defender_run", run)
+    with pytest.raises(us.Unavailable):
+        us._defender_scan(f, {"timeout_s": 5})
+    assert given == [5, 1.0]
+    given.clear()
+    with pytest.raises(us.Unavailable, match="逾時"):
+        us._defender_scan(f, {"timeout_s": 3})
+    assert given == [3]
+
+
+@needs_yara
+def test_removed_rules_show_as_not_installed_without_a_restart(monkeypatch, tmp_path):
+    """服務載入過 YARA-X 之後才移除：看磁碟上還有沒有，不看記憶體裡那一份。"""
+    import sys
+    import yara_x  # noqa: F401  —— 先載入，跟執行中的服務一樣
+    assert us.rules_installed() and "yara_x" in sys.modules
+    monkeypatch.setattr(sys, "path", [str(tmp_path)])
+    assert not us.rules_installed()
+    (tmp_path / "yara_x" / "__pycache__").mkdir(parents=True)          # 移除後常留下空資料夾
+    assert not us.rules_installed()
+    assert us.check_stream(io.BytesIO(b"x"), cfg={**us.get(), "rules": {**us.get()["rules"], "enabled": True}}).rules_error

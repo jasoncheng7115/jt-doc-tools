@@ -1220,10 +1220,9 @@ def build_from_template(text: str, template: bytes, *, title: str = "",
     """把草稿填進範本（.odt），回新的 .odt。範本讀不懂就丟 `TemplateError`（呼叫端退回內建版面）。"""
     import copy
     from lxml import etree
-    from .zip_guard import check as _zip_check
+    from .zip_guard import open_zip
     try:
-        zin = zipfile.ZipFile(io.BytesIO(template))
-        _zip_check(zin)
+        zin = open_zip(template)
         root = etree.fromstring(zin.read("content.xml"), _safe_parser())
         sroot = etree.fromstring(zin.read("styles.xml"), _safe_parser())
     except (zipfile.BadZipFile, KeyError, etree.XMLSyntaxError, ValueError) as e:

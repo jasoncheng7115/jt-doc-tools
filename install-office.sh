@@ -86,9 +86,12 @@ case "${JTDT}" in
 esac
 HOSTPORT="${JTDT#*://}"
 case "${HOSTPORT}" in */*|*@*|*" "*|"") die "--jtdt must be only scheme://host[:port], e.g. https://doc.example.com" ;; esac
-printf '%s' "${HOSTPORT}" | grep -Eq '^[A-Za-z0-9.-]+(:[0-9]{1,5})?$' || die "--jtdt has an invalid host name: ${HOSTPORT}"
+# An IPv6 address must be in brackets; without them its last group looks like a port.
+printf '%s' "${HOSTPORT}" | grep -Eq '^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\])(:[0-9]{1,5})?$' \
+  || die "--jtdt has an invalid host name: ${HOSTPORT} (an IPv6 address needs brackets, e.g. https://[2001:db8::5])"
 SCHEME="${JTDT%%://*}"
-case "${HOSTPORT}" in
+JTDT_NAME="$(printf '%s' "${HOSTPORT}" | sed -E 's/:[0-9]{1,5}$//; s/^\[(.*)\]$/\1/')"     # host only, no brackets
+case "${HOSTPORT##*]}" in
   *:*) WOPI_HOST="${JTDT}" ;;
   *) if [ "${SCHEME}" = https ]; then WOPI_HOST="${JTDT}:443"; else WOPI_HOST="${JTDT}:80"; fi ;;
 esac
@@ -331,7 +334,6 @@ if [ "${KIND}" = ncods ]; then
   apt_install ${PKGS}
   run systemctl enable --now docker
   run install -d -m 0750 "${D}" "${D}/config" "${D}/data" "${D}/lib" "${D}/logs"
-  JTDT_NAME="${HOSTPORT%%:*}"
   NCODS_CFG=$(cat <<'PY'
 import json, sys
 jtdt_name, server_name = sys.argv[1], sys.argv[2]

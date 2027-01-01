@@ -21,16 +21,22 @@ role_seed_snapshot、以及 OU 層級的權限規則（subject_type='ou'，key �
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import re
 import shutil
+import sys
+import threading
 import time
+import unicodedata
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Optional
 
-from . import atomic_json, safe_paths
+from . import atomic_json, safe_paths, zip_guard
 from ..config import settings
 from ..logging_setup import get_logger
 
@@ -208,6 +214,71 @@ def _cat_dirs(cat: dict) -> list[str]:
     return []
 
 
+# ---- 讀備份檔 -------------------------------------------------------------
+# 備份檔是別人給的檔案：裡面寫的大小、分類、路徑都不能照單全收。
+
+MAX_TOTAL = 2 * 1024 * 1024 * 1024       # 解開後總共
+MAX_FILE = 512 * 1024 * 1024             # 一個檔案
+MAX_MEMBERS = 300_000                    # 工作區一起備份時會有很多小檔
+#: 根目錄那幾個 JSON（清單、角色、帳號對照）跟 `data/` 裡的設定檔：整份讀進記憶體，上限小得多
+MAX_JSON = 64 * 1024 * 1024
+_TOO_BIG = "備份檔解壓後過大（疑似解壓縮炸彈），已中止"
+
+
+def _open_backup(zip_path: Path) -> zipfile.ZipFile:
+    """開備份檔並檢查**每一個**成員（包括根目錄的 JSON）的路徑與大小。"""
+    zf = zip_guard.open_zip(zip_path, max_uncompressed=MAX_TOTAL, max_ratio=1 << 30, max_members=MAX_MEMBERS)
+    try:
+        seen: set[str] = set()
+        for info in zf.infolist():
+            name = info.filename
+            if name in seen:
+                raise ValueError(f"duplicate entry in zip: {name!r}")
+            seen.add(name)
+            if name in _ROOT_NAMES:
+                if info.file_size > MAX_JSON:
+                    raise ValueError(_TOO_BIG)
+                continue
+            parts = name.rstrip("/").split("/")
+            if parts[0] != "data" or any(p in ("", ".", "..") or (os.name == "nt" and re.search(r'[\\:]', p)) for p in parts):
+                raise ValueError(f"unsafe path in zip: {name!r}")
+            if info.file_size > MAX_FILE:
+                raise ValueError("備份檔內有過大的檔案（疑似解壓縮炸彈），已中止")
+        return zf
+    except BaseException:
+        zf.close()
+        raise
+
+
+def _read_json(zf: zipfile.ZipFile, name: str):
+    if zf.getinfo(name).file_size > MAX_JSON:
+        raise ValueError(_TOO_BIG)
+    return json.loads(zf.read(name).decode("utf-8"))
+
+
+def _manifest(zf: zipfile.ZipFile) -> dict:
+    if MANIFEST_NAME not in zf.namelist():
+        raise ValueError("missing manifest — not a jtdt settings export?")
+    m = _read_json(zf, MANIFEST_NAME)
+    if not isinstance(m, dict) or m.get("kind") != "jtdt-settings-export":
+        raise ValueError("unknown export kind")
+    return m
+
+
+def _category_of(name: str) -> Optional[str]:
+    """備份裡的一個檔案屬於哪個分類。**只看這一版自己的登記表**，備份自己寫的分類不算數；
+    登記表沒有的（資料庫、金鑰…）回 None，不還原。"""
+    if name == RBAC_NAME:
+        return "rbac"
+    if not name.startswith("data/"):
+        return None
+    rel = name[len("data/"):]
+    for c in CATEGORIES:
+        if rel in _cat_files(c) or any(rel.startswith(d + "/") for d in _cat_dirs(c)):
+            return c["id"]
+    return None
+
+
 # ---- SSO 祕密重新加密 ----------------------------------------------------
 # sso_settings.json 內的 client secret / SP 私鑰是用**本機** data/.session_secret
 # 當金鑰做 Fernet 加密的。直接把檔案複製到另一台機器，密文解不開 —— 設定看起來
@@ -355,6 +426,7 @@ SKIP_MESSAGES = {
                    "（見 OPS.md「搬到另一台主機」）",
     "legacy": "{0}：舊版備份沒有帳號對照，分不出是誰的，沒有還原",
     "no_user": "{0}：這台沒有帳號「{1}」，沒有還原",
+    "not_settings": "備份裡有不屬於任何設定項目的檔案，沒有還原",
     "unknown_item": "{0}：認不得的項目 {1}，沒有還原",
     "no_owner": "{0}：備份裡找不到這份資料的主人，沒有還原",
     "token_owner": "API Token「{0}」：這台沒有擁有者「{1}」，已匯入但沒有權限，請在「API Token」頁重新指定擁有者",
@@ -757,6 +829,15 @@ def list_categories() -> list[dict]:
 
 def export_to_zip(out_path: Path, selected_ids: Optional[list[str]] = None,
                   app_version: str = "") -> dict:
+    with _IMPORT_LOCK:
+        return _export_to_zip(out_path, selected_ids, app_version)
+
+
+#: 匯入時寫在目標旁邊的暫存檔（中途斷電會留下），不是設定
+_IMPORT_TEMP = re.compile(r"\.[0-9a-f]{32}\.(import|old)")
+
+
+def _export_to_zip(out_path: Path, selected_ids: Optional[list[str]], app_version: str) -> dict:
     """Pack the SELECTED categories into out_path. If selected_ids is None,
     include every default-on category (back-compat convenience)."""
     if selected_ids is None:
@@ -803,7 +884,7 @@ def export_to_zip(out_path: Path, selected_ids: Optional[list[str]] = None,
                     if not p.is_dir():
                         continue
                     for f in p.rglob("*"):
-                        if not f.is_file():
+                        if not f.is_file() or _IMPORT_TEMP.fullmatch(f.name):
                             continue
                         rel = f.relative_to(settings.data_dir)
                         arc = f"data/{rel.as_posix()}"
@@ -839,91 +920,121 @@ def read_manifest(zip_path: Path) -> dict:
     categories are inside. Raises ValueError if not a valid jtdt export."""
     if not zip_path.exists():
         raise FileNotFoundError(f"zip not found: {zip_path}")
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        names = zf.namelist()
-        if MANIFEST_NAME not in names:
-            raise ValueError("missing manifest — not a jtdt settings export?")
-        manifest = json.loads(zf.read(MANIFEST_NAME).decode("utf-8"))
-        if manifest.get("kind") != "jtdt-settings-export":
-            raise ValueError(f"unknown export kind: {manifest.get('kind')!r}")
-    # Present categories (schema v2). Fall back for v1 (no per-category map).
-    cats = manifest.get("categories")
-    if not cats:
+    with _open_backup(zip_path) as zf:
+        manifest = _manifest(zf)
+        inside = {_category_of(n) for n in zf.namelist() if not n.endswith("/")}
+    # 列出來的是備份裡**真的有**的分類，不是備份自己說的
+    if manifest.get("entries_by_category"):
+        cats = [{"id": c["id"], "label": c["label"], "desc": c["desc"]} for c in CATEGORIES if c["id"] in inside]
+    else:
         cats = [{"id": "legacy", "label": "（舊版備份，整包匯入）"}]
-    # decorate with label from registry if available
-    for c in cats:
-        reg = _CAT_BY_ID.get(c["id"])
-        if reg:
-            c["desc"] = reg["desc"]
     manifest["categories"] = cats
     return manifest
 
 
+#: 設定頁一次收多大的備份檔。排程備份超過時要講，不然要還原那天才發現匯不進去
+MAX_IMPORT_BYTES = 200 * 1024 * 1024
+
+
+def import_problem(zip_path: Path) -> str:
+    """這份備份從設定頁匯得進去嗎；匯得進去回空字串。"""
+    from . import upload_settings
+    size, site = zip_path.stat().st_size, upload_settings.max_upload_bytes()      # 全站上傳上限，0＝不限
+    limit = min(MAX_IMPORT_BYTES, site) if site else MAX_IMPORT_BYTES
+    if size > limit - 4096:                             # 表單本身也占一點
+        return f"備份檔 {size / 1048576:.0f} MB，超過設定頁可以匯入的 {limit // 1048576} MB，請減少備份的項目或調高上傳上限"
+    try:
+        _open_backup(zip_path).close()
+    except (ValueError, OSError, zipfile.BadZipFile):
+        return "備份的檔案太多或太大，設定頁無法匯入，請減少備份的項目"
+    return ""
+
+
+#: 匯入與匯出一次只做一件：同時做會混在一起，備份裡也會一半新、一半舊
+_IMPORT_LOCK = threading.Lock()
+
+
+def _forget_cached_settings() -> None:
+    """匯入後讓各模組重新讀設定檔：留著舊的，下次儲存（排程備份跑完也會存）就把剛匯入的蓋掉。"""
+    for name, mod in list(sys.modules.items()):
+        if not name.startswith("app.core.") or not str(getattr(mod, "__file__", "")):
+            continue
+        if name == "app.core.office_editor":
+            mod.settings_changed()                           # 還有編輯網址、健康狀態與綁定要放掉
+            continue
+        for attr in ("_CACHE", "_cache"):
+            if name.rsplit(".", 1)[1] in _CACHED_SETTINGS and hasattr(mod, attr):
+                with getattr(mod, "_LOCK", None) or contextlib.nullcontext():
+                    setattr(mod, attr, None)
+
+
+#: 把設定檔整份留在記憶體裡的模組（`tests/test_settings_export.py` 會檢查有沒有漏）
+_CACHED_SETTINGS = ("audit_forward", "auth_settings", "concurrency_settings", "job_priority", "jtlw_settings",
+                    "notify_settings", "office_editor", "retention", "scheduled_export", "sso_settings",
+                    "translation_glossary", "upload_settings", "workspace", "workspace_share", "font_catalog")
+
+
 def import_from_zip(zip_path: Path, selected_ids: Optional[list[str]] = None,
                     app_version: str = "") -> dict:
+    with _IMPORT_LOCK:
+        try:
+            return _import_from_zip(zip_path, selected_ids, app_version)
+        finally:
+            _forget_cached_settings()
+
+
+def _same_file_twice(names) -> list[str]:
+    """Windows、macOS 上大小寫不同（macOS 還有組合字）其實是同一個檔案：回會互相覆蓋的名稱。"""
+    probe = settings.data_dir / f".Case{uuid.uuid4().hex}"
+    try:
+        probe.write_bytes(b"")
+        insensitive = probe.with_name(probe.name.swapcase()).exists()
+    finally:
+        probe.unlink(missing_ok=True)
+    seen: dict[str, str] = {}
+    out = []
+    for n in sorted(names):
+        key = unicodedata.normalize("NFC", n).casefold() if insensitive else n
+        if seen.setdefault(key, n) != n:
+            out += [seen[key], n]
+    return out
+
+
+def _import_from_zip(zip_path: Path, selected_ids: Optional[list[str]], app_version: str) -> dict:
     """Restore only the SELECTED categories from a backup zip. Backs up any
     existing target file/dir to `<name>.bak.<ts>` first. selected_ids=None
     restores everything in the zip (back-compat)."""
     if not zip_path.exists():
         raise FileNotFoundError(f"zip not found: {zip_path}")
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        names = zf.namelist()
-        if MANIFEST_NAME not in names:
-            raise ValueError("missing manifest — not a jtdt settings export?")
-        manifest = json.loads(zf.read(MANIFEST_NAME).decode("utf-8"))
-        if manifest.get("kind") != "jtdt-settings-export":
-            raise ValueError(f"unknown export kind: {manifest.get('kind')!r}")
-        # zip-slip defence + decompression-bomb cap: only manifest, rbac.json,
-        # and data/ entries allowed; reject archives that expand beyond sane
-        # limits (a small crafted zip can inflate to GBs → OOM/disk fill).
-        _MAX_TOTAL = 2 * 1024 * 1024 * 1024   # 2 GiB total uncompressed
-        _MAX_FILE = 512 * 1024 * 1024         # 512 MiB per member
-        total_uncompressed = 0
-        for info in zf.infolist():
-            name = info.filename
-            if name in _ROOT_NAMES:
+    with _open_backup(zip_path) as zf:
+        names = [n for n in zf.namelist() if not n.endswith("/")]
+        manifest = _manifest(zf)
+        is_legacy = not manifest.get("entries_by_category")
+        everything = selected_ids is None or is_legacy       # 舊版備份沒有分類，整包匯入
+        wanted_entries: set[str] = set()
+        unknown = 0
+        for n in names:
+            if n in _ROOT_NAMES:                             # `rbac.json` 由下面 `do_rbac` 那段單獨處理
                 continue
-            if not name.startswith("data/") or ".." in Path(name).parts:
-                raise ValueError(f"unsafe path in zip: {name!r}")
-            if info.file_size > _MAX_FILE:
-                raise ValueError("備份檔內有過大的檔案（疑似解壓縮炸彈），已中止")
-            total_uncompressed += info.file_size
-            if total_uncompressed > _MAX_TOTAL:
-                raise ValueError("備份檔解壓後過大（疑似解壓縮炸彈），已中止")
+            cid = _category_of(n)
+            if cid is None:
+                unknown += 1
+            elif everything or cid in selected_ids:
+                wanted_entries.add(n)
+        do_rbac = RBAC_NAME in names and (selected_ids is None or "rbac" in selected_ids)
 
-        entries_by_cat = manifest.get("entries_by_category") or {}
-        is_legacy = not entries_by_cat
-        if selected_ids is None:
-            # **`rbac.json` 不可以混進來**。它在 zip 的根目錄（不是 `data/`
-            # 底下），而下面解壓時每個項目都會做 `relative_to("data")` ——
-            # 混進來就是 `ValueError`，於是「全部還原」這條路**一定失敗**
-            # （v1.14.31 對抗式驗證：自己匯出的檔自己匯不回去）。
-            # 另外兩條分支都正確排除了它，只有這條漏掉；RBAC 由 `do_rbac`
-            # 那段單獨處理。
-            wanted_entries = set(n for n in names if n not in _ROOT_NAMES)
-            do_rbac = RBAC_NAME in names
-        elif is_legacy:
-            # v1 backup has no category map — restore all its data/ entries.
-            wanted_entries = set(n for n in names if n.startswith("data/"))
-            do_rbac = RBAC_NAME in names and "rbac" in selected_ids
-        else:
-            wanted_entries = set()
-            for cid in selected_ids:
-                for n in (entries_by_cat.get(cid) or []):
-                    if n != RBAC_NAME:
-                        wanted_entries.add(n)
-            do_rbac = ("rbac" in selected_ids) and (RBAC_NAME in names)
-
-        ts = time.strftime("%Y%m%d_%H%M%S")
+        ts = f"{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         backup_paths: list[str] = []
         imported_files = 0
         restored_cats: list[str] = []
         # 沒有還原的項目與原因（畫面上逐條列出；`SKIP_MESSAGES` 的樣板＋參數）
         skipped: list[dict] = []
+        if unknown:
+            skipped.append(dict(_note("not_settings"), count=unknown))
         identity = None
         if IDENTITY_NAME in names:
             try:
-                identity = json.loads(zf.read(IDENTITY_NAME).decode("utf-8"))
+                identity = _read_json(zf, IDENTITY_NAME)
             except ValueError:
                 identity = None
         idm = _IdentityMap(identity)
@@ -934,8 +1045,8 @@ def import_from_zip(zip_path: Path, selected_ids: Optional[list[str]] = None,
         auth_entry = "data/auth_settings.json"
         if auth_entry in wanted_entries:
             try:
-                new_backend = json.loads(zf.read(auth_entry).decode("utf-8")).get("backend")
-            except ValueError:
+                new_backend = _read_json(zf, auth_entry).get("backend")
+            except (ValueError, AttributeError):
                 new_backend = None    # 壞掉的交給下面的 JSON 檢查擋
             if new_backend and new_backend != "off" and not _has_local_admin():
                 wanted_entries.discard(auth_entry)
@@ -957,44 +1068,92 @@ def import_from_zip(zip_path: Path, selected_ids: Optional[list[str]] = None,
         skipped.extend(per_reason.values())
         wanted_entries = set(remapped)
 
+        # 動手之前先確認每個 `.json` 都讀得懂：一份不完整的備份不可以還原到一半才停下來
+        # （壞掉的認證設定曾經等於「全站認證關閉」，v1.14.31）。使用者自己存的檔案不在此限。
+        for n in sorted(wanted_entries):
+            if n.lower().endswith(".json") and not n.startswith("data/workspace/"):
+                try:
+                    _read_json(zf, n)
+                except (ValueError, zipfile.BadZipFile) as exc:
+                    raise ValueError(f"備份檔內的 {n} 不是合法的 JSON，已中止匯入：{exc}") from None
+
+        clash = _same_file_twice(remapped.values())
+        if clash:
+            raise ValueError(f"這台主機的檔案名稱不分大小寫，備份裡有會互相覆蓋的檔案，已中止匯入：{'、'.join(clash[:10])}")
+
+        rbac_data = None
+        if do_rbac:
+            try:
+                rbac_data = _read_json(zf, RBAC_NAME)
+                if not isinstance(rbac_data, dict):
+                    raise ValueError("not an object")
+            except (ValueError, zipfile.BadZipFile) as exc:
+                raise ValueError(f"備份檔內的 {RBAC_NAME} 不是合法的 JSON，已中止匯入：{exc}") from None
+
         # Back up + extract file/dir entries.
         # Back up each distinct top-level target once.
+        # 每個檔案都先寫到目標旁邊，全部寫好才開始換；中途出錯就把換過的換回來。
         backed_up: set[str] = set()
-        for name in sorted(wanted_entries):
-            rel = Path(remapped.get(name, name)).relative_to("data")
-            target = settings.data_dir / rel
-            top = rel.parts[0] if rel.parts else ""
-            if top and top not in backed_up:
-                backed_up.add(top)
-                src_top = settings.data_dir / top
-                if src_top.exists():
-                    bak = settings.data_dir / f"{top}.bak.{ts}"
-                    if src_top.is_dir():
-                        shutil.copytree(src_top, bak, dirs_exist_ok=True)
-                    else:
-                        shutil.copy2(src_top, bak)
-                    backup_paths.append(str(bak))
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(zip_path, "r") as zf2, zf2.open(name) as src, \
-                    open(target, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-            # **`.json` 要先確認解析得過再收下**。原本是原樣寫入，於是一份
-            # 不完整的備份可以把 `auth_settings.json` 換成壞掉的內容 ——
-            # 而壞掉的認證設定曾經等於「全站認證關閉」（v1.14.31 對抗式驗證）。
-            # 讀取端現在會 fail-secure，但讓壞資料落地本身就不該發生：
-            # 寫壞了就還原剛剛備份的那一份，並讓整批匯入失敗。
-            if target.suffix.lower() == ".json":
+        staged: list[tuple[str, Path, Path]] = []            # (備份裡的名稱, 目標, 寫好的暫存檔)
+        swapped: list[tuple[Path, Optional[Path]]] = []      # (目標, 原本的檔案；原本沒有是 None)
+        rbac_result = None
+        stuck: set[Path] = set()                             # 換不回來的：原本的檔案要留著
+        try:
+            for name in sorted(wanted_entries):
+                rel = Path(remapped.get(name, name)).relative_to("data")
+                target = settings.data_dir / rel
+                top = rel.parts[0] if rel.parts else ""
+                if top and top not in backed_up:
+                    backed_up.add(top)
+                    src_top = settings.data_dir / top
+                    if src_top.exists():
+                        bak = settings.data_dir / f"{top}.bak.{ts}"
+                        if src_top.is_dir():
+                            shutil.copytree(src_top, bak, dirs_exist_ok=True)
+                        else:
+                            shutil.copy2(src_top, bak)
+                        backup_paths.append(str(bak))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # 整個資料夾可以是連到別的磁碟的連結，但裡面不可以再連出去
+                if not target.parent.resolve().is_relative_to((settings.data_dir / top).resolve() if len(rel.parts) > 1
+                                                              else settings.data_dir.resolve()):
+                    raise ValueError(f"unsafe path in zip: {name!r}")
+                tmp = target.with_name(f".{uuid.uuid4().hex}.import")
+                staged.append((name, target, tmp))
+                with zf.open(name) as src, open(tmp, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+            for name, target, tmp in staged:
+                old = tmp.with_suffix(".old") if target.exists() else None
+                if old:
+                    shutil.copy2(target, old)
+                swapped.append((target, old))
+                os.replace(tmp, target)
+                if Path(name).name in _rekey_specs():
+                    _rekey_after_import(target)
+                if name == "data/api_tokens.json":
+                    skipped.extend(_remap_token_owners(target, idm))
+                imported_files += 1
+            if do_rbac:
+                rbac_result = _rbac_merge(rbac_data, idm)
+                skipped.extend(rbac_result.pop("notes", []))
+                restored_cats.append("rbac")
+        except BaseException:
+            for target, old in reversed(swapped):
                 try:
-                    json.loads(target.read_text(encoding="utf-8"))
-                except Exception as exc:  # noqa: BLE001
-                    target.unlink(missing_ok=True)
-                    raise ValueError(
-                        f"備份檔內的 {name} 不是合法的 JSON，已中止匯入：{exc}")
-            if Path(name).name in _rekey_specs():
-                _rekey_after_import(target)
-            if name == "data/api_tokens.json":
-                skipped.extend(_remap_token_owners(target, idm))
-            imported_files += 1
+                    os.replace(old, target) if old else target.unlink(missing_ok=True)
+                except OSError:
+                    if old:
+                        stuck.add(old)
+                    logger.exception("settings import: could not put back %s; the previous file is kept as %s",
+                                     target, old or "(none)")
+            raise
+        finally:
+            for _name, _target, tmp in staged:
+                for f in {tmp, tmp.with_suffix(".old")} - stuck:
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning("settings import: temporary file left behind: %s", f.name)
 
         # 「設定檔裡的密碼加密存放」：開關與兩個欄位可能分別來自備份與這台，照最後的開關重寫一次
         if any(Path(n).name in ("auth_settings.json", "ocr_remote.json", "secret_storage.json")
@@ -1005,21 +1164,12 @@ def import_from_zip(zip_path: Path, selected_ids: Optional[list[str]] = None,
             except Exception as exc:  # noqa: BLE001 — 匯入本身已完成，這一步失敗只記錄
                 logger.warning("settings import: secret_storage.apply failed: %s", type(exc).__name__)
 
-        rbac_result = None
-        if do_rbac:
-            with zipfile.ZipFile(zip_path, "r") as zf2:
-                blob = zf2.read(RBAC_NAME).decode("utf-8")
-            rbac_result = _rbac_merge(json.loads(blob), idm)
-            skipped.extend(rbac_result.pop("notes", []))
-            restored_cats.append("rbac")
 
     # Which categories were actually restored (for the response).
     if not is_legacy:
-        for cid in (selected_ids if selected_ids is not None
-                    else list(entries_by_cat.keys())):
-            # 至少寫回一個檔案才算還原（認證設定被擋下、個人資料全部對不上時不算）
-            if cid != "rbac" and any(n in wanted_entries for n in (entries_by_cat.get(cid) or [])):
-                restored_cats.append(cid)
+        # 至少寫回一個檔案才算還原（認證設定被擋下、個人資料全部對不上時不算）
+        done = {_category_of(n) for n in wanted_entries}
+        restored_cats.extend(c["id"] for c in CATEGORIES if c["id"] in done)
 
     return {"imported_files": imported_files, "manifest": manifest,
             "backup_paths": backup_paths, "restored_categories": restored_cats,

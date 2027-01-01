@@ -6,6 +6,7 @@ category (roles / perms / new-user default / OU rules) round-trip.
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -367,3 +368,233 @@ def test_every_settings_file_is_in_some_category():
         f"這些設定檔沒被『設定備份 / 匯入』涵蓋：{missing}。"
         "請加進 app/core/settings_export.py 的 CATEGORIES，"
         "或加進 tools/check_settings_export_coverage.py 的 EXEMPT 並寫明理由。")
+
+
+# ---------------- 備份檔寫的內容不可以照單全收 ----------------
+
+def _backup(path, members: dict, cats: dict):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(settings_export.MANIFEST_NAME, json.dumps({
+            "kind": "jtdt-settings-export", "schema_version": 2,
+            "categories": [{"id": c, "label": "x"} for c in cats], "entries_by_category": cats}))
+        for n, d in members.items():
+            zf.writestr(n, d)
+    return path
+
+
+@pytest.fixture()
+def here(tmp_path, monkeypatch):
+    d = tmp_path / "data"
+    d.mkdir()
+    monkeypatch.setattr(settings_export.settings, "data_dir", d)
+    return d
+
+
+def test_the_category_written_in_the_backup_is_not_trusted(here, tmp_path):
+    """備份說 upload_scan.json 屬於「同義詞」：只勾同義詞時，上傳檔案檢查的設定不可以被換掉。"""
+    (here / "upload_scan.json").write_text('{"av": {"enabled": true}}', encoding="utf-8")
+    z = _backup(tmp_path / "b.zip", {"data/upload_scan.json": "{}", "data/label_synonyms.json": "{}", "data/auth.sqlite": "x",
+                                     "data/.session_secret": "x"},
+                {"synonyms": ["data/label_synonyms.json", "data/upload_scan.json", "data/auth.sqlite", "data/.session_secret"]})
+    assert {c["id"] for c in settings_export.read_manifest(z)["categories"]} == {"synonyms", "upload_scan"}, "畫面要列出真正在裡面的"
+    res = settings_export.import_from_zip(z, ["synonyms"])
+    assert res["restored_categories"] == ["synonyms"] and res["imported_files"] == 1
+    assert json.loads((here / "upload_scan.json").read_text(encoding="utf-8"))["av"]["enabled"]
+    settings_export.import_from_zip(z, None)
+    assert not (here / "auth.sqlite").exists() and not (here / ".session_secret").exists(), "資料庫與金鑰不是設定，全部還原也不收"
+    assert [s["count"] for s in res["skipped"] if s["code"] == "not_settings"] == [2]
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "identity.json", "rbac.json"])
+def test_root_files_have_a_size_limit_too(here, tmp_path, monkeypatch, name):
+    monkeypatch.setattr(settings_export, "MAX_JSON", 2000)
+    z = tmp_path / "b.zip"
+    body = {"kind": "jtdt-settings-export", "entries_by_category": {"rbac": ["rbac.json"]}}
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for n in ("manifest.json", "identity.json", "rbac.json"):
+            zf.writestr(n, json.dumps(dict(body, pad="x" * (5000 if n == name else 1))))
+    for run in (settings_export.read_manifest, settings_export.import_from_zip):
+        with pytest.raises(ValueError):
+            run(z)
+
+
+def test_a_bad_file_stops_the_import_before_anything_changes(here, tmp_path):
+    (here / "label_synonyms.json").write_text('{"old": 1}', encoding="utf-8")
+    z = _backup(tmp_path / "b.zip", {"data/label_synonyms.json": "{}", "data/profile.json": "{broken"},
+                {"synonyms": ["data/label_synonyms.json"], "profile": ["data/profile.json"]})
+    with pytest.raises(ValueError):
+        settings_export.import_from_zip(z, None)
+    assert json.loads((here / "label_synonyms.json").read_text(encoding="utf-8")) == {"old": 1}
+    assert [p.name for p in here.iterdir()] == ["label_synonyms.json"], "不可以留下備份或暫存檔"
+
+
+def test_same_name_twice_is_refused(here, tmp_path):
+    z = tmp_path / "b.zip"
+    _backup(z, {"data/profile.json": "{}"}, {"profile": ["data/profile.json"]})
+    with zipfile.ZipFile(z, "a") as zf, pytest.warns(UserWarning):
+        zf.writestr("data/profile.json", "{}")
+    with pytest.raises(ValueError):
+        settings_export.read_manifest(z)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="建立連結要系統管理員權限")
+def test_restoring_does_not_follow_links_out_of_the_folder(here, tmp_path):
+    out = tmp_path / "outside"
+    out.mkdir()
+    (here / "assets").mkdir()
+    (here / "assets" / "sub").symlink_to(out)
+    z = _backup(tmp_path / "b.zip", {"data/assets/sub/x.png": "x"}, {"assets": []})
+    with pytest.raises(ValueError):
+        settings_export.import_from_zip(z, ["assets"])
+    assert not list(out.iterdir())
+
+
+# ---------------- 整批一起成功、一起失敗 ----------------
+
+def _backup_zip(tmp_path, entries: dict) -> Path:
+    z = tmp_path / "b.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        for n, v in entries.items():
+            zf.writestr(n, v)
+        zf.writestr(settings_export.MANIFEST_NAME, json.dumps(
+            {"kind": "jtdt-settings-export", "schema_version": 2, "entries_by_category": {"x": list(entries)}}))
+    return z
+
+
+def _names(d: Path) -> set:
+    return {p.name for p in d.iterdir() if ".bak." not in p.name}
+
+
+def test_a_broken_roles_file_stops_the_import_before_anything_changes(data_dir, tmp_path):
+    _write(data_dir, "llm_settings.json", {"model": "old"})
+    z = _backup_zip(tmp_path, {"data/llm_settings.json": json.dumps({"model": "new"}), settings_export.RBAC_NAME: "{broken"})
+    with pytest.raises(ValueError):
+        settings_export.import_from_zip(z)
+    assert json.loads((data_dir / "llm_settings.json").read_text())["model"] == "old"
+    assert _names(data_dir) == {"llm_settings.json"}
+
+
+def test_a_failure_halfway_puts_every_file_back(data_dir, tmp_path, monkeypatch):
+    _write(data_dir, "llm_settings.json", {"model": "old"})
+    _write(data_dir, "retention.json", {"a": 1})
+    entries = {"data/llm_settings.json": json.dumps({"model": "new"}), "data/retention.json": json.dumps({"a": 2}),
+               "data/profile.json": "{}"}
+    z = _backup_zip(tmp_path, {k: v for k, v in entries.items() if settings_export._category_of(k)})
+    real, n = os.replace, []
+
+    def flaky(a, b):
+        if str(a).endswith(".import"):
+            n.append(b)
+            if len(n) == 2:
+                raise OSError(28, "No space left on device")
+        return real(a, b)
+    with monkeypatch.context() as m:
+        m.setattr(settings_export.os, "replace", flaky)
+        with pytest.raises(OSError):
+            settings_export.import_from_zip(z)
+    assert len(n) == 2
+    assert json.loads((data_dir / "llm_settings.json").read_text())["model"] == "old"
+    assert json.loads((data_dir / "retention.json").read_text()) == {"a": 1}
+    assert _names(data_dir) == {"llm_settings.json", "retention.json"}, "多出來的檔案與暫存檔都要清掉"
+
+
+def test_two_imports_in_the_same_second_keep_separate_backups(data_dir, tmp_path):
+    _write(data_dir, "llm_settings.json", {"model": "first"})
+    z = _backup_zip(tmp_path, {"data/llm_settings.json": json.dumps({"model": "second"})})
+    a, b = settings_export.import_from_zip(z), settings_export.import_from_zip(z)
+    assert json.loads(Path(a["backup_paths"][0]).read_text())["model"] == "first"
+    assert json.loads(Path(b["backup_paths"][0]).read_text())["model"] == "second"
+
+
+def test_import_is_not_overwritten_by_settings_kept_in_memory(data_dir, tmp_path, monkeypatch):
+    from app.core import scheduled_export as se
+    monkeypatch.setattr(se, "_CACHE", None)
+    se.save_settings({"enabled": False, "interval": "daily", "keep": 14, "categories": ["llm"]})
+    assert se.get_settings()["keep"] == 14
+    out = tmp_path / "e.zip"
+    raw = json.loads(se._path().read_text(encoding="utf-8"))
+    cid = settings_export._category_of(f"data/{se._path().name}")
+    settings_export.export_to_zip(out, [cid])
+    z = _backup_zip(tmp_path, {f"data/{se._path().name}": json.dumps({**raw, "interval": "weekly", "keep": 5})})
+    settings_export.import_from_zip(z)
+    se.run_export_now()
+    got = json.loads(se._path().read_text(encoding="utf-8"))
+    assert (got["interval"], got["keep"]) == ("weekly", 5) and got["last_run"] > 0
+    monkeypatch.setattr(se, "_CACHE", None)
+
+
+def test_every_module_that_keeps_settings_in_memory_is_reloaded():
+    import re
+    core = Path(settings_export.__file__).parent
+    keep = {p.stem for p in core.glob("*.py")
+            if re.search(r"^(_CACHE|_cache)\b[^\n=]*(Optional|None)[^\n=]*= None$", p.read_text(encoding="utf-8"), re.M)}
+    assert keep and keep <= set(settings_export._CACHED_SETTINGS), keep - set(settings_export._CACHED_SETTINGS)
+
+
+def test_backups_too_large_to_import_say_so(tmp_path, monkeypatch):
+    z = _backup_zip(tmp_path, {"data/llm_settings.json": "{}"})
+    assert settings_export.import_problem(z) == ""
+    monkeypatch.setattr(settings_export, "MAX_IMPORT_BYTES", 10)
+    assert "無法" in settings_export.import_problem(z) or "超過" in settings_export.import_problem(z)
+
+
+def test_an_oversized_backup_does_not_push_out_the_last_usable_one(data_dir, tmp_path, monkeypatch):
+    from app.core import scheduled_export as se, upload_settings
+    old = tmp_path / "jtdt-settings-20260101-000000-v1.zip"
+    _backup_zip(tmp_path, {"data/llm_settings.json": "{}"}).rename(old)
+    os.utime(old, (1, 1))
+    new = tmp_path / "jtdt-settings-20260102-000000-v1.zip"
+    with zipfile.ZipFile(new, "w") as zf:
+        zf.writestr("data/x", os.urandom(60000))
+    monkeypatch.setattr(upload_settings, "max_upload_bytes", lambda: 50000)          # 全站上傳上限比 200 MB 小
+    assert "超過" in settings_export.import_problem(new) and settings_export.import_problem(old) == ""
+    se._rotate(tmp_path, 1)
+    assert old.exists() and new.exists()
+
+
+def test_files_that_become_the_same_name_stop_the_import(data_dir, tmp_path, monkeypatch):
+    names = [n for n in ("data/fonts/Company.ttf", "data/fonts/company.ttf") if settings_export._category_of(n)]
+    assert len(names) == 2
+    z = _backup_zip(tmp_path, {n: n for n in names})
+    with monkeypatch.context() as m:
+        m.setattr(settings_export.Path, "exists", lambda self, real=Path.exists: self.name.lower().startswith(".case") or real(self)) \
+            if settings_export._same_file_twice(names) == [] else None
+        with pytest.raises(ValueError, match="不分大小寫"):
+            settings_export.import_from_zip(z)
+    assert not (data_dir / "fonts").exists() or not any((data_dir / "fonts").iterdir())
+
+
+def test_export_waits_for_a_running_import_and_skips_its_temporary_files(data_dir, tmp_path):
+    import threading
+    (data_dir / "fonts").mkdir()
+    (data_dir / "fonts" / "a.ttf").write_bytes(b"x")
+    (data_dir / "fonts" / f".{'a' * 32}.old").write_bytes(b"left over")
+    cid = settings_export._category_of("data/fonts/a.ttf")
+    out = tmp_path / "e.zip"
+    with settings_export._IMPORT_LOCK:
+        t = threading.Thread(target=settings_export.export_to_zip, args=(out, [cid]))
+        t.start()
+        t.join(0.5)
+        assert t.is_alive(), "匯入還沒完成時不可以開始匯出"
+    t.join(30)
+    with zipfile.ZipFile(out) as zf:
+        assert [n for n in zf.namelist() if n.startswith("data/fonts/")] == ["data/fonts/a.ttf"]
+
+
+def test_the_previous_file_is_kept_when_it_cannot_be_put_back(data_dir, tmp_path, monkeypatch):
+    _write(data_dir, "llm_settings.json", {"model": "old"})
+    z = _backup_zip(tmp_path, {"data/llm_settings.json": json.dumps({"model": "new"}), "data/retention.json": "{}"})
+    real, seen = os.replace, []
+
+    def locked(a, b):
+        seen.append(a)
+        if len(seen) > 1:
+            raise PermissionError("in use")
+        return real(a, b)
+    with monkeypatch.context() as m:
+        m.setattr(settings_export.os, "replace", locked)
+        with pytest.raises(PermissionError):
+            settings_export.import_from_zip(z)
+    left = [p for p in data_dir.iterdir() if p.name.endswith(".old")]
+    assert [json.loads(p.read_text())["model"] for p in left] == ["old"]
+    assert not [p for p in data_dir.iterdir() if p.name.endswith(".import")]

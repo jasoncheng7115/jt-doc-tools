@@ -45,17 +45,21 @@
     }
     return '';
   }
-  function engineName(p) { return p.engine === 'defender' ? 'Microsoft Defender' : 'ClamAV'; }
+  function engineName(p) {
+    return p.engine === 'defender' ? 'Microsoft Defender' : p.engine === 'amsi' ? tr('主機的防毒軟體') : 'ClamAV';
+  }
   // 檢查結果 → [{ok, text}]。被拒收的不列，頁面自己會顯示原因
   function resultLines(p) {
     const c = p.checks || {};
     if (p.stage !== 'done' || c.av === 'blocked') return [];
     const out = [];
     if (c.av === 'passed') out.push({ ok: true, text: tr('病毒碼掃描通過（{0}）', engineName(p)) });
-    if (c.av === 'skipped') out.push({ ok: false, text: tr('沒有經過病毒碼掃描（檔案太大或掃描服務沒有回應）') });
+    if (c.av === 'skipped') out.push({ ok: false, text: tr('沒有經過完整的病毒碼掃描（檔案太大、內容看不到或掃描服務沒有回應）') });
     if (c.rules === 'passed') out.push({ ok: true, text: tr('文件規則檢查通過（YARA-X）') });
     if (c.rules === 'flagged') out.push({ ok: false, text: tr('文件規則找到需要留意的內容（不影響使用，已記錄）') });
-    if (c.rules === 'skipped') out.push({ ok: false, text: tr('沒有經過文件規則檢查') });
+    const seen = c.rules === 'flagged' ? c.rules_seen : c.rules;      // 有命中也要說有沒有看完整
+    if (seen === 'partial') out.push({ ok: false, text: tr('文件規則只檢查了一部分（有密碼，或內容太多、層數太深）') });
+    if (seen === 'skipped') out.push({ ok: false, text: tr('沒有經過文件規則檢查') });
     return out;
   }
   // 一條檢查結果：圖示（同 icons.html 的 check / warn）＋文字。上傳框裡（file_upload.js）也用這支

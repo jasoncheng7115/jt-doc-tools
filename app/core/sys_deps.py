@@ -438,7 +438,7 @@ def _probe_upload_av() -> dict:
         return {"installed": False, "ok": False, "version": "",
                 "extra": "選用：設定 → 上傳檔案檢查", "extra_i18n": "選用：設定 → 上傳檔案檢查"}
     a = us.status()["av"]
-    name = "Microsoft Defender" if a["engine"] == "defender" else "ClamAV"
+    name = {"defender": "Microsoft Defender", "amsi": "AMSI"}.get(a["engine"], "ClamAV")
     return {"installed": True, "ok": bool(a["available"]), "version": name, "extra": str(a.get("detail") or "")[:200]}
 
 
