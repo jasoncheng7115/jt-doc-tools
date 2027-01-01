@@ -133,6 +133,9 @@ code {
   white-space: nowrap;
 }
 .topnav a:hover { color: var(--indigo); }
+/* 贊助按鈕：跟 README 徽章同一個橘色系。淺底深字，不比「安裝」搶眼。 */
+.topnav .nav-sponsor { color: #b45309; background: #fff7ed; border-color: #fdba74; }
+.topnav .nav-sponsor:hover { color: #9a3412; background: #ffedd5; border-color: #f97316; }
 
 /* ===== 語言選單（導覽列）=====
    語言只會越加越多 —— 並排連結在兩種語言時還行，三種就變成
@@ -1270,7 +1273,8 @@ code {
      兩件事疊在一起就是上緣方角、框線又比其他三邊細，看起來像被切掉一截
      （2026-09-23 使用者手機截圖回報）。兩個共用 `--menu-ctl-h` 同一個高度（框線也一樣 1px），
      判準在 `tests/test_docs_nav_controls_line_up.py` 的漢堡選單那兩條。 */
-  .topnav .nav-github {
+  .topnav .nav-github,
+  .topnav .nav-sponsor {
     margin: 4px 0;
     height: var(--menu-ctl-h);
     /* `.topnav a { display: block }` 會蓋掉按鈕的 inline-flex，垂直置中就沒了 */

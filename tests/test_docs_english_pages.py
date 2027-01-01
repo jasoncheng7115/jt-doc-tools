@@ -526,7 +526,7 @@ def test_every_site_page_lists_all_its_language_versions():
 # ------------------------------------------------------------------ 只放在繁體中文版的段落
 
 def test_sponsorship_is_only_in_the_chinese_version():
-    """贊助只收新台幣、只放繁體中文：README 與介紹站首頁各一處，其他語言一個字都沒有。"""
+    """贊助只收新台幣、只放繁體中文：README 與介紹站首頁的最上面與最下面各一處，其他語言一個字都沒有。"""
     from tools.repo_paths import public_root
     root, link = public_root(), "p.ecpay.com.tw/4CADF26"
     with_link = {p.relative_to(root).as_posix() for pat in ("*.md", "docs/*.html") for p in root.glob(pat)
@@ -534,10 +534,16 @@ def test_sponsorship_is_only_in_the_chinese_version():
     assert with_link == {"README.md", "docs/index.html"}
     for p in [*root.glob("README_*.md"), *root.glob("docs/index-*.html")]:
         t = p.read_text(encoding="utf-8")
-        assert 'id="sponsor"' not in t and "badge/Sponsor" not in t and "zh-only" not in t, p.name
+        assert 'id="sponsor"' not in t and "nav-sponsor" not in t and "Sponsor-" not in t and "zh-only" not in t, p.name
     page = (root / "docs/index.html").read_text(encoding="utf-8")
-    a = page[page.rindex("<a ", 0, page.index(link)):page.index(link) + 80]
-    assert 'target="_blank"' in a and 'rel="noopener"' in a
+    links = [a for a in re.findall(r"<a [^>]*>", page) if link in a]
+    assert len(links) == 2 and "nav-sponsor" in links[0]
+    for a in links:
+        assert 'target="_blank"' in a and 'rel="noopener"' in a, a
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    badges = next(b for b in readme.split("\n\n") if "[![License" in b)
+    assert link in badges and readme.count(link) == 2
+    assert not any(ln.startswith("<!--") for ln in badges.splitlines())   # 行首的註解會把徽章列截斷
 
 
 def test_every_page_footer_names_the_author():

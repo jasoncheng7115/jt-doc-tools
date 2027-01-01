@@ -56,7 +56,8 @@ def _lines(md: str) -> list[str]:
 
 
 #: 只放在繁體中文版的段落（例如贊助，只收新台幣）：其他語言整段拿掉，也不列入待翻。
-_ZH_ONLY = re.compile(r"<!-- zh-only -->.*?<!-- /zh-only -->\n*", re.S)
+#: 寫在一行之中的（例如徽章列）只拿掉那一段，換行要留著。
+_ZH_ONLY = re.compile(r"[ \t]*<!-- zh-only -->(?:[^\n]*?<!-- /zh-only -->(?=\n)|.*?<!-- /zh-only -->\n*)", re.S)
 
 
 def extract(src: Path, cat_path: Path) -> int:
