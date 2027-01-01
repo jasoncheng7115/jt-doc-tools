@@ -134,8 +134,12 @@ code {
 }
 .topnav a:hover { color: var(--indigo); }
 /* 贊助按鈕：跟 README 徽章同一個橘色系。淺底深字，不比「安裝」搶眼。 */
-.topnav .nav-sponsor { color: #b45309; background: #fff7ed; border-color: #fdba74; }
-.topnav .nav-sponsor:hover { color: #9a3412; background: #ffedd5; border-color: #f97316; }
+.topnav .nav-sponsor { color: #a84a00; background: #fff3e6; border-color: #f2bd85; }
+.topnav .nav-sponsor svg { color: #e57000; }
+.topnav .nav-sponsor:hover { color: #a84a00; background: #ffe7cf; border-color: #e57000; }
+/* 頁底贊助段落的按鈕 */
+.btn-sponsor { background: #c25400; color: #fff; }
+.btn-sponsor:hover { background: #a84a00; color: #fff; }
 
 /* ===== 語言選單（導覽列）=====
    語言只會越加越多 —— 並排連結在兩種語言時還行，三種就變成
