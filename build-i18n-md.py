@@ -55,8 +55,12 @@ def _lines(md: str) -> list[str]:
     return out
 
 
+#: 只放在繁體中文版的段落（例如贊助，只收新台幣）：其他語言整段拿掉，也不列入待翻。
+_ZH_ONLY = re.compile(r"<!-- zh-only -->.*?<!-- /zh-only -->\n*", re.S)
+
+
 def extract(src: Path, cat_path: Path) -> int:
-    md = src.read_text(encoding="utf-8")
+    md = _ZH_ONLY.sub("", src.read_text(encoding="utf-8"))
     cat = json.loads(cat_path.read_text(encoding="utf-8")) if cat_path.exists() else {}
     keys = _lines(md)
     for k in keys:
@@ -71,7 +75,7 @@ def extract(src: Path, cat_path: Path) -> int:
 
 
 def build(src: Path, cat_path: Path, dst: Path) -> int:
-    md = src.read_text(encoding="utf-8")
+    md = _ZH_ONLY.sub("", src.read_text(encoding="utf-8"))
     cat = json.loads(cat_path.read_text(encoding="utf-8"))
     out, in_code, missing = [], False, 0
     for ln in md.splitlines():

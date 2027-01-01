@@ -252,8 +252,12 @@ def _segments(html: str):
     return sorted(out, key=lambda x: x[1])
 
 
+#: 只放在繁體中文頁的段落（例如贊助，只收新台幣）：其他語言的頁面整段拿掉，也不列入待翻。
+_ZH_ONLY = re.compile(r"[ \t]*<!-- zh-only -->.*?<!-- /zh-only -->\n*", re.S)
+
+
 def extract(src: Path, cat_path: Path) -> int:
-    html = src.read_text(encoding="utf-8")
+    html = _ZH_ONLY.sub("", src.read_text(encoding="utf-8"))
     cat = json.loads(cat_path.read_text(encoding="utf-8")) if cat_path.exists() else {}
     seen = []
     for _attr, _a, _b, text in _segments(html):
@@ -273,7 +277,7 @@ def extract(src: Path, cat_path: Path) -> int:
 
 
 def build(src: Path, cat_path: Path, dst: Path, lang: str = "en") -> int:
-    html = src.read_text(encoding="utf-8")
+    html = _ZH_ONLY.sub("", src.read_text(encoding="utf-8"))
     cat = json.loads(cat_path.read_text(encoding="utf-8"))
     missing = []
     parts, last = [], 0

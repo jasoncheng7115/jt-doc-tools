@@ -1317,6 +1317,10 @@ code {
   color: #64748b;
 }
 
+/* 贊助：跟免責聲明同一種框，左邊線用網站主色（紅色留給警告） */
+.sponsor-box { border-left-color: var(--indigo); }
+.sponsor-box .sponsor-act { margin: 18px 0 0; }
+
 /* ====== LLM AI section ====== */
 .llm-grid {
   display: grid;

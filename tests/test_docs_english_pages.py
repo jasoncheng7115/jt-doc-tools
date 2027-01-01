@@ -258,7 +258,7 @@ def test_no_block_starts_with_punctuation_unless_the_chinese_one_does(
     # 整塊拿掉了（使用者 2026-09-14 要求），中文那邊也要照同一條規則拿掉，
     # 不然區塊數對不上、這條就只能放寬成沒有牙齒。
     zh_html = _generator()._drop_hidden_tool_shots(
-        (DOCS / src).read_text(encoding="utf-8"), lang)
+        _generator()._ZH_ONLY.sub("", (DOCS / src).read_text(encoding="utf-8")), lang)
     zh = _block_heads(zh_html)
     en = _block_heads((DOCS / dst).read_text(encoding="utf-8"))
     assert len(zh) == len(en), f"{dst} 的區塊數與中文版不同（{len(en)} vs {len(zh)}）"
@@ -521,3 +521,30 @@ def test_every_site_page_lists_all_its_language_versions():
             if f"<loc>{url(page, lang)}</loc>" not in sitemap:
                 bad.append(f"sitemap 少 {url(page, lang)}")
     assert not bad, bad
+
+
+# ------------------------------------------------------------------ 只放在繁體中文版的段落
+
+def test_sponsorship_is_only_in_the_chinese_version():
+    """贊助只收新台幣、只放繁體中文：README 與介紹站首頁各一處，其他語言一個字都沒有。"""
+    from tools.repo_paths import public_root
+    root, link = public_root(), "p.ecpay.com.tw/4CADF26"
+    with_link = {p.relative_to(root).as_posix() for pat in ("*.md", "docs/*.html") for p in root.glob(pat)
+                 if link in p.read_text(encoding="utf-8")}
+    assert with_link == {"README.md", "docs/index.html"}
+    for p in [*root.glob("README_*.md"), *root.glob("docs/index-*.html")]:
+        t = p.read_text(encoding="utf-8")
+        assert 'id="sponsor"' not in t and "badge/Sponsor" not in t and "zh-only" not in t, p.name
+    page = (root / "docs/index.html").read_text(encoding="utf-8")
+    a = page[page.rindex("<a ", 0, page.index(link)):page.index(link) + 80]
+    assert 'target="_blank"' in a and 'rel="noopener"' in a
+
+
+def test_every_page_footer_names_the_author():
+    """頁尾的作者與版權行都寫個人名義。"""
+    pages = [p for p in DOCS.glob("*.html") if 'class="footer' in p.read_text(encoding="utf-8")]
+    assert len(pages) >= 24
+    for p in pages:
+        foot = p.read_text(encoding="utf-8").split('<footer', 1)[1]
+        assert "<strong>Jason Cheng</strong>" in foot and "© 2026 Jason Cheng" in foot, p.name
+        assert ">Jason Tools</a>" not in foot and "© 2026 Jason Tools" not in foot, p.name

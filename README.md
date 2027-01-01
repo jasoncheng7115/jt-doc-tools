@@ -444,6 +444,17 @@ JTDT_DEBUG=true uv run python -m app.main
 
 ---
 
+<!-- zh-only -->
+## 贊助
+
+這個專案由 Jason Cheng 開發與維護。如果對你有幫助，歡迎贊助，讓專案能持續更新與修補安全問題。
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E8%B4%8A%E5%8A%A9-e57000?style=for-the-badge)](https://p.ecpay.com.tw/4CADF26)
+
+- 支援信用卡、Apple Pay、ATM 虛擬帳號（新台幣）
+- 贊助是自願支持，不包含技術支援或其他服務
+
+<!-- /zh-only -->
 ## 授權
 
 **GNU Affero General Public License v3.0 或任何後續版本（AGPL-3.0-or-later）** —— 詳見 [LICENSE](LICENSE)。
