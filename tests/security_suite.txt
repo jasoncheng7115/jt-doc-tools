@@ -4,6 +4,7 @@ tests/test_api_token_on_tool_paths.py
 tests/test_api_token_owner.py
 tests/test_approval_core.py
 tests/test_audit_admin_changes.py
+tests/test_audit_chain.py
 tests/test_audit_gaps.py
 tests/test_auditor_readonly.py
 tests/test_auth_modes_matrix.py
@@ -13,6 +14,7 @@ tests/test_cookie_flags_on_delete.py
 tests/test_csp_nonce.py
 tests/test_csrf.py
 tests/test_csv_injection.py
+tests/test_doc_exchange_attacks.py
 tests/test_doc_inbox.py
 tests/test_doc_outbox.py
 tests/test_error_message_scrub.py
@@ -31,6 +33,7 @@ tests/test_open_redirect.py
 tests/test_owasp_top10.py
 tests/test_path_traversal_audit.py
 tests/test_preview_acl_failopen.py
+tests/test_reauth.py
 tests/test_redos_ad_dn.py
 tests/test_request_body_limits.py
 tests/test_roles_rbac.py

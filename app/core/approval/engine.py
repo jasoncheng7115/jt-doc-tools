@@ -20,7 +20,7 @@ from typing import Any, Callable, Iterable, Optional
 from .. import db
 from . import people
 from .errors import FlowError
-from .store import ApprovalStore, dumps
+from .store import ApprovalStore, dumps, loads
 
 RULES = ("any", "all", "n")
 MAX_STAGES = 10
@@ -71,6 +71,7 @@ class ApprovalEngine:
 
     `ready()`：功能沒啟用時丟 `FlowError`。`approved_state`：全部核准後的狀態。
     `closed`：終結狀態（不能再動）。`withdrawable`：申請者可以撤回的狀態。
+    `in_tx(連線, 案件編號)`：送出、核准、改派、換狀態都在**同一個交易裡**、寫完之後呼叫（例如更新案件的簽章）。
     `on_stage(案件, 這一關還沒審的人)`、`on_approved(案件)`、`on_closed(案件, 新狀態, 意見)`：
     狀態寫入之後才呼叫，用來通知。
     """
@@ -78,10 +79,12 @@ class ApprovalEngine:
     def __init__(self, store: ApprovalStore, *, ready: Callable[[], None], approved_state: str = "approved",
                  closed: Iterable[str] = ("rejected", "withdrawn", "approved"),
                  withdrawable: Iterable[str] = ("draft", "reviewing", "returned"),
+                 in_tx: Callable[[Any, str], None] = lambda c, case_id: None, strict_rev: bool = False,
                  on_stage: Callable[[dict, list], None] = lambda case, ids: None,
                  on_approved: Callable[[dict], None] = lambda case: None,
                  on_closed: Callable[[dict, str, str], None] = lambda case, state, comment: None):
-        self.store, self.ready = store, ready
+        # `strict_rev`：換狀態時案件要跟呼叫端讀到的同一版，別人剛動過就回 CONFLICT
+        self.store, self.ready, self.in_tx, self.strict_rev = store, ready, in_tx, strict_rev
         self.approved_state = approved_state
         self.closed, self.withdrawable = tuple(closed), tuple(withdrawable)
         self.on_stage, self.on_approved, self.on_closed = on_stage, on_approved, on_closed
@@ -156,8 +159,9 @@ class ApprovalEngine:
             remaining = [u for u in people.eligible_users(st["candidates"], exclude=case["applicant_id"])
                          if u not in voted]
             stuck = len(voted) + len(remaining) < need
+        stuck = stuck or not remaining                  # 還在審核中卻沒有人可以按（舊版改派留下的）：一樣要改派
         return {"index": case["stage_idx"], "name": st["name"], "rule": st["rule"], "need": need,
-                "approved": len(voted), "remaining": remaining, "stuck": stuck,
+                "approved": len(voted & set(req)) if st["rule"] == "all" else len(voted), "remaining": remaining, "stuck": stuck,
                 "voters": [{"user_id": v["user_id"], "label": v["user_label"], "ts": v["ts"]} for v in vs]}
 
     def can_review(self, uid: int, case: dict) -> bool:
@@ -167,8 +171,29 @@ class ApprovalEngine:
         return int(uid) not in {int(v["user_id"]) for v in
                                 self.store.votes(case["id"], case["version"], case["stage_idx"])}
 
-    def review_queue(self, uid: int, limit: int = 500) -> list[dict]:
-        return [c for c in self.store.list_cases("state='reviewing'", limit=limit) if self.can_review(uid, c)]
+    def review_queue(self, uid: int) -> list[dict]:
+        """待我審核的案件，最近更新的在前。資格一次算好再比對，案件再多也不會漏掉舊的。"""
+        uid = int(uid)
+        if not people.user_enabled(uid):
+            return []
+        p, mine = self.store.prefix, people.subjects_of(uid)
+        out = []
+        for r in self.store.conn().execute(
+                f"SELECT c.*, v.stages AS _stages FROM {self._cases} c JOIN {p}_case_versions v "
+                "ON v.case_id=c.id AND v.version=c.version WHERE c.state='reviewing' AND c.applicant_id<>? AND NOT EXISTS "
+                f"(SELECT 1 FROM {p}_votes x WHERE x.case_id=c.id AND x.version=c.version AND x.stage_idx=c.stage_idx "
+                "AND x.user_id=?) ORDER BY c.updated_at DESC", (uid, uid)):
+            stages = loads(r["_stages"], [])
+            if r["stage_idx"] >= len(stages):
+                continue
+            st = stages[r["stage_idx"]]
+            if st["rule"] == "all" and uid not in [int(x) for x in st.get("required_users", [])]:
+                continue
+            if mine & people.norm(st["candidates"]):
+                case = self.store._case_row(r)
+                case.pop("_stages")
+                out.append(case)
+        return out
 
     def was_reviewer(self, uid: int, case: dict) -> bool:
         """任一版任一關的候選人，或投過票的人。"""
@@ -197,7 +222,7 @@ class ApprovalEngine:
         self.ready()
         return self.store.create_case(user["id"], user["label"], self.usable_flow(user["id"], flow_id))
 
-    def submit(self, user: dict, case: dict, flow: dict, version: dict) -> dict:
+    def submit(self, user: dict, case: dict, flow: dict, version: dict, comment: str = "") -> dict:
         """送出（或補件後重送）：成為新版本、從第一關開始。工具要先做完自己的檢查；`version` 是工具要凍結的
         內容（含 `stages`＝`freeze_stages()` 的結果），版號由這裡決定。"""
         self.ready()
@@ -212,7 +237,8 @@ class ApprovalEngine:
                 raise FlowError("BAD_STATE", 409)
             s.add_version(c, case["id"], {**version, "version": new_v, "flow_version": flow["version"]})
             s.add_event(c, case["id"], "resubmit" if case["version"] else "submit", actor_id=user["id"],
-                        actor_label=user["label"], version=new_v)
+                        actor_label=user["label"], version=new_v, comment=comment.strip()[:MAX_COMMENT])
+            self.in_tx(c, case["id"])
         out = s.get_case(case["id"])
         self._notify_stage(out)
         return out
@@ -242,6 +268,10 @@ class ApprovalEngine:
             if (not row or row["state"] != "reviewing" or row["stage_idx"] != case["stage_idx"]
                     or row["version"] != case["version"]):
                 raise FlowError("BAD_STATE", 409)
+            frozen = loads(c.execute(f"SELECT stages FROM {p}_case_versions WHERE case_id=? AND version=?",
+                                     (case["id"], case["version"])).fetchone()[0], [])
+            if frozen[case["stage_idx"]] != st:         # 剛剛被改派：照舊名單算會讓案件卡住
+                raise FlowError("CONFLICT", 409)
             try:
                 c.execute(f"INSERT INTO {p}_votes(case_id, version, stage_idx, user_id, user_label, decision, comment, "
                           "ts) VALUES (?,?,?,?,?,?,?,?)", (case["id"], case["version"], case["stage_idx"], user["id"],
@@ -268,6 +298,7 @@ class ApprovalEngine:
             if passed:
                 s.add_event(c, case["id"], "approved" if last else "stage_passed", actor_id=None, actor_label="",
                             version=case["version"], stage_idx=case["stage_idx"])
+            self.in_tx(c, case["id"])
         out = s.get_case(case["id"])
         if last:
             self.on_approved(out)
@@ -299,9 +330,9 @@ class ApprovalEngine:
 
     def move(self, user: dict, case: dict, new_state: str, action: str, *, from_states: Iterable[str],
              comment: str = "", comment_required: bool = False, stage_idx: Optional[int] = None,
-             any_version: bool = False, notify: bool = True) -> dict:
+             any_version: bool = False, notify: bool = True, cols: Optional[dict] = None) -> dict:
         """換狀態＋寫事件。目前不在 `from_states`、版本或關卡已經變了就是 `BAD_STATE`。
-        權限由呼叫端先檢查；工具自己的後續狀態（例如用印退回）也用這個。"""
+        權限由呼叫端先檢查；工具自己的後續狀態（例如用印退回）也用這個。`cols`：工具自己的欄位，同一個交易寫進去。"""
         comment = (comment or "").strip()
         if comment_required and not comment:
             raise FlowError("COMMENT_REQUIRED")
@@ -312,6 +343,11 @@ class ApprovalEngine:
         if new_state in self.closed:
             sets += ", closed_at=?"
             args.append(now)
+        for k, v in (cols or {}).items():
+            if k not in {*self.store.case_cols, "closed_at"}:
+                raise KeyError(k)
+            sets += f", {k}=?"
+            args.append(v)
         where = f"id=? AND state IN ({','.join('?' * len(states))})"
         args += [case["id"], *states]
         if not any_version:
@@ -320,11 +356,16 @@ class ApprovalEngine:
         if stage_idx is not None:
             where += " AND stage_idx=?"
             args.append(stage_idx)
+        if self.strict_rev:
+            where += " AND rev=?"
+            args.append(case["rev"])
         with db.tx(c):
             if not c.execute(f"UPDATE {self._cases} SET {sets} WHERE {where}", args).rowcount:
-                raise FlowError("BAD_STATE", 409)
+                now_rev = c.execute(f"SELECT rev FROM {self._cases} WHERE id=?", (case["id"],)).fetchone()
+                raise FlowError("CONFLICT" if self.strict_rev and now_rev and now_rev[0] != case["rev"] else "BAD_STATE", 409)
             s.add_event(c, case["id"], action, actor_id=user["id"], actor_label=user["label"],
                         version=case["version"], stage_idx=stage_idx, comment=comment)
+            self.in_tx(c, case["id"])
         out = s.get_case(case["id"])
         if notify:
             self.on_closed(out, new_state, comment)
@@ -358,7 +399,12 @@ class ApprovalEngine:
         elig = people.eligible_users(cands, exclude=case["applicant_id"])
         if new["rule"] == "all":
             new["required_users"] = elig
-        self._enough(new, elig, idx)
+        voted = {int(v["user_id"]) for v in self.store.votes(case["id"], case["version"], idx) if v["decision"] == "approve"}
+        left = [u for u in elig if u not in voted]
+        if new["rule"] == "all" or len(voted) + len(left) < _need(new, 0):      # 已經投的票照算
+            self._enough(new, elig, idx)
+        if not left:
+            raise FlowError("REASSIGN_NO_ONE_LEFT", 409)    # 只剩已經核准過的人：改派之後沒有人可以按，案件會卡住
         stages[idx] = new
         s, c, now = self.store, self.store.conn(), time.time()
         with db.tx(c):
@@ -371,20 +417,21 @@ class ApprovalEngine:
             s.add_event(c, case["id"], "reassign", actor_id=user["id"], actor_label=user["label"],
                         version=case["version"], stage_idx=idx, comment=reason[:MAX_COMMENT],
                         detail={"candidates": cands})
+            self.in_tx(c, case["id"])
         return s.get_case(case["id"])
 
     # ------------------------------------------------------------------ 保留期限
 
     def purge_expired(self, days: int, audit_event: str, target: str, now: Optional[float] = None) -> int:
         """保留期限到期的結束案件整筆刪除（資料與檔案）並寫稽核。0 天＝不刪。回刪了幾件。"""
+        self.store.retry_leftovers()
         if days <= 0:
             return 0
         cutoff = (now or time.time()) - days * 86400
         rows = self.store.list_cases(
             f"state IN ({','.join('?' * len(self.closed))}) AND closed_at IS NOT NULL AND closed_at<?",
             (*self.closed, cutoff), limit=10000)
-        for c in rows:
-            self.store.delete_case(c["id"])
+        rows = [c for c in rows if self.store.delete_case(c["id"], rev=c["rev"])]      # 這期間又被打開的不刪
         if rows:
             from .. import audit_db
             audit_db.log_event(audit_event, username="system", ip="", target=target,

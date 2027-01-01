@@ -57,7 +57,13 @@ def _m1_initial(conn: sqlite3.Connection) -> None:
     """)
 
 
-MIGRATIONS = [_m1_initial]
+def _m2_chain(conn: sqlite3.Connection) -> None:
+    """v2：每一筆加簽章、前後相連（`audit_chain`）。升級以前的紀錄不補簽。"""
+    from . import audit_chain
+    audit_chain.schema(conn)
+
+
+MIGRATIONS = [_m1_initial, _m2_chain]
 
 
 def audit_db_path() -> Path:
@@ -107,10 +113,12 @@ def _writer_loop() -> None:
     path = audit_db_path()
     if not path.exists():
         init()                          # 命令列先於服務執行時，資料表還沒建
+    from . import audit_chain
     write_conn = _open_writer(path)
     while True:
         item = _WRITE_Q.get()
         if item is None:  # shutdown sentinel
+            audit_chain.write_head(write_conn, force=True)
             break
         now_path = audit_db_path()
         if now_path != path:
@@ -120,13 +128,16 @@ def _writer_loop() -> None:
                 pass
             init()                      # 新目錄的資料表可能還沒建
             path, write_conn = now_path, _open_writer(now_path)
-        ts, username, ip, event_type, target, details_json = item
+        event_type, target = item[3], item[4]
         try:
-            write_conn.execute(
-                "INSERT INTO audit_events(ts,username,ip,event_type,target,details_json) "
-                "VALUES (?,?,?,?,?,?)",
-                (ts, username, ip, event_type, target, details_json),
-            )
+            try:
+                audit_chain.write(write_conn, item)
+            except sqlite3.Error:
+                # 資料庫檔在執行中被換掉（還原備份）：舊連線不能用了，重開再寫一次
+                write_conn.close()
+                init()
+                write_conn = _open_writer(path)
+                audit_chain.write(write_conn, item)
         except Exception as exc:
             # Last resort: log to stderr; we don't have anywhere safer to put
             # an audit-write failure note.
@@ -205,8 +216,15 @@ def log_event(
     ))
 
 
+#: 停止時等寫入執行緒多久。要比等資料庫的鎖（10 秒）長，又要比系統強制結束服務（15 秒）短。
+STOP_WAIT = 13.0
+
+
 def shutdown() -> None:
     """Stop the writer thread gracefully (drains remaining queue first)."""
+    if _WRITER_THREAD is None or not _WRITER_THREAD.is_alive():
+        return                          # 沒有人在收：放了結束記號，下一個寫入執行緒一啟動就會結束
     _WRITE_Q.put(None)
-    if _WRITER_THREAD is not None:
-        _WRITER_THREAD.join(timeout=5)
+    _WRITER_THREAD.join(timeout=STOP_WAIT)
+    if _WRITER_THREAD.is_alive():
+        logger.error("audit writer did not finish within %ss: %d event(s) not written", STOP_WAIT, _WRITE_Q.qsize())

@@ -699,8 +699,8 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
       （功能完全正確，只是資料量大時慢）。
 - [ ] 升級**不可以卡住啟動**：大表加索引要能在合理時間內做完，或放到背景。
 
-- **`app/core/auth_db.py`**：`_m1_initial`、`_m2_username_source_unique`、`_m3_rename_pdf_diff_to_doc_diff`、`_m4_grant_image_to_pdf`、`_m5_grant_translate_doc`、`_m6_totp_columns`、`_m7_audit_seed_column`、`_m8_sso_sources`、`_m9_role_seed_snapshot`、`_m10_role_default_for_new`、`_m11_group_sync_cache`、`_m12_unprovision_mirrored_users`、`_m13_grant_pdf_to_slides`、`_m14_user_email`、`_m15_directory_presence`、`_m16_session_last_seen`、`_m17_directory_account_state`、`_m18_grant_transit_proof_and_border`、`_m19_grant_pdf_bookmark`、`_m20_grant_seam_stamp`、`_m21_grant_page_size`、`_m22_grant_office_convert`、`_m23_canon_ou_subject_keys`、`_m24_index_group_members_user`、`_m25_grant_doc_translate`、`_m26_grant_doc_straighten`、`_m27_grant_meeting_summary`、`_m28_grant_meeting_transcribe`、`_m29_grant_official_doc`
-- **`app/core/audit_db.py`**：`_m1_initial`
+- **`app/core/auth_db.py`**：`_m1_initial`、`_m2_username_source_unique`、`_m3_rename_pdf_diff_to_doc_diff`、`_m4_grant_image_to_pdf`、`_m5_grant_translate_doc`、`_m6_totp_columns`、`_m7_audit_seed_column`、`_m8_sso_sources`、`_m9_role_seed_snapshot`、`_m10_role_default_for_new`、`_m11_group_sync_cache`、`_m12_unprovision_mirrored_users`、`_m13_grant_pdf_to_slides`、`_m14_user_email`、`_m15_directory_presence`、`_m16_session_last_seen`、`_m17_directory_account_state`、`_m18_grant_transit_proof_and_border`、`_m19_grant_pdf_bookmark`、`_m20_grant_seam_stamp`、`_m21_grant_page_size`、`_m22_grant_office_convert`、`_m23_canon_ou_subject_keys`、`_m24_index_group_members_user`、`_m25_grant_doc_translate`、`_m26_grant_doc_straighten`、`_m27_grant_meeting_summary`、`_m28_grant_meeting_transcribe`、`_m29_grant_official_doc`、`_m31_confirmed_and_password_age`（v1.18.5：`sessions.confirmed_at`、`users.password_changed_at`（ADD COLUMN）；既有帳號的密碼期限從升級這天起算，不會一升級就要所有人換密碼：`tests/test_reauth.py`）
+- **`app/core/audit_db.py`**：`_m1_initial`、`_m2_chain`（v1.18.5：`audit_events` 加 `mac`（ADD COLUMN）與新表 `audit_chain`；舊紀錄都還在、列為不在檢查範圍：`tests/test_audit_chain.py::test_upgrading_a_v1_database_keeps_rows`）
 - **`app/core/job_store.py`**：`_m1_initial`、`_m2_metrics`、`_m3_started_at`
 - **`app/core/seal_store.py`**：`_m1_initial`（v1.17.29：用印申請的流程、案件、版本、票、事件，全新建立）、`_m2_stamping`（v1.17.30：`seal_cases` 加用印相關欄位（ADD COLUMN），第 2 版的案件都還在、新欄位是預設值：`tests/test_seal_stamp.py::test_migration_from_v1_keeps_cases`）、`_m3_watermark`（v1.17.32：`seal_flows` 與 `seal_case_versions` 各加 `watermark`（ADD COLUMN），第 3 版的流程與版本都還在、浮水印預設 `{}`：`tests/test_seal_simulate_watermark.py::test_migration_v2_to_v3_keeps_flows_and_versions`）、`_m4_documents`（v1.17.35：`seal_case_versions` 加 `documents`（ADD COLUMN），第 3 版的版本都還在、`documents` 預設 `[]`，舊案件的單一文件當成一份：`tests/test_seal_multi_documents.py::test_migration_v3_to_v4_keeps_versions`）
 - **`app/core/ai_stamp.py`**：`_m1_initial`（v1.17.38：AI 用印的紀錄與用量，全新建立）、`_m2_presets`（v1.17.54：只新增常用組合的表，第 1 版的紀錄與用量都還在：`tests/test_ai_stamp_layout.py::test_presets_migration_keeps_existing_records`）；`_m3_token_ref`（v1.17.90：送出時的 Token 代號，舊紀錄留空、核准時視為要重新送出：`tests/test_token_revalidation.py::test_migration_keeps_old_rows`）
@@ -728,7 +728,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 
 <!-- BEGIN test-index (由 tools/build_test_plan_index.py 產生，不要手改) -->
 
-共 **671 支測試檔**。說明取自每支檔案自己的開頭說明，
+共 **675 支測試檔**。說明取自每支檔案自己的開頭說明，
 跑 `python tools/build_test_plan_index.py` 重建。
 
 > 這裡**刻意不列函式數** —— 那個數字每加一條測試就會變，
@@ -777,6 +777,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_assets_and_image_utils.py` | Asset upload + crop + match-aspect + remove-bg auto-crop. |
 | `test_audio_peaks.py` | 錄音的波形：WAV 由伺服器直接讀（`app/core/audio_peaks.py`、`/tools/meeting-transcribe/peaks/`） |
 | `test_audit_admin_changes.py` | 稽核缺口第二批（v1.17.88）：管理區的每一種變更、工作區刪除改名、上傳過大、作業失敗、服務啟停 |
+| `test_audit_chain.py` | 稽核記錄防竄改：改、刪、插、截尾、整個換回舊的都查得出來；正常清理與升級不誤報 |
 | `test_audit_forward_framing.py` | 稽核轉送的訊框格式（外部稽核 F07，v1.15.28） |
 | `test_audit_forward_per_destination.py` | 稽核轉送：每個目的地各自一個游標、失敗不前移、不自我餵食（F08，v1.15.28） |
 | `test_audit_gaps.py` | 稽核缺口補齊（v1.17.88） |
@@ -874,6 +875,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_doc_diff.py` | Tests for the renamed 文件差異比對 tool (formerly pdf-diff). |
 | `test_doc_diff_page_marks.py` | 頁面模式：差異的框要**真的壓在改掉的那幾個字上** |
 | `test_doc_diff_page_mode_e2e.py` | 頁面模式在**真的瀏覽器裡真的畫得出來** |
+| `test_doc_exchange_attacks.py` | 收文匣與發文匣的攻擊測試：直接改資料庫、改檔案、重放、同時送出、金鑰遺失、惡意檔案 |
 | `test_doc_inbox.py` | 收文匣（v1.18.1）：單位權限、去重、樂觀鎖、狀態、期限提醒、保留期限、檔案下載 |
 | `test_doc_inbox_browser.py` | 收文匣的畫面（真瀏覽器）：上傳兩份、分文、承辦人退回、刪除確認，以及管理頁挑人 |
 | `test_doc_outbox.py` | 發文匣：開關、權限、送核與決行、文號、發文前檢查、決行後內容不可變、傳送層可以換掉 |
@@ -1243,6 +1245,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_public_tree_paths.py` | 測試不可以寫死 `github/` 這一層（2026-09-13，CI 在 main 上紅了才抓到） |
 | `test_readyz_reports_missing_tools.py` | 工具載入失敗要有地方看得到 —— `/healthz` 說正常不代表東西都在 |
 | `test_real_samples_smoke.py` | 拿**真實的**樣本檔掃過所有吃單一 PDF 的工具 |
+| `test_reauth.py` | 重要的動作之前再確認身分，與本機帳號的密碼期限 |
 | `test_redos_ad_dn.py` | ReDoS regression for RE_AD_DN — closes CodeQL alert #13 |
 | `test_release_installer_must_be_signed.py` | Release 上掛的安裝程式**只能是簽章過的** |
 | `test_request_body_limits.py` | 請求內容的上限要照實際收到的位元組算（v1.17.90） |
@@ -1330,6 +1333,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 | `test_text_diff.py` | Tests for the new 文字差異比對 tool — paste-text variant of doc-diff. |
 | `test_text_list.py` | Tests for text-list tool — pipeline ops, file extraction, export formats. |
 | `test_thai_output.py` | 泰文輸出（issue #63，v1.17.84）：PDF / 圖片裡的泰文要有泰文字形、聲調位置對、依詞換行 |
+| `test_time_sync.py` | 主機時間有沒有同步：三種結果都要說得對，查不到不可以說成沒同步 |
 | `test_token_revalidation.py` | Token 撤銷之後，它先前發出的東西都不可以再用（v1.17.90）：MCP 傳檔票證、待確認的 AI 用印； |
 | `test_tool_inputs.py` | 「我的工作區 → 交給工具」（v1.17.70，使用者 2026-12-13）：`app/core/tool_inputs.py` 與 `/workspace/api/handoff-tools` |
 | `test_tool_search_keywords.py` | 每一支工具都要有搜尋關鍵字（中文 + 英文） |
@@ -3205,7 +3209,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 ### 電子公文交換（管理員，`/admin/doc-outbox`）🆕 v1.18.3
 - [ ] `GET /admin/doc-outbox` — 設定頁；單位的文號規則、送核流程、需要改派的公文；看不到公文內容
 - [ ] `GET /admin/doc-outbox/api/state` — 啟用狀態、保留天數、單位的文號規則與範例號碼、流程、需要改派的
-- [ ] `PUT /admin/doc-outbox/api/settings` — 預設不啟用；沒啟用帳號登入時啟用 → 409 `AUTH_REQUIRED`；設定檔讀不出來 → 409 而且不覆蓋；寫稽核
+- [ ] `PUT /admin/doc-outbox/api/settings` — 啟用後每次變更都要先確認身分（403 `REAUTH_REQUIRED`），包含關掉 `reauth` 本身；預設不啟用；沒啟用帳號登入時啟用 → 409 `AUTH_REQUIRED`；設定檔讀不出來 → 409 而且不覆蓋；寫稽核
 - [ ] `PUT /admin/doc-outbox/api/units/{unit_id}/numbering` — 位數、起始號、發文字不合法 → 400；每年重編但沒有年度 → 400 `NUMBERING_NEEDS_YEAR`；單位不存在 404
 - [ ] `POST /admin/doc-outbox/api/flows`、`PUT|DELETE /admin/doc-outbox/api/flows/{flow_id}` — 沒有審核者的關卡 400；已經送出的公文不受影響
 - [ ] `POST /admin/doc-outbox/api/items/{case_id}/reassign` — 沒寫原因 400；改派後可以繼續
@@ -3215,6 +3219,9 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 - [ ] `POST /doc-outbox/api/items`、`GET|PUT /doc-outbox/api/items/{case_id}` — 別人的公文撰擬案件帶不進來；不是函 400；送核後不能改 409；舊分頁 409 `CONFLICT`
 - [ ] `POST /doc-outbox/api/items/{case_id}/attachments`、`GET|DELETE /doc-outbox/api/items/{case_id}/attachments/{att_id}` — 檔名不會變成路徑；別的單位 404
 - [ ] `POST /doc-outbox/api/items/{case_id}/submit`、`POST /doc-outbox/api/items/{case_id}/approve`、`POST /doc-outbox/api/items/{case_id}/return`、`POST /doc-outbox/api/items/{case_id}/reject`、`POST /doc-outbox/api/items/{case_id}/withdraw` — 不能核自己的；重新送核從第一關開始
+- [ ] `GET /me/reauth`、`POST /me/reauth` — 沒登入、API Token 都不行；錯 5 次 429
+- [ ] `POST /admin/audit/check` — 只有管理員能跑（稽核員只看得到結果）；有異常時列出第幾筆
+- [ ] `GET /password-expired` — 密碼到期的人唯一到得了的頁面
 - [ ] `POST /doc-outbox/api/items/{case_id}/number` — 二十人同時取號不重複不跳號；跨年重編；作廢不重用；退回後沿用
 - [ ] `POST /doc-outbox/api/items/{case_id}/package`、`GET /doc-outbox/api/items/{case_id}/pdf` — 決行後改過檔案 409 `CONTENT_CHANGED`；**解開 ZIP 看檔名與附件**
 - [ ] `POST /doc-outbox/api/items/{case_id}/sent`、`POST /doc-outbox/api/items/{case_id}/unsent`、`POST /doc-outbox/api/items/{case_id}/reopen`、`POST /doc-outbox/api/items/{case_id}/void`、`POST /doc-outbox/api/items/{case_id}/comment`、`POST /doc-outbox/api/items/{case_id}/delete` — 角色不對 403、狀態不對 409、沒寫原因 400
@@ -3651,7 +3658,7 @@ v1.12.0 的 `_m8` 就是這樣過關的：它重建 `users` 表時沒關外鍵�
 目前沒有自動化測試碰過，跑 `python tools/report_endpoint_test_coverage.py`，
 那份是**提示不是判決**。
 
-共 **356 支**（工具首頁不列，§2 已逐支驗收）。
+共 **358 支**（工具首頁不列，§2 已逐支驗收）。
 
 **全站（認證 / 帳號 / 工作區 / 介面語言）**
 
@@ -6865,6 +6872,42 @@ grep -rnE "192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|親測|OSSII 內部" \
 - [ ] 設定匯入：Windows / macOS 上只有大小寫不同的檔案要中止並列出來；匯入辦公文件編輯器設定後馬上用新伺服器。
 - [ ] 贊助段落只在 `README.md` 與 `docs/index.html`，其他語言都沒有（`tests/test_docs_english_pages.py`）。
 - 自動化：`tests/test_upload_rules.py`、`tests/test_upload_scan.py`、`tests/test_upload_scan_cli.py`、`tests/test_audit_admin_changes.py`
+
+### 6.216 公文收發的安全與稽核防竄改（v1.18.5）🆕
+
+- [ ] 直接改 `audit.sqlite` 的一筆（內容、時間、帳號）、刪掉中間或最後幾筆、插入、調換順序、整個檔案換成昨天的：「設定 → 稽核記錄」按「檢查完整性」都指得出來，管理員收到通知（`tests/test_audit_chain.py`）。
+- [ ] 稽核依保留期限清理、還原備份、金鑰換過之後：不可以誤報；用 `jtdt db-restore` 還原沒有警告，只換掉資料庫檔或換過金鑰時留一筆 `audit_chain_restarted`。
+- [ ] 主機時間曾經跑到未來：那幾筆還沒到期的不可以被清掉；舊版清空過的稽核資料庫升級後不可以報「少了幾筆」。
+- [ ] LDAP / AD 帳號再次確認身分只留 `reauth`，不多一筆登入、不改上次登入時間；管理員解除鎖定後可以馬上再試。
+- [ ] 設定一次改好幾項、其中一項不合法：一項都不可以存進去。
+- [ ] 兩位收發人員同時處理同一件：一人取號、另一人作廢，後按的要拿到 409 `CONFLICT`，剛取的號不可以作廢。
+- [ ] 改派的名單只剩已經核准過的人：不收，案件不可以永遠停在審核中（發文匣與用印申請都要）。
+- [ ] 核准的同時被改派：回 409 `CONFLICT`，重新整理後可以核准；舊版留下、沒有人可以按的案件要列在「需要改派」。
+- [ ] 至少 N 人核准的關卡改派時，已經投的票照算。
+- [ ] 刪除當天較早的用印草稿後，還可以建立新的用印申請。
+- [ ] 收文有一件內容損壞：升級後收文匣照常可以用，檢查時列出那一件。
+- [ ] 金鑰檔暫時讀不到時排程清理稽核記錄：這次不清，金鑰恢復後檢查結果正常。
+- [ ] 用印逾時後別人已經重新用印完成：第一次的工作晚一點才做完，不可以蓋掉新的成果。
+- [ ] 送核時填的說明留在處理紀錄裡。
+- [ ] Windows：`icacls` 看資料目錄的 `.integrity_key`，只有 SYSTEM、Administrators、擁有者，沒有 Users；服務帳號重新啟動後仍可簽章與檢查。
+- [ ] 清理到期公文的同時有人重新開啟：那一件不可以被刪除。
+- [ ] 審核中的案件超過 500 件時，待我審核、待用印、待改派的清單仍然看得到最舊的那一件。
+- [ ] 改了本文直接送核：用的是畫面上選的流程，不會跳回第一個。
+- [ ] 收文的原始檔不見了：詳情頁與 `jtdt integrity verify` 都要標出來。
+- [ ] 手動檢查過稽核記錄，或其中一項每日檢查出錯，都不會讓其他項目的每日檢查跳過。
+- [ ] 側欄「我的帳號」啟用、停用兩步驟驗證會先確認身分；取消就什麼都不做。
+- [ ] 密碼到期後，已經開著的頁面做任何動作都會轉到更換密碼，不可以把那一頁當成檔案下載下來。
+- [ ] 目錄伺服器連不上時再次確認身分：顯示連不上、不算答錯，重複按不會被鎖定。
+- [ ] 從 v1.18.4 的資料目錄升級：舊的稽核記錄不算異常；收文匣與發文匣的既有公文補上簽章，照樣打得開、能產生交換包。
+- [ ] 發文匣：在資料庫把狀態改成已決行、改文號、受文者、核准紀錄，或搬別件的簽章過來：不能取號、不能產生交換包，畫面標示，稽核有 `integrity_failed`；退回擬稿、重新送核之後可以繼續（`tests/test_doc_exchange_attacks.py`）。
+- [ ] 收文匣：換掉原始公文包、連資料庫裡的雜湊一起換：下載、附件、PDF、帶進公文撰擬全部停止；加註說明與退文照樣可以。
+- [ ] 登入超過 10 分鐘後核准、取號、下載交換包：跳出確認身分；答對自動接著做，取消就不做；錯 5 次停 10 分鐘。同一組驗證碼不可以用兩次；別台電腦的工作階段不算；API Token 一律不行（`tests/test_reauth.py`）。
+- [ ] 關掉「再次確認身分」這個動作本身也要先確認；設定檔毀損或是上一版存的，都當成開啟。
+- [ ] 變更兩步驟驗證的設定要先確認身分。
+- [ ] 密碼最長天數：預設 0，升級後沒有人被擋；到期的人只到得了更換密碼的頁面，換好就能用；LDAP / AD 與單一登入的帳號不受影響；管理員到期也能自己換。
+- [ ] 設定頁的安全檢查：主機時間同步、沒同步、查不到三種都說得對，查不到不可以說成沒同步（`tests/test_time_sync.py`）。Windows 要用服務帳號實測。
+- [ ] `jtdt integrity status`、`verify`、`reseal` 在 Linux 與 Windows 實際跑過，輸出全是 ASCII；用 root 跑過之後 `.integrity_key` 的擁有者仍是服務帳號。
+- [ ] 介紹網站頂端只剩精簡的連結，語言選單在最右邊；手機選單照樣打得開（`tests/test_docs_nav_fits.py`）。
 
 ### 6.215 發文匣與 ZIP 交換包命名（v1.18.3）🆕
 

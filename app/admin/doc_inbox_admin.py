@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from ..core import doc_inbox as D
 from ..core import doc_inbox_policy as policy
+from ..core import doc_outbox_policy as outbox_policy
 from ..core.approval.errors import FlowError
 from .seal_request_admin import _audit, _describe, _subject_names
 
@@ -41,7 +42,7 @@ async def _body(request: Request) -> dict:
 
 def _names(unit: dict) -> dict:
     return {"name": unit["name"], "enabled": unit["enabled"],
-            **{r: [f"{s['type']}:{s['key']}" for s in unit[r]][:50] for r in policy.ROLES}}
+            **{r: [f"{s['type']}:{s['key']}" for s in unit[r]] for r in policy.ROLES}}
 
 
 def register(router, templates) -> None:
@@ -58,20 +59,19 @@ def register(router, templates) -> None:
         """`{"enabled": true|false, "retention_days": 天數}`，只送要改的。"""
         body = await _body(request)
         try:
-            if "retention_days" in body:
-                before = policy.retention_days()
-                policy.set_retention_days(body["retention_days"])
-                _audit(request, "doc_inbox_retention", "doc-inbox", {"days": [before, body["retention_days"]]})
-            if "enabled" in body:
-                policy.set_enabled(body["enabled"])
-                _audit(request, "doc_inbox_toggle", "doc-inbox", {"enabled": body["enabled"]})
+            was = policy.save_settings(body)
         except FlowError as e:
             return _err(e)
+        if "retention_days" in was:
+            _audit(request, "doc_inbox_retention", "doc-inbox", {"days": was["retention_days"]})
+        if "enabled" in was:
+            _audit(request, "doc_inbox_toggle", "doc-inbox", {"enabled": was["enabled"][1]})
         return _state()
 
     @router.post("/doc-inbox/api/units")
     async def doc_inbox_admin_unit_add(request: Request):
         try:
+            outbox_policy.confirm_first(request)         # 名單裡的主管可以決行發文
             u = policy.save_unit(None, await _body(request))
         except FlowError as e:
             return _err(e)
@@ -81,17 +81,22 @@ def register(router, templates) -> None:
     @router.put("/doc-inbox/api/units/{unit_id}")
     async def doc_inbox_admin_unit_edit(request: Request, unit_id: str):
         try:
-            u = policy.save_unit(unit_id, await _body(request))
+            outbox_policy.confirm_first(request)
+            body = await _body(request)
+            before = next((x for x in policy.units(all_units=True) if x["id"] == unit_id), None)
+            u = policy.save_unit(unit_id, body)
         except FlowError as e:
             return _err(e)
-        _audit(request, "doc_inbox_unit_change", u["name"], {"unit_id": u["id"], **_names(u)})
+        _audit(request, "doc_inbox_unit_change", u["name"],
+               {"unit_id": u["id"], **_names(u), **({"before": _names(before)} if before else {})})
         return _state()
 
     @router.delete("/doc-inbox/api/units/{unit_id}")
     async def doc_inbox_admin_unit_delete(request: Request, unit_id: str):
         try:
+            outbox_policy.confirm_first(request)
             u = policy.delete_unit(unit_id)
         except FlowError as e:
             return _err(e)
-        _audit(request, "doc_inbox_unit_delete", u["name"], {"unit_id": unit_id})
+        _audit(request, "doc_inbox_unit_delete", u["name"], {"unit_id": unit_id, **_names(u)})
         return _state()

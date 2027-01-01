@@ -316,10 +316,8 @@ def _sweep_audit(days: int) -> int:
     if days <= 0:
         return 0
     cutoff = time.time() - days * 86400
-    conn = audit_db.conn()
-    with db.tx(conn):
-        cur = conn.execute("DELETE FROM audit_events WHERE ts < ?", (cutoff,))
-    return cur.rowcount
+    from . import audit_chain
+    return audit_chain.purge(audit_db.conn(), cutoff)
 
 
 _DB_BACKUP_INTERVAL = 20 * 3600      # 每天一份（略小於 24h，避開排程漂移）
@@ -616,6 +614,11 @@ def _scheduled_sweep() -> None:
     if n > 0:
         audit_db.log_event("retention_sweep", username="system", target="audit",
                            details={"audit": n})
+    from . import audit_chain
+    try:
+        audit_chain.daily()
+    except Exception:
+        logger.exception("audit integrity check failed")
 
 
 def _loop() -> None:

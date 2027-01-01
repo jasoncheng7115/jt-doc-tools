@@ -148,7 +148,7 @@ def test_re_enabling_clears_the_flag(ldap_backend, monkeypatch):
 def test_upgrade_marks_existing_disabled_accounts(tmp_path):
     """升級前就停用的帳號：目錄帳號曾經登入過 → 當成管理員停用；名冊（沒登入過）不動；本機停用的照樣停用。"""
     p = tmp_path / "auth.sqlite"
-    db.migrate(p, auth_db.MIGRATIONS[:-1])
+    db.migrate(p, auth_db.MIGRATIONS[:auth_db.MIGRATIONS.index(auth_db._m30_admin_disabled)])
     c = db.get_conn(p)
     now = time.time()
     with db.tx(c):

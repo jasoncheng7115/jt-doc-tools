@@ -29,7 +29,7 @@ from .core.job_manager import job_manager
 from .logging_setup import get_logger, setup_logging
 from .tool_registry import discover_tools, mount_tools
 
-VERSION = "1.18.4"
+VERSION = "1.18.5"
 
 setup_logging("DEBUG" if settings.debug else "INFO")
 logger = get_logger(__name__)
@@ -1807,6 +1807,15 @@ async def _auth_gate(request: Request, call_next):
             # 記下「這個 session 還活著」—— 管理員才答得出「現在有誰登入著」。
             # 內部有節流（>60 秒才真的寫 DB），不會變成每請求一次寫入。
             sessions.touch(token)
+        if not user and token and sessions.lookup(token, allow_expired_password=True):
+            # 密碼超過期限：只能去換密碼
+            if path in ("/password-expired", "/change-password"):
+                return await call_next(request)
+            # 只有瀏覽器換頁才轉過去：fetch 會跟著轉址，把換密碼頁當成資料或下載的檔案收下來
+            if "text/html" not in (request.headers.get("Accept") or "").lower() or _looks_like_xhr(request):
+                return _JSONResponse({"error": "password_expired", "code": "PASSWORD_EXPIRED",
+                                      "detail": _ui_text(request, "密碼已經到期，請先更換密碼")}, status_code=403)
+            return RedirectResponse("/password-expired", status_code=302)
         if not user:
             # Reverse-proxy (Kerberos/SPNEGO) SSO: a trusted upstream proxy may
             # have asserted the domain user via a header. Try that before
@@ -3039,7 +3048,8 @@ async def _startup():
     # We do this even when auth is disabled so that turning auth on later
     # has the schema ready.
     try:
-        from .core import auth_db, audit_db, audit_forward, auth_settings, roles
+        from .core import auth_db, audit_db, audit_forward, auth_settings, integrity, roles
+        await asyncio.to_thread(integrity.protect)
         auth_db.init()
         audit_db.init()
         # 工作紀錄 DB：建表，並把上次行程遺留的「進行中」標成已中斷 —— 那些執行

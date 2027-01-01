@@ -850,6 +850,27 @@ def _m30_admin_disabled(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _m31_confirmed_and_password_age(conn: sqlite3.Connection) -> None:
+    """v31：`sessions.confirmed_at`（最後一次重新確認身分）與 `users.password_changed_at`（最後一次換密碼）。
+
+    換密碼的地方有好幾處（本人、管理員、命令列、第一次設定），用觸發程序記時間，不會漏掉哪一處。
+    既有帳號不知道上次什麼時候換的，從升級這一天起算。
+    """
+    if "confirmed_at" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
+        conn.execute("ALTER TABLE sessions ADD COLUMN confirmed_at REAL")
+    if "password_changed_at" not in {r[1] for r in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN password_changed_at REAL")
+    conn.executescript("""
+    UPDATE users SET password_changed_at=CAST(strftime('%s','now') AS REAL)
+        WHERE password_hash IS NOT NULL AND password_changed_at IS NULL;
+    CREATE TRIGGER IF NOT EXISTS trg_users_password_new AFTER INSERT ON users WHEN NEW.password_hash IS NOT NULL
+        BEGIN UPDATE users SET password_changed_at=CAST(strftime('%s','now') AS REAL) WHERE id=NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS trg_users_password_set AFTER UPDATE OF password_hash ON users
+        WHEN NEW.password_hash IS NOT OLD.password_hash
+        BEGIN UPDATE users SET password_changed_at=CAST(strftime('%s','now') AS REAL) WHERE id=NEW.id; END;
+    """)
+
+
 MIGRATIONS = [_m1_initial, _m2_username_source_unique,
               _m3_rename_pdf_diff_to_doc_diff,
               _m4_grant_image_to_pdf,
@@ -876,7 +897,8 @@ MIGRATIONS = [_m1_initial, _m2_username_source_unique,
               _m27_grant_meeting_summary,
               _m28_grant_meeting_transcribe,
               _m29_grant_official_doc,
-              _m30_admin_disabled]
+              _m30_admin_disabled,
+              _m31_confirmed_and_password_age]
 
 
 def auth_db_path() -> Path:

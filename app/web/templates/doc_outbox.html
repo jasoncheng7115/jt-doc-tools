@@ -8,6 +8,7 @@
 .do-tools .field, .do-tools .jt-select-trigger { height:36px; }
 .do-tools input[type=search] { flex:1 1 220px; min-width:0; }
 .do-row label { font-size:14px; }
+.do-bad { color:var(--danger, #b91c1c); font-weight:600; font-size:13.5px; }
 .do-chk { display:inline-flex; gap:6px; align-items:center; font-size:13.5px; white-space:nowrap; } #doPdfInBox { margin:0 0 12px; }
 .do-wrap { overflow-x:auto; }
 .do-tbl { width:100%; border-collapse:collapse; font-size:13.5px; }
@@ -111,7 +112,8 @@
     <h2 id="doTitle" data-i18n="skip"></h2>
     <ul class="do-stages" id="doStages"></ul>
     <p class="do-hint" id="doWait" data-i18n="skip"></p>
-    <h3>{{ tr('發文前檢查') }}</h3>
+    <p class="do-bad" id="doBad" role="alert" hidden></p>
+    <h3 id="doIssuesHead">{{ tr('發文前檢查') }}</h3>
     <ul class="do-notes" id="doIssues"></ul>
     <dl class="do-f" id="doFields"></dl>
   </div>
@@ -223,8 +225,8 @@
   }
   function issue(i) { return fill(ISSUES[i.code] || i.message, i.args); }
   async function call(path, body, method) {
-    var r = await fetch(BASE + path, body === undefined && !method ? {} : { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-    if (!r.ok) { var e = new Error(await errorOf(r, tr('讀取失敗'))); e.status = r.status; throw e; }
+    var r = await jtFetch(BASE + path, body === undefined && !method ? {} : { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    if (!r.ok) { var e = new Error(await errorOf(r, tr('讀取失敗'))); e.status = r.status; e.asked = r.jtAsked; throw e; }
     return r.json();
   }
 
@@ -254,6 +256,7 @@
 
   // ---------------------------------------------------------------- 一份公文
   function paint(it) {
+    var same = !!cur && cur.id === it.id;                         // 存檔後重畫：選好的流程要留著
     cur = it;
     var can = function (a) { return it.actions.indexOf(a) >= 0; };
     var unit = UNITS.find(function (u) { return u.id === it.unit_id; });
@@ -264,9 +267,13 @@
     box.textContent = '';
     it.stages.forEach(function (s, i) { add(box, 'li', (i + 1) + '. ' + tr(s.name), i < at ? 'past' : i === at ? 'now' : '').dataset.i18n = 'skip'; });
     el('doWait').textContent = it.stage ? (it.stage.waiting.length ? tr('等待審核：{0}').replace('{0}', it.stage.waiting.join('、')) : '') + (it.stage.stuck ? tr('這一關合格的審核者不夠，請洽管理員改派。') : '') : '';
+    el('doBad').hidden = it.integrity === 'ok';
+    el('doBad').textContent = it.integrity === 'changed' || it.integrity === 'unsigned' ? it.state === 'sent' ? tr('這份公文的內容跟原來的紀錄不同，可能被動過。請通知管理員檢查。') : tr('這份公文的內容跟原來的紀錄不同，可能被動過。核准、取號與發文都已經停止；請退回擬稿、檢查內容後重新送核，並通知管理員。')
+      : it.integrity === 'missing' ? tr('這份公文的檔案不在伺服器上，請洽管理員。') : it.integrity !== 'ok' ? tr('沒有辦法確認這份公文有沒有被動過，請洽管理員。') : '';
     var notes = el('doIssues'); notes.textContent = '';
     it.issues.forEach(function (i) { add(notes, 'li', issue(i), i.level === 'block' ? 'bad' : ''); });
-    if (!it.issues.length) add(notes, 'li', tr('檢查通過。'), 'ok');
+    if (!it.issues.length && it.integrity === 'ok') add(notes, 'li', tr('檢查通過。'), 'ok');
+    el('doIssuesHead').hidden = !notes.children.length;
     var dl = el('doFields'); dl.textContent = '';
     [[tr('發文機關'), it.org], [tr('受文機關'), it.receiver], [tr('速別'), it.speed], [tr('發文日期'), it.doc_date.replace(/-/g, '/')], [tr('發文字號'), it.doc_no], [tr('送出時間'), it.sent_at ? window.jtTime.dt(it.sent_at) : '']].forEach(function (f) {
       if (f[1]) { add(dl, 'dt', f[0]); raw(dl, 'dd', f[1]); }
@@ -280,8 +287,9 @@
     el('doNote').value = ''; el('doNo').value = '';
     if (can('number')) el('doDate').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     if (can('submit')) {
-      var sel = el('doFlow'); sel.textContent = '';
+      var sel = el('doFlow'), chosen = same ? sel.value : ''; sel.textContent = '';
       it.flows.forEach(function (f) { add(sel, 'option', f.name + '（' + f.stages.join(' → ') + '）').value = f.id; });
+      if (it.flows.some(function (f) { return String(f.id) === chosen; })) sel.value = chosen;
       refresh(sel);
     }
     el('doEditBox').hidden = el('doUpBox').hidden = !can('edit'); el('doText').hidden = can('edit');
@@ -312,6 +320,7 @@
     p.appendChild(document.createTextNode(' '));
   }
   function failed(e) {
+    if (e.asked) return;                                          // 取消了身分確認
     window.showAlert(e.message);
     if (e.status === 409 && cur && !dirty()) open(cur.id);        // 別人先動過了：換成最新的內容
   }
@@ -346,7 +355,8 @@
 
   async function download(path, body) {
     try {
-      var r = await fetch(BASE + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      var r = await jtFetch(BASE + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      if (r.jtAsked) return false;
       if (!r.ok) { window.showAlert(await errorOf(r, tr('下載失敗'))); return false; }
       var name = /filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition') || ''), x = document.createElement('a');
       x.href = URL.createObjectURL(await r.blob()); x.download = name ? decodeURIComponent(name[1]) : 'document'; x.click();
@@ -362,13 +372,13 @@
     if (NEED.indexOf(act) >= 0 && !note) { el('doNote').focus(); window.showAlert(act === 'comment' ? tr('請填寫說明') : tr('請在「說明」填寫原因')); return; }
     var ask = { 'void': tr('確定作廢這份公文？作廢後不能恢復，號碼也不會再用。'), 'delete': tr('確定刪除這份公文？'), withdraw: tr('確定撤回這份公文？撤回後不能再送核。') }[act];
     if (ask && !await window.showConfirm(ask, { title: b.textContent.trim(), okText: b.textContent.trim(), cancelText: tr('取消'), kind: 'warn' })) return;
-    var all = el('doBtns').querySelectorAll('[data-act]'), label = b.querySelector('span'), old = label.textContent;
+    var flow = el('doFlow').value, all = el('doBtns').querySelectorAll('[data-act]'), label = b.querySelector('span'), old = label.textContent;
     all.forEach(function (x) { x.disabled = true; }); label.textContent = tr('處理中…');
     try {
       if (act === 'submit' && !await saved()) return;
       if (act === 'package') { if (await download('/items/' + cur.id + '/package', { presentation: el('doPdfIn').checked })) await open(cur.id); return; }
       var body = { rev: cur.rev, comment: note };
-      if (act === 'submit' && cur.flows.length > 1) body.flow_id = Number(el('doFlow').value);
+      if (act === 'submit' && flow !== '') body.flow_id = Number(flow);      // 按下去時選的那一個；存檔期間停用了由伺服器回錯誤
       if (act === 'number') { body.doc_date = el('doDate').value; body.doc_no = el('doNo').value.trim(); }
       var d = await call('/items/' + cur.id + '/' + act, body);
       badge(d.todo); label.textContent = old;

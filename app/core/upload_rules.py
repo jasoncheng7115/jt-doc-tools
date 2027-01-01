@@ -51,7 +51,7 @@ rule pdf_javascript {
   condition: jt_part == "pdf" and any of them
 }
 rule pdf_launch_action {
-  meta: desc = "PDF 有開啟時執行外部程式的動作（/Launch）" group = "PDF"
+  meta: desc = "PDF 含有啟動外部程式的動作（/Launch）" group = "PDF"
   strings: $a = /\/Launch\b/
   condition: jt_part == "pdf" and $a
 }

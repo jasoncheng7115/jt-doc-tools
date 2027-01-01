@@ -847,8 +847,16 @@ def recover_stale(case: dict) -> dict:
     return case
 
 
+def admin_cases() -> list[dict]:
+    """管理員與稽核員的清單：還沒結束的全部都在（不可以漏掉要改派的），已經結束的最近 1000 件。"""
+    done = f"({','.join('?' * len(CLOSED))})"
+    rows = S.list_cases(f"state<>'draft' AND state NOT IN {done}", CLOSED, limit=-1)
+    both = {c["id"]: c for c in rows + S.list_cases(f"state IN {done}", CLOSED, limit=1000)}      # 中間剛好結束的只留新的
+    return sorted(both.values(), key=lambda c: -c["updated_at"])
+
+
 def stamp_queue(user: dict) -> list[dict]:
-    rows = S.list_cases("state IN ('awaiting_stamp','stamp_failed','stamping')", limit=500)
+    rows = S.list_cases("state IN ('awaiting_stamp','stamp_failed','stamping')", limit=-1)
     return [recover_stale(c) for c in rows if is_custodian(user["id"], c)]
 
 
@@ -1000,6 +1008,12 @@ def _stamp_one(src: Path, workdir: Path, placements: list[dict], wm: dict, case:
     return cur
 
 
+def _still_mine(case: dict) -> bool:
+    """這一次用印還是不是目前有效的那一次。"""
+    now = S.get_case(case["id"])
+    return now is not None and now["state"] == "stamping" and now["stamp_exec"] == case["stamp_exec"]
+
+
 def run_stamp(case_id: str) -> dict:
     """產檔（同步；呼叫端放到背景執行緒）。每份文件各自蓋、各自驗證；**全部成功**才一起放進
     `stamped/`、改成完成、通知（不會出現「三份蓋好兩份」的完成狀態）。"""
@@ -1022,6 +1036,8 @@ def run_stamp(case_id: str) -> dict:
             made.append((doc["id"], _stamp_one(doc["path"], tmpdir / f"d{i:02d}", plcs, wm, case)))
         if not made:
             raise RuntimeError("no document")
+        if not _still_mine(case):                       # 逾時之後別人已經重新用印：不可以蓋掉新的成果
+            return S.get_case(case_id)
         out_dir = d / STAMPED_DIR
         shutil.rmtree(out_dir, ignore_errors=True)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1032,6 +1048,8 @@ def run_stamp(case_id: str) -> dict:
     except Exception as e:  # noqa: BLE001
         import logging
         logging.getLogger(__name__).warning("用印申請 %s 產檔失敗：%s", case_id, e)
+        if not _still_mine(case):
+            return S.get_case(case_id)
         shutil.rmtree(d / STAMPED_DIR, ignore_errors=True)
         out = S.update_case(case_id, case["rev"], state="stamp_failed", stamp_error=str(e)[:300]) \
             or S.get_case(case_id)

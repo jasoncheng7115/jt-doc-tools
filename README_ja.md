@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ [English](README_en.md) ｜ **日本語** ｜ [ไทย](README_th.md)
 
-# Jason Tools ドキュメントツールボックス v1.18.4
+# Jason Tools ドキュメントツールボックス v1.18.5
 
 > ### ⚠ 2026-09-13 より前に git でインストールした場合、このバージョンにアップグレードする前に 1 行実行してください
 >
@@ -483,5 +483,5 @@ JTDT_DEBUG=true uv run python -m app.main
 - **問題を報告**：<https://github.com/jasoncheng7115/jt-doc-tools/issues>
 - **脆弱性の報告**：[SECURITY.md](SECURITY.md) の手順で非公開でご報告ください（公開 issue は作成しないでください）
 
-**Jason Cheng** (Jason Tools)
+Jason Cheng
 

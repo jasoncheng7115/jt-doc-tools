@@ -96,14 +96,29 @@ def switched_on() -> bool:
         return False
 
 
-def set_enabled(on: Any) -> None:
+def save_settings(body: dict) -> dict:
+    """一次存好幾項：**全部檢查過才一起寫入**，有一項不對就一項都不改。回 `{欄位: [之前, 之後]}`。"""
     from . import auth_settings
-    if not isinstance(on, bool):
+    new = {k: body[k] for k in ("retention_days", "enabled") if k in body}
+    if any(not isinstance(new[k], bool) for k in new if k != "retention_days"):
         raise FlowError("BAD_SETTING")
-    if on and not auth_settings.is_enabled():
+    days = new.get("retention_days", 0)
+    if type(days) is not int or not 0 <= days <= MAX_DAYS:
+        raise FlowError("BAD_RETENTION")
+    if new.get("enabled") and not auth_settings.is_enabled():
         raise FlowError("AUTH_REQUIRED", 409)
-    _update(lambda d: d.update(enabled=on))
+    was: dict = {}
 
+    def go(d: dict) -> None:
+        was.update({k: [d.get(k), v] for k, v in new.items()})
+        d.update(new)
+    if new:
+        _update(go)
+    return was
+
+
+def set_enabled(on: Any) -> None:
+    save_settings({"enabled": on})
 
 def retention_days() -> int:
     try:
@@ -113,9 +128,7 @@ def retention_days() -> int:
 
 
 def set_retention_days(days: Any) -> None:
-    if type(days) is not int or not 0 <= days <= MAX_DAYS:
-        raise FlowError("BAD_RETENTION")
-    _update(lambda d: d.update(retention_days=days))
+    save_settings({"retention_days": days})
 
 
 def units(*, all_units: bool = False) -> list[dict]:

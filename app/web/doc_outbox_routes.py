@@ -14,10 +14,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from ..core import doc_outbox as O
 from ..core import doc_outbox_policy as policy
+from ..core import integrity
 from ..core.approval import people
 from ..core.approval.errors import FlowError
 from ..core.doc_exchange import precheck, transports
 from ..core.http_utils import content_disposition
+from ..core import time_sync
 from ..core.safe_paths import is_uuid_hex
 from ..logging_setup import get_logger
 
@@ -62,6 +64,13 @@ def _audit(request: Request, user: dict, event: str, case: dict, **details) -> N
                        details={"case_id": case["id"], "unit_id": case["unit_id"], "version": case["version"], **details})
 
 
+def _integrity_bad(request: Request, case: dict, why: str) -> None:
+    from ..core import client_ip, sessions
+    integrity.report("發文", case["doc_no"] or case["number"], why, ip=client_ip.real_client_ip(request),
+                     username=sessions.user_label(getattr(request.state, "user", None)), case_id=case["id"],
+                     unit_id=case["unit_id"])
+
+
 def _summary(c: dict) -> dict:
     return {k: c[k] for k in ("id", "unit_id", "number", "subject", "org", "receiver", "speed", "state", "doc_no", "doc_date",
                               "applicant_label", "flow_name", "version", "created_at", "updated_at", "submitted_at",
@@ -70,14 +79,27 @@ def _summary(c: dict) -> dict:
 
 def _detail(user: dict, case_id: str) -> dict:
     case, roles = O.for_user(user, case_id)
-    meta = O.content(case)
-    issues, _pkg = O.check(case, final=case["state"] in ("numbered", "sent"))
+    state, issues = O.integrity_of(case), []
+    try:
+        meta, text = O.content(case), O.text_of(case)
+    except FlowError as e:                              # 送出的那一版不見了：照樣打得開，才有辦法退回或作廢
+        if e.code != "FILE_GONE" or state == "ok":
+            raise
+        meta, text = {"org_codes": {}, "attachments": []}, ""
+    try:
+        if state == "ok":
+            issues, _pkg = O.check(case, final=case["state"] in ("numbered", "sent"))
+    except FlowError as e:                              # 擬稿中的附件被換掉或不見了：內容照樣看得到，才有辦法移除
+        if e.code not in ("CONTENT_CHANGED", "FILE_GONE"):
+            raise
+        state = "changed" if e.code == "CONTENT_CHANGED" else "missing"
     stage = O.engine.stage_status(case)
     version = O.store.get_version(case["id"], case["version"]) if case["version"] else None
-    actions = O.allowed_actions(user["id"], roles, case)
-    out = {**_summary(case), "text": O.text_of(case), "org_codes": meta["org_codes"],
+    actions = [a for a in O.allowed_actions(user["id"], roles, case) if state == "ok" or a not in O.NEEDS_INTACT]
+    out = {**_summary(case), "text": text, "org_codes": meta["org_codes"],
            "attachments": [{k: a[k] for k in ("id", "name", "size")} for a in meta["attachments"]],
-           "issues": O.describe(issues), "blocked": precheck.blocking(issues), "mine": case["applicant_id"] == user["id"],
+           "issues": O.describe(issues), "blocked": state != "ok" or precheck.blocking(issues), "integrity": state,
+           "mine": case["applicant_id"] == user["id"],
            "stages": [{"name": s["name"], "rule": s["rule"], "n": s["n"]} for s in (version or {}).get("stages", [])],
            "stage": None if stage is None else {
                **{k: stage[k] for k in ("index", "name", "rule", "need", "approved", "stuck")},
@@ -104,6 +126,10 @@ def build_router(templates) -> APIRouter:
             try:
                 return await fn(*a, **kw)
             except FlowError as e:
+                if e.code in ("CONTENT_CHANGED", "SEAL_UNKNOWN") and kw.get("case_id"):
+                    case = O.store.get_case(kw["case_id"])
+                    if case:
+                        _integrity_bad(kw["request"], case, e.code.lower())
                 return _err(e)
         return wrap
 
@@ -177,13 +203,21 @@ def build_router(templates) -> APIRouter:
     @router.get("/doc-outbox/api/items/{case_id}")
     @guarded
     async def detail(request: Request, case_id: str):
-        return _ok(await asyncio.to_thread(_detail, _me(request), _id(case_id)))
+        user = _me(request)
+        O.for_user(user, _id(case_id))
+        out = await asyncio.to_thread(_detail, user, _id(case_id))
+        _audit(request, user, "doc_outbox_view", out["item"], state=out["item"]["state"])
+        if out["item"]["integrity"] != "ok":
+            _integrity_bad(request, out["item"], out["item"]["integrity"])
+        return _ok(out)
 
     @router.put("/doc-outbox/api/items/{case_id}")
     @guarded
     async def edit(request: Request, case_id: str):
         user = _me(request)
-        await asyncio.to_thread(O.edit, user, _id(case_id), await _body(request))
+        body = await _body(request)
+        case = await asyncio.to_thread(O.edit, user, _id(case_id), body)
+        _audit(request, user, "doc_outbox_edit", case, fields=[k for k in ("title", "text", "org_codes") if k in body])
         return _ok(await asyncio.to_thread(_detail, user, case_id))
 
     @router.post("/doc-outbox/api/items/{case_id}/attachments")
@@ -200,14 +234,16 @@ def build_router(templates) -> APIRouter:
             if left < 0:
                 raise FlowError("FILE_TOO_BIG", 413)
             uploads.append((f.filename or "", data))
-        await asyncio.to_thread(O.add_attachments, user, case_id, rev, uploads)
+        case = await asyncio.to_thread(O.add_attachments, user, case_id, rev, uploads)
+        _audit(request, user, "doc_outbox_attach", case, files=[n[:150] for n, _d in uploads][:20], count=len(uploads))
         return _ok(await asyncio.to_thread(_detail, user, case_id))
 
     @router.delete("/doc-outbox/api/items/{case_id}/attachments/{att_id}")
     @guarded
     async def detach(request: Request, case_id: str, att_id: str, rev: int):
         user = _me(request)
-        await asyncio.to_thread(O.remove_attachment, user, _id(case_id), rev, _id(att_id))
+        case = await asyncio.to_thread(O.remove_attachment, user, _id(case_id), rev, _id(att_id))
+        _audit(request, user, "doc_outbox_detach", case, attachment=att_id)
         return _ok(await asyncio.to_thread(_detail, user, case_id))
 
     def _download(data: bytes, name: str, mime: str = "application/octet-stream") -> Response:
@@ -249,6 +285,7 @@ def build_router(templates) -> APIRouter:
     async def pdf(request: Request, case_id: str):
         user = _me(request)
         case, _roles = O.for_user(user, _id(case_id))
+        await asyncio.to_thread(O.verify_frozen, case)
         data = await _render(case, draft=case["state"] not in ("numbered", "sent"))
         if isinstance(data, JSONResponse):
             return data
@@ -261,6 +298,7 @@ def build_router(templates) -> APIRouter:
         """產生交換包（zip）。`{"presentation": true}` 時放進本文的 PDF。"""
         user, body = _me(request), await _body(request)
         case, _roles = O.for_user(user, _id(case_id))
+        policy.confirm_first(request)
         shown = None
         if body.get("presentation") is True and "package" in O.allowed_actions(user["id"], _roles, case):
             shown = await _render(case, draft=False)
@@ -277,8 +315,13 @@ def build_router(templates) -> APIRouter:
         @guarded
         async def run(request: Request, case_id: str):
             user = _me(request)
+            O.for_user(user, _id(case_id))              # 看不到的一律先回 404，不先問身分
+            extra = {}
+            if action in ("approve", "number"):
+                policy.confirm_first(request)
+                extra["clock"] = await asyncio.to_thread(time_sync.status)      # 主機時間當時有沒有同步
             case = await asyncio.to_thread(O.act, user, _id(case_id), action, await _body(request))
-            _audit(request, user, f"doc_outbox_{action}", case, state=case["state"], doc_no=case["doc_no"])
+            _audit(request, user, f"doc_outbox_{action}", case, state=case["state"], doc_no=case["doc_no"], **extra)
             out = {"item": None}
             if action != "delete":
                 try:

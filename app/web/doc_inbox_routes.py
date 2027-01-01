@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from ..core import doc_inbox as D
 from ..core import doc_inbox_policy as policy
+from ..core import integrity
 from ..core import official_doc_incoming as inc
 from ..core.approval import people
 from ..core.approval.errors import FlowError
@@ -54,6 +55,12 @@ def _audit(request: Request, user: dict, event: str, item: dict, **details) -> N
                        details={"item_id": item["id"], "unit_id": item["unit_id"], **details})
 
 
+def _integrity_bad(request: Request, item: dict, why: str) -> None:
+    from ..core import client_ip, sessions
+    integrity.report("收文", item["number"], why, username=sessions.user_label(getattr(request.state, "user", None)),
+                     ip=client_ip.real_client_ip(request), item_id=item["id"], unit_id=item["unit_id"])
+
+
 def _can_draft(user: dict) -> bool:
     from ..core import permissions
     from ..core.llm_settings import llm_settings
@@ -71,13 +78,18 @@ def _detail(user: dict, item_id: str) -> dict:
     m = item["meta"]
     f = {k: v for k, v in m["fields"].items() if k not in ("title_line", "attachment_text")}
     return {"item": {
-        **_summary(item), "format": m["format"], "fields": f, "text": m["text"], "sha256": m["sha256"],
+        **_summary(item), "integrity": _status(item), "format": m["format"], "fields": f, "text": m["text"], "sha256": m["sha256"],
         "assignee_id": item["assignee_id"], "mine": item["assignee_id"] == user["id"],
         "assignee_gone": bool(item["assignee_id"]) and not D.roles_in(item["assignee_id"], item["unit_id"]),
         "attachments": [dict(a, index=i) for i, a in enumerate(m["attachments"])],
         "notes": [dict(n, message=inc.NOTES[n["code"]].format(*n["args"])) for n in m["notes"]],
         "events": D.events(item_id), "related": D.related(user, item),
         "actions": D.allowed_actions(user["id"], roles, item), "can_draft": _can_draft(user)}}
+
+
+def _status(item: dict) -> str:
+    """原始檔也重算一次雜湊：清單看不出來的改動在這裡就要看得到。"""
+    return D.integrity_of(item)
 
 
 def _id(v: str) -> str:
@@ -98,6 +110,10 @@ def build_router(templates) -> APIRouter:
             try:
                 return await fn(*a, **kw)
             except FlowError as e:
+                if e.code in ("CONTENT_CHANGED", "SEAL_UNKNOWN") and kw.get("item_id"):
+                    item = D.get(kw["item_id"])
+                    if item:
+                        _integrity_bad(kw["request"], item, e.code.lower())
                 return _err(e)
         return wrap
 
@@ -149,6 +165,9 @@ def build_router(templates) -> APIRouter:
                 r["number"], when(r["created_at"]), names.get(r["unit_id"], ""), r["kind"], r["org"], r["doc_no"],
                 r["subject"], r["speed"], r["secrecy"], r["assignee_label"], r["due_date"].replace("-", "/"),
                 D.STATE_LABELS[r["state"]], when(r["closed_at"])]))
+        from ..core import audit_db, client_ip
+        audit_db.log_event("doc_inbox_export", username=user["label"], ip=client_ip.real_client_ip(request),
+                           target="doc-inbox", details={"rows": len(rows), "unit_id": unit, "state": state, "q": q[:100]})
         name = f"收文匣-{time.strftime('%Y%m%d')}.csv"
         return Response(("﻿" + buf.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": content_disposition(name), **_NO_STORE})
@@ -204,7 +223,12 @@ def build_router(templates) -> APIRouter:
     @router.get("/doc-inbox/api/items/{item_id}")
     @guarded
     async def detail(request: Request, item_id: str):
-        return _ok(await asyncio.to_thread(_detail, _me(request), _id(item_id)))
+        user = _me(request)
+        out = await asyncio.to_thread(_detail, user, _id(item_id))
+        _audit(request, user, "doc_inbox_view", out["item"])
+        if out["item"]["integrity"] != "ok":
+            _integrity_bad(request, out["item"], out["item"]["integrity"])
+        return _ok(out)
 
     def _action(path: str, action: str, event: str) -> None:
         @router.post(f"/doc-inbox/api/items/{{item_id}}/{path}", name=f"doc_inbox_{action}")
@@ -269,6 +293,7 @@ def build_router(templates) -> APIRouter:
         m = item["meta"]
 
         def build() -> bytes:
+            D.original(item)                            # 本文也是從這一包讀出來的：每次列印前都重新比對
             body = D.file_of(item, m["presentation"]) if m["presentation"] else None
             return inc.build_pdf(m, body, marks=marks, received_at=item["created_at"])
 

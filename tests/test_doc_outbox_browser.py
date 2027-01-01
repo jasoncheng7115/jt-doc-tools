@@ -131,7 +131,8 @@ class LoginPage(Page):
 def audited(p):
     """發文匣到目前為止的稽核紀錄：[(事件, 帳號), …]"""
     with contextlib.closing(sqlite3.connect(f"file:{Path(p.info['data'], 'audit.sqlite')}?mode=ro", uri=True)) as c:
-        return c.execute("SELECT event_type, username FROM audit_events WHERE event_type LIKE 'doc_outbox_%' ORDER BY id").fetchall()
+        return c.execute("SELECT event_type, username FROM audit_events WHERE event_type LIKE 'doc_outbox_%'"
+                         " AND event_type != 'doc_outbox_view' ORDER BY id").fetchall()
 
 
 def buttons(p):
@@ -210,7 +211,24 @@ def test_whole_flow(site):
     p.js("document.querySelector('#doRows .do-open').click()")
     state(p, "已決行")
     assert not p.js("document.getElementById('doNoBox').offsetParent")   # 自動編號：不用填
+    # 登入很久了：取號前要再確認身分。答錯留在原地，取消就不做，答對自動接著做
+    with contextlib.closing(sqlite3.connect(Path(p.info["data"], "auth.sqlite"))) as c:
+        c.execute("UPDATE sessions SET created_at=created_at-3600, confirmed_at=NULL")
+        c.commit()
     press(p, "number")
+    p.wait("document.querySelector('.modal-overlay input[type=password]')")
+    p.shot("o5a-confirm")
+    p.dismiss()                                                          # 取消：不再跳別的訊息
+    state(p, "已決行")
+    press(p, "number")
+    for pw in ("wrong-password", "UserPass1234"):
+        p.wait("document.querySelector('.modal-overlay input[type=password]') && !document.querySelector('.modal-overlay input[type=password]').value")
+        time.sleep(1)
+        p.js(f"(() => {{ const i = document.querySelector('.modal-overlay input[type=password]'); i.value = '{pw}';"
+             " i.dispatchEvent(new Event('input', {bubbles: true}));"
+             " [...document.querySelectorAll('.modal-overlay button')].find(b => b.textContent.trim() === '確認').click(); })()")
+        if pw.startswith("wrong"):
+            p.wait("document.body.innerText.includes('密碼錯誤')")
     state(p, "已取號")
     assert "嘉資字第" in p.js("document.getElementById('doText').textContent")
     p.js("document.getElementById('doPdfIn').checked = false")           # 測試機不一定有 Office 引擎
@@ -227,12 +245,99 @@ def test_whole_flow(site):
     p.shot("o6-sent")
     # 每一步都留下是誰做的（`@local` 是本機帳號）
     want = [("doc_outbox_" + e, who + "@local") for e, who in (
-        ("toggle", "jtdt-admin"), ("numbering", "jtdt-admin"), ("create", "handler"), ("submit", "handler"),
+        ("toggle", "jtdt-admin"), ("numbering", "jtdt-admin"), ("create", "handler"), ("edit", "handler"), ("attach", "handler"), ("submit", "handler"),
         ("approve", "manager"), ("number", "clerk"), ("package", "clerk"), ("sent", "clerk"))]
     end = time.time() + 20                               # 稽核由背景執行緒寫入
     while audited(p) != want and time.time() < end:
         time.sleep(0.2)
     assert audited(p) == want
+    assert not errors, errors
+
+
+def test_a_changed_document_is_marked_and_the_audit_page_finds_it(site):
+    """直接改資料庫：畫面用紅字說明，不顯示「檢查通過」；管理員在稽核記錄頁檢查得出改過的那一筆。"""
+    p, _pdf, errors, _got = site
+    db = Path(p.info["data"], "doc_outbox", "doc_outbox.sqlite")
+    db = db if db.exists() else next(Path(p.info["data"]).rglob("*outbox*.sqlite"))
+    with contextlib.closing(sqlite3.connect(db, timeout=20)) as c:
+        item, was = c.execute("SELECT id, receiver FROM odout_cases WHERE state='sent'").fetchone()
+        c.execute("UPDATE odout_cases SET receiver='別的機關' WHERE id=?", (item,))
+        c.commit()
+    try:
+        p.login("clerk")
+        p.go(f"/doc-outbox?id={item}", "!document.getElementById('doCase').hidden")
+        assert "可能被動過" in p.js("document.getElementById('doBad').innerText")
+        assert "檢查通過" not in p.js("document.getElementById('doIssues').innerText")
+        assert p.js("document.querySelector('#doBtns [data-act=package]').hidden") is True     # 伺服器會擋的就不顯示
+        assert p.js("document.getElementById('doIssuesHead').hidden") is True
+        p.shot("o7a-changed")
+    finally:
+        with contextlib.closing(sqlite3.connect(db, timeout=20)) as c:
+            c.execute("UPDATE odout_cases SET receiver=? WHERE id=?", (was, item))
+            c.commit()
+    p.login("admin")
+    p.go("/admin/audit", "document.getElementById('acRun')")
+    p.js("document.getElementById('acRun').click()")
+    p.wait("document.getElementById('acState').className.includes(' ok')")
+    p.shot("o7b-audit-ok")
+    with contextlib.closing(sqlite3.connect(Path(p.info["data"], "audit.sqlite"), timeout=20)) as c:
+        bad = c.execute("SELECT id FROM audit_events WHERE event_type='doc_outbox_approve'").fetchone()[0]
+        c.execute("UPDATE audit_events SET username='somebody@local' WHERE id=?", (bad,))
+        c.commit()
+    time.sleep(1)
+    p.js("document.getElementById('acRun').click()")
+    p.wait("document.getElementById('acState').className.includes(' bad')")
+    assert str(bad) in p.js("document.getElementById('acList').innerText")
+    p.shot("o7c-audit-bad")
+    assert not errors, errors
+
+
+def test_two_step_in_the_account_dialog_asks_first(site):
+    """側欄「我的帳號」裡啟用兩步驟驗證：先跳確認身分，取消就什麼都不做，答對才出現 QR。"""
+    p = site[0]
+    p.login("handler")
+    p.go("/doc-outbox", "document.getElementById('userInfoBtn')")
+    with contextlib.closing(sqlite3.connect(Path(p.info["data"], "auth.sqlite"), timeout=20)) as c:
+        c.execute("UPDATE sessions SET created_at=created_at-3600, confirmed_at=NULL"
+                  " WHERE user_id=(SELECT id FROM users WHERE username='handler')")
+        c.commit()
+    p.js("document.getElementById('userInfoBtn').click()")
+    p.wait("document.getElementById('meTotpEnableBtn')")
+    time.sleep(1)
+    p.js("document.getElementById('meTotpEnableBtn').click()")
+    p.wait("document.querySelector('.modal-overlay input[type=password]')")
+    assert not p.js("!!document.getElementById('totpQrSlot')")
+    p.js("(() => { const i = document.querySelector('.modal-overlay input[type=password]'); i.value = 'UserPass1234';"
+         " i.dispatchEvent(new Event('input', {bubbles: true}));"
+         " [...document.querySelectorAll('.modal-overlay button')].find(b => b.textContent.trim() === '確認').click(); })()")
+    p.wait("document.querySelector('#totpQrSlot img')")
+    p.shot("o7e-totp")
+    p.js("document.getElementById('totpCancel').click()")
+
+
+def test_expired_password_page(site):
+    """密碼到期：登入後只到得了更換密碼的頁面，換好就回到首頁。"""
+    p, _pdf, errors, _got = site
+
+    def limit(days):
+        p.login("admin")
+        p.go("/admin/auth-settings", "document.getElementById('pwMaxAge')")
+        p.js(f"document.getElementById('pwMaxAge').value = '{days}'; document.getElementById('lkSave').click()")
+        p.wait("document.getElementById('lkMsg').textContent.includes('已儲存')")
+    limit(180)
+    with contextlib.closing(sqlite3.connect(Path(p.info["data"], "auth.sqlite"), timeout=20)) as c:
+        c.execute("UPDATE users SET password_changed_at=password_changed_at-200*86400 WHERE username='manager'")
+        c.commit()
+    try:
+        p.login("manager")
+        assert p.js("location.pathname") == "/password-expired"
+        p.shot("o7d-expired")
+        p.js("(() => { document.getElementById('peOld').value = 'UserPass1234';"
+             " document.getElementById('peNew').value = document.getElementById('peNew2').value = 'NewUserPass5678';"
+             " document.getElementById('peOk').click(); })()")
+        p.wait("location.pathname === '/' && document.readyState === 'complete'")
+    finally:
+        limit(0)
     assert not errors, errors
 
 

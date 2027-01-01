@@ -72,9 +72,9 @@
 <script nonce="{{ request.state.csp_nonce }}">
 const $ = (id) => document.getElementById(id);
 async function startEnroll() {
-  const r = await fetch('/me/2fa/start', {method: 'POST'});
+  const r = await jtFetch('/me/2fa/start', {method: 'POST'});
   const j = await r.json();
-  if (!r.ok) { alert(tr('啟用失敗：') + (j.detail || r.status)); return; }
+  if (!r.ok) { if (j.code !== 'REAUTH_REQUIRED') alert(tr('啟用失敗：') + (j.detail || r.status)); return; }
   $('qrImg').src = j.qr_url;
   $('secretText').textContent = j.secret;
   $('setupBox').hidden = false;
@@ -117,10 +117,10 @@ if (db) db.addEventListener('click', async () => {
   if (!(await window.showConfirm(tr('確定要停用 TOTP 嗎？您的帳號將回到只用密碼登入。'), { title: tr('停用 2FA'), kind: 'danger', okText: tr('停用') }))) return;
   db.disabled = true;
   try {
-    const r = await fetch('/me/2fa/disable', {method: 'POST'});
+    const r = await jtFetch('/me/2fa/disable', {method: 'POST'});
     const j = await r.json();
     if (r.ok) location.reload();
-    else { alert(j.detail || tr('停用失敗')); db.disabled = false; }
+    else { if (j.code !== 'REAUTH_REQUIRED') alert(j.detail || tr('停用失敗')); db.disabled = false; }
   } catch (e) { alert(tr('錯誤：') + e.message); db.disabled = false; }
 });
 </script>

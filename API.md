@@ -3113,7 +3113,7 @@ curl http://localhost:8765/seal-request/api/cases?box=review \
 | `/doc-inbox/api/export.csv` | GET | 同樣條件匯出 CSV |
 | `/doc-inbox/api/units/{unit_id}/upload` | POST | 收文（收發人員）：multipart `files`，最多 200 個檔案、合計 200 MB。每個 zip 是一份公文，零散的檔案合起來算一份。回 `results`，每一份的 `status` 是 `received`、`duplicate`（已經收過）或 `error`（`code`、`message`），一份有問題不影響其他份 |
 | `/doc-inbox/api/units/{unit_id}/candidates` | GET | 可以分給誰（收發人員、單位主管） |
-| `/doc-inbox/api/items/{item_id}` | GET | 一份公文：欄位、文字、附件檢查結果、處理紀錄 `events`、同字號的其他份 `related`、我現在能做的動作 `actions` |
+| `/doc-inbox/api/items/{item_id}` | GET | 一份公文：欄位、文字、附件檢查結果、處理紀錄 `events`、同字號的其他份 `related`、我現在能做的動作 `actions`、完整性 `integrity`（`ok` 沒有被動過；`changed` 跟收文時不同；其他值是沒有辦法確認） |
 | `/doc-inbox/api/items/{item_id}/assign` | POST | 分文：`{"rev": 1, "assignee": 5, "due_date": "2027-01-31", "comment": "…"}`，`due_date` 與 `comment` 選填 |
 | `/doc-inbox/api/items/{item_id}/due` | POST | 改辦理期限：`due_date`，空字串＝清掉 |
 | `/doc-inbox/api/items/{item_id}/done` | POST | 辦畢 |
@@ -3135,6 +3135,8 @@ curl http://localhost:8765/doc-inbox/api/units/UNIT_ID/upload \
 
 除了 `note`，每次變更都要帶 `rev`（讀到的那一版）；已經被別人更新過回 409 `CONFLICT`，狀態不對回 409 `BAD_STATE`，角色不能做回 403 `NOT_ALLOWED`。
 
+下載原始公文包、附件、PDF 與帶進公文撰擬之前，都會重新比對收文時的紀錄；不同時回 409 `CONTENT_CHANGED`，沒有辦法確認時回 409 `SEAL_UNKNOWN`。
+
 ## 9e. 發文匣 API
 
 把函送核、決行、取文號，再產生 ZIP 交換包。功能要管理員在「設定 → 電子公文交換」啟用、而且要啟用帳號登入；沒有啟用時每支都回 404。所有端點都要登入（瀏覽器的登入 cookie，或綁了使用者的 API Token）。單位與人員跟收文匣共用：單位裡的人都可以擬稿送核，收發人員（`clerks`）取號與發文、看得到已決行以後的公文，單位主管（`managers`）看得到單位的全部公文；看不到的一律回 404。
@@ -3144,7 +3146,7 @@ curl http://localhost:8765/doc-inbox/api/units/UNIT_ID/upload \
 | `/doc-outbox/api/state` | GET | 我所在的單位與角色 `units`、待處理件數 `todo` |
 | `/doc-outbox/api/items` | GET | 公文清單 `{items, total}`，最近更新的在前。參數都選填：`view`（`mine` 我擬的 / `review` 待我審核 / `desk` 待發文 / `all`）、`unit`、`state`、`q`、`limit`（最多 200）、`offset` |
 | `/doc-outbox/api/items` | POST | 新的一件：`{"unit_id": "…", "title": "…", "text": "…", "org_codes": {}}`；`"blank": true` 用空白函；`"case_id"` 從自己的公文撰擬案件帶入。只收函 |
-| `/doc-outbox/api/items/{case_id}` | GET | 一件公文：本文、附件、檢查結果 `issues`、關卡 `stages`、處理紀錄 `events`、我現在能做的動作 `actions` |
+| `/doc-outbox/api/items/{case_id}` | GET | 一件公文：本文、附件、檢查結果 `issues`、關卡 `stages`、處理紀錄 `events`、我現在能做的動作 `actions`、完整性 `integrity`（`ok`、`changed`、`missing`，其他值是沒有辦法確認） |
 | `/doc-outbox/api/items/{case_id}` | PUT | 擬稿人修改 `title`、`text`、`org_codes`（只有擬稿與退回修改時可以） |
 | `/doc-outbox/api/items/{case_id}/attachments` | POST | 加附件：multipart `rev`、`files` |
 | `/doc-outbox/api/items/{case_id}/attachments/{att_id}` | GET / DELETE | 下載 / 移除附件（移除要帶 `?rev=`） |
@@ -3164,12 +3166,21 @@ curl http://localhost:8765/doc-inbox/api/units/UNIT_ID/upload \
 | `/doc-outbox/api/items/{case_id}/delete` | POST | 擬稿人刪除（擬稿、撤回、不同意的）；365 天後才真正清除 |
 
 ```bash
-curl http://localhost:8765/doc-outbox/api/items/CASE_ID/number \
+curl http://localhost:8765/doc-outbox/api/items/CASE_ID/submit \
   -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
-  -d '{"rev": 4, "doc_date": "2027-01-05"}' | jq
+  -d '{"rev": 2, "comment": "請核示"}' | jq
 ```
 
 除了 `comment` 與 `package`，每次變更都要帶 `rev`（讀到的那一版）；已經被別人更新過回 409 `CONFLICT`，狀態不對回 409 `BAD_STATE`，角色不能做回 403 `NOT_ALLOWED`。
+
+送核之後，案件、每一張核准與檔案都要跟當時的紀錄一致，才能核准、取號、下載與登記送出；不一致時回 409 `CONTENT_CHANGED`，沒有辦法確認時回 409 `SEAL_UNKNOWN`。
+
+**再次確認身分**：`approve`、`number` 與 `package` 預設要在登入或確認後 10 分鐘內執行，否則回 403 `REAUTH_REQUIRED`，`detail.method` 是確認方式。用 `POST /me/reauth` 確認，**只接受瀏覽器的登入 cookie，API Token 不能做這三個動作**；管理員可以在「設定 → 電子公文交換」關閉。
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/me/reauth` | GET | 回傳確認方式 `method`（`password` 登入密碼、`totp` 驗證碼、`login` 要重新登入）與還有幾秒不必再確認 `left` |
+| `/me/reauth` | POST | 送 `{"answer": "…"}`，內容是密碼或驗證碼；錯 5 次後 10 分鐘內回 429 |
 
 ZIP 交換包裡是 `<號碼>.di`、`<號碼>.sw`、`<號碼>_ATTCH1.pdf`…，有放本文 PDF 時多一個 `<號碼>_di.pdf`；號碼取自發文字號。
 
@@ -3645,8 +3656,8 @@ curl http://localhost:8765/admin/doc-inbox/api/state \
 
 | 端點 | 方法 | 說明 |
 |---|---|---|
-| `/admin/doc-outbox/api/state` | GET | 目前狀態：`enabled`、`auth_enabled`、`retention_days`、`units`（含文號規則 `rule`）、`flows`、需要改派的 `stuck` |
-| `/admin/doc-outbox/api/settings` | PUT | 改設定，只送要改的：`{"enabled": true, "retention_days": 0}`（從結束那天起算，0 ＝ 不自動刪除） |
+| `/admin/doc-outbox/api/state` | GET | 目前狀態：`enabled`、`auth_enabled`、`retention_days`、`units`（含文號規則 `rule`）、`flows`、需要改派的 `stuck`、再次確認身分 `reauth`、安全檢查 `safety`（主機時間 `clock`、稽核記錄檢查 `audit`、是否轉送 `forward`、密碼期限 `password_days`） |
+| `/admin/doc-outbox/api/settings` | PUT | 改設定，只送要改的：`{"enabled": true, "retention_days": 0, "reauth": true}`（保留天數從結束那天起算，0 ＝ 不自動刪除；`reauth` 是再次確認身分） |
 | `/admin/doc-outbox/api/units/{unit_id}/numbering` | PUT | 文號規則：`word`（發文字）、`with_year`、`digits`（1～10）、`yearly`（每年重新編號）、`start`、`manual`（人工填寫） |
 | `/admin/doc-outbox/api/flows` | POST | 新增送核流程：`name`、`description`、`enabled`、`units`（適用單位，空＝全部）、`applicants`、`stages`（同用印流程） |
 | `/admin/doc-outbox/api/flows/{flow_id}` | PUT / DELETE | 修改 / 刪除流程；已經送出的公文不受影響 |
@@ -3656,6 +3667,14 @@ curl http://localhost:8765/admin/doc-inbox/api/state \
 curl http://localhost:8765/admin/doc-outbox/api/state \
   -H "Authorization: Bearer ADMIN_TOKEN" | jq
 ```
+
+功能啟用而且「再次確認身分」開著時，這一節與收文匣單位名單的變更也要先確認身分（403 `REAUTH_REQUIRED`）。
+
+### 稽核記錄的防竄改檢查（管理員）
+
+| 端點 | 方法 | 說明 |
+|---|---|---|
+| `/admin/audit/check` | POST | 從頭檢查一次稽核記錄：`status`（`ok`、`problem`、`no_key`、`not_started`）、檢查筆數 `checked`、`problems`（第幾筆、哪一種異常）、異常總數 `total`、啟用防竄改之前的筆數 `legacy`。記錄很多時要幾十秒 |
 
 ### 用印申請（管理員）
 

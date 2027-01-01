@@ -533,14 +533,18 @@
                     {title: tr('停用 2FA'), kind:'danger', okText: tr('停用')}
                   );
                   if (!ok) return;
-                  var r = await fetch('/me/2fa/disable', {method:'POST'});
+                  var r = await jtFetch('/me/2fa/disable', {method:'POST'});
+                  if (r.jtAsked) return;
                   if (r.ok) { window.showAlert(tr('已停用 2FA')); location.reload(); }
                   else { var j = await r.json().catch(function(){return{};});
                     window.showAlert(tr('停用失敗：') + (j.detail || r.status)); }
                 });
               }, 50);
 
-              function openTotpSetupModal(){
+              async function openTotpSetupModal(){
+                // 先拿 QR 再開視窗：要重新確認身分時，確認的視窗才不會被蓋在下面
+                var j = null;
+                try { var sr = await jtFetch('/me/2fa/start', {method:'POST'}); if (sr.jtAsked) return; j = await sr.json(); } catch (_e) {}
                 var ov = document.createElement('div');
                 ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px';
                 var card = document.createElement('div');
@@ -567,15 +571,11 @@
                 card.querySelector('#totpCancel').addEventListener('click', function(){ ov.remove(); });
                 ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
                 function showE(m){ errEl.textContent = m; errEl.style.display='block'; }
-                fetch('/me/2fa/start', {method:'POST'})
-                  .then(function(r){ return r.json(); })
-                  .then(function(j){
-                    if (!j.ok) { qrSlot.textContent = tr('建立 secret 失敗'); return; }
-                    qrSlot.innerHTML = '<img src="' + j.qr_url + '" data-s="s69cda33d" alt="QR">';
-                    secSlot.textContent = tr('若無法掃 QR，可手動輸入：') + j.secret;
-                    codeEl.focus();
-                  })
-                  .catch(function(){ qrSlot.textContent = tr('建立 secret 失敗（網路錯誤）'); });
+                if (j && j.ok) {
+                  qrSlot.innerHTML = '<img src="' + j.qr_url + '" data-s="s69cda33d" alt="QR">';
+                  secSlot.textContent = tr('若無法掃 QR，可手動輸入：') + j.secret;
+                  codeEl.focus();
+                } else qrSlot.textContent = j ? tr('建立 secret 失敗') : tr('建立 secret 失敗（網路錯誤）');
                 okBtn.addEventListener('click', async function(){
                   errEl.style.display = 'none';
                   var code = (codeEl.value || '').replace(/\D/g, '');
@@ -876,6 +876,7 @@
   <!-- DOMPurify：modal.js 的 html 模式用它清洗（須早於 modal.js 載入）-->
   <script src="/static/vendor/marked/purify.min.js"></script>
   <script src="/static/js/modal.js"></script>
+  <script src="/static/js/reauth.js"></script>
   <script src="/static/js/error_format.js"></script>
   <script src="/static/js/friendly_error.js"></script>
   <script src="/static/js/user_card.js"></script>

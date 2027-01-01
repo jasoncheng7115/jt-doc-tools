@@ -104,6 +104,14 @@ def _start_authenticated_instance(tmp: Path) -> tuple[subprocess.Popen, int, str
         "seal_policy.set_enabled(True)\n"
         "seal_flow.save_flow(None, {'name': 'zap', 'stages': [{'name': 's1', 'rule': 'any', "
         "'candidates': [{'type': 'user', 'key': str(u['id'])}]}]})\n"
+        "# 收文匣與發文匣也預設不啟用\n"
+        "from app.core import doc_inbox_policy, doc_outbox_policy, doc_outbox\n"
+        "me = [{'type': 'user', 'key': str(u['id'])}]\n"
+        "unit = doc_inbox_policy.save_unit(None, {'name': 'zap', 'clerks': me, 'handlers': me, 'managers': me})\n"
+        "doc_inbox_policy.set_enabled(True)\n"
+        "doc_outbox_policy.set_enabled(True)\n"
+        "doc_outbox.save_flow(None, {'name': 'zap', 'units': [unit['id']], "
+        "'stages': [{'name': 's1', 'rule': 'any', 'candidates': me}]})\n"
         "tok, _ = sessions.issue(u['id'], remember=True, ip='127.0.0.1', ua='zap')\n"
         "print(tok)\n" % (str(ROOT), secrets.token_urlsafe(18)),
         encoding="utf-8")
@@ -120,7 +128,7 @@ def _start_authenticated_instance(tmp: Path) -> tuple[subprocess.Popen, int, str
         [sys.executable, "-m", "uvicorn", "app.main:app",
          "--host", "127.0.0.1", "--port", str(port)],
         cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(60):
+    for _ in range(300):                            # 機器忙的時候光是載入就要一兩分鐘
         try:
             import urllib.request
             urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2)

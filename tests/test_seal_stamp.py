@@ -184,6 +184,21 @@ def test_stale_stamping_is_recovered(world):
     assert _stamp(w, cid, exec_id="0" * 32).json()["case"]["state"] == "done"
 
 
+def test_a_late_run_does_not_overwrite_the_newer_result(world, monkeypatch):
+    """第一次用印跑太久被判定逾時、別人重新用印完成之後，第一次才做完：成果不可以被它蓋掉。"""
+    w = world
+    cid = _approved(w)
+    assert _stamp(w, cid, exec_id="0" * 32).json()["case"]["state"] == "done"
+    done = S.get_case(cid)
+    f = next((S.version_dir(cid, int(done["version"])) / F.STAMPED_DIR).glob("*.pdf"))
+    before = f.read_bytes()
+    late = {**done, "state": "stamping", "stamp_exec": "f" * 32}
+    real, first = S.get_case, [late]
+    monkeypatch.setattr(S, "get_case", lambda i: first.pop() if first else real(i))
+    assert F.run_stamp(cid)["state"] == "done"
+    assert f.read_bytes() == before
+
+
 def test_void_by_admin(world):
     w = world
     cid = _approved(w)

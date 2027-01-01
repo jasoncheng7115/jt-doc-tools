@@ -20,6 +20,7 @@
 | `sudo jtdt auth set-local`<sup>†</sup> | 切回本機帳號模式 |
 | `sudo jtdt reset-password <user>`<sup>†</sup> | 重設使用者密碼 |
 | `sudo jtdt audit-user create <name>`<sup>†</sup> | 建立稽核員帳號 |
+| `sudo jtdt integrity verify`<sup>†</sup> | 檢查稽核記錄與收發的公文有沒有被改過（詳見「稽核記錄與公文的完整性檢查」） |
 
 <sup>†</sup> Linux / macOS 用 `sudo`；Windows 沒有 `sudo`，請改成「以系統管理員身分執行 PowerShell」後跑 `jtdt update` / `jtdt uninstall`。
 
@@ -632,6 +633,7 @@ sudo jtdt start
 - 備份檔與資料目錄一樣含文件、帳號資料與金鑰，要加密存放，並限制誰拿得到。
 - 還原後檢查：`/readyz` 回 200、用原本的帳號登入、打開一個工作區的檔案、看得到印章圖。
 - `.session_secret` 遺失時，本機帳號仍可登入，但加密存放的密碼（LDAP / AD 綁定密碼、SMTP、SSO 等）要重新輸入。
+- `.integrity_key` 是稽核記錄與公文簽章用的金鑰，打包整個資料目錄就會包含。少了它，以前的簽章全部對不起來。
 - Windows 與 macOS 的資料目錄位置見下一節的表格，步驟相同。
 - 停機時間估算：5 GB、兩萬個檔案、兩百萬筆稽核記錄，實測打包約 6 分鐘、解開約 2 分鐘。壓縮佔大部分時間；磁碟與處理器不同會有差別。
 
@@ -787,6 +789,21 @@ Windows：停服務、用上面的 `robocopy` 把資料複製到新位置，再�
 - 管理區「系統狀態」的「磁碟空間（資料目錄所在）」顯示的是新的路徑與磁碟；帳號、設定、歷史紀錄、統編資料庫都還在。
 - `sudo jtdt db-check`（Windows 不用 sudo）檢查的是新路徑上的資料庫。
 - 確認幾天沒問題之後，再刪掉舊的資料（`data.old`）。
+
+## 稽核記錄與公文的完整性檢查
+
+稽核記錄、收文匣與發文匣的公文都用資料目錄裡的 `.integrity_key` 簽章。服務每天自動檢查一次，有異常時寫入稽核並通知管理員；要立刻檢查時：
+
+```bash
+sudo jtdt integrity status    # 金鑰代號與上次檢查的結果
+sudo jtdt integrity verify    # 現在檢查一次；有異常時結束代碼是 1
+sudo jtdt integrity reseal    # 金鑰遺失、換過之後，替內容沒有變的公文重新簽章
+```
+
+- 結果裡的 `changed` 是內容或紀錄被改過，`missing` 是少了，`other_key` 是用別的金鑰簽的。
+- 用 `jtdt db-restore` 還原，或把整個資料目錄一起換回備份，都不會有警告。只把 `audit.sqlite` 一個檔案換成舊的，會留一筆 `audit_chain_restarted` 並通知管理員；沒有人還原過卻出現這一筆，就要檢查誰動過資料目錄。
+- `.integrity_key` 遺失時先找備份把原來的檔案放回去。真的找不回來才用 `reseal`：它只比對檔案的雜湊，**執行之前要先確認沒有人動過資料**。內容對不起來的公文不會重新簽章。
+- 金鑰與資料在同一台主機，能完全控制主機的人仍然可以繞過。重要的環境要另外在「設定 → 記錄轉送」把稽核記錄即時送到別的主機。
 
 ## 排程清理
 

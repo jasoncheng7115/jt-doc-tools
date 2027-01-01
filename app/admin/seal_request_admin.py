@@ -236,7 +236,7 @@ def register_flows(router) -> None:
     async def cases_overview(request: Request):
         """管理員的案件總覽：只有案件資料（不含文件），標出需要改派的。"""
         out = []
-        for c in S.list_cases("state<>'draft'", limit=1000):
+        for c in F.admin_cases():
             st = F.stage_status(c)
             out.append({k: c[k] for k in ("id", "number", "applicant_label", "flow_name", "subject", "state",
                                           "stage_idx", "version", "updated_at")}

@@ -250,6 +250,9 @@
     el('diMeta').dataset.i18n = 'skip';
     el('diTitle').textContent = it.subject || it.number;
     var notes = el('diNotes'); notes.textContent = '';
+    if (it.integrity === 'changed') add(notes, 'li', tr('這份公文的內容跟收文時的紀錄不同，可能被動過。下載、PDF 與帶進公文撰擬都已經停止，請通知管理員。'), 'bad');
+    else if (it.integrity === 'missing') add(notes, 'li', tr('這份公文的檔案不在伺服器上，請洽管理員。'), 'bad');
+    else if (it.integrity !== 'ok') add(notes, 'li', tr('沒有辦法確認這份公文有沒有被動過，請洽管理員。'), 'bad');
     if (it.assignee_gone) add(notes, 'li', tr('承辦人已經不在單位的名單裡，請重新分文。'), 'bad');
     it.notes.forEach(function (n) { add(notes, 'li', fill(NOTES[n.code] || n.message, n.args), BAD.indexOf(n.code) >= 0 ? 'bad' : ''); });
     it.related.forEach(function (x) {

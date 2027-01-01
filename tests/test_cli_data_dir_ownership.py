@@ -33,6 +33,7 @@ MUST_CHOWN = {
     "svc_update",
     "svc_reset_password",
     "svc_audit_user_create",
+    "svc_integrity",             # 檢查會寫結果與簽章金鑰
     "_run_auth_helper",          # auth disable / show / set-local / db backup / restore
 }
 

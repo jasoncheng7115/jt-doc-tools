@@ -5,9 +5,44 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 > **Scope.** Traditional Chinese is this project's primary language, and
-> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1033 releases).
+> **[CHANGELOG.md](CHANGELOG.md) is the complete history** (1034 releases).
 > This English file summarises **recent releases** — enough to see what changed
 > and decide whether to upgrade. For anything older, read the Chinese file.
+
+---
+
+## [1.18.5] - 2027-01-02
+
+### Added
+
+- Tamper-evident audit log: every record is signed with a key on the server and linked to the one before it, so a changed, deleted or inserted record, or an older copy of the database, can be detected. The log is checked every day and administrators are notified of problems. "Check integrity" on the audit log page runs the check at any time.
+- Documents in the document inbox and outbox are signed as well. They are checked again before downloading, printing, approving, numbering, creating the exchange package and recording a dispatch. A document that no longer matches is blocked, logged, reported to administrators and marked on screen.
+- The document outbox asks for your identity again: approving, assigning a number, creating the exchange package and changing approval flows, numbering rules or unit members need a sign-in or confirmation within the last 10 minutes. On by default; administrators can turn it off.
+- Maximum password age for local accounts, in the authentication settings. People whose password has expired must change it after signing in. No limit by default.
+- The electronic document exchange settings now show whether the server clock is synchronised, the result of the audit log check, whether the log is forwarded, and the password age limit. The clock status is also recorded with final approvals and number assignments.
+- Command line: `jtdt integrity status`, `verify` and `reseal` show the key, check the audit log and documents, and sign documents again after the key was lost.
+
+### Changed
+
+- Approving, assigning a number and downloading the exchange package with an API token now return 403 by default. To keep an automation working, an administrator has to turn identity confirmation off.
+- Changing two-step verification settings now requires confirming your identity first.
+- Opening a document and exporting the list in the inbox, and opening, editing and changing attachments in the outbox, are now written to the audit log. Changes to approval flows and numbering rules record the values before and after.
+- When several document inbox or outbox settings are changed at once and one of them is invalid, none are saved.
+- The original package is compared again every time a received document is printed to PDF.
+- The menu at the top of the project website is shorter, and the language menu is now at the far right.
+
+### Fixed
+
+- When two clerks handled the same document at the same moment, a number that had just been assigned could be voided by the other person's action. The later action is now refused.
+- Reassigning a document or a stamping request only to people who had already approved left it under review forever. The new list must now include someone who has not approved yet.
+- After an earlier stamping request draft was deleted, new requests could fail to be created for the rest of the day.
+- A document reopened while expired items were being cleaned up could be deleted with them.
+- The note written when submitting a document was not kept in its history.
+- When stamping was repeated after a timeout, the first run could finish late and overwrite the newer result.
+- With more than 500 cases under review, older ones were missing from the review, stamping and reassignment lists.
+- Submitting a document right after editing it could reset the chosen approval flow to the first one.
+- Sign-in failures caused by an unreachable directory server (LDAP / AD) no longer count towards account lockout.
+- Audit records still waiting to be written could be lost when the service stopped.
 
 ---
 

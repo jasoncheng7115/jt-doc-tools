@@ -38,6 +38,8 @@ _DEFAULTS: dict[str, Any] = {
     "lockout_threshold": 5,           # 帳號：視窗內失敗幾次鎖帳號
     "lockout_ip_threshold": 20,       # IP：視窗內失敗幾次鎖 IP（較寬，避免鎖死整個 NAT 出口）
     "lockout_minutes": 15,            # 鎖多久
+    # 本機帳號的密碼最長可以用幾天；0 ＝ 不限（既有站台升級後不變）。到期後登入要先換密碼
+    "password_max_age_days": 0,
     # 反向代理的 IP / CIDR（本機與站台網址指到的那台會自動認得，見 client_ip）。
     # 只有從這些位址連進來的，才採信 X-Forwarded-For 來做權限與限流判斷。
     "trusted_proxies": [],

@@ -194,4 +194,4 @@ def test_in_the_phone_menu_github_looks_like_the_language_picker(measure, page):
     assert (gh["bt"], gh["btc"]) == (gh["bb"], gh["bbc"]), (
         f"{page}：GitHub 上框線 {gh['bt']} {gh['btc']}、下框線 {gh['bb']} {gh['bbc']}"
         " —— 上下不一樣就是那個「被切掉一截」的樣子")
-    assert gh["top"] >= lang["bottom"], f"{page}：GitHub 疊到語言下拉上面了"
+    assert lang["top"] >= gh["bottom"], f"{page}：語言下拉要在 GitHub 下面，而且不可以疊到"

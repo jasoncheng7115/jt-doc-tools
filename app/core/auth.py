@@ -90,6 +90,8 @@ def authenticate(username: str, password: str, *,
         except auth_ldap.AccountDisabledError as e:
             # 密碼是對的、只是本站停用了：不算猜密碼（同本機帳號停用的處理）
             raise AuthError(str(e))
+        except auth_ldap.DirectoryUnavailableError as e:    # 密碼沒有驗到，不算猜錯
+            raise AuthError(str(e))
         except auth_ldap.AuthError as e:
             auth_local.lockout_record_fail(username, ip, ip_keys)
             raise AuthError(str(e))

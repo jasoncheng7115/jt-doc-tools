@@ -64,6 +64,18 @@ def test_every_page_links_to_the_compliance_page_from_its_nav(page):
         assert not re.search(r"[一-鿿]", hit[0]), f"{page}：導覽列寫的是 {hit[0]!r}"
 
 
+@pytest.mark.parametrize("page", PAGES + ["index-th.html", "api-th.html", "mfp-fetch.html"])
+def test_the_nav_stays_short_and_ends_with_the_language(page):
+    """導覽列不放首頁的段落（為什麼自架、功能、畫面、AD / LDAP），語言在最右邊（2027-01-01）。"""
+    html = (DOCS / page).read_text(encoding="utf-8")
+    nav = re.search(r'<nav class="topnav" id="topnav">(.*?)</nav>', html, re.S).group(1)
+    for gone in ("#why", "#features", "#screenshots", "#directory"):
+        assert f'{gone}"' not in nav, f"{page}：導覽列還有 {gone}"
+    if page.startswith("index"):
+        assert all(f'id="{i}"' in html for i in ("why", "features", "screenshots", "directory")), "段落本身要留著"
+    assert nav.rstrip().endswith("</select>"), f"{page}：語言選單要在最右邊（贊助、GitHub 的右邊）"
+
+
 # ---------------------------------------------------------------- 瀏覽器量
 
 MEASURE = """(() => {

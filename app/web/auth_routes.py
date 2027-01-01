@@ -292,7 +292,7 @@ def build_router(templates) -> APIRouter:
                                  "detail": "未啟用認證，無密碼可改"},
                                 status_code=404)
         token = request.cookies.get(sessions.COOKIE_NAME, "")
-        user = sessions.lookup(token) if token else None
+        user = sessions.lookup(token, allow_expired_password=True) if token else None
         if not user:
             return JSONResponse({"error": "unauthorized",
                                  "detail": "請先登入"}, status_code=401)
@@ -358,6 +358,61 @@ def build_router(templates) -> APIRouter:
         )
         return JSONResponse({"ok": True,
                              "detail": "密碼已變更，其他裝置的登入會被登出"})
+
+    @router.get("/password-expired", response_class=HTMLResponse)
+    async def password_expired_page(request: Request):
+        """本機帳號的密碼超過管理員設定的期限：換好之前哪裡都不能去。"""
+        token = request.cookies.get(sessions.COOKIE_NAME, "")
+        user = sessions.lookup(token, allow_expired_password=True) if token else None
+        if not user:
+            return RedirectResponse("/login", status_code=302)
+        if sessions.lookup(token):                      # 沒有過期（或剛換好）
+            return RedirectResponse("/", status_code=302)
+        return templates.TemplateResponse(request, "password_expired.html", {
+            "request": request, "username": user["username"],
+            "days": auth_settings.get().get("password_max_age_days") or 0})
+
+    # ---------- 重要的動作之前再確認身分 ----------
+
+    @router.get("/me/reauth")
+    async def reauth_state(request: Request):
+        """`{"method": "password"|"totp"|"login"|"browser", "left": 還有幾秒不必再確認}`。"""
+        from ..core import reauth
+        if not auth_settings.is_enabled():
+            raise HTTPException(404)
+        return JSONResponse({"ok": True, **reauth.state(request)}, headers={"Cache-Control": "no-store"})
+
+    @router.post("/me/reauth")
+    async def reauth_confirm(request: Request):
+        """送 `{"answer": "密碼或驗證碼"}`。"""
+        import asyncio as _asyncio
+        from ..core import reauth
+        from ..core.client_ip import throttle_keys
+        if not auth_settings.is_enabled():
+            raise HTTPException(404)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        answer = body.get("answer") if isinstance(body, dict) else ""
+        try:
+            out = await _asyncio.to_thread(reauth.confirm, request, answer, ip=_client_ip(request),
+                                           ip_keys=throttle_keys(request))
+        except reauth.ReauthError as e:
+            return JSONResponse({"ok": False, "code": e.code, "message": e.message}, status_code=e.status,
+                                headers={"Cache-Control": "no-store"})
+        return JSONResponse({"ok": True, **out}, headers={"Cache-Control": "no-store"})
+
+    def _reauth_first(request: Request) -> Optional[JSONResponse]:
+        """改兩步驟驗證之前要先確認是本人：不然拿到工作階段的人可以換成自己的驗證碼。"""
+        from ..core import reauth
+        from ..core.approval.errors import FlowError
+        try:
+            reauth.require(request)
+        except FlowError as e:
+            return JSONResponse({"ok": False, "code": e.code, "detail": e.detail,
+                                 "message": "要先確認是你本人"}, status_code=e.status)
+        return None
 
     # ---------- 2FA / TOTP --------------------------------------------------
 
@@ -492,6 +547,8 @@ def build_router(templates) -> APIRouter:
         user = sessions.lookup(token) if token else None
         if not user:
             raise HTTPException(401)
+        if (stop := _reauth_first(request)) is not None:
+            return stop
         from ..core import totp as _totp, branding
         uid = user["user_id"]
         secret = _totp.new_secret()
@@ -588,6 +645,8 @@ def build_router(templates) -> APIRouter:
         from ..core import totp as _totp, permissions as _perm
         uid = user["user_id"]
         st = _totp.get_user_totp_state(uid)
+        if (stop := _reauth_first(request)) is not None:
+            return stop
         # 強制要求的 user（含 audit role）不能自己 disable
         if st["required"] or _perm.is_auditor(uid):
             return JSONResponse(

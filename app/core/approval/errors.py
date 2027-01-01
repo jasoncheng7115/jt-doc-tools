@@ -26,4 +26,6 @@ MESSAGES = {
     "INSUFFICIENT_APPROVERS": "流程裡有一關合格的審核者不夠，無法送出，請洽管理員",
     "NOT_ADMIN": "只有管理員可以改派",
     "BAD_REASSIGN": "改派的設定不正確",
+    "REASSIGN_NO_ONE_LEFT": "改派的名單裡要有還沒核准過、而且夠人數的審核者",
+    "CONFLICT": "剛剛被別人更新過，請重新整理再試",
 }

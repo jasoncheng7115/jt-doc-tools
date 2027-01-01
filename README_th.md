@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ [English](README_en.md) ｜ [日本語](README_ja.md) ｜ **ไทย**
 
-# Jason Tools กล่องเครื่องมือเอกสาร v1.18.4
+# Jason Tools กล่องเครื่องมือเอกสาร v1.18.5
 
 > ### ⚠ ติดตั้งด้วย git ก่อนวันที่ 2026-09-13 หรือไม่ ให้เรียกใช้คำสั่งเดียวก่อนการอัปเกรดครั้งนี้
 >
@@ -483,5 +483,5 @@ JTDT_DEBUG=true uv run python -m app.main
 - **รายงานปัญหา**: <https://github.com/jasoncheng7115/jt-doc-tools/issues>
 - **รายงานช่องโหว่**: แจ้งแบบส่วนตัวตามที่อธิบายไว้ใน [SECURITY.md](SECURITY.md) โปรดอย่าเปิด issue สาธารณะ
 
-**Jason Cheng** (Jason Tools)
+Jason Cheng
 

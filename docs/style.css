@@ -1229,8 +1229,10 @@ code {
    **2026-10-10 加了「合規」重量**：項目間距 28 → 20px 之後，英文導覽列 955px、
    日文 879px、中文 781px；英文在視窗 1186px（含捲軸）才放得下且跟品牌隔 24px
    —— 取 **1200px**，留一點給其他作業系統的字寬。
+   **2027-01-01 拿掉四項、語言移到最右邊之後重量**：泰文最寬 702px（英 616、中 611、日 623），
+   加品牌 183px、間隔與留白約 960px —— 切換點改成 **1000px**，筆電寬度不必再收成選單。
    檢查 `tests/test_docs_nav_fits.py`（切換點上下各量一次）。 */
-@media (max-width: 1200px) {
+@media (max-width: 1000px) {
   /* 漢堡選單裡語言下拉與 GitHub 按鈕共用的高度 —— 只有一份，兩個跟著同一個數字走 */
   :root { --menu-ctl-h: 42px; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }

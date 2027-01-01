@@ -21,9 +21,9 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
-from . import approval, db, doc_inbox_policy, doc_outbox_policy as policy
+from . import approval, db, doc_inbox_policy, doc_outbox_policy as policy, integrity
 from .approval import FlowError, people
 from .approval.engine import EDITABLE, ApprovalEngine, clean_stages, check_candidates, check_text
 from .approval.store import ApprovalStore, base_schema
@@ -65,6 +65,8 @@ MESSAGES = {
     "FILE_TOO_BIG": "檔案太大",
     "FILE_GONE": "檔案不在伺服器上，請洽管理員",
     "CONTENT_CHANGED": "檔案內容跟決行的那一版不同，不能發文。請退回擬稿重新送核",
+    "REAUTH_REQUIRED": "這個動作要先確認是你本人",
+    "SEAL_UNKNOWN": "沒有辦法確認這份公文有沒有被動過（完整性金鑰不同或讀不到），請洽管理員",
     "NO_MANAGER": "這個單位沒有可以決行的主管（擬稿的人不能核自己的公文），請管理員在單位名單或流程加上其他人",
     "BAD_DATE": "發文日期不正確，只能是最近 31 天內到 7 天後",
     "NUMBER_REQUIRED": "這個單位的文號是人工填寫，請填發文字號（60 個字以內）",
@@ -122,7 +124,53 @@ def _m2(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE odout_cases ADD COLUMN draft TEXT NOT NULL DEFAULT '{}'")
 
 
-store = ApprovalStore(prefix="odout", db_path=db_path, cases_root=files_dir, number_prefix="OUT", migrations=[_m1, _m2],
+def _m3(conn: sqlite3.Connection) -> None:
+    """審核中與決行之後的案件加簽章；已經有的在這時候補簽。"""
+    if "seal" not in {r[1] for r in conn.execute("PRAGMA table_info(odout_cases)")}:
+        conn.execute("ALTER TABLE odout_cases ADD COLUMN seal TEXT NOT NULL DEFAULT ''")
+    signer = integrity.Signer()
+    with db.tx(conn):
+        for r in conn.execute("SELECT id FROM odout_cases WHERE seal=''").fetchall():
+            _seal(conn, r["id"], signer)
+
+
+# ------------------------------------------------------------------ 簽章
+
+#: 送核之後內容就不可以再變的狀態：這幾種一定有簽章
+SEALED_STATES = ("reviewing", "approved", "numbered", "sent")
+_SEALED = ("id", "number", "unit_id", "applicant_id", "applicant_label", "flow_name", "subject", "org", "receiver", "speed",
+           "state", "stage_idx", "version", "doc_no", "doc_date", "source_case")
+
+
+def _sealed(c: sqlite3.Connection, case: Any) -> list:
+    """案件本身、送出的那一版（本文與附件的雜湊、關卡與審核的人）、每一張核准票。"""
+    v = c.execute("SELECT flow_version, stages, fields, content FROM odout_case_versions WHERE case_id=? AND version=?",
+                  (case["id"], case["version"])).fetchone()
+    votes = c.execute("SELECT stage_idx, user_id, user_label, decision, comment, ts FROM odout_votes WHERE case_id=? AND"
+                      " version=? ORDER BY stage_idx, user_id", (case["id"], case["version"])).fetchall()
+    return [[case[k] for k in _SEALED], list(v) if v else None, [list(x) for x in votes]]
+
+
+def _seal(c: sqlite3.Connection, case_id: str, signer: Any = None) -> None:
+    """在換狀態的同一個交易裡呼叫：簽的就是剛寫進去的內容。"""
+    case = c.execute("SELECT * FROM odout_cases WHERE id=?", (case_id,)).fetchone()
+    tag = ""
+    if case["state"] in SEALED_STATES:
+        try:
+            tag = (signer or integrity).sign("outbox-case", _sealed(c, case))
+        except integrity.IntegrityKeyError:
+            raise FlowError("SEAL_UNKNOWN", 503) from None
+    c.execute("UPDATE odout_cases SET seal=? WHERE id=?", (tag, case_id))
+
+
+def _finish(c: sqlite3.Connection, case_id: str) -> None:
+    """每次換狀態在同一個交易裡做：沒有發出去就結束的，取過的號標成作廢（紀錄留著，不會再給別件用）；然後簽章。"""
+    c.execute("UPDATE odout_numbers SET voided=1 WHERE case_id=? AND EXISTS (SELECT 1 FROM odout_cases WHERE id=?"
+              " AND state IN ('void','rejected','withdrawn'))", (case_id, case_id))
+    _seal(c, case_id)
+
+
+store = ApprovalStore(prefix="odout", db_path=db_path, cases_root=files_dir, number_prefix="OUT", migrations=[_m1, _m2, _m3],
                       case_json={"draft": {}}, case_cols=_CASE_COLS, flow_json={"units": []}, version_json={"content": {}})
 
 
@@ -148,7 +196,7 @@ def _on_closed(case: dict, state: str, comment: str) -> None:
         doc_outbox_notify.closed(case, state, comment)
 
 
-engine = ApprovalEngine(store, ready=_ready, approved_state="approved", closed=CLOSED,
+engine = ApprovalEngine(store, ready=_ready, approved_state="approved", closed=CLOSED, in_tx=_finish, strict_rev=True,
                         on_stage=_on_stage, on_approved=_on_approved, on_closed=_on_closed)
 
 
@@ -212,6 +260,10 @@ def allowed_actions(uid: int, roles: set[str], case: dict) -> list[str]:
     if own and st in ("draft", "withdrawn", "rejected"):
         out.append("delete")
     return out
+
+
+#: 內容要跟簽章一致才可以做的動作（伺服器都會再驗一次；畫面也不顯示這幾個按鈕）
+NEEDS_INTACT = ("approve", "number", "package", "sent", "unsent")
 
 
 def _require(user: dict, roles: set[str], case: dict, action: str) -> None:
@@ -376,7 +428,12 @@ def _pending(case: dict) -> dict:
         return {"text": case["draft"]["text"], "org_codes": dict(case["draft"]["org_codes"]),
                 "attachments": [dict(a) for a in case["draft"]["attachments"]]}
     old = _dir(case) / "doc.json"                       # v1.18.3 存的；下一次儲存就換成新的放法
-    return _read_meta(old if old.exists() or not case["version"] else _frozen_path(case))
+    try:
+        return _read_meta(old if old.exists() or not case["version"] else _frozen_path(case))
+    except FlowError as e:
+        if e.code != "FILE_GONE":
+            raise
+        return {"text": "", "org_codes": {}, "attachments": []}      # 檔案不見了：讓擬稿人重新填，不可以卡在打不開
 
 
 def content(case: dict) -> dict:
@@ -502,9 +559,12 @@ def attachment(case: dict, att_id: str) -> tuple[str, bytes]:
     if a is None or not is_file_id(att_id):
         raise FlowError("NOT_FOUND", 404)
     try:
-        return a["name"], _attachment_path(case, att_id).read_bytes()
+        data = _attachment_path(case, att_id).read_bytes()
     except OSError:
         raise FlowError("FILE_GONE", 410) from None
+    if _sha(data) != a["sha256"]:                       # 存在主機上的檔案被換掉了
+        raise FlowError("CONTENT_CHANGED", 409)
+    return a["name"], data
 
 
 def text_of(case: dict) -> str:
@@ -548,15 +608,46 @@ def submit(user: dict, case_id: str, body: dict) -> dict:
         raise
     frozen = {"doc": _freeze(case, meta), "text_sha256": _sha(meta["text"].encode("utf-8")), "org_codes": meta["org_codes"],
               "attachments": [{k: a[k] for k in ("id", "name", "size", "sha256")} for a in meta["attachments"]]}
-    return engine.submit(user, case, flow, {"stages": stages, "fields": {"subject": case["subject"]}, "content": frozen})
+    return engine.submit(user, case, flow, {"stages": stages, "fields": {"subject": case["subject"]}, "content": frozen},
+                         comment=body.get("comment") if isinstance(body.get("comment"), str) else "")
 
 
 def describe(issues: list[dict]) -> list[dict]:
     return [{**i, "message": precheck.message(i)} for i in issues]
 
 
-def verify_frozen(case: dict) -> None:
-    """要發出去的內容跟決行的那一版一樣才放行。"""
+def integrity_of(case: dict, *, files: bool = True) -> str:
+    """`ok` 沒有問題（擬稿中的也是）、`changed` 被動過、`missing` 檔案不在；其他見 `integrity.check`。"""
+    try:
+        verify_frozen(case, files=files)
+    except FlowError as e:
+        if e.code == "CONFLICT":                        # 剛好有人正在處理這一件，不是被動過
+            return "ok"
+        return "missing" if e.code == "FILE_GONE" else e.detail.get("status", "changed")
+    return "ok"
+
+
+def verify_frozen(case: dict, *, files: bool = True) -> None:
+    """審核中與決行之後：案件、核准票、本文、附件都跟簽章一致才放行。"""
+    if case["state"] not in SEALED_STATES:
+        return
+    c = store.conn()
+    c.execute("BEGIN")                                  # 三張表要讀到同一個時間點
+    try:
+        row = c.execute("SELECT * FROM odout_cases WHERE id=?", (case["id"],)).fetchone()
+        now = _sealed(c, row) if row is not None and row["rev"] == case["rev"] else None
+    finally:
+        c.execute("COMMIT")
+    if now is None:
+        raise FlowError("CONFLICT", 409)
+    st = integrity.status("outbox-case", now, row["seal"])
+    if st != "ok":
+        raise FlowError("CONTENT_CHANGED" if st in ("changed", "unsigned") else "SEAL_UNKNOWN", 409, {"status": st})
+    if files:
+        _verify_files(case)
+
+
+def _verify_files(case: dict) -> None:
     v = store.get_version(case["id"], case["version"])
     want = (v or {}).get("content") or {}
     meta = _read_meta(_frozen_path(case))
@@ -610,6 +701,7 @@ def assign_number(user: dict, case_id: str, body: dict) -> dict:
                 raise FlowError("NUMBER_USED", 409) from None
         store.add_event(c, case["id"], "number", actor_id=user["id"], actor_label=user["label"],
                         version=case["version"], comment=no)
+        _seal(c, case["id"])
     return store.get_case(case["id"])
 
 
@@ -654,14 +746,6 @@ def package(user: dict, case_id: str, *, presentation: Optional[bytes] = None, r
 
 # ------------------------------------------------------------------ 其他動作
 
-def _void_number(case: dict) -> dict:
-    """結束而沒有發出去的：取過的號標成作廢（紀錄留著，不會再給別件用）。"""
-    c = store.conn()
-    with db.tx(c):
-        c.execute("UPDATE odout_numbers SET voided=1 WHERE case_id=?", (case["id"],))
-    return case
-
-
 def act(user: dict, case_id: str, action: str, body: Any) -> dict:
     body = body if isinstance(body, dict) else {}
     case, roles = for_user(user, case_id)
@@ -675,27 +759,28 @@ def act(user: dict, case_id: str, action: str, body: Any) -> dict:
         return assign_number(user, case_id, body)
     _check_rev(case, body)
     _require(user, roles, case, action)
+    if action in ("approve", "sent", "unsent"):
+        verify_frozen(case)                             # 換狀態時會重新簽章：被動過的不可以跟著變成有效的
     if action == "approve":
         return engine.approve(user, case, comment)
     if action == "return":
         return engine.return_case(user, case, comment)
     if action == "reject":
-        return _void_number(engine.reject(user, case, comment))
+        return engine.reject(user, case, comment)
     if action == "withdraw":
-        return _void_number(engine.withdraw(user, case, comment))
+        return engine.withdraw(user, case, comment)
     if action == "reopen":
         return engine.move(user, case, "returned", "reopen", from_states=("approved", "numbered"), comment=comment,
                            comment_required=True, notify=int(user["id"]) != int(case["applicant_id"]))
     if action == "void":
-        return _void_number(engine.move(user, case, "void", "void", from_states=("approved", "numbered"), comment=comment,
-                                        comment_required=True, notify=False))
+        return engine.move(user, case, "void", "void", from_states=("approved", "numbered"), comment=comment,
+                           comment_required=True, notify=False)
     if action == "sent":
-        out = engine.move(user, case, "sent", "sent", from_states=("numbered",), comment=comment, notify=False)
-        return store.update_case(case_id, out["rev"], sent_at=time.time()) or store.get_case(case_id)
+        return engine.move(user, case, "sent", "sent", from_states=("numbered",), comment=comment, notify=False,
+                           cols={"sent_at": time.time()})
     if action == "unsent":
-        out = engine.move(user, case, "numbered", "unsent", from_states=("sent",), comment=comment, comment_required=True,
-                          notify=False)
-        return store.update_case(case_id, out["rev"], sent_at=None, closed_at=None) or store.get_case(case_id)
+        return engine.move(user, case, "numbered", "unsent", from_states=("sent",), comment=comment, comment_required=True,
+                           notify=False, cols={"sent_at": None, "closed_at": None})
     if action == "delete":
         out = store.update_case(case_id, case["rev"], deleted_at=time.time())
         if out is None:
@@ -705,6 +790,53 @@ def act(user: dict, case_id: str, action: str, body: Any) -> dict:
             store.add_event(c, case_id, "deleted", actor_id=user["id"], actor_label=user["label"], version=case["version"])
         return out
     raise FlowError("NOT_FOUND", 404)
+
+
+def reassign(user: dict, case: dict, candidates: Any, reason: str) -> dict:
+    """管理員改派（規則在共用核心）。改派會重新簽章，先確認沒有被動過。"""
+    verify_frozen(case)
+    return engine.reassign(user, case, candidates, reason)
+
+
+def reseal() -> dict:
+    """金鑰換過之後重新簽章（命令列用）：只簽別把金鑰簽的、而且本文與附件的雜湊還對得起來的。"""
+    c, out = store.conn(), {"resealed": 0, "changed": [], "missing": []}
+    for case in _sealed_cases():
+        st = integrity_of(case)
+        if st == "other_key":
+            try:
+                _verify_files(case)
+                st = ""
+            except FlowError as e:
+                st = "missing" if e.code == "FILE_GONE" else "changed"
+        if not st:
+            with db.tx(c):
+                _seal(c, case["id"])
+            out["resealed"] += 1
+        elif st != "ok":
+            out["missing" if st == "missing" else "changed"].append(case["number"])
+    return out
+
+
+def verify_all(*, files: bool = True) -> dict:
+    """每一件都檢查一次。`files`：本文與附件也重算雜湊（命令列）；每日檢查只看資料庫。"""
+    out = {"checked": 0, "bad": []}
+    for case in _sealed_cases():
+        st = integrity_of(case, files=files)
+        out["checked"] += 1
+        if st != "ok":
+            out["bad"].append({"id": case["id"], "number": case["number"], "status": st})
+    return out
+
+
+def _sealed_cases() -> Iterator[dict]:
+    """一件一件讀：累積很多年的站台不用一次全部放進記憶體。"""
+    ids = store.conn().execute("SELECT id FROM odout_cases WHERE deleted_at IS NULL AND state IN "  # noqa: S608
+                               f"({','.join('?' * len(SEALED_STATES))}) ORDER BY created_at", SEALED_STATES).fetchall()
+    for (i,) in ids:
+        case = store.get_case(i)
+        if case is not None and case["state"] in SEALED_STATES:
+            yield case
 
 
 # ------------------------------------------------------------------ 清單
@@ -724,8 +856,8 @@ def _visible(user: dict, unit_id: str) -> tuple[str, list]:
     seen = store.participant_case_ids(user["id"])
     seen |= {c["id"] for c in engine.review_queue(user["id"])}
     if seen:
-        parts.append(f"id IN ({','.join('?' * len(seen))})")
-        args += sorted(seen)
+        parts.append("id IN (SELECT value FROM json_each(?))")       # 一個參數：件數再多也不會超過 SQLite 的上限
+        args.append(json.dumps(sorted(seen)))
     where = f"deleted_at IS NULL AND ({' OR '.join(parts)})"
     if unit_id:
         where += " AND unit_id=?"
@@ -744,8 +876,8 @@ def search(user: dict, *, view: str = "all", unit_id: str = "", state: str = "",
         ids = [c["id"] for c in engine.review_queue(user["id"])]
         if not ids:
             return [], 0
-        where += f" AND id IN ({','.join('?' * len(ids))})"
-        args += ids
+        where += " AND id IN (SELECT value FROM json_each(?))"
+        args.append(json.dumps(ids))
     elif view == "desk":
         ids = [u["id"] for u in my_units(user["id"]) if "clerks" in u["roles"]]
         if not ids:

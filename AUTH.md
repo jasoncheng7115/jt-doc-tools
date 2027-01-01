@@ -78,6 +78,18 @@ sudo jtdt audit-user create bob --password 'StrongP@ss123' --display-name '張�
 - **`/admin/users`** 找到被鎖的 user，每行旁有黃底「解鎖」按鈕
 - **`/admin/auth-settings`** 點「清除所有鎖定」一鍵清光（多人撞密碼把整個辦公室 IP 鎖死時用）
 
+## 本機帳號的密碼期限
+
+在 **`/admin/auth-settings`** 的「本機帳號的密碼最長使用天數」設定，`0` 是不限（預設）。超過天數的人登入後會先進到更換密碼的頁面，換好才能使用。
+
+- 只管本機帳號；LDAP / AD 與單一登入的帳號由來源端管理。
+- 既有帳號從升級到 v1.18.5 那天起算。
+- 管理員自己的密碼也會到期；忘記密碼時用 `jtdt reset-password` 重設。
+
+## 重要的動作之前再次確認身分
+
+變更兩步驟驗證的設定，以及發文匣的核准、取號與產生交換包，都要在登入或確認後 10 分鐘內執行；超過時會要求再輸入一次登入密碼，有啟用 2FA 的輸入驗證碼。用單一登入而且沒有啟用 2FA 的人要重新登入。
+
 ## admin 替 user 重設 2FA
 
 user 手機遺失 / 換手機時，admin 在 `/admin/users` 點該 user 旁的「重設 2FA」 → 清掉舊 secret + 撤銷所有 session → user 下次登入會重新看到 QR setup。

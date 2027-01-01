@@ -23,7 +23,7 @@ SMALL = 1024 * 1024
 #: 兩段內容之間最多等多久。只算「等對方送」的時間，慢慢上傳大檔不受影響。
 IDLE_TIMEOUT = 120.0
 
-_SMALL_EXACT = {"/login", "/logout", "/2fa-verify", "/ui-locale", "/change-password"}
+_SMALL_EXACT = {"/login", "/logout", "/2fa-verify", "/ui-locale", "/change-password", "/me/reauth"}
 _SMALL_PREFIXES = ("/setup-admin", "/auth/saml/", "/auth/oidc/")
 
 

@@ -27,7 +27,7 @@ from typing import Any, Optional
 
 from . import db, doc_inbox_policy as policy
 from . import official_doc_incoming as inc
-from . import zip_guard
+from . import integrity, zip_guard
 from .approval import people
 from .approval.errors import FlowError
 
@@ -64,6 +64,9 @@ MESSAGES = {
     "AUTH_REQUIRED": "要先啟用帳號登入，才能啟用收文匣（多人共用要分得出是誰）",
     "UNREADABLE": "收文匣的設定檔讀不出來，請檢查資料目錄裡的 doc_inbox.json",
     "FILE_GONE": "原始檔案不在伺服器上，請洽管理員",
+    "CONTENT_CHANGED": "這份公文的內容跟收文時的紀錄不同，可能被動過，已經停止使用。請洽管理員",
+    "REAUTH_REQUIRED": "這個動作要先確認是你本人",
+    "SEAL_UNKNOWN": "沒有辦法確認這份公文有沒有被動過（完整性金鑰不同或讀不到），請洽管理員",
 }
 
 
@@ -110,6 +113,31 @@ def _m1(conn: sqlite3.Connection) -> None:
     """)
 
 
+_SEALED = ("id", "unit_id", "number", "org", "doc_no", "subject", "kind", "speed", "secrecy", "created_label",
+           "created_at")
+
+
+def _sealed(row: Any, meta: dict) -> list:
+    """收進來就不會再變的部分（分文、期限、狀態會變，不在裡面）。"""
+    return [*(row[k] for k in _SEALED), meta]
+
+
+def _m2(conn: sqlite3.Connection) -> None:
+    """每一件加簽章；已經收進來的在這時候補簽。"""
+    if "seal" not in {r[1] for r in conn.execute("PRAGMA table_info(items)")}:
+        conn.execute("ALTER TABLE items ADD COLUMN seal TEXT NOT NULL DEFAULT ''")
+    signer = integrity.Signer()                         # 金鑰只讀一次：既有公文可能有幾萬件
+    with db.tx(conn):
+        for (i,) in conn.execute("SELECT id FROM items WHERE seal=''").fetchall():
+            r = conn.execute("SELECT * FROM items WHERE id=?", (i,)).fetchone()
+            try:
+                meta = json.loads(r["meta"])
+            except ValueError:                          # 一件壞掉不可以讓整個收文匣打不開；檢查時會列出來
+                logger.error("收文 %s 的內容讀不出來，沒有補簽", i)
+                continue
+            conn.execute("UPDATE items SET seal=? WHERE id=?", (signer.sign("inbox-item", _sealed(r, meta)), i))
+
+
 _INITED: set[str] = set()
 _INIT_LOCK = threading.Lock()
 
@@ -119,7 +147,7 @@ def _conn() -> sqlite3.Connection:
     if str(p) not in _INITED or not p.exists():
         with _INIT_LOCK:
             p.parent.mkdir(parents=True, exist_ok=True)
-            db.migrate(p, [_m1])
+            db.migrate(p, [_m1, _m2])
             try:
                 p.chmod(0o600)
             except OSError:
@@ -197,6 +225,13 @@ def candidates(unit_id: str) -> list[dict]:
 
 # ------------------------------------------------------------------ 收進來
 
+def _sign(value: list) -> str:
+    try:
+        return integrity.sign("inbox-item", value)
+    except integrity.IntegrityKeyError:
+        raise FlowError("SEAL_UNKNOWN", 503) from None
+
+
 def _digest(files: list[tuple[str, bytes]]) -> str:
     """整包的內容（檔名＋內容）。交換表單不算：同一份公文重新下載時它可能不同。"""
     h = hashlib.sha256()
@@ -265,11 +300,12 @@ def receive(user: dict, unit_id: str, uploads: list[tuple[str, bytes]]) -> dict:
             n = conn.execute("INSERT INTO counters(unit_id, year, n) VALUES(?,?,1)"
                              " ON CONFLICT(unit_id, year) DO UPDATE SET n=n+1 RETURNING n", (unit_id, year)).fetchone()[0]
             conn.execute(
-                "INSERT INTO items(id, unit_id, number, org, doc_no, subject, kind, speed, secrecy, meta, dedupe,"
-                " created_by, created_label, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (item_id, unit_id, f"{year}{n:05d}", f["org"][:200], f["doc_no"][:100], f["subject"][:500], f["kind"],
-                 f["speed"][:20], f["secrecy"][:20], json.dumps(meta, ensure_ascii=False), dedupe,
-                 user["id"], user["label"], now, now))
+                "INSERT INTO items(id, unit_id, number, org, doc_no, subject, kind, speed, secrecy, created_label,"
+                " created_at, meta, dedupe, created_by, updated_at, seal) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (*(fixed := (item_id, unit_id, f"{year}{n:05d}", f["org"][:200], f["doc_no"][:100], f["subject"][:500],
+                             f["kind"], f["speed"][:20], f["secrecy"][:20], user["label"], now)),
+                 json.dumps(meta, ensure_ascii=False), dedupe, user["id"], now,
+                 _sign([*fixed, json.loads(json.dumps(meta, ensure_ascii=False))])))
             _event(conn, item_id, user, "received")
     except sqlite3.IntegrityError:                      # 兩個人同時上傳同一份：另一個先寫進去了
         shutil.rmtree(folder, ignore_errors=True)
@@ -308,12 +344,13 @@ def _row(r: sqlite3.Row) -> dict:
 
 
 def get(item_id: str) -> Optional[dict]:
-    r = _conn().execute(f"SELECT {_COLS}, meta FROM items WHERE id=? AND deleted_at IS NULL",  # noqa: S608
+    r = _conn().execute(f"SELECT {_COLS}, meta, seal FROM items WHERE id=? AND deleted_at IS NULL",  # noqa: S608
                         (item_id,)).fetchone()
     if r is None:
         return None
     d = _row(r)
     d["meta"] = json.loads(d["meta"])
+    d["integrity"] = integrity.status("inbox-item", _sealed(d, d["meta"]), d.pop("seal"))
     return d
 
 
@@ -400,11 +437,69 @@ def todo_count(uid: int) -> int:
     return _conn().execute(f"SELECT COUNT(*) FROM items WHERE deleted_at IS NULL AND ({sql})", args).fetchone()[0]  # noqa: S608
 
 
+def require_intact(item: dict) -> None:
+    """內容要拿去用（下載、做 PDF、帶進公文撰擬）之前：跟收進來時一樣才放行。"""
+    if item["integrity"] != "ok":
+        raise FlowError("CONTENT_CHANGED" if item["integrity"] == "changed" else "SEAL_UNKNOWN", 409)
+
+
 def original(item: dict) -> bytes:
+    require_intact(item)
     try:
-        return (files_dir() / item["id"] / "original.zip").read_bytes()
+        data = (files_dir() / item["id"] / "original.zip").read_bytes()
     except OSError:
         raise FlowError("FILE_GONE", 410) from None
+    if hashlib.sha256(data).hexdigest() != item["meta"]["sha256"]:
+        raise FlowError("CONTENT_CHANGED", 409)
+    return data
+
+
+def integrity_of(item: dict, *, files: bool = True) -> str:
+    """`ok`、`changed` 被動過、`missing` 原始檔不在；其他見 `integrity.check`。`files`：原始檔也重算雜湊。"""
+    if item["integrity"] != "ok" or not files:
+        return item["integrity"]
+    try:
+        original(item)
+    except FlowError as e:
+        return "missing" if e.code == "FILE_GONE" else "changed"
+    return "ok"
+
+
+def reseal() -> dict:
+    """金鑰換過之後重新簽章（命令列用）：只簽原始檔的雜湊還對得起來的。簽章對不起來的（`changed`）不碰。"""
+    conn, out = _conn(), {"resealed": 0, "changed": [], "missing": []}
+    for (i,) in conn.execute("SELECT id FROM items WHERE deleted_at IS NULL ORDER BY created_at").fetchall():
+        item = get(i)
+        if item is None or item["integrity"] == "ok":
+            continue
+        try:
+            original({**item, "integrity": "ok" if item["integrity"] == "other_key" else "changed"})
+        except FlowError as e:
+            out["missing" if e.code == "FILE_GONE" else "changed"].append(item["number"])
+            continue
+        conn.execute("UPDATE items SET seal=? WHERE id=?",
+                     (integrity.sign("inbox-item", _sealed(item, item["meta"])), i))
+        out["resealed"] += 1
+    return out
+
+
+def verify_all(*, files: bool = True) -> dict:
+    """每一件都檢查一次。`files`：原始檔也重算雜湊（命令列）；每日檢查只看資料庫，不逐件讀檔。"""
+    out = {"checked": 0, "bad": []}
+    for i, number in _conn().execute("SELECT id, number FROM items WHERE deleted_at IS NULL ORDER BY created_at").fetchall():
+        try:
+            item = get(i)
+        except ValueError:                              # 內容那一欄讀不出來
+            out["checked"] += 1
+            out["bad"].append({"id": i, "number": number, "status": "changed"})
+            continue
+        if item is None:
+            continue
+        out["checked"] += 1
+        why = integrity_of(item, files=files)
+        if why != "ok":
+            out["bad"].append({"id": i, "number": item["number"], "status": why})
+    return out
 
 
 def file_of(item: dict, name: str) -> bytes:
@@ -525,19 +620,22 @@ def purge(now: Optional[float] = None) -> int:
         return 0
     now = time.time() if now is None else now
     conn, keep = _conn(), policy.retention_days()
-    ids = [r[0] for r in conn.execute("SELECT id FROM items WHERE deleted_at IS NOT NULL AND deleted_at<?",
-                                      (now - KEEP_DELETED_DAYS * DAY,))]
+    old = [("deleted_at IS NOT NULL AND deleted_at<?", now - KEEP_DELETED_DAYS * DAY)]
     if keep:
-        ids += [r[0] for r in conn.execute("SELECT id FROM items WHERE deleted_at IS NULL"
-                                           " AND state IN ('done','returned') AND closed_at<?", (now - keep * DAY,))]
-    for i in ids:
-        with db.tx(conn):
-            conn.execute("DELETE FROM events WHERE item_id=?", (i,))
-            conn.execute("DELETE FROM items WHERE id=?", (i,))
-        shutil.rmtree(files_dir() / i, ignore_errors=True)
+        old.append(("deleted_at IS NULL AND state IN ('done','returned') AND closed_at<?", now - keep * DAY))
+    n = 0
+    for where, cutoff in old:
+        for (i,) in conn.execute(f"SELECT id FROM items WHERE {where}", (cutoff,)).fetchall():  # noqa: S608
+            with db.tx(conn):                           # 條件再比一次：這期間又被重新開啟的不刪
+                gone = conn.execute(f"DELETE FROM items WHERE id=? AND {where}", (i, cutoff)).rowcount  # noqa: S608
+                if gone:
+                    conn.execute("DELETE FROM events WHERE item_id=?", (i,))
+            if gone:
+                shutil.rmtree(files_dir() / i, ignore_errors=True)
+                n += 1
     known = {r[0] for r in conn.execute("SELECT id FROM items")}
     if files_dir().is_dir():
         for d in files_dir().iterdir():
             if re.fullmatch(r"[0-9a-f]{32}", d.name) and d.name not in known and now - d.stat().st_mtime > DAY:
                 shutil.rmtree(d, ignore_errors=True)
-    return len(ids)
+    return n

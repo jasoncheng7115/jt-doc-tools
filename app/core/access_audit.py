@@ -213,6 +213,8 @@ def _after_denied(request, status: int, path: str, method: str) -> bool:
     mark = getattr(request.state, "audit_denied", None)
     if status not in (403, 413) and not (mark and status in (401, 404, 410, 429)):
         return False
+    if mark and mark.get("reason") == "reauth_prompt":      # 畫面接著會問密碼：沒有答對的另外記 `reauth_fail`
+        return True
     info = dict(mark or {"reason": "upload_too_large" if status == 413 else "forbidden"})
     reason = info.pop("reason")
     username = info.pop("username", "") or (_actor(request) or {}).get("username") or ""

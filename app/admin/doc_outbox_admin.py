@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -39,14 +41,24 @@ def _state() -> JSONResponse:
               "stages": [{**s, "candidates": _describe(s["candidates"], users, groups)} for s in f["stages"]]}
              for f in O.store.list_flows()] if O.db_path().exists() else []
     waiting = []
-    for c in O.store.list_cases("state='reviewing' AND deleted_at IS NULL", limit=500) if O.db_path().exists() else []:
+    for c in O.store.list_cases("state='reviewing' AND deleted_at IS NULL", limit=-1) if O.db_path().exists() else []:
         st = O.engine.stage_status(c)
         if st and st["stuck"]:
             waiting.append({k: c[k] for k in ("id", "number", "subject", "applicant_label", "flow_name")}
                            | {"stage": {k: st[k] for k in ("index", "name")}})
     return JSONResponse({"ok": True, "enabled": policy.switched_on(), "readable": policy.readable(),
                          "auth_enabled": auth_settings.is_enabled(), "retention_days": policy.retention_days(),
-                         "units": units, "flows": flows, "stuck": waiting}, headers=_NO_STORE)
+                         "units": units, "flows": flows, "stuck": waiting, "reauth": policy.reauth_on(),
+                         "safety": _safety()}, headers=_NO_STORE)
+
+
+def _safety() -> dict:
+    """設定頁的安全檢查：只讀狀態，不做檢查。"""
+    from ..core import audit_chain, audit_forward, auth_settings, time_sync
+    last = audit_chain.last_result() or {}
+    return {"clock": time_sync.status(), "audit": last.get("status") or "", "audit_at": last.get("at"),
+            "forward": any(d.get("enabled") for d in audit_forward.get().get("destinations", [])),
+            "password_days": auth_settings.get().get("password_max_age_days") or 0}
 
 
 async def _body(request: Request) -> dict:
@@ -58,9 +70,12 @@ async def _body(request: Request) -> dict:
 
 
 def _flow_audit(f: dict) -> dict:
-    return {"flow_id": f["id"], "enabled": f["enabled"], "units": f["units"],
+    def who(subjects: list[dict]) -> list[str]:
+        return [f"{c['type']}:{c['key']}" for c in subjects]
+    return {"flow_id": f["id"], "name": f["name"], "description": f["description"], "version": f["version"],
+            "enabled": f["enabled"], "units": f["units"], "applicants": who(f["applicants"]),
             "stages": [{"name": s["name"], "rule": s["rule"], "n": s["n"],
-                        "who": [f"{c['type']}:{c['key']}" for c in s["candidates"]][:50]} for s in f["stages"]]}
+                        "who": who(s["candidates"])} for s in f["stages"]]}
 
 
 def register(router, templates) -> None:
@@ -71,40 +86,48 @@ def register(router, templates) -> None:
 
     @router.get("/doc-outbox/api/state")
     async def doc_outbox_admin_state():
-        return _state()
+        return await asyncio.to_thread(_state)
 
     @router.put("/doc-outbox/api/settings")
     async def doc_outbox_admin_settings(request: Request):
-        """`{"enabled": true|false, "retention_days": 天數}`，只送要改的。"""
+        """`{"enabled": true|false, "retention_days": 天數, "reauth": true|false}`，只送要改的。"""
         body = await _body(request)
         try:
-            if "retention_days" in body:
-                before = policy.retention_days()
-                policy.set_retention_days(body["retention_days"])
-                _audit(request, "doc_outbox_retention", "doc-outbox", {"days": [before, body["retention_days"]]})
-            if "enabled" in body:
-                policy.set_enabled(body["enabled"])
-                _audit(request, "doc_outbox_toggle", "doc-outbox", {"enabled": body["enabled"]})
+            policy.confirm_first(request)
+            was = policy.save_settings(body)
         except FlowError as e:
             return _err(e)
-        return _state()
+        if "reauth" in was:
+            _audit(request, "doc_outbox_reauth", "doc-outbox", {"enabled": was["reauth"][1]})
+        if "retention_days" in was:
+            _audit(request, "doc_outbox_retention", "doc-outbox", {"days": was["retention_days"]})
+        if "enabled" in was:
+            _audit(request, "doc_outbox_toggle", "doc-outbox", {"enabled": was["enabled"][1]})
+        return await asyncio.to_thread(_state)
 
     @router.put("/doc-outbox/api/units/{unit_id}/numbering")
     async def doc_outbox_admin_numbering(request: Request, unit_id: str):
+        body = await _body(request)
+        before = policy.rule(unit_id)                   # 從這裡到存檔沒有 await：不會夾進別人的修改
         try:
-            rule = policy.set_rule(unit_id, await _body(request))
+            policy.confirm_first(request)
+            rule = policy.set_rule(unit_id, body)
         except FlowError as e:
             return _err(e)
-        _audit(request, "doc_outbox_numbering", unit_id, rule)
-        return _state()
+        _audit(request, "doc_outbox_numbering", unit_id, {**rule, "before": before})
+        return await asyncio.to_thread(_state)
 
     async def _save_flow(request: Request, flow_id: int | None):
+        body = await _body(request)
+        before = O.store.get_flow(flow_id) if flow_id is not None else None
         try:
-            f = O.save_flow(flow_id, await _body(request))
+            policy.confirm_first(request)
+            f = O.save_flow(flow_id, body)
         except FlowError as e:
             return _err(e)
-        _audit(request, "doc_outbox_flow_save", f["name"], _flow_audit(f))
-        return _state()
+        _audit(request, "doc_outbox_flow_save", f["name"],
+               {**_flow_audit(f), **({"before": _flow_audit(before)} if before else {})})
+        return await asyncio.to_thread(_state)
 
     @router.post("/doc-outbox/api/flows")
     async def doc_outbox_admin_flow_add(request: Request):
@@ -116,10 +139,15 @@ def register(router, templates) -> None:
 
     @router.delete("/doc-outbox/api/flows/{flow_id}")
     async def doc_outbox_admin_flow_delete(request: Request, flow_id: int):
-        if not O.store.delete_flow(flow_id):
+        try:
+            policy.confirm_first(request)
+        except FlowError as e:
+            return _err(e)
+        before = O.store.get_flow(flow_id)
+        if before is None or not O.store.delete_flow(flow_id):
             return _err(FlowError("FLOW_NOT_FOUND", 404))
-        _audit(request, "doc_outbox_flow_delete", str(flow_id), {"flow_id": flow_id})
-        return _state()
+        _audit(request, "doc_outbox_flow_delete", before["name"], _flow_audit(before))
+        return await asyncio.to_thread(_state)
 
     @router.post("/doc-outbox/api/items/{case_id}/reassign")
     async def doc_outbox_admin_reassign(request: Request, case_id: str):
@@ -127,13 +155,14 @@ def register(router, templates) -> None:
         body = await _body(request)
         try:
             user = people.me(request)
+            policy.confirm_first(request)
             case = O.store.get_case(case_id) if is_uuid_hex(case_id) else None
             if case is None or case["deleted_at"]:
                 raise FlowError("NOT_FOUND", 404)
             reason = body.get("reason") if isinstance(body.get("reason"), str) else ""
-            case = O.engine.reassign(user, case, body.get("candidates"), reason)
+            case = O.reassign(user, case, body.get("candidates"), reason)
         except FlowError as e:
             return _err(e)
         _audit(request, "doc_outbox_reassign", case["number"],
                {"case_id": case["id"], "stage": case["stage_idx"], "version": case["version"]})
-        return _state()
+        return await asyncio.to_thread(_state)

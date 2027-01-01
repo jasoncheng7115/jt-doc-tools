@@ -48,6 +48,7 @@ def _pdf(text: str = "hello") -> bytes:
 
 def _max_id() -> int:
     from app.core import audit_db
+    audit_db.shutdown()                                 # 稽核是背景寫：先寫完，不然前一個動作會算到後面去
     conn = sqlite3.connect(str(audit_db.audit_db_path()), timeout=5.0)
     try:
         return conn.execute("SELECT COALESCE(MAX(id), 0) FROM audit_events").fetchone()[0]

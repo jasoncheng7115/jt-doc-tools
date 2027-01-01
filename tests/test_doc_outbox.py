@@ -409,6 +409,18 @@ def test_returned_letters_keep_every_submitted_version(env):
     assert sum(n.lower().endswith(".pdf") and "ATTCH" in n for n in got.namelist()) == 1
 
 
+def test_a_returned_letter_whose_old_file_is_gone_can_be_filled_again(env):
+    """v1.18.3 送出的本文只在檔案裡，搬機時漏掉了：退回之後擬稿人要打得開，重新填了就能繼續。"""
+    it = do(env, "H", new(env), "submit")
+    O.store.conn().execute("UPDATE odout_cases SET draft='{}' WHERE id=?", (it["id"],))
+    O._frozen_path(O.store.get_case(it["id"])).unlink()
+    it = do(env, "M", it, "return", comment="檔案不見了")
+    it = env.c["H"].get(f"{B}/items/{it['id']}").json()["item"]
+    assert it["text"] == "" and it["blocked"] and "edit" in it["actions"]
+    r = env.c["H"].put(f"{B}/items/{it['id']}", json={"rev": it["rev"], "text": TEXT})
+    assert r.status_code == 200 and "全年度" in r.json()["item"]["text"]
+
+
 def test_letters_saved_by_the_previous_version_still_work(env):
     """v1.18.3：編輯中的內容在 `doc.json`，送出的那一版檔名也固定是 `doc.json`。"""
     it = attach(env, new(env), [("報告.pdf", PDF)])

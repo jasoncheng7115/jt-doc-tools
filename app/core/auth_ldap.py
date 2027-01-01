@@ -71,6 +71,10 @@ class AccountDisabledError(AuthError):
     pass
 
 
+class DirectoryUnavailableError(AuthError):
+    """目錄伺服器連不上或服務帳號有問題：不是使用者打錯密碼，不可以算進鎖定次數。"""
+
+
 #: 連到某台 DC 的 TCP 連線多久沒建起來就換下一台（秒）。
 #: 預設值刻意小 —— DC 掛掉時使用者不該枯等 socket 的預設逾時（動輒數十秒），
 #: 那個體感就是「系統掛了」。
@@ -736,8 +740,11 @@ def _bind_failure_detail(exc: Exception) -> dict:
     return out
 
 
-def authenticate(username: str, password: str, *, ip: str = "") -> dict:
-    """Verify creds against AD/LDAP, sync the user, return user dict."""
+def authenticate(username: str, password: str, *, ip: str = "", verify_only: bool = False) -> dict:
+    """Verify creds against AD/LDAP, sync the user, return user dict.
+
+    `verify_only`：已經登入的人再確認一次密碼用的。只驗密碼、回 `{"dn"}`，
+    不同步帳號、不改上次登入時間、不記一筆登入成功。"""
     try:
         from ldap3 import Server, Connection, ALL, Tls
         import ssl as _ssl
@@ -786,7 +793,7 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
                                                else "ldap_unavailable"),
                                     "source": backend, "detail": str(exc)[:400],
                                     "elapsed_ms": _ms()})
-        raise AuthError("目前無法連線到認證伺服器，請稍後再試或聯絡管理員")
+        raise (AuthError if "多筆" in str(exc) else DirectoryUnavailableError)("目前無法連線到認證伺服器，請稍後再試或聯絡管理員")
     user_dn = info["user_dn"]
 
     # Step 3: try to bind as the discovered user → password check.
@@ -814,6 +821,9 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
         audit_db.log_event("login_fail", username=username, ip=ip,
                            details={"reason": "ldap_bind_failed", "source": backend,
                                     "elapsed_ms": _ms(), **_dc_label(conn), **_bind_failure_detail(exc)})
+        from ldap3.core.exceptions import LDAPCommunicationError
+        if isinstance(exc, LDAPCommunicationError):     # 查得到人、驗密碼時連線斷掉：密碼根本沒有驗到
+            raise DirectoryUnavailableError("目前無法連線到認證伺服器，請稍後再試或聯絡管理員")
         raise AuthError("帳號或密碼錯誤")
     finally:
         if conn is not None:
@@ -821,6 +831,9 @@ def authenticate(username: str, password: str, *, ip: str = "") -> dict:
                 conn.unbind()
             except Exception:  # noqa: BLE001 —— 收連線失敗不影響結果
                 pass
+
+    if verify_only:
+        return {"dn": user_dn}
 
     # Step 4: sync into local users / groups tables.
     try:

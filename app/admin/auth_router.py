@@ -307,13 +307,15 @@ def build_auth_router(templates) -> APIRouter:
         s["lockout_threshold"] = _int("lockout_threshold", 5, 1, 1000)
         s["lockout_ip_threshold"] = _int("lockout_ip_threshold", 20, 1, 10000)
         s["lockout_minutes"] = _int("lockout_minutes", 15, 1, 10080)
+        if "password_max_age_days" in body:             # 沒送的（舊的呼叫端）不動
+            s["password_max_age_days"] = _int("password_max_age_days", 0, 0, 3650)
         auth_settings.save(s)
         audit_db.log_event(
             "settings_change", username=_actor(request), ip=_client_ip(request),
             target="lockout_policy",
             details={k: s[k] for k in ("lockout_enabled", "lockout_window_minutes",
                                        "lockout_threshold", "lockout_ip_threshold",
-                                       "lockout_minutes")})
+                                       "lockout_minutes", "password_max_age_days")})
         return JSONResponse({"ok": True})
 
     @router.post("/auth-settings/trusted-proxies")
@@ -344,6 +346,10 @@ def build_auth_router(templates) -> APIRouter:
         conn = auth_db.conn()
         with db.tx(conn):
             n = conn.execute("DELETE FROM lockouts WHERE key=?", (key,)).rowcount
+        if key.startswith("user:"):
+            from ..core import reauth
+            for r in conn.execute("SELECT id FROM users WHERE LOWER(username)=?", (key[5:].lower(),)).fetchall():
+                reauth.unlock(r["id"])
         audit_db.log_event(
             "lockout_unlock", username=_actor(request), ip=_client_ip(request),
             target=key, details={"cleared": n})
@@ -966,6 +972,8 @@ def build_auth_router(templates) -> APIRouter:
                 "DELETE FROM lockouts WHERE key LIKE ? OR key LIKE ? OR key=?",
                 (f"user:{uid}:%", f"user:{uname}:%", f"user:{uname}"),
             ).rowcount
+        from ..core import reauth
+        reauth.unlock(uid)
         audit_db.log_event(
             "user_unlock", username=_actor(request), ip=_client_ip(request),
             target=str(uid), details={"cleared": n_user},
@@ -981,6 +989,8 @@ def build_auth_router(templates) -> APIRouter:
         with db.tx(conn):
             cur = conn.execute("DELETE FROM lockouts")
             n = cur.rowcount
+        from ..core import reauth
+        reauth.unlock()
         audit_db.log_event(
             "lockouts_clear_all", username=_actor(request),
             ip=_client_ip(request), details={"cleared": n},
@@ -1759,6 +1769,7 @@ def build_auth_router(templates) -> APIRouter:
         ).fetchall()]
         # File size for the warning banner.
         from . import router as _admin_router_mod  # noqa
+        from ..core import audit_chain
         from ..core import db as _db
         size_bytes = _db.db_size_bytes(audit_db.audit_db_path())
         return templates.TemplateResponse(request, "admin_audit.html", {
@@ -1773,7 +1784,27 @@ def build_auth_router(templates) -> APIRouter:
             "distinct_users": distinct_users,
             "size_mb": size_bytes / 1024 / 1024,
             "size_warn": size_bytes > 5 * 1024 * 1024 * 1024,
+            "check": _check_for_page(audit_chain.last_result()),
         })
+
+    def _check_for_page(r: dict | None) -> dict | None:
+        """頁面用得到的那幾項；時間寫成 ISO，原始碼裡不放 Unix 時間。"""
+        from datetime import datetime, timezone
+        if not r:
+            return None
+        at = float(r.get("at") or 0)
+        return {**{k: v for k, v in r.items() if k not in ("since", "at")},
+                "at": datetime.fromtimestamp(at, tz=timezone.utc).isoformat(timespec="seconds") if at else ""}
+
+    @router.post("/audit/check")
+    async def audit_check(request: Request):
+        """從頭檢查一次稽核記錄有沒有被改過。紀錄很多時要幾十秒。"""
+        import asyncio as _asyncio
+        from ..core import audit_chain
+        r = await _asyncio.to_thread(audit_chain.check_now, _actor(request))
+        audit_db.log_event("audit_check", username=_actor(request), ip=_client_ip(request), target="audit",
+                           details={"status": r["status"], "checked": r["checked"], "problems": r["total"]})
+        return JSONResponse({"ok": True, **r}, headers={"Cache-Control": "no-store"})
 
     @router.get("/audit/export.csv")
     async def audit_export_csv(request: Request,

@@ -43,8 +43,10 @@
     <div><label>{{ tr('鎖定時間（分鐘）') }}</label><input class="field" id="lkMinutes" type="number" min="1" max="10080" value="{{ settings.lockout_minutes }}"></div>
     <div><label>{{ tr('帳號鎖定門檻（視窗內失敗幾次鎖帳號）') }}</label><input class="field" id="lkThreshold" type="number" min="1" max="1000" value="{{ settings.lockout_threshold }}"></div>
     <div><label>{{ tr('IP 鎖定門檻（視窗內失敗幾次鎖 IP）') }}</label><input class="field" id="lkIpThreshold" type="number" min="1" max="10000" value="{{ settings.lockout_ip_threshold }}"></div>
+    <div><label>{{ tr('本機帳號的密碼最長使用天數（0 ＝ 不限）') }}</label><input class="field" id="pwMaxAge" type="number" min="0" max="3650" value="{{ settings.password_max_age_days or 0 }}"></div>
   </div>
   <p class="muted lk-hint">{{ tr('建議：IP 門檻設得比帳號門檻高（例如帳號 5 / IP 20），避免一個人把整個 NAT 出口 IP 鎖死。') }}</p>
+  <p class="muted lk-hint">{{ tr('密碼到期的人登入後要先換新密碼才能繼續使用。LDAP / AD 與企業入口的帳號由來源端管理，不受影響。既有帳號從升級到這一版那天起算。') }}</p>
   <p>
     <button class="btn btn-primary" id="lkSave" type="button">{{ icon('save', size=14) }} {{ tr('儲存鎖定政策') }}</button>
     <button class="btn" id="btnUnlockAll" type="button">{{ icon('unlock', size=14) }} {{ tr('清除所有鎖定') }}</button>
@@ -493,6 +495,7 @@ if (lkSave) lkSave.addEventListener('click', async () => {
       lockout_minutes: parseInt($('lkMinutes').value, 10),
       lockout_threshold: parseInt($('lkThreshold').value, 10),
       lockout_ip_threshold: parseInt($('lkIpThreshold').value, 10),
+      password_max_age_days: parseInt($('pwMaxAge').value, 10) || 0,
     };
     const r = await fetch('/admin/auth-settings/policy-save', {
       method:'POST', headers:{'Content-Type':'application/json'},

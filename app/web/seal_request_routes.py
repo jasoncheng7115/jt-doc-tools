@@ -113,7 +113,7 @@ def _public_case(user: dict, case: dict, *, full: bool = False) -> dict:
 
 
 def review_queue(user: dict) -> list[dict]:
-    return [c for c in S.list_cases("state='reviewing'", limit=500) if F.can_review(user["id"], c)]
+    return F.ENGINE.review_queue(user["id"])
 
 
 def todo_count(user: dict) -> int:
@@ -192,16 +192,15 @@ def build_router(templates) -> APIRouter:
         except F.FlowError as e:
             return _err(e)
         if box == "mine":
-            rows = S.list_cases("applicant_id=?", (user["id"],))
+            rows = S.list_cases("applicant_id=?", (user["id"],), limit=-1)
         elif box == "review":
             rows = review_queue(user)
         elif box == "stamp":
             rows = F.stamp_queue(user)
         elif box == "handled":
-            ids = S.participant_case_ids(user["id"])
-            rows = [c for c in S.list_cases("1=1", limit=1000) if c["id"] in ids]
+            rows = sorted(filter(None, map(S.get_case, S.participant_case_ids(user["id"]))), key=lambda c: -c["updated_at"])
         elif box == "all" and (user["admin"] or user["auditor"]):
-            rows = S.list_cases("state<>'draft'", limit=1000)
+            rows = F.admin_cases()
         else:
             return _err(F.FlowError("NOT_FOUND", 404))
         return _ok({"cases": [_public_case(user, c) for c in rows]})

@@ -1,6 +1,6 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README_ja.md) ｜ [ไทย](README_th.md)
 
-# Jason Tools Document Toolbox v1.18.4
+# Jason Tools Document Toolbox v1.18.5
 
 > ### ⚠ Installed with git before 2026-09-13? Run one command before this upgrade
 >
@@ -483,5 +483,5 @@ Continuing to use it means accepting the terms above.
 - **Report an issue**: <https://github.com/jasoncheng7115/jt-doc-tools/issues>
 - **Report a vulnerability**: privately, as described in [SECURITY.md](SECURITY.md); please do not open a public issue
 
-**Jason Cheng** (Jason Tools)
+Jason Cheng
 

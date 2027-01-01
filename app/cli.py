@@ -3731,6 +3731,57 @@ def svc_db_check(thorough: bool = False) -> int:
     )
 
 
+def svc_integrity(action: str) -> int:
+    """Tamper evidence for the audit log and for documents in the inbox / outbox."""
+    head = ("import time\n"
+            "from app.core import audit_chain, audit_db, doc_inbox, doc_outbox, integrity\n"
+            "audit_db.init()\n"
+            "boxes = [(n, b) for n, b in (('inbox', doc_inbox), ('outbox', doc_outbox)) if b.db_path().exists()]\n"
+            "ascii_ = lambda v: str(v).encode('ascii', 'backslashreplace').decode()\n")
+    if action == "status":
+        return _run_auth_helper(head + (
+            "try:\n"
+            "    print('Key: %s (%s)' % (integrity.key_id(), ascii_(integrity.key_path())))\n"
+            "except integrity.IntegrityKeyError as e:\n"
+            "    print('Key: NOT USABLE - %s' % e); raise SystemExit(1)\n"
+            "r = audit_chain.last_result()\n"
+            "if r is None:\n"
+            "    print('Last audit log check: never (run: jtdt integrity verify)')\n"
+            "else:\n"
+            "    print('Last audit log check: %s  %s  problems=%d'\n"
+            "          % (time.strftime('%Y/%m/%d %H:%M', time.localtime(r['at'])), r['status'], r['total']))\n"))
+    if action == "verify":
+        return _run_auth_helper(head + (
+            "r = audit_chain.check_now('cli')\n"
+            "print('Audit log: %s  checked=%d  before protection=%d' % (r['status'].upper(), r['checked'], r['legacy']))\n"
+            "for p in r['problems']:\n"
+            "    print('  event %s: %s%s' % (p['id'], p['kind'], ' (%d missing)' % p['count'] if p.get('count') else ''))\n"
+            "if r['total'] > len(r['problems']):\n"
+            "    print('  ... and %d more' % (r['total'] - len(r['problems'])))\n"
+            "if r['restarts']:\n"
+            "    print('  the chain was restarted %d time(s): look for audit_chain_restarted events' % r['restarts'])\n"
+            "bad = r['status'] in ('problem', 'no_key')\n"
+            "for name, box in boxes:\n"
+            "    v = box.verify_all()\n"
+            "    print('Document %s: %s  checked=%d' % (name, 'PROBLEM' if v['bad'] else 'OK', v['checked']))\n"
+            "    for b in v['bad']:\n"
+            "        print('  %s: %s' % (ascii_(b['number']), b['status']))\n"
+            "    bad = bad or bool(v['bad'])\n"
+            "raise SystemExit(1 if bad else 0)\n"))
+    return _run_auth_helper(head + (
+        "bad = False\n"
+        "for name, box in boxes:\n"
+        "    r = box.reseal()\n"
+        "    print('Document %s: resealed=%d' % (name, r['resealed']))\n"
+        "    for k in ('changed', 'missing'):\n"
+        "        for n in r[k]:\n"
+        "            print('  NOT resealed, %s: %s' % (k, ascii_(n))); bad = True\n"
+        "    audit_db.log_event('integrity_reseal', username='cli', ip='localhost', target=name,\n"
+        "                       details={'resealed': r['resealed'], 'changed': r['changed'][:50], 'missing': r['missing'][:50]})\n"
+        "print('The audit log needs no action: it starts a new chain by itself when the key is replaced.')\n"
+        "raise SystemExit(1 if bad else 0)\n"))
+
+
 def svc_db_backup() -> int:
     """Create a hot backup (VACUUM INTO) of the critical databases."""
     return _run_auth_helper(
@@ -4057,6 +4108,7 @@ def _print_friendly_help() -> None:
     print("  auth disable            Switch auth backend to off (unlock login)")
     print("  auth set-local          Switch auth backend to local (built-in users)")
     print("  reset-password <user>   Reset a local user's password")
+    print("  integrity status|verify|reseal  Tamper evidence for the audit log and documents")
     print("  rules install|remove|status  Optional document rules for upload checks (YARA-X)")
     print("  av install|status       Antivirus for upload checks (ClamAV; Windows: built-in Defender)")
     print()
@@ -4147,6 +4199,11 @@ def main(argv: list[str] | None = None) -> int:
                            help="check database integrity (works offline)")
     p_dbc.add_argument("--thorough", action="store_true",
                        help="full integrity_check instead of quick_check")
+    p_int = sub.add_parser("integrity", help="Tamper evidence for the audit log and electronic documents")
+    int_sub = p_int.add_subparsers(dest="integrity_cmd", required=True)
+    int_sub.add_parser("status", help="Show the key and the last check")
+    int_sub.add_parser("verify", help="Check the audit log and every document now")
+    int_sub.add_parser("reseal", help="Sign documents again after the key file was lost (unchanged files only)")
     sub.add_parser("db-backup", help="hot-backup the critical databases")
     p_dbl = sub.add_parser("db-backups", help="list available backups")
     p_dbl.add_argument("db", nargs="?", default="",
@@ -4207,6 +4264,8 @@ def main(argv: list[str] | None = None) -> int:
         return svc_sandbox(args.sandbox_cmd)
     if args.cmd == "db-check":
         return svc_db_check(args.thorough)
+    if args.cmd == "integrity":
+        return svc_integrity(args.integrity_cmd)
     if args.cmd == "db-backup":
         return svc_db_backup()
     if args.cmd == "db-backups":

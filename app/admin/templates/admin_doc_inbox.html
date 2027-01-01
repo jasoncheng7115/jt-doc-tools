@@ -90,8 +90,9 @@
   async function api(method, path, body) {
     var r, j = null;
     try {
-      r = await fetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      r = await jtFetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
       if (!r.ok) {
+        if (r.jtAsked) return false;
         try { j = await r.clone().json(); } catch (e) { /* 交給共用的訊息 */ }
         window.showAlert(j && j.message ? tr(j.message) : await window.friendlyServerError(r, tr('儲存失敗')));
         return false;

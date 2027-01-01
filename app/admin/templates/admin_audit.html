@@ -13,6 +13,15 @@
 </div>
 {% endif %}
 
+<div class="panel ac-box" id="acBox" data-check='{{ check|tojson }}'>
+  <h2>{{ icon('lock', size=18) }} {{ tr('防竄改檢查') }}</h2>
+  <p class="muted">{{ tr('每一筆記錄都用這台主機的金鑰簽章，而且跟前一筆相連：改過、刪掉或插入任何一筆都查得出來。每天自動檢查一次，有異常會通知管理員。能完全控制這台主機的人還是有辦法繞過，所以建議同時把稽核記錄轉送到別的主機。') }}</p>
+  <p class="ac-state" id="acState" role="status"></p>
+  <ul class="ac-list" id="acList" hidden></ul>
+{% if not is_auditor(request) %}<p><button type="button" class="btn" id="acRun">{{ icon('check', size=14) }} <span>{{ tr('檢查完整性') }}</span></button>
+    <a class="btn" href="/admin/log-forward">{{ icon('swap', size=14) }} <span>{{ tr('設定轉送') }}</span></a></p>{% endif %}
+</div>
+
 <form method="get" class="audit-filter">
   {# 使用者瀏覽器的 UTC 偏移（分鐘，**東為正**：台北 +480）。
      畫面上的時間是瀏覽器把 epoch 轉出來的，篩選條件必須用同一個時區解讀，
@@ -142,6 +151,10 @@
 </div>
 
 <style nonce="{{ request.state.csp_nonce }}">
+  .ac-box { margin-bottom:18px; }
+  .ac-box h2 { display:flex; gap:8px; align-items:center; margin-top:0; font-size:16px; }
+  .ac-state { font-weight:600; } .ac-state.ok { color:#166534; } .ac-state.bad { color:var(--danger, #b91c1c); }
+  .ac-list { font-size:13.5px; margin:0 0 12px; padding-left:20px; }
   .audit-filter { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
   .audit-filter input, .audit-filter select { padding:6px 8px; border:1px solid var(--border); border-radius:4px; font:inherit; }
   .audit-table { width:100%; border-collapse:collapse; font-size:12.5px; table-layout:fixed; }
@@ -165,6 +178,41 @@
 </style>
 
 <script nonce="{{ request.state.csp_nonce }}">
+  (function () {
+    var box = document.getElementById('acBox'), state = document.getElementById('acState'),
+        list = document.getElementById('acList'), run = document.getElementById('acRun');
+    var KIND = { changed: tr('內容或簽章被改過'), missing: tr('前面少了 {1} 筆'), unsigned: tr('沒有簽章'), other_key: tr('是用別的金鑰簽的'),
+      tail_missing: tr('這一筆之後少了 {1} 筆'), rolled_back: tr('資料庫被換成舊的，少了後來的記錄'), state_missing: tr('防竄改的狀態不見了'),
+      state_changed: tr('防竄改的狀態被改過'), head_changed: tr('存在資料庫外面的最後一筆紀錄被改過') };
+    function paint(r) {
+      var bad = r && (r.status === 'problem' || r.status === 'no_key');
+      state.className = 'ac-state' + (bad ? ' bad' : r && r.status === 'ok' ? ' ok' : '');
+      state.textContent = !r ? tr('還沒有檢查過。')
+        : r.status === 'no_key' ? tr('讀不到金鑰，沒有辦法檢查。請檢查資料目錄裡的 .integrity_key。')
+        : r.status === 'not_started' ? tr('還沒有簽過章的記錄。')
+        : (bad ? tr('發現 {0} 處異常。').replace('{0}', r.total) : tr('沒有發現異常，檢查了 {0} 筆。').replace('{0}', r.checked))
+          + ' ' + tr('檢查時間：{0}').replace('{0}', window.jtTime.dt(r.at));
+      list.textContent = '';
+      function item(t) { var li = document.createElement('li'); li.textContent = t; list.appendChild(li); }
+      if (r) r.problems.forEach(function (p) {
+        item((p.id ? tr('第 {0} 筆').replace('{0}', p.id) + tr('：') : '') + (KIND[p.kind] || p.kind).replace('{1}', p.count || ''));
+      });
+      if (r && r.total > r.problems.length) item(tr('還有 {0} 處沒有列出').replace('{0}', r.total - r.problems.length));
+      if (r && r.restarts) item(tr('這段期間重新起算過 {0} 次，請查看 audit_chain_restarted 事件').replace('{0}', r.restarts));
+      if (r && r.legacy) item(tr('更早的 {0} 筆是啟用防竄改之前的記錄，不在檢查範圍').replace('{0}', r.legacy));
+      list.hidden = !list.children.length;
+    }
+    paint(JSON.parse(box.dataset.check));
+    if (run) run.addEventListener('click', async function () {          // 稽核員是唯讀角色，只看得到結果
+      var s = run.querySelector('span'), old = s.textContent;
+      run.disabled = true; s.textContent = tr('檢查中…');
+      try {
+        var r = await fetch('/admin/audit/check', { method: 'POST' });
+        if (r.ok) paint(await r.json()); else window.showAlert(await window.friendlyServerError(r, tr('檢查失敗')));
+      } catch (_e) { window.showAlert(tr('檢查失敗')); }
+      run.disabled = false; s.textContent = old;
+    });
+  })();
   (function () {
     // 每次載入都以「現在的瀏覽器時區」覆寫 —— 使用者可能換了時區 / 跨越日光節約。
     var off = -new Date().getTimezoneOffset();   // 東為正（台北 = 480）

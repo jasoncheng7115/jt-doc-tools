@@ -372,6 +372,9 @@ def restore(db_name: str, backup_path: Optional[Path] = None) -> dict:
             if p.exists():
                 p.unlink()
         shutil.copy2(str(backup_path), str(target))
+        if db_name == "audit.sqlite":
+            from . import audit_chain
+            audit_chain.accept_restore()    # 還原成舊的是管理員自己做的，不是被換掉
     except OSError as e:
         return {"ok": False, "error": f"還原失敗：{e}"}
     return {"ok": True, "restored_from": str(backup_path),

@@ -28,6 +28,10 @@
 .dx-f2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 16px; margin:0 0 14px; } .dx-f2 > div { display:grid; gap:5px; align-content:start; font-size:13.5px; }
 .dx-f2 .field { width:100%; box-sizing:border-box; } .dx-steps { font-size:13.5px; margin:0; overflow-wrap:anywhere; }
 .form-row > label:first-child { min-width:120px; margin-right:12px; }
+.dx-safe { border-collapse:collapse; font-size:13.5px; } .dx-safe td { padding:6px 18px 6px 0; vertical-align:top; } .dx-safe td:first-child { font-weight:600; white-space:nowrap; }
+  @media (max-width:760px) { .dx-safe tr, .dx-safe td { display:block; } .dx-safe td { padding:0 0 2px; } .dx-safe td + td { padding-bottom:12px; } }
+.dx-scroll { overflow-x:auto; } .dx-good { color:#166534; }
+.form-row > .dx-chk { flex:1 1 220px; min-width:0; width:auto; white-space:normal; }
 .dx-up svg { transform:rotate(90deg); }
 @media (max-width:760px) { .dx-f2 { grid-template-columns:minmax(0,1fr); } }
 </style>
@@ -47,6 +51,14 @@
     <span><input class="field field-num" type="number" id="dxDays" min="0" max="36500"> <span class="field-unit">{{ tr('天（0 = 不自動刪除）') }}</span>
     <button type="button" class="btn btn-small" id="dxDaysSave">{{ icon('save', size=14) }} <span>{{ tr('儲存') }}</span></button></span></div>
   <p class="muted">{{ tr('已送出、不同意、撤回與作廢的公文，從結束那天起算保留這麼多天，到期由排程整件刪除。請依單位的公文保存年限規定設定。') }}</p>
+</div>
+
+<div class="panel">
+  <h2>{{ icon('lock', size=18) }} {{ tr('安全') }}</h2>
+  <div class="form-row"><label for="dxReauth">{{ tr('再次確認身分') }}</label>
+    <label class="dx-chk"><input type="checkbox" id="dxReauth"> {{ tr('核准、取號、產生交換包與變更這一頁的設定之前，要再輸入一次密碼或驗證碼') }}</label></div>
+  <p class="muted">{{ tr('登入或確認之後 10 分鐘內不再詢問。開啟時，API Token 不能核准、取號或產生交換包。') }}</p>
+  <div class="dx-scroll"><table class="dx-safe"><tbody id="dxSafe"></tbody></table></div>
 </div>
 
 <div class="panel" id="dxStuckBox" hidden>
@@ -126,8 +138,9 @@
   async function api(method, path, body) {
     var r, j = null;
     try {
-      r = await fetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      r = await jtFetch(BASE + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
       if (!r.ok) {
+        if (r.jtAsked) return false;
         try { j = await r.clone().json(); } catch (e) { /* 交給共用的訊息 */ }
         window.showAlert(j && j.message ? tr(j.message) : await window.friendlyServerError(r, tr('儲存失敗')));
         return false;
@@ -147,10 +160,27 @@
     i.type = 'checkbox'; i.checked = on; add(l, 'span', label);
     return i;
   }
+  function safety(x) {
+    var tb = el('dxSafe'); tb.textContent = '';
+    function row(name, text, cls, href, link) {
+      var r = add(tb, 'tr'), td;
+      add(r, 'td', name); td = add(r, 'td'); add(td, 'span', text, cls);
+      if (href) { td.appendChild(document.createTextNode(' ')); add(td, 'a', link).href = href; }
+    }
+    if (x.clock === 'synced') row(tr('主機時間'), tr('已經跟標準時間同步'), 'dx-good');
+    else if (x.clock === 'unsynced') row(tr('主機時間'), tr('沒有跟標準時間同步：發文日期與核准時間可能不正確，請先在主機上設定校時'), 'dx-warn');
+    else row(tr('主機時間'), tr('這台主機查不到有沒有同步，請自行確認'), 'muted');
+    var bad = x.audit === 'problem' || x.audit === 'no_key';
+    row(tr('稽核記錄防竄改'), bad ? tr('沒有通過檢查') : x.audit === 'ok' ? tr('正常，上次檢查：{0}').replace('{0}', window.jtTime.dt(x.audit_at)) : tr('還沒有檢查過'),
+      bad ? 'dx-warn' : x.audit === 'ok' ? 'dx-good' : 'muted', '/admin/audit', tr('稽核記錄'));
+    row(tr('稽核記錄轉送'), x.forward ? tr('已啟用外部轉送') : tr('沒有轉送：建議另外送一份到別的主機，這台主機出事時還查得到'), x.forward ? 'dx-good' : 'muted', '/admin/log-forward', tr('設定轉送'));
+    row(tr('本機帳號換密碼'), x.password_days ? tr('最長使用 {0} 天').replace('{0}', x.password_days) : tr('沒有設定期限：「文書及檔案管理電腦化作業規範」要求至少每半年換一次（180 天）'), x.password_days ? 'dx-good' : 'muted', '/admin/auth-settings', tr('認證設定'));
+  }
   function render(s) {
     S = s;
     el('dxOn').checked = s.enabled; el('dxOn').disabled = !s.readable || (!s.auth_enabled && !s.enabled);
     el('dxAuthOff').hidden = s.auth_enabled; el('dxUnreadable').hidden = s.readable; el('dxDays').value = s.retention_days;
+    el('dxReauth').checked = s.reauth; safety(s.safety);
     el('dxEmpty').hidden = s.units.length > 0;
     var box = el('dxUnits'); box.textContent = '';
     s.units.forEach(function (u) {
@@ -295,6 +325,7 @@
     try { if (await picking(list)) el('dxPicker').hidden = true; } finally { b.disabled = false; }
   });
   el('dxOn').addEventListener('change', async function () { var on = el('dxOn').checked; if (!await api('PUT', '/settings', { enabled: on })) el('dxOn').checked = !on; });
+  el('dxReauth').addEventListener('change', async function () { var on = el('dxReauth').checked; if (!await api('PUT', '/settings', { reauth: on })) el('dxReauth').checked = !on; });
   el('dxDaysSave').addEventListener('click', function () { api('PUT', '/settings', { retention_days: Number(el('dxDays').value) }); });
   api('GET', '/state');
 })();

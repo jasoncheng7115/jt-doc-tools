@@ -100,6 +100,7 @@ def test_only_known_probes_are_left_out():
         "/admin/auth-settings/ldap-test-login", "/admin/notify/test/{channel}",
         "/admin/api/upload-limit/probe", "/admin/knowledge/api/search",
         "/admin/knowledge/api/embedding/test", "/admin/knowledge/api/embedding/models",
+        "/admin/audit/check",                       # 自己寫 `audit_check`
     }
 
 

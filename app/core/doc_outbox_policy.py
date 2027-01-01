@@ -37,14 +37,14 @@ def _path() -> Path:
 def _read() -> dict[str, Any]:
     p = _path()
     if not p.exists():
-        return {"enabled": False, "retention_days": 0, "numbering": {}}
+        return {"enabled": False, "retention_days": 0, "numbering": {}, "reauth": True}
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
         rules = {str(k): clean_rule(v) for k, v in (raw.get("numbering") or {}).items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, FlowError) as e:
         raise _Unreadable(str(e)) from e
     rd = raw.get("retention_days")
-    return {"enabled": raw.get("enabled") is True, "numbering": rules,
+    return {"enabled": raw.get("enabled") is True, "numbering": rules, "reauth": raw.get("reauth") is not False,
             "retention_days": rd if type(rd) is int and 0 <= rd <= MAX_DAYS else 0}
 
 
@@ -84,13 +84,47 @@ def is_enabled() -> bool:
         return False
 
 
-def set_enabled(on: Any) -> None:
+def save_settings(body: dict) -> dict:
+    """一次存好幾項：**全部檢查過才一起寫入**，有一項不對就一項都不改。回 `{欄位: [之前, 之後]}`。"""
     from . import auth_settings
-    if not isinstance(on, bool):
+    new = {k: body[k] for k in ("reauth", "retention_days", "enabled") if k in body}
+    if any(not isinstance(new[k], bool) for k in new if k != "retention_days"):
         raise FlowError("BAD_SETTING")
-    if on and not auth_settings.is_enabled():
+    days = new.get("retention_days", 0)
+    if type(days) is not int or not 0 <= days <= MAX_DAYS:
+        raise FlowError("BAD_RETENTION")
+    if new.get("enabled") and not auth_settings.is_enabled():
         raise FlowError("AUTH_REQUIRED", 409)
-    _update(lambda d: d.update(enabled=on))
+    was: dict = {}
+
+    def go(d: dict) -> None:
+        was.update({k: [d.get(k), v] for k, v in new.items()})
+        d.update(new)
+    if new:
+        _update(go)
+    return was
+
+
+def set_enabled(on: Any) -> None:
+    save_settings({"enabled": on})
+
+def reauth_on() -> bool:
+    """決行、取號、產生交換包與改流程之前要不要再確認身分。**預設要**；設定檔讀不出來時也要。"""
+    try:
+        return _read()["reauth"]
+    except _Unreadable:
+        return True
+
+
+def set_reauth(on: Any) -> None:
+    save_settings({"reauth": on})
+
+
+def confirm_first(request: Any) -> None:
+    """這個請求的人剛剛確認過身分才往下做，不然丟 `REAUTH_REQUIRED`。"""
+    if is_enabled() and reauth_on():
+        from . import reauth
+        reauth.require(request)
 
 
 def retention_days() -> int:
@@ -101,9 +135,7 @@ def retention_days() -> int:
 
 
 def set_retention_days(days: Any) -> None:
-    if type(days) is not int or not 0 <= days <= MAX_DAYS:
-        raise FlowError("BAD_RETENTION")
-    _update(lambda d: d.update(retention_days=days))
+    save_settings({"retention_days": days})
 
 
 # ------------------------------------------------------------------ 單位（沿用收文匣的名單）

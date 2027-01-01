@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import sqlite3
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from .. import db
+
+log = logging.getLogger(__name__)
 
 CASE_ID_RE = re.compile(r"^[0-9a-f]{32}\Z")
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -122,8 +125,10 @@ class ApprovalStore:
 
     def _next_number(self, c: sqlite3.Connection, now: float) -> str:
         head = f"{self.number_prefix}-{time.strftime('%Y%m%d', time.localtime(now))}"
-        n = c.execute(f"SELECT COUNT(*) FROM {self.prefix}_cases WHERE number LIKE ?", (f"{head}-%",)).fetchone()[0]
-        return f"{head}-{n + 1:04d}"
+        # 從最大的往下接，不可以數有幾件：刪過草稿之後會算出已經用掉的號碼
+        r = c.execute(f"SELECT number FROM {self.prefix}_cases WHERE number LIKE ? ORDER BY LENGTH(number) DESC, number DESC"
+                      " LIMIT 1", (f"{head}-%",)).fetchone()
+        return f"{head}-{(int(r[0].rsplit('-', 1)[1]) if r else 0) + 1:04d}"
 
     def create_case(self, applicant_id: int, applicant_label: str, flow: dict, **cols) -> dict:
         """`cols`：工具自己的欄位，跟案件一起寫進去（不會留下只有案號、沒有內容的案件）。"""
@@ -172,11 +177,36 @@ class ApprovalStore:
                                    (*args, int(limit))).fetchall()
         return [self._case_row(r) for r in rows]
 
-    def delete_case(self, case_id: str) -> None:
+    def delete_case(self, case_id: str, rev: Optional[int] = None) -> bool:
+        """整件刪除，回有沒有刪。`rev`：排程清理用，讀到之後又被改過的不刪。"""
         c = self.conn()
         with db.tx(c):
-            c.execute(f"DELETE FROM {self.prefix}_cases WHERE id=?", (case_id,))
-        shutil.rmtree(self.case_dir(case_id), ignore_errors=True)
+            n = c.execute(f"DELETE FROM {self.prefix}_cases WHERE id=? AND (? IS NULL OR rev=?)", (case_id, rev, rev)).rowcount
+        if n:
+            self._remove_files(case_id)
+        return bool(n)
+
+    def _remove_files(self, case_id: str) -> None:
+        d = self.case_dir(case_id)
+        shutil.rmtree(d, ignore_errors=True)
+        if d.exists():                                  # Windows 上有人正在下載時刪不掉：記下來，下次清理再刪
+            log.warning("案件 %s 的檔案還刪不掉，下次清理再試", case_id)
+            with self._leftovers().open("a", encoding="ascii") as f:
+                f.write(case_id + "\n")
+
+    def _leftovers(self) -> Path:
+        return self.cases_root() / ".leftovers"
+
+    def retry_leftovers(self) -> None:
+        """上次沒刪掉的檔案再刪一次。只處理自己記下來、而且資料庫裡真的已經沒有的案件。"""
+        p = self._leftovers()
+        if not p.exists():
+            return
+        ids = {x for x in p.read_text(encoding="ascii", errors="ignore").split() if CASE_ID_RE.match(x)}
+        p.unlink(missing_ok=True)
+        for i in ids:
+            if self.get_case(i) is None and self.case_dir(i).exists():
+                self._remove_files(i)
 
     # ------------------------------------------------------------------ 版本、票、事件
 

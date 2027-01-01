@@ -1,6 +1,6 @@
 **繁體中文** ｜ [English](README_en.md) ｜ [日本語](README_ja.md) ｜ [ไทย](README_th.md)
 
-# Jason Tools 文件工具箱 v1.18.4
+# Jason Tools 文件工具箱 v1.18.5
 
 > ### ⚠ 2026-09-13 之前用 git 安裝的，這一版升級前要先跑一行
 >
@@ -494,5 +494,5 @@ JTDT_DEBUG=true uv run python -m app.main
 - **回報問題**：<https://github.com/jasoncheng7115/jt-doc-tools/issues>
 - **資安通報**：請依 [SECURITY.md](SECURITY.md) 私下回報，不要開公開的 issue
 
-**Jason Cheng** (Jason Tools)
+Jason Cheng
 

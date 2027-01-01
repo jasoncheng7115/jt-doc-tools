@@ -49,8 +49,14 @@ def issue(user_id: int, *, remember: bool, ip: str = "", ua: str = "") -> tuple[
     return raw, expires_at
 
 
-def lookup(raw_token: str) -> Optional[dict]:
-    """Return user dict if session valid, None otherwise. Touches expires_at
+def password_expired(source: str, password_hash: Optional[str], changed_at: Optional[float]) -> bool:
+    """本機帳號的密碼是不是超過管理員設定的期限（0 ＝ 不限）。"""
+    days = auth_settings.get().get("password_max_age_days") or 0
+    return bool(days) and source == "local" and bool(password_hash) and time.time() - (changed_at or 0) > days * 86400
+
+
+def lookup(raw_token: str, *, allow_expired_password: bool = False) -> Optional[dict]:
+    """Return user dict if session valid, None otherwise. 密碼過期的也當成沒有登入，只有換密碼那一頁例外。 Touches expires_at
     purely on read so we don't extend lifetime sliding-window style — sessions
     have a fixed expiry from issue time (simpler reasoning, easier audit)."""
     if not raw_token:
@@ -59,7 +65,7 @@ def lookup(raw_token: str) -> Optional[dict]:
     conn = auth_db.conn()
     row = conn.execute(
         "SELECT s.user_id, s.expires_at, u.username, u.display_name, "
-        "       u.source, u.enabled, u.is_admin_seed, u.email "
+        "       u.source, u.enabled, u.is_admin_seed, u.email, u.password_hash, u.password_changed_at "
         "FROM sessions s JOIN users u ON u.id = s.user_id "
         "WHERE s.token_hash = ?",
         (th,),
@@ -73,6 +79,8 @@ def lookup(raw_token: str) -> Optional[dict]:
     if not row["enabled"]:
         # Account disabled while session was alive — drop the session too.
         revoke(raw_token)
+        return None
+    if not allow_expired_password and password_expired(row["source"], row["password_hash"], row["password_changed_at"]):
         return None
     return {
         "user_id": row["user_id"],

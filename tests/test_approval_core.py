@@ -220,6 +220,110 @@ def test_not_enough_reviewers_and_reassign(tool):
     assert e.stage_status(c)["stuck"] is False and e.review_queue(t["ids"]["R1"])[0]["id"] == c["id"]
 
 
+def test_reassign_needs_someone_who_can_still_approve(tool):
+    """全員核准：甲核准過、乙離開後只改派給甲的話，沒有人可以再按，案件會永遠停在審核中。"""
+    t, e = tool, tool["eng"]
+    c = e.approve(_user(t["ids"], "R1"), _submit(t, _flow(t, ("all", 1, ["R1", "R2"]))))
+    admin = _user(t["ids"], "X", admin=True)
+    assert _code(e.reassign, admin, c, _subj(t, "R1"), "離職") == "REASSIGN_NO_ONE_LEFT"
+    c = e.reassign(admin, t["store"].get_case(c["id"]), _subj(t, "R1", "R3"), "離職")
+    assert e.stage_status(c)["remaining"] == [t["ids"]["R3"]]
+    assert e.approve(_user(t["ids"], "R3"), c)["state"] == "approved"
+    c = e.approve(_user(t["ids"], "R1"), _submit(t, _flow(t, ("n", 2, ["R1", "R2"]))))      # 湊得到兩票才收
+    c = e.reassign(admin, c, _subj(t, "R1", "R3"), "離職")
+    assert e.approve(_user(t["ids"], "R3"), c)["state"] == "approved"
+
+
+def test_reassign_counts_votes_already_cast(tool):
+    """至少兩人核准、甲核准過、乙離開：只改派給丙就夠，已經投的票照算。"""
+    t, e = tool, tool["eng"]
+    c = e.approve(_user(t["ids"], "R1"), _submit(t, _flow(t, ("n", 2, ["R1", "R2"]))))
+    c = e.reassign(_user(t["ids"], "X", admin=True), c, _subj(t, "R3"), "離職")
+    assert e.approve(_user(t["ids"], "R3"), c)["state"] == "approved"
+
+
+def test_approving_while_being_reassigned_is_refused(tool, monkeypatch):
+    """核准的人讀到舊名單、管理員剛好改派：要重新整理再按，不可以照舊名單算。"""
+    t, e = tool, tool["eng"]
+    c = _submit(t, _flow(t, ("all", 1, ["R1", "R2"])))
+    real = e.current_stage
+    def race(case):
+        st = real(case)
+        monkeypatch.setattr(e, "current_stage", real)
+        e.reassign(_user(t["ids"], "X", admin=True), t["store"].get_case(c["id"]), _subj(t, "R1"), "離職")
+        return st
+    monkeypatch.setattr(e, "_require_reviewer", lambda *a: monkeypatch.setattr(e, "current_stage", race))
+    assert _code(e.approve, _user(t["ids"], "R1"), c) == "CONFLICT"
+    assert e.approve(_user(t["ids"], "R1"), t["store"].get_case(c["id"]))["state"] == "approved"
+
+
+def test_cases_stuck_by_an_older_version_are_listed_again(tool):
+    """舊版改派留下的：必要的人都核准了還在審核中。要標成需要改派，改派給別人之後可以走完。"""
+    from app.core.approval.store import dumps
+    t, e = tool, tool["eng"]
+    c = e.approve(_user(t["ids"], "R1"), _submit(t, _flow(t, ("all", 1, ["R1", "R2"]))))
+    st = t["store"].get_version(c["id"], 1)["stages"]
+    st[0]["required_users"] = [t["ids"]["R1"]]
+    conn = t["store"].conn()
+    conn.execute(f"UPDATE {t['store'].prefix}_case_versions SET stages=? WHERE case_id=?", (dumps(st), c["id"]))
+    conn.commit()
+    assert e.stage_status(c)["stuck"] is True
+    c = e.reassign(_user(t["ids"], "X", admin=True), c, _subj(t, "R3"), "補審")
+    assert e.approve(_user(t["ids"], "R3"), c)["state"] == "approved"
+
+
+def test_progress_counts_only_the_current_reviewers(tool):
+    t, e = tool, tool["eng"]
+    c = e.approve(_user(t["ids"], "R1"), _submit(t, _flow(t, ("all", 1, ["R1", "R2"]))))
+    c = e.reassign(_user(t["ids"], "X", admin=True), c, _subj(t, "R3"), "離職")
+    st = e.stage_status(c)
+    assert (st["approved"], st["need"], st["remaining"]) == (0, 1, [t["ids"]["R3"]])
+
+
+def test_files_that_could_not_be_deleted_are_retried(tool, monkeypatch):
+    """Windows 上有人正在下載時刪不掉：下一次清理要再刪，不可以永遠留在硬碟上。"""
+    import shutil
+    t, s = tool, tool["store"]
+    c = _submit(t, _flow(t, ("any", 1, ["R1"])))
+    s.case_dir(c["id"]).mkdir(parents=True, exist_ok=True)
+    real = shutil.rmtree
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: None)
+    assert s.delete_case(c["id"]) and s.case_dir(c["id"]).exists()
+    monkeypatch.setattr(shutil, "rmtree", real)
+    t["eng"].purge_expired(0, "x", "x")
+    assert not s.case_dir(c["id"]).exists() and not (s.cases_root() / ".leftovers").exists()
+
+
+def test_numbers_continue_after_a_draft_is_deleted(tool):
+    t, e = tool, tool["eng"]
+    f = _flow(t, ("any", 1, ["R1"]))["id"]
+    a, b = (e.create_draft(_user(t["ids"], "A"), f) for _ in range(2))
+    assert t["store"].delete_case(a["id"]) is True
+    c = e.create_draft(_user(t["ids"], "A"), f)
+    assert int(c["number"].rsplit("-", 1)[1]) == int(b["number"].rsplit("-", 1)[1]) + 1
+    assert t["store"].delete_case(b["id"], rev=b["rev"] + 1) is False and t["store"].get_case(b["id"])
+
+
+def test_review_queue_has_no_hidden_limit(tool):
+    """先取全站最近 500 件再挑自己的，比較舊的就永遠看不到。"""
+    t, e = tool, tool["eng"]
+    mine = _submit(t, _flow(t, ("any", 1, ["R1"])))
+    other = _submit(t, _flow(t, ("any", 1, ["R2"])))
+    c = t["store"].conn()
+    row = dict(c.execute("SELECT * FROM demo_cases WHERE id=?".replace("demo", t["store"].prefix), (other["id"],)).fetchone())
+    ver = dict(c.execute(f"SELECT * FROM {t['store'].prefix}_case_versions WHERE case_id=?", (other["id"],)).fetchone())
+    ver.pop("id", None)
+    for i in range(520):
+        cid = f"{i:032x}"
+        for table, r in (("cases", {**row, "id": cid, "number": f"X-{i}", "updated_at": row["updated_at"] + 10}),
+                         ("case_versions", {**ver, "case_id": cid})):
+            c.execute(f"INSERT INTO {t['store'].prefix}_{table}({','.join(r)}) VALUES({','.join('?' * len(r))})", tuple(r.values()))
+    c.commit()
+    got = e.review_queue(t["ids"]["R1"])
+    assert [x["id"] for x in got] == [mine["id"]] and "_stages" not in got[0]
+    assert len(e.review_queue(t["ids"]["R2"])) == 521
+
+
 def test_flow_visibility_and_switch(tool):
     t, e = tool, tool["eng"]
     f = _flow(t, ("any", 1, ["R1"]), applicants=("A",))

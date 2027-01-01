@@ -1,8 +1,8 @@
 [project]
 name = "jt-doc-tools"
-version = "1.18.4"
+version = "1.18.5"
 description = "Jason Tools 文件工具箱 — 整合式 PDF / Office 文件處理平台"
-authors = [{ name = "Jason Cheng (Jason Tools)", email = "jason@jason.tools" }]
+authors = [{ name = "Jason Cheng", email = "jason@jason.tools" }]
 requires-python = ">=3.11"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
