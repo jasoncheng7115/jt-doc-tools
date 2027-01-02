@@ -52,9 +52,9 @@ def _connect(path: Path) -> sqlite3.Connection:
 
 def get_conn(path: Path) -> sqlite3.Connection:
     """Return a thread-local connection to ``path`` (opens lazily)."""
-    cache: dict[str, sqlite3.Connection] = getattr(_TLS, "conns", None) or {}
-    if not hasattr(_TLS, "conns"):
-        _TLS.conns = cache
+    cache: dict[str, sqlite3.Connection] | None = getattr(_TLS, "conns", None)
+    if cache is None:                                   # 不可以用 `or {}`：關閉過連線之後是空的字典，會變成每次都開新的
+        cache = _TLS.conns = {}
     key = str(path.resolve())
     conn = cache.get(key)
     if conn is None:

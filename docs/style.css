@@ -111,15 +111,11 @@ code {
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 4px 12px rgba(79,70,229,0.3);
 }
-/* 左上是**兩行的固定版式**：第一行永遠是 `Jason Tools`（每個語言都一樣），
-   說明放第二行。原本把整串產品名放第一行，翻成英文 / 日文之後就折行了
-   —— 量過：不折行時要 中文 166 / 英文 225 / 日文 285 px，加上導覽列
-   剛好超過容器的 1180px（2026-09-14 使用者截圖回報）。
-   **說明放第二行之後，翻成多長都不會再影響第一行。** */
-.brand-name { font-weight: 700; font-size: 15px; line-height: 1.1;
-              white-space: nowrap; }
-.brand-sub  { font-size: 11px; color: var(--muted); line-height: 1.25;
-              white-space: nowrap; }
+/* 左上只有一行：專案名稱（每個語言都一樣）＋灰色的產品說明。
+   選單項目減少之後才放得下；加回選單項目前要重新量各語言的寬度。 */
+.brand-text { display: flex; align-items: baseline; gap: 7px; font-size: 16px; line-height: 1.2; }
+.brand-name { font-weight: 700; white-space: nowrap; }
+.brand-sub  { color: var(--muted); white-space: nowrap; }
 /* 項目之間 20px：28px 時九個連結＋語言＋GitHub 光間距就 280px，加了「合規」之後
    英文與日文在容器最寬（1180px）時也塞不下（2026-10-10 量過）。 */
 .topnav {
@@ -1296,7 +1292,7 @@ code {
 }
 @media (max-width: 700px) {
   .topbar-inner { height: 56px; }
-  .brand-sub { display: none; }
+  .brand-text { font-size: 15px; }
   .section { padding: 70px 0; }
   .hero { padding: 70px 0 50px; }
 }
@@ -2235,3 +2231,7 @@ html[lang="en"] .cp-en { display: none; }        /* 英文頁的中文譯名欄�
 
 /* 頁尾商標聲明（各頁共用） */
 .footer-tm { margin-top: 6px; font-size: 12px; opacity: .85; }
+
+/* 窄的手機放不下整行時只留專案名稱；英日泰的說明比較長，早一點收起來 */
+@media (max-width: 359px) { .brand-sub { display: none; } }
+@media (max-width: 419px) { :lang(en) .brand-sub, :lang(ja) .brand-sub, :lang(th) .brand-sub { display: none; } }

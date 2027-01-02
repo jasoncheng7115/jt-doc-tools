@@ -423,21 +423,15 @@ def test_japanese_pages_do_not_leave_a_stray_space_around_inline_tags():
 
 
 # ---------------------------------------------------------------------------
-# 左上的品牌區：**第一行永遠是 `Jason Tools`**（2026-09-14 使用者截圖回報）
-#
-# 原本整串產品名放第一行，翻成英文 / 日文之後就折行了。量過的數字：
-# 標題不折行時要 中文 166 / 英文 225 / **日文 285** px，加上導覽列之後
-# 英文 1186、日文 1188 —— 而容器只有 1180，**就是差那幾個 px**。
-#
-# 說明搬到第二行（11px）之後，翻成多長都不會再影響第一行。
-# 這條擋的是「有人又把整串產品名塞回第一行」。
+# 左上的品牌區：一行，專案名稱 `jt-doc-tools`（每個語言都一樣）＋灰色的產品說明。
+# 產品說明翻譯之後比較長（日文最長），放不放得下由下面量寬度的瀏覽器測試檢查。
 # ---------------------------------------------------------------------------
 
 _BRAND_NAME = re.compile(r'<div class="brand-name">(.*?)</div>', re.S)
 
 
 @pytest.mark.parametrize("page", ["index", "api", "troubleshooting", "compliance", "mfp-fetch", "mfp-fetch-standalone"])
-def test_the_brand_first_line_is_the_same_in_every_language(page: str):
+def test_the_brand_name_is_the_same_in_every_language(page: str):
     langs = ["zh-Hant"] + _locales()
     seen = {}
     for lang in langs:
@@ -445,13 +439,11 @@ def test_the_brand_first_line_is_the_same_in_every_language(page: str):
         m = _BRAND_NAME.search(f.read_text(encoding="utf-8"))
         assert m, f"{f.name} 找不到 .brand-name"
         seen[lang] = m.group(1).strip()
-    assert set(seen.values()) == {"Jason Tools"}, (
-        "品牌區第一行每個語言都要是 `Jason Tools` —— 把說明放回第一行的話，"
-        f"英文 / 日文會折行（量過：日文要 285px，容器只有 1180px）：{seen}")
+    assert set(seen.values()) == {"jt-doc-tools"}, f"專案名稱每個語言都一樣，不翻譯：{seen}"
 
 
-def test_the_brand_lines_are_pinned_to_one_line_each():
-    """兩行都要 `white-space: nowrap` —— 少了它就是原本那個折行的樣子。"""
+def test_the_brand_stays_on_one_line():
+    """名稱與說明都要 `white-space: nowrap`，少了就會折行。"""
     css = (DOCS / "style.css").read_text(encoding="utf-8")
     for sel in (".brand-name", ".brand-sub"):
         i = css.index(sel + " ")

@@ -93,6 +93,11 @@ MEASURE = """(() => {
     navL: nr.left, navR: nr.right, brandR: br.right,
     edge: document.documentElement.clientWidth
           - parseFloat(getComputedStyle(n.parentElement).paddingRight),
+    sub: getComputedStyle(document.querySelector('.brand-sub')).color + '|' + document.querySelector('.brand-sub').offsetWidth,
+    nameColor: getComputedStyle(document.querySelector('.brand-name')).color,
+    brandH: document.querySelector('.brand-text').offsetHeight,
+    textR: document.querySelector('.brand-text').getBoundingClientRect().right,
+    btn: (e => ({l: e.left, r: e.right}))(document.getElementById('navToggle').getBoundingClientRect()),
     comp: cr && {w: cr.width, h: cr.height, vis: getComputedStyle(c).visibility,
                  top: cr.top, bottom: cr.bottom, vh: innerHeight}});
 })()"""
@@ -200,3 +205,16 @@ def test_on_a_phone_the_menu_shows_the_compliance_link(look, page):
     assert c["vis"] == "visible" and c["w"] > 40 and c["h"] > 20, (
         f"{page}：手機選單打開之後合規那一項看不到（{c}）")
     assert c["bottom"] <= c["vh"], f"{page}：合規那一項跑到畫面外（{c}）"
+
+
+@pytest.mark.parametrize("width", [320, 360, 390, 420])
+@pytest.mark.parametrize("page", ["index.html", "index-en.html", "index-ja.html", "index-th.html"])
+def test_on_a_phone_the_brand_does_not_push_the_menu_button(look, page, width):
+    """左上是一行：專案名稱＋灰色說明。說明翻譯之後比較長，放不下時要收起來，不可以把選單按鈕擠出去。"""
+    m = look(page, width, mobile=True)
+    assert m["brandH"] < 30, f"{page}：折成兩行了（{m['brandH']}px）"
+    assert m["textR"] + 8 <= m["btn"]["l"] and m["btn"]["r"] <= width - 20, f"{page} {width}px：{m}"
+    color, shown = m["sub"].split("|")
+    assert color != m["nameColor"], "說明要用灰色"
+    if page == "index.html" and width >= 360:
+        assert int(shown) > 40, f"{width}px：中文放得下，說明不可以收掉"

@@ -36,6 +36,18 @@ def test_get_conn_caches_per_path(tmp_path):
     assert c1 is c2
 
 
+def test_get_conn_still_caches_after_closing(tmp_path):
+    """關閉這個執行緒的連線之後要照樣快取；每次都開新連線的話，交易裡再取一次就會鎖到自己。"""
+    p = tmp_path / "x.sqlite"
+    _db.get_conn(p)
+    _db.close_thread_conns()
+    c = _db.get_conn(p)
+    assert _db.get_conn(p) is c
+    c.execute("CREATE TABLE t(a)")
+    with _db.tx(_db.get_conn(p)):
+        _db.get_conn(p).execute("INSERT INTO t VALUES(1)")
+
+
 def test_get_conn_per_thread(tmp_path):
     p = tmp_path / "x.sqlite"
     main_conn = _db.get_conn(p)
